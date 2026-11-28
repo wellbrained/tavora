@@ -329,17 +329,18 @@ export class Streaming {
     const installed = (record: HotkeyRecord) => this.options.installed.shown(record.moduleId)?.owner === record.owner;
     const wanted = workspaceId === null ? [] : this.hotkeys.all().filter((record) => record.workspaceId === workspaceId && !isOverlayAction(record.action) && open.has(record.moduleId) && installed(record));
     if (this.overlayKeys?.showing()) {
+      // The keys of game overlays follow what shows instead (a game's setup, All games, Everywhere), so they take no key
+      // from other programs while nothing does. An item's key works where the item shows.
+      const overlayWanted = this.hotkeys.all().filter((record) => isOverlayAction(record.action) && this.overlayKeys!.wants(record));
       // A counter's or a song's key works in game while its overlay is there, whatever Tavora shows. A key the workspace
-      // shown has (or one taken by an earlier overlay's module) wins: one press, one action.
-      const taken = new Set(wanted.map((record) => record.accelerator));
+      // shown has, one of a game overlay, or one taken by an earlier overlay's module wins: one press, one action.
+      const taken = new Set([...wanted, ...overlayWanted].map((record) => record.accelerator));
       for (const record of this.hotkeys.all()) {
         if (record.workspaceId === workspaceId || isOverlayAction(record.action) || taken.has(record.accelerator) || !installed(record) || !this.runsForOverlay(record, listeners)) continue;
         taken.add(record.accelerator);
         wanted.push(record);
       }
-      // The keys of game overlays follow what shows instead (a game's setup, All games, Everywhere), so they take no key
-      // from other programs while nothing does. An item's key works where the item shows.
-      wanted.push(...this.hotkeys.all().filter((record) => isOverlayAction(record.action) && this.overlayKeys!.wants(record)));
+      wanted.push(...overlayWanted);
     }
     this.registrar.apply(wanted);
   }

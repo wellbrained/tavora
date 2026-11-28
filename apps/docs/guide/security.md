@@ -258,7 +258,7 @@ Modules can name actions in their manifest, and the user can bind a key to each 
 
 - **Only the user sets keys.** The dialog opens only right after a click in the module's panel, Tavora draws it and catches the key, and the module can't press it or choose for the user.
 - **A key needs a modifier** (Ctrl, Alt or Win) unless it is an F-key or a number-pad key, so a hotkey never takes letters the user types with.
-- **Keys work only while they're needed.** Tavora registers a workspace's hotkeys with the system only while that workspace is shown in Tavora and the module has a panel in its workspace, or while an item of the module from that workspace shows over a game or the screen (where overlay keys work) and a panel of it runs for that item, and lets them go otherwise. A press goes to a panel of that workspace only; a key the workspace shown has wins. The game itself doesn't get a key that is a hotkey right then.
+- **Keys work only while they're needed.** Tavora registers a workspace's hotkeys with the system only while that workspace is shown in Tavora and the module has a panel in its workspace, or while an item of the module from that workspace shows over a game or the screen (where overlay keys work) and a panel of it runs for that item, and lets them go otherwise. A press goes to a panel of that workspace only; a key the workspace shown has wins, and so does an overlay key. The game itself doesn't get a key that is a hotkey right then.
 - **One key, one action per workspace.** Tavora refuses a key that is already a hotkey in the same workspace, or that another program holds. Settings > Overlays & Streaming lists every hotkey, in every workspace, and removes any of them.
 
 ## Module files

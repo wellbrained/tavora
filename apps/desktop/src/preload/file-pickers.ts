@@ -11,7 +11,8 @@
 // - `lockPickersInMainWorld`, in the page's own world before any of its scripts, covers what never reaches the window:
 //   showPicker(), and click() or a click dispatchEvent on an input or a label that is not in this document. It also
 //   takes away the File System Access pickers.
-// Dropped files stay allowed (the user picked exactly those); a drop that carries a folder is refused.
+// Dropped files stay allowed (the user picked exactly those); a drop that carries a folder is refused, and the page
+// hears a `dragleave` instead, so its "drop here" hint goes.
 
 /** Runs in the page's world (contextBridge.executeInMainWorld serializes it): it may use nothing from outside itself. */
 export function lockPickersInMainWorld(): void {
@@ -99,6 +100,9 @@ export function guardPickerEvents(target: Window): void {
       if (!dropsFolder(event.dataTransfer)) return;
       event.preventDefault();
       event.stopImmediatePropagation();
+      // The page never hears this drop, and no dragleave follows it: send one (no relatedTarget: the drag left the page).
+      const Leave = typeof DragEvent === "function" ? DragEvent : MouseEvent;
+      event.composedPath()[0]?.dispatchEvent(new Leave("dragleave", { bubbles: true, composed: true }));
     },
     true,
   );

@@ -15,6 +15,7 @@ let handles: number;
 
 class Window implements OverlayWindow {
   dragging = false;
+  focused = false;
   readonly handle = ++handles;
   placed: Rect | null = null;
   constructor(readonly id: string) {}
@@ -379,6 +380,34 @@ describe("stacking", () => {
     layer.show(scene([overlay("a")], { frontHandle: 7 }));
     layer.show(scene([overlay("a")], { frontHandle: 7 }));
     expect(calls.filter((call) => call.endsWith("raise"))).toEqual(["a raise", "a raise"]);
+  });
+
+  it("leaves a clicked panel on top while the layer is open over a game that is always on top", () => {
+    const { layer, windows, onTop } = rig();
+    onTop.add(7);
+    const lent: string[] = [];
+    const open = (frontHandle: number) => scene([panel("p", lent), panel("q", lent)], { layer: LAYER, frontHandle });
+    layer.show(open(7));
+    windows.find((window) => window.id === "p")!.focused = true;
+    calls.length = 0;
+    layer.show(open(7));
+    layer.show(open(7));
+    expect(calls.filter((call) => call.endsWith("raise"))).toEqual([]);
+    // Another window of the game in front still raises them.
+    layer.show(open(8));
+    expect(calls.filter((call) => call.endsWith("raise"))).toEqual(["p raise", "q raise", "card raise"]);
+  });
+
+  it("raises the open layer again once the keyboard is back in a game that is always on top", () => {
+    const { layer, onTop } = rig();
+    onTop.add(7);
+    const lent: string[] = [];
+    const open = () => scene([panel("p", lent), panel("q", lent)], { layer: LAYER, frontHandle: 7 });
+    layer.show(open());
+    calls.length = 0;
+    // Alt-tab or a taskbar click into the game: the same window, and none of the layer's has the keyboard.
+    layer.show(open());
+    expect(calls.filter((call) => call.endsWith("raise"))).toEqual(["p raise", "q raise", "card raise"]);
   });
 
   it("raises windows in their arranged order only when it changes, overlays below panels where none was arranged", () => {

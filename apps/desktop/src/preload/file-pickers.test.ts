@@ -126,6 +126,26 @@ describe("dropping on a module page", () => {
     expect(dropsFolder(transfer({ isDirectory: false }, { isDirectory: true }))).toBe(true);
   });
 
+  it("takes the page's drop hint away after refusing a folder", () => {
+    const zone = document.createElement("div");
+    const child = document.createElement("span");
+    zone.append(child);
+    document.body.append(zone);
+    // As a page does it: a hint while something is dragged over, gone on drop or when the drag leaves.
+    let hint = true;
+    const dropped = vi.fn();
+    zone.addEventListener("drop", dropped);
+    zone.addEventListener("dragleave", (event) => {
+      if (!(event.relatedTarget instanceof Node)) hint = false;
+    });
+    const drop = new Event("drop", { bubbles: true, cancelable: true });
+    Object.defineProperty(drop, "dataTransfer", { value: transfer({ isDirectory: true }) });
+    child.dispatchEvent(drop);
+    expect(drop.defaultPrevented).toBe(true);
+    expect(dropped).not.toHaveBeenCalled();
+    expect(hint).toBe(false);
+  });
+
   it("lets files and text through", () => {
     expect(dropsFolder(transfer({ isDirectory: false }))).toBe(false);
     expect(dropsFolder(transfer(null))).toBe(false);
