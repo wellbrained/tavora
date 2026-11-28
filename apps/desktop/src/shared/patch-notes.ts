@@ -28,6 +28,18 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    version: "0.26.9",
+    date: "2026-11-28",
+    title: "Small fixes",
+    notes: [
+      "Undo brings back a removed overlay picture, also for a game you deleted and added again.",
+    ],
+    prs: [
+      { number: 1064, title: "Fix picture Undo for re-added games; drop To-Dos delete question over the game" },
+    ],
+    tags: ["overlays", "todos"],
+  },
+  {
     version: "0.26.8",
     date: "2026-11-28",
     title: "Safer updates",
