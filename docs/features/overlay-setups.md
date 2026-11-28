@@ -31,7 +31,7 @@ An item is an existing panel from some workspace, or a module overlay (`overlay.
 
 A page in the main window that works like a workspace (no entry on the rail; only the header's Overlay button opens it, and it stays there, lit); the separate Overlay layout window goes away. The layout is fixed: the canvas and the sidebar, which sits on the left or the right as set in Settings > Overlays.
 
-- First in the toolbar above the canvas (not in the header): the setup dropdown. It opens on the running game's setup, else All games while a game runs, else Everywhere.
+- First in the toolbar above the canvas (not in the header): the setup dropdown. In its list, Everywhere and All games say what they are for under their name; a game says it in a tooltip. It opens on the running game's setup, else All games while a game runs, else Everywhere.
 - Canvas: every setup can have a picture under the grid. Game setups can Take picture from the running game; every setup can Choose picture (the main way for Everywhere and All games, which have no one window to take) and Remove picture. With none, a quiet line under the canvas says how to add one. The picture is letterboxed, never stretched.
 - Preview as, next to Grid: the canvas shows the game's window or this screen (with its ratio), 16:9, 16:10, 21:9, 32:9, or any connected monitor's shape. It is a preview only: positions are saved anchored to edges, so the choice never changes them. A drop in another shape is saved through the anchored rectangle. The choice is kept per setup until Tavora closes.
 - Sidebar, two stacked panels:
