@@ -43,7 +43,7 @@ updates key can stall releases (it can hold the job's publish lock while an uplo
 anything on the feed that Tavora's update key didn't sign. The receiver publishes an update only when its `latest.yml`
 is exactly electron-builder's for that one installer (one `files` entry, no address outside the plain release notes,
 no `packages` or `isAdminRightsRequired`; `pnpm release` runs the same check before it signs) and carries both of
-Tavora's signatures ([Refresh the update feed](#refresh-the-update-feed)) for that version, installer name and
+Tavora's signatures (see [Refresh the update feed](#refresh-the-update-feed)) for that version, installer name and
 SHA-512, under the keys pinned in `apps/desktop/src/main/update-keys.ts` (`server/tavora-update-signature`; the setup installs the pins as
 `/etc/tavora-deploy/update-keys.ts`, a deploy can't change them). Apps that check the signature themselves (see
 [The update key](#the-update-key-maintainer-once)) refuse any installer it didn't sign. The tailnet-only rule and the passphrases below make using a stolen key harder.
@@ -194,7 +194,7 @@ Each release signs `latest.yml` twice (decided 2026-11-24, vault `Github/Tavora/
   server that keeps serving an old feed shows: the app says "Can't confirm you're up to date" once the expiry has
   passed (an expired line alone never blocks an update). Apps from before the line ignore it.
 
-The server publishes no feed without the second signature. It takes it only from a pinned key, issued no more than
+The server publishes no feed without the second signature. It accepts the line only from a pinned key, issued no more than
 10 minutes ahead of its clock, not expired, at most 90 days long and issued after the live feed's. So `pnpm release`
 and `pnpm release:refresh` first check this PC's clock against the server's (within 5 minutes; fix it with Settings > Time > Sync now).
 

@@ -178,8 +178,8 @@ case "$job" in
     digest="$(openssl dgst -sha512 -binary "$unpacked/$installer" | base64 -w0)"
     grep -qxF "sha512: $digest" "$unpacked/latest.yml" || die "latest.yml's sha512 is not the installer's"
     grep -qxF "    sha512: $digest" "$unpacked/latest.yml" || die "latest.yml's files list has another sha512 than the installer's"
-    # Tavora's own signature, under one of the keys the setup pinned: an upload the update key didn't sign never goes
-    # live. A second signature must be issued after the live feed's.
+    # Tavora's own signatures, under the keys the setup pinned: an upload the update key didn't sign never goes
+    # live. The second one must be there and be issued after the live feed's.
     /usr/local/sbin/tavora-update-signature verify /etc/tavora-deploy/update-keys.ts "$unpacked/latest.yml" "$id" "$installer" "$digest" "$root/latest.yml" >/dev/null ||
       die "latest.yml didn't pass the update check (see above); nothing was published"
     # Only forward: a version that is not newer than the live one is refused (a bad release is fixed by a newer one).
