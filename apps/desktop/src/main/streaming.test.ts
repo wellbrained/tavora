@@ -483,6 +483,25 @@ describe("keys of game overlays", () => {
     expect(await other).toBe("cancelled");
   });
 
+  it("gives a key shared with another workspace's module to the game overlay, never to both", async () => {
+    const { streaming, registered, world, hotkeys } = await setup();
+    const heard: string[] = [];
+    streaming.useOverlayKeys({ showing: () => true, wants: (record) => record.workspaceId === "elden", has: () => false, pressed: (record) => void heard.push(`overlay ${record.target}`), general: () => false, moduleShowing: (module) => module.workspaceId === "poe2" });
+    // A timer in one workspace and an overlay's toggle key in another: setting them doesn't collide.
+    const timer = hotkeys.set("start-pause", "item-1", "Boss timer");
+    streaming.answer(streaming.request()!.id, "set", "F9");
+    await timer;
+    const toggle = { owner: "official", moduleId: MODULE.manifest.id, workspaceId: "elden", action: "$overlay", target: "item-9" };
+    const overlayKey = streaming.askOverlayKey(toggle, "Clock & Counter", { module: "Elden Ring", action: "Show or hide" });
+    streaming.answer(streaming.request()!.id, "set", "F9");
+    expect(await overlayKey).toBe("set");
+    world.workspaceId = "elden";
+    world.panels = [{ moduleId: MODULE.manifest.id, usedAt: 1, workspaceId: "poe2", hotkeyPressed: (binding) => void heard.push(`module ${binding.action}`) }];
+    streaming.sync();
+    registered.get("F9")!();
+    expect(heard).toEqual(["overlay item-9"]);
+  });
+
   it("lets a general overlay's key collide with the keys of every game", async () => {
     const made = await setup();
     made.streaming.useOverlayKeys({ showing: () => false, wants: () => false, has: () => false, pressed: () => {}, general: (binding) => binding.workspaceId === "personal" || binding.workspaceId === "$all" , moduleShowing: () => false });

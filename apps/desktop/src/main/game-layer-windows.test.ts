@@ -381,6 +381,21 @@ describe("stacking", () => {
     expect(calls.filter((call) => call.endsWith("raise"))).toEqual(["a raise", "a raise"]);
   });
 
+  it("leaves a clicked panel on top while the layer is open over a game that is always on top", () => {
+    const { layer, onTop } = rig();
+    onTop.add(7);
+    const lent: string[] = [];
+    const open = (frontHandle: number) => scene([panel("p", lent), panel("q", lent)], { layer: LAYER, frontHandle });
+    layer.show(open(7));
+    calls.length = 0;
+    layer.show(open(7));
+    layer.show(open(7));
+    expect(calls.filter((call) => call.endsWith("raise"))).toEqual([]);
+    // Another window of the game in front still raises them.
+    layer.show(open(8));
+    expect(calls.filter((call) => call.endsWith("raise"))).toEqual(["p raise", "q raise", "card raise"]);
+  });
+
   it("raises windows in their arranged order only when it changes, overlays below panels where none was arranged", () => {
     const { layer } = rig();
     const lent: string[] = [];
