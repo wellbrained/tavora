@@ -28,6 +28,18 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    version: "0.26.12",
+    date: "2026-11-28",
+    title: "Overlay panels for other games",
+    notes: [
+      "Panels in an overlay for a game you're not playing now rest until you start it.",
+    ],
+    prs: [
+      { number: 1069, title: "Rest the panels of overlay setups that can't show now" },
+    ],
+    tags: ["overlays", "website", "workspace"],
+  },
+  {
     version: "0.26.11",
     date: "2026-11-28",
     title: "What each overlay is for",
