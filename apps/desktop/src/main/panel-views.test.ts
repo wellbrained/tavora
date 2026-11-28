@@ -1342,6 +1342,62 @@ describe("cleanup", () => {
     expect(rig.views.keptIds("game")).toEqual([]);
   });
 
+  it("keeps a panel resting behind an overlay setup that can't show now, paused, and runs it at once when the setup can", () => {
+    const rig = panelViewsRig();
+    const a = rig.add(A);
+    rig.world.away.add(A);
+    // Overlays started with no game of its setup running: its view stays, paused like any panel out of sight.
+    rig.views.keepRunning(A, "resting");
+    rig.views.closeAll();
+    expect(rig.views.has(A)).toBe(true);
+    rig.views.applyBounds();
+    expect(a.suspended).toBe(true);
+    expect(rig.views.isKept(A)).toBe(true);
+    // Its game starts: it runs again from the same page (nothing reloads), without waiting for the next layout.
+    rig.views.keepRunning(A);
+    rig.views.letGo(A, "resting");
+    expect(a.suspended).toBe(false);
+    expect(a.disposed).toBe(false);
+    // Also while Tavora is minimized: the user is playing.
+    rig.world.hidden = true;
+    rig.views.applyBounds();
+    expect(a.suspended).toBe(false);
+    // The game quits: it rests again at once, its view kept for the next start.
+    rig.views.keepRunning(A, "resting");
+    rig.views.letGo(A);
+    expect(a.suspended).toBe(true);
+    expect(rig.views.has(A)).toBe(true);
+    // Overlays stopped: nothing holds it any more.
+    rig.views.letGo(A, "resting");
+    expect(rig.views.has(A)).toBe(false);
+  });
+
+  it("runs a resting panel shown in its slot as any panel there, and pauses it with the window", () => {
+    const rig = panelViewsRig();
+    const a = rig.add(A);
+    rig.views.keepRunning(A, "resting");
+    rig.views.place([place(A)]);
+    expect(a.suspended).toBe(false);
+    expect(a.visible).toBe(true);
+    rig.world.hidden = true;
+    rig.views.applyBounds();
+    expect(a.suspended).toBe(true);
+  });
+
+  it("leaves a resting panel over the game to its window when its reasons change", () => {
+    const rig = panelViewsRig();
+    const a = rig.add(A);
+    rig.views.keepRunning(A);
+    const lent = rig.lend(A);
+    a.suspended = false;
+    // Its window over the game runs it; resting now doesn't pause it from its slot.
+    rig.views.keepRunning(A, "resting");
+    rig.views.letGo(A);
+    expect(a.suspended).toBe(false);
+    lent.end();
+    expect(a.suspended).toBe(true);
+  });
+
   it("lets go of a kept panel's view only once nothing holds it: no reason left, its workspace not shown, not over the game", () => {
     const rig = panelViewsRig();
     rig.add(A);

@@ -46,3 +46,30 @@ export class OverlayFeeders {
     return one ? [one] : module;
   }
 }
+
+/** What host.ts syncOverlayPanels decides from: the panels behind each setup's items, and those feeding an overlay OBS has open. */
+export interface OverlayPanelInput {
+  /** The user started the overlays (Game overlays on, not hidden for now). */
+  started: boolean;
+  /** The setups that can show now (game-overlay-service.ts `liveSetups`). */
+  live: ReadonlySet<string>;
+  /** Each setup with the panels behind its items. */
+  setups: readonly { id: string; panels: readonly string[] }[];
+  /** The panels feeding an overlay open in OBS, whether game overlays are on or not. */
+  streamed: readonly string[];
+}
+
+/**
+ * Which panels run out of sight for the overlays, and which rest (their view kept, paused): once started, the panels
+ * behind the items of a setup that can show now run, and those of the other setups rest; a panel in several setups runs
+ * when any of them can show. A panel feeding an overlay OBS has open runs too. Stopped, none runs or rests for the game overlays.
+ */
+export function overlayPanelPlan(input: OverlayPanelInput): { running: Set<string>; resting: Set<string> } {
+  const running = new Set(input.streamed);
+  const resting = new Set<string>();
+  if (input.started) {
+    for (const setup of input.setups) if (input.live.has(setup.id)) for (const id of setup.panels) running.add(id);
+    for (const setup of input.setups) if (!input.live.has(setup.id)) for (const id of setup.panels) if (!running.has(id)) resting.add(id);
+  }
+  return { running, resting };
+}

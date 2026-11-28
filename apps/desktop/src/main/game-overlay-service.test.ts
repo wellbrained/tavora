@@ -228,6 +228,8 @@ async function setup({ supported = true, enabled = true, file }: { supported?: b
     gameOnTop: false,
     /** Windows' calls to stack windows can't be made. */
     stackFails: false,
+    /** Each time the host was told the setups that can show changed: those setups, and the windows shown at that moment. */
+    liveTold: [] as { setups: string[]; shown: string[] }[],
   };
   const probe: ForegroundProbe = {
     look: () => {
@@ -314,6 +316,7 @@ async function setup({ supported = true, enabled = true, file }: { supported?: b
     },
     language: () => "en",
     changed: () => void world.changes++,
+    liveSetupsChanged: () => void world.liveTold.push({ setups: [...service.liveSetups()].sort(), shown: world.windows.filter((window) => window.shown && !window.destroyed).map((window) => window.request.id) }),
   });
   service.useLayout({
     open: (gameId) => void world.layouts.push(gameId ?? null),
@@ -2469,6 +2472,106 @@ describe("setups on screen", () => {
     service.layout.setOverlay("elden", subject, { opacity: 50 });
     expect(live()[0]!.opacity).toBe(50);
     expect(service.layout.items("$everywhere")[0]!.opacity).toBe(25);
+  });
+});
+
+describe("which setups can show now", () => {
+  const NOTEPAD = "C:\\Windows\\notepad.exe";
+  const OTHER = "D:\\Games\\Other\\other.exe";
+  const item = (key: string, workspaceId = "personal") => ({ owner: "official", moduleId: CLOCK.manifest.id, workspaceId, key, mode: "always", opacity: 100, hideFromCapture: false, anchor: { h: "left", v: "top", x: 0.05, y: 0.05, width: 0.2, height: 0.1 } });
+  const file = (setups: { id: string; overlays?: unknown[] }[]) => ({ version: 5, setups: setups.map((setup) => ({ overlays: [], panels: [], ...setup })) });
+  const three = file([
+    { id: "$everywhere", overlays: [item("everywhere")] },
+    { id: "$all", overlays: [item("general")] },
+    { id: "elden", overlays: [item("own", "elden")] },
+  ]);
+  const setups = (service: GameOverlays) => [...service.liveSetups()].sort();
+  /** Started with no game: only Everywhere can show. */
+  const idle = async (from = three) => {
+    const rig = await setup({ file: from });
+    rig.world.foreground = { program: NOTEPAD, bounds: { ...SCREEN }, notification: 0 };
+    rig.service.tick();
+    rig.world.liveTold.length = 0;
+    return rig;
+  };
+
+  it("is Everywhere alone with no game running, also while Tavora's window is in front", async () => {
+    const { service, world } = await idle();
+    expect(setups(service)).toEqual(["$everywhere"]);
+    world.tavora = true;
+    service.tick();
+    expect(setups(service)).toEqual(["$everywhere"]);
+    expect(world.liveTold).toEqual([]);
+  });
+
+  it("takes in the game's setup when it starts, and tells the host before its items show", async () => {
+    const { service, world } = await idle();
+    world.foreground = { program: GAME_EXE, bounds: { ...SCREEN }, notification: 0 };
+    service.tick();
+    expect(world.liveTold).toHaveLength(1);
+    expect(world.liveTold[0]!.setups).toEqual(["$everywhere", "elden"]);
+    // Told during the look, before the windows of its items were shown.
+    expect(world.liveTold[0]!.shown.some((id) => id.endsWith("\nown"))).toBe(false);
+    expect(world.windows.some((window) => window.shown && window.request.id.endsWith("\nown"))).toBe(true);
+    // The watcher saying so as well changes nothing more.
+    service.gamesRunning(new Set(["elden"]));
+    expect(world.liveTold).toHaveLength(1);
+  });
+
+  it("keeps the setup of a game that runs while the user is in another window, and lets it go when the game quits", async () => {
+    const { service, world } = await idle();
+    service.gamesRunning(new Set(["elden"]));
+    expect(setups(service)).toEqual(["$everywhere", "elden"]);
+    world.foreground = { program: NOTEPAD, bounds: { ...SCREEN }, notification: 0 };
+    service.tick();
+    expect(setups(service)).toEqual(["$everywhere", "elden"]);
+    service.gamesRunning(new Set());
+    expect(setups(service)).toEqual(["$everywhere"]);
+    expect(world.liveTold.map((told) => told.setups)).toEqual([["$everywhere", "elden"], ["$everywhere"]]);
+  });
+
+  it("keeps both setups while two games run, whichever is in front", async () => {
+    const { service, world } = await idle();
+    service.gamesRunning(new Set(["elden", "other"]));
+    expect(setups(service)).toEqual(["$all", "$everywhere", "elden"]);
+    for (const program of [GAME_EXE, OTHER, GAME_EXE]) {
+      world.foreground = { program, bounds: { ...SCREEN }, notification: 0 };
+      service.tick();
+    }
+    expect(world.liveTold).toHaveLength(1);
+    // One quits: All games has nothing to show for the other.
+    service.gamesRunning(new Set(["elden"]));
+    expect(setups(service)).toEqual(["$everywhere", "elden"]);
+  });
+
+  it("leaves All games out while only a game with a setup of its own runs, and takes it in for one without", async () => {
+    const { service, world } = await idle();
+    service.gamesRunning(new Set(["elden"]));
+    expect(setups(service)).not.toContain("$all");
+    service.gamesRunning(new Set(["other"]));
+    expect(setups(service)).toEqual(["$all", "$everywhere"]);
+    // That game gets a setup of its own: All games has nothing to show any more.
+    world.liveTold.length = 0;
+    service.addSetup("other");
+    expect(setups(service)).toEqual(["$everywhere", "other"]);
+    expect(world.liveTold.map((told) => told.setups)).toEqual([["$everywhere", "other"]]);
+  });
+
+  it("doesn't change with the in-game layer open or closed", async () => {
+    const { service, world, key } = await idle();
+    const layer = layerKey(key);
+    service.pressed(layer);
+    expect(service.layerOpen).toBe(true);
+    service.pressed(layer);
+    expect(service.layerOpen).toBe(false);
+    expect(setups(service)).toEqual(["$everywhere"]);
+    world.foreground = { program: GAME_EXE, bounds: { ...SCREEN }, notification: 0 };
+    service.tick();
+    service.pressed(layer);
+    expect(service.layerOpen).toBe(true);
+    service.pressed(layer);
+    expect(setups(service)).toEqual(["$everywhere", "elden"]);
+    expect(world.liveTold).toHaveLength(1);
   });
 });
 
