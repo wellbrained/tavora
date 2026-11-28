@@ -55,6 +55,7 @@ import {
   placeItem,
   sameOverlay,
   setupsOnScreen,
+  setupsThatCanShow,
   type AddResult,
   type CopyOutcome,
   type GameOverlay,
@@ -230,6 +231,8 @@ export interface GameOverlayServiceOptions {
   changed(): void;
   /** The overlays of a module in a workspace scope changed (the Overlay page added or removed one, or a panel did): its panels hear the keys now shown. */
   overGameChanged?(module: { owner: string; moduleId: string; workspaceId: string }): void;
+  /** Which setups can show now changed (`liveSetups`): a game started or quit, came in front, or got a setup of its own. */
+  liveSetupsChanged?(): void;
   /** How often the window in front is looked at. */
   everyMs?: number;
 }
@@ -293,6 +296,8 @@ export class GameOverlays {
   private readonly stopped = new Set<string>();
   /** When a failed look was last written to the log (one line per CRASH_SPAN_MS, not one per look). */
   private lastTickWarning = 0;
+  /** When a failed sync of the setups that can show was last written to the log (one line per CRASH_SPAN_MS). */
+  private lastLiveWarning = 0;
   /** What each panel passes to panel.setLive, and who listens (live view windows); kept while the panel exists, in memory only. */
   private readonly liveStates = new Map<string, { owner: string; state: JsonValue }>();
   /** closeNow ran: Tavora is quitting, and the service never looks or opens a window again. */
@@ -302,6 +307,8 @@ export class GameOverlays {
   private readonly liveWatchers = new Map<string, Set<(state: JsonValue | null | undefined) => void>>();
   /** What each panel passes to overlay.setSources (its own list, last call wins); kept while the panel exists, in memory only. */
   private readonly sourceLists = new Map<string, { owner: string; moduleId?: string; workspaceId?: string; sources: OverlaySource[] }>();
+  /** The setups that could show at the last check (`liveFollow`), to tell the host only when that changes. */
+  private liveKey: string | null = null;
 
   private constructor(
     private readonly options: GameOverlayServiceOptions,
@@ -605,6 +612,7 @@ export class GameOverlays {
     this.running = new Set(running);
     for (const id of [...this.handles.keys()]) if (!running.has(id)) this.handles.delete(id);
     this.layoutPort?.refresh();
+    this.liveFollow();
   }
 
   /** A workspace left the library for good: its items leave every setup, and a game workspace's setup and window go too. */
@@ -720,6 +728,36 @@ export class GameOverlays {
   private areaOf(setupId: string): Rect | null {
     if (setupId === EVERYWHERE) return this.options.platform.screen?.() ?? null;
     return this.gameWindow() ?? awayOf(this.watch)?.bounds ?? null;
+  }
+
+  /**
+   * The setups whose items can show now (setupsThatCanShow): Everywhere, and the setup of each game that runs, is in front
+   * or is stayed over. The panels behind their items run; those of the other setups rest (host.ts syncOverlayPanels).
+   */
+  liveSetups(): Set<string> {
+    const games = new Set(this.running);
+    for (const game of [this.frontGame(), awayOf(this.watch)?.game ?? null]) if (game !== null) games.add(game);
+    return setupsThatCanShow(games, (id) => this.store.hasSetup(id));
+  }
+
+  /** Tells the host when the setups that can show changed (a game started or quit, came in front, got or lost its setup). */
+  private liveFollow(): void {
+    const key = [...this.liveSetups()].sort().join(",");
+    if (key === this.liveKey) return;
+    // Noted first, so a look the host's sync starts doesn't tell it again.
+    this.liveKey = key;
+    try {
+      this.options.liveSetupsChanged?.();
+    } catch (error) {
+      // The next look tries again, and the look or game report that told it goes on.
+      this.liveKey = null;
+      // One line per CRASH_SPAN_MS, like a failed look: a sync that keeps failing would retry at every look.
+      const now = Date.now();
+      if (now - this.lastLiveWarning >= CRASH_SPAN_MS) {
+        this.lastLiveWarning = now;
+        console.warn(`[tavora] following the setups that can show failed: ${error instanceof Error ? error.message : String(error)}`);
+      }
+    }
   }
 
   /** Whether something shows for the keys now (keySetups have items): they work only then. */
@@ -863,6 +901,8 @@ export class GameOverlays {
         return;
       }
       this.look();
+      // A setup added or taken away changes which one a running game uses, whatever the look saw.
+      this.liveFollow();
     } catch (error) {
       // A throw from a window or a panel's view must not leave the main process with an uncaught error at every look; the next look tries again.
       const now = Date.now();
@@ -961,6 +1001,8 @@ export class GameOverlays {
       if (seen || converted) this.options.changed();
     }
     if ((front?.game ?? null) !== was) this.options.changed();
+    // Before the windows follow the step: a panel behind an item of the game now in front runs as it shows.
+    this.liveFollow();
   }
 
   /** The keys work while something shows: when that changed since the last look (Tavora's window came in front, say), they follow. */

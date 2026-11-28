@@ -328,6 +328,18 @@ export function setupsOnScreen(gameId: string | null, tavoraInFront: boolean, ha
   return shown;
 }
 
+/**
+ * The setups whose items can show now: Everywhere always, and for each game that runs (or is in front, or stayed over)
+ * its own setup, else All games. All games can show while one of these games has no setup of its own, also while
+ * another game with its own setup is in front (switching to that game shows it at once); it can't while every one has.
+ * host.ts keeps the panels behind these setups' items running; the panels of the other setups rest (paused).
+ */
+export function setupsThatCanShow(games: Iterable<string>, has: (setupId: string) => boolean): Set<string> {
+  const setups = new Set([EVERYWHERE]);
+  for (const game of games) setups.add(gameSetupFor(game, has));
+  return setups;
+}
+
 export interface VisibilityInput {
   /** Game overlays are on, and not hidden for now. */
   enabled: boolean;

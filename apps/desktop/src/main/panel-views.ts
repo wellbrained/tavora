@@ -184,8 +184,15 @@ export interface PanelInGame<W extends PanelHolder> {
   giveBack(): void;
 }
 
-/** Why a panel runs out of sight: an overlay or panel item of the in-game overlays, or its game running (a `withGame` type). */
-export type KeepReason = "overlay" | "game";
+/**
+ * Why a panel's view stays out of sight: it runs for an overlay or panel item of the in-game overlays whose setup can
+ * show now (`overlay`), or with its game running (a `withGame` type, `game`); or it rests, paused, behind an item of a
+ * setup that can't show now (`resting`: no game of it runs), so it comes back as it was when that setup can.
+ */
+export type KeepReason = "overlay" | "game" | "resting";
+
+/** The reasons that keep a panel running out of sight; `resting` only keeps its view. */
+const RUNS: readonly KeepReason[] = ["overlay", "game"];
 
 export interface PanelViewState {
   kind: "module" | "browser";
@@ -373,20 +380,36 @@ export class PanelViews {
   }
 
   /**
-   * The panel runs out of sight, from any workspace, and stays when its workspace is left: for the in-game overlays
-   * (`overlay`), or while its game runs (`game`, host.ts syncWithGame). Each reason is let go of on its own.
+   * The panel's view stays when its workspace is left, from any workspace: it runs out of sight for the in-game overlays
+   * (`overlay`) or while its game runs (`game`, host.ts syncWithGame), or rests, paused, behind an item of a setup that
+   * can't show now (`resting`). Each reason is let go of on its own; a view whose running changed follows at once.
    */
   keepRunning(instanceId: string, why: KeepReason = "overlay"): void {
+    const ran = this.runsOutOfSight(instanceId);
     const reasons = this.keep.get(instanceId);
     if (reasons) reasons.add(why);
     else this.keep.set(instanceId, new Set([why]));
+    if (this.runsOutOfSight(instanceId) !== ran) this.follow(instanceId);
   }
 
   stopKeeping(instanceId: string, why: KeepReason = "overlay"): void {
     const reasons = this.keep.get(instanceId);
     if (!reasons) return;
+    const ran = this.runsOutOfSight(instanceId);
     reasons.delete(why);
     if (reasons.size === 0) this.keep.delete(instanceId);
+    if (this.runsOutOfSight(instanceId) !== ran) this.follow(instanceId);
+  }
+
+  /** Whether a reason keeps the panel running out of sight (not only its view, as `resting` does). */
+  private runsOutOfSight(instanceId: string): boolean {
+    const reasons = this.keep.get(instanceId);
+    return reasons !== undefined && RUNS.some((why) => reasons.has(why));
+  }
+
+  /** The panel resumes or pauses now that a reason to run came or went; one lent to the in-game layer follows its window instead. */
+  private follow(instanceId: string): void {
+    if (this.entries.has(instanceId) && !this.lent.has(instanceId)) this.layOut(instanceId);
   }
 
   /**
@@ -471,7 +494,7 @@ export class PanelViews {
     this.remove(instanceId, "restart");
   }
 
-  /** A workspace is left or Home shown: every view goes except those running in the in-game layer or kept for the overlays. */
+  /** A workspace is left or Home shown: every view goes except those running in the in-game layer or kept (KeepReason). */
   closeAll(): void {
     this.closeDialog();
     this.endOpening(false);
@@ -608,8 +631,9 @@ export class PanelViews {
     adapter.setVisible(visible);
     if (back && this.standIns.has(instanceId)) this.liftStandIn(instanceId, adapter);
     // A panel kept running for the overlays or with its game isn't paused at all, also while Tavora's window is minimized
-    // or hidden: the user is playing (or streaming), and its overlay goes on being fed.
-    if (this.keep.has(instanceId) || (rect && !this.deps.windowHidden())) adapter.resume();
+    // or hidden: the user is playing (or streaming), and its overlay goes on being fed. One resting behind a setup that
+    // can't show now is paused like any panel out of sight.
+    if (this.runsOutOfSight(instanceId) || (rect && !this.deps.windowHidden())) adapter.resume();
     else adapter.suspend();
   }
 
@@ -703,7 +727,8 @@ export class PanelViews {
     // Not here any more: the panel itself is closing, or Tavora is.
     if (!adapter || this.deps.windowGone()) return;
     // The slot it comes back to is not on screen: the panel closes like any panel of a workspace that is left, and opens
-    // again with its workspace. One kept for the overlays or with its game goes on running, hidden, as after closeAll.
+    // again with its workspace. One kept for the overlays or with its game goes on running, hidden, as after closeAll
+    // (one resting behind a setup that can't show now stays too, paused).
     if (!this.deps.shownHere(instanceId) && !this.keep.has(instanceId)) return this.remove(instanceId, "release");
     this.deps.mount(adapter);
     adapter.setVisible(false);

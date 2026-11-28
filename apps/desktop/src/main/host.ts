@@ -127,7 +127,7 @@ import { readSteamKinds } from "./steam-appinfo";
 import { GameOverlays, layerBinding, toggleBinding, type PanelInfo } from "./game-overlay-service";
 import { scopeForKind } from "./game-overlays";
 import { OverlayLayout, type SourcePanel } from "./overlay-layout";
-import { OverlayFeeders, type FedKey } from "./overlay-feeders";
+import { OverlayFeeders, applyOverlayPlan, overlayPanelPlan, type FedKey } from "./overlay-feeders";
 import { OverlayCanvas } from "./overlay-canvas";
 import { PICTURES_FOLDER } from "./layout-pictures";
 import { parseLayoutMessage } from "../shared/layout-view";
@@ -2491,34 +2491,42 @@ export class Host {
   }
 
   /**
-   * Started: the panels behind every overlay and panel item run now, and those behind an overlay OBS has open, whether
-   * game overlays are on or not. Stopped: they are let go of, except those of the workspace shown.
+   * Started: the panels behind the overlay and panel items of the setups that can show now run (Everywhere, and the setup
+   * each running game uses: its own, else All games), and those of the other setups rest, their view kept but paused,
+   * until their game starts (overlay-feeders.ts overlayPanelPlan). The panels behind an overlay OBS has open run, whether
+   * game overlays are on or not. Stopped: the others are let go of, except those of the workspace shown.
    */
   private syncOverlayPanels(): void {
     const layout = this.gameOverlays.layout;
-    const wanted = new Set<string>();
-    const keep = (workspaceId: string, records: readonly InstanceRecord[]) => {
-      const entry = this.library.workspaces[workspaceId];
-      if (!entry) return;
+    const found = new Map<string, { record: InstanceRecord; workspaceId: string }>();
+    const panelsOf = (workspaceId: string, records: readonly InstanceRecord[]): string[] => {
+      if (!this.library.workspaces[workspaceId]) return [];
+      const ids: string[] = [];
       for (const record of records) {
         if (this.modulePanels.typeOf(record) === undefined || record.moduleId === BROWSER_MODULE_ID) continue;
-        wanted.add(record.instanceId);
-        this.panels.keepRunning(record.instanceId);
-        if (!this.panels.has(record.instanceId)) this.createView(record, { id: entry.id, displayName: entry.name, kind: entry.kind });
+        found.set(record.instanceId, { record, workspaceId });
+        ids.push(record.instanceId);
       }
+      return ids;
     };
-    if (this.library.gameOverlays && !this.gameOverlays.hidden) {
-      for (const setup of layout.setups()) {
-        for (const info of layout.items(setup)) {
-          const { workspaceId } = info.keyTarget;
-          keep(workspaceId, this.feedersOf(workspaceId, info.ref.kind === "panel" ? { instanceId: info.ref.instanceId } : info.keyTarget));
-        }
-      }
-    }
+    const started = this.library.gameOverlays && !this.gameOverlays.hidden;
+    const setups = started
+      ? layout.setups().map((id) => ({
+          id,
+          panels: layout.items(id).flatMap((info) => {
+            const { workspaceId } = info.keyTarget;
+            return panelsOf(workspaceId, this.feedersOf(workspaceId, info.ref.kind === "panel" ? { instanceId: info.ref.instanceId } : info.keyTarget));
+          }),
+        }))
+      : [];
     // An OBS source keeps its panel going as a game overlay does, also while Tavora shows another workspace or is minimized.
-    for (const subject of this.streaming.streamedSubjects()) keep(subject.workspaceId, this.feedersOf(subject.workspaceId, subject));
-    // One still running with its game, shown in its workspace or over the game stays.
-    for (const instanceId of this.panels.keptIds()) if (!wanted.has(instanceId)) this.panels.letGo(instanceId);
+    const streamed = this.streaming.streamedSubjects().flatMap((subject) => panelsOf(subject.workspaceId, this.feedersOf(subject.workspaceId, subject)));
+    const plan = overlayPanelPlan({ started, live: started ? this.gameOverlays.liveSetups() : new Set(), setups, streamed });
+    applyOverlayPlan(this.panels, plan, (instanceId) => {
+      const panel = found.get(instanceId);
+      const entry = panel && this.library.workspaces[panel.workspaceId];
+      if (panel && entry) this.createView(panel.record, { id: entry.id, displayName: entry.name, kind: entry.kind });
+    });
   }
 
   /** Back from the Overlay page to the workspace it was opened from, else Home. */
@@ -4082,6 +4090,10 @@ export class Host {
         overGameChanged: (changed) => this.tellOverGameChanged(changed),
         // Before the overlays are wired (a stream can't open before the server listens, but to be safe) there is nothing to sync.
         streamsChanged: () => {
+          if (this.gameOverlays) this.syncOverlayPanels();
+        },
+        // A game started or quit (or came in front): the panels behind its setup's items run, those of setups that can't show rest.
+        liveSetupsChanged: () => {
           if (this.gameOverlays) this.syncOverlayPanels();
         },
         fontCss: () => fontStylesheet(this.appearance.host.font),
