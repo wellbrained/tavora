@@ -163,10 +163,11 @@ export class LayerWindows {
     const awayGame = handle !== 0 && platform.stackAboveGame && !platform.gameOnTop?.(handle) ? handle : 0;
     const onTop = (setup: string) => awayGame === 0 || setup === EVERYWHERE;
     // The game came (back) in front, or is always on top itself: Windows put it over every window of its level when it was
-    // activated, a quick alt-tab between two looks too, so the windows shown go on top again. Not at every look while the
-    // layer is open: the veil keeps clicks off the game, and raising would put a clicked panel back under the others.
+    // activated, a quick alt-tab between two looks too, so the windows shown go on top again. Not while one of the
+    // layer's windows has the keyboard: raising would put a clicked panel back under the others. Without it (alt-tab or the
+    // taskbar into the game) the game may cover the open layer, so it is raised again.
     const front = scene.frontHandle;
-    const raiseAgain = front !== 0 && (front !== this.frontHandle || (!scene.layer && platform.gameOnTop?.(front) === true));
+    const raiseAgain = front !== 0 && (front !== this.frontHandle || ((!scene.layer || !this.focused) && platform.gameOnTop?.(front) === true));
     this.frontHandle = front;
     const started: { entry: Entry; instanceId: string }[] = [];
     /** Whether a window came up in this look: it is drawn above the card, which goes on top again. */
