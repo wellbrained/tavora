@@ -5,10 +5,10 @@
 // (main/overlay-canvas.ts); this page only tells the main process where the canvas is.
 import { Camera, Image as ImageIcon, Layers, Redo2, Trash2, Undo2 } from "@lucide/vue";
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
-import { Button, buttonVariants } from "@tavora/official-ui/components/ui/button";
+import { Button } from "@tavora/official-ui/components/ui/button";
 import { Notice } from "@tavora/official-ui/components/ui/notice";
-import { Picker } from "@tavora/official-ui/components/ui/picker";
 import { SegmentedControl } from "@tavora/official-ui/components/ui/segmented-control";
+import { Picker } from "@tavora/official-ui/components/ui/picker";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@tavora/official-ui/components/ui/select";
 import { Toolbar } from "@tavora/official-ui/components/ui/toolbar";
 import { Tooltip, useTooltip } from "@tavora/official-ui/components/tooltip";
@@ -19,6 +19,8 @@ import { t } from "../i18n";
 import HeaderTools from "../components/workspace/HeaderTools.vue";
 import OverlayCopied from "../components/layout/OverlayCopied.vue";
 import OverlayCopy from "../components/layout/OverlayCopy.vue";
+import OverlayPreviewAs from "../components/layout/OverlayPreviewAs.vue";
+import { selectLook } from "../components/layout/select-look";
 import OverlaySettings from "../components/layout/OverlaySettings.vue";
 import OverlaySources from "../components/layout/OverlaySources.vue";
 import { selectedItems, send, stills, useLayoutKeys, view } from "../components/layout/layout-state";
@@ -135,14 +137,6 @@ const setupOptions = computed(() =>
   })),
 );
 const setupTip = useTooltip<string>({ side: "right" });
-/** The setup Select's button wears the kit's secondary Button look, as the Pickers beside it do (chevron at full strength). */
-const setupLook = [
-  buttonVariants({ variant: "secondary", press: "dip" }),
-  "max-w-56 min-w-44 justify-between border-0 pr-(--pill-px-icon) [--pill-border:0px]",
-  // The Select's own dark fill gives way to the Button's.
-  "dark:bg-secondary dark:hover:bg-[color-mix(in_srgb,var(--foreground)_10%,var(--secondary))]",
-  "[&>svg]:opacity-100 [&_svg:not([class*='text-'])]:text-secondary-foreground",
-];
 /** A press on "Overlay for" opens the list, as for the Pickers: a Select on its own would only take the focus. */
 const setupOpen = ref(false);
 function showSetupList(open: boolean) {
@@ -176,7 +170,6 @@ const grid = computed({
 });
 const gridOptions = computed(() => GRID_SETTINGS.map((value) => ({ value, label: t(`overlays.layout.grid.${value}`) })));
 const pictureHint = computed(() => (view.value?.canTakePicture ? null : view.value?.pictureHint === "switch" ? t("overlays.layout.switchToGame") : t("overlays.layout.noGame")));
-const previewOptions = computed(() => (view.value?.preview.options ?? []).map((item) => ({ value: item.id, label: item.label })));
 const previewChoice = computed({
   get: () => view.value?.preview.choice ?? "default",
   set: (choice: string) => send({ type: "preview", choice }),
@@ -215,7 +208,7 @@ const stayDetails = computed<Record<string, string>>(() => ({ stay: t("overlays.
               <!-- A Select for its description rows, dressed like the Pickers beside it. -->
               <Select v-model="setup" :open="setupOpen" @update:open="showSetupList">
                 <SelectTrigger
-                  :class="setupLook"
+                  :class="selectLook"
                   :aria-label="t('overlays.layout.setup')"
                   data-testid="layout-game"
                 >
@@ -252,10 +245,7 @@ const stayDetails = computed<Record<string, string>>(() => ({ stay: t("overlays.
             <span class="text-muted-foreground">{{ t("overlays.layout.grid") }}</span>
             <SegmentedControl v-model="grid" :options="gridOptions" :label="t('overlays.layout.grid')" />
           </div>
-          <label class="flex items-center gap-2 text-sm">
-            <span class="text-muted-foreground">{{ t("overlays.layout.previewAs") }}</span>
-            <Picker v-model="previewChoice" :options="previewOptions" :label="t('overlays.layout.previewAs')" testid="layout-preview" />
-          </label>
+          <OverlayPreviewAs v-model="previewChoice" :options="view.preview.options" />
           <div class="flex items-center gap-1">
             <Button variant="ghost" size="icon-sm" :disabled="!view.canUndo" :aria-label="t('overlays.layout.undo')" :title="t('overlays.layout.undo')" :aria-keyshortcuts="keyshortcuts('layout.undo')" data-testid="layout-undo" @click="send({ type: 'undo' })"><Undo2 /></Button>
             <Button variant="ghost" size="icon-sm" :disabled="!view.canRedo" :aria-label="t('overlays.layout.redo')" :title="t('overlays.layout.redo')" :aria-keyshortcuts="keyshortcuts('layout.redo')" data-testid="layout-redo" @click="send({ type: 'redo' })"><Redo2 /></Button>

@@ -445,7 +445,7 @@ test("Dragging, resizing and the frame toolbar in another preview shape save thr
     const first = (await state(page)).items[0]!;
     await addedRow(page, first.id).getByRole("button").first().click();
     await expect.poll(async () => (await state(page)).selection).toBe(first.id);
-    await page.getByRole("button", { name: "Preview as", exact: true }).click();
+    await page.getByRole("combobox", { name: "Preview as", exact: true }).click();
     await page.getByTestId("layout-preview-option-32:9").click();
     await expect.poll(async () => (await state(page)).canvas.width).toBe(3840);
     // Only the preview changed: the saved rectangle is the one it was.
@@ -482,7 +482,7 @@ test("Dragging, resizing and the frame toolbar in another preview shape save thr
     await expect.poll(async () => (await state(page)).items[0]!.rect).toMatchObject({ h: "left", v: "top", x: 0.036, y: 0.03 });
 
     // Back in the real shape the frame is where the saved rectangle puts it.
-    await page.getByRole("button", { name: "Preview as", exact: true }).click();
+    await page.getByRole("combobox", { name: "Preview as", exact: true }).click();
     await page.getByTestId("layout-preview-option-default").click();
     await expect.poll(async () => (await state(page)).canvas.width).toBeLessThan(3840);
     expect((await state(page)).items[0]!.placed).toMatchObject({ x: 39, y: 32 });
@@ -586,15 +586,21 @@ for (const mode of [
       // The canvas starts in the shape of the main screen, whatever shape that is on this PC.
       const own = (await state(page)).canvas;
       expect(await ratioOf()).toBeCloseTo(own.width / own.height, 1);
-      await page.getByRole("button", { name: en ? "Preview as" : "Vorschau als", exact: true }).click();
-      await expect(page.getByTestId("layout-preview-option-default")).toContainText(en ? /^This screen · \d+(:\d+|\.\d+:1)$/ : /^Dieser Bildschirm · /);
-      for (const ratio of ["16:9", "16:10", "21:9", "32:9"]) await expect(page.getByTestId(`layout-preview-option-${ratio}`)).toHaveText(ratio);
-      await expect(page.locator('[data-testid^="layout-preview-option-monitor:"]').first()).toContainText(/^Monitor 1 · \d+×\d+$/);
+      await page.getByRole("combobox", { name: en ? "Preview as" : "Vorschau als", exact: true }).click();
+      await expect(page.getByTestId("layout-preview-option-default")).toContainText(en ? /^Main screen · \d+(:\d+|\.\d+:1)$/ : /^Hauptbildschirm · /);
+      const shapes = en ? ["Widescreen · 16:9", "Tall widescreen · 16:10", "Ultrawide · 21:9", "Super ultrawide · 32:9"] : ["Breitbild · 16:9", "Hohes Breitbild · 16:10", "Ultrawide · 21:9", "Super-Ultrawide · 32:9"];
+      for (const [index, ratio] of ["16:9", "16:10", "21:9", "32:9"].entries()) await expect(page.getByTestId(`layout-preview-option-${ratio}`)).toHaveText(shapes[index]!);
+      // Each monitor: its number and shape first, then its model (when known), place, main screen and pixels, with its arrangement drawn in front.
+      const firstMonitor = page.locator('[data-testid^="layout-preview-option-monitor:"]').first();
+      await expect(firstMonitor).toContainText(/^Monitor 1 · \d+(:\d+|\.\d+:1)/);
+      await expect(firstMonitor).toContainText(en ? "Main screen" : "Hauptbildschirm");
+      await expect(firstMonitor).toContainText(/\d+×\d+/);
+      await expect(firstMonitor.locator('[data-slot="screen-layout"]')).toBeVisible();
       await shot(page, `03-preview-picker-${mode.name}`);
       await page.getByTestId("layout-preview-option-21:9").click();
       await expect.poll(ratioOf).toBeCloseTo(21 / 9, 1);
       await shot(page, `04-preview-21x9-${mode.name}`);
-      await page.getByRole("button", { name: en ? "Preview as" : "Vorschau als", exact: true }).click();
+      await page.getByRole("combobox", { name: en ? "Preview as" : "Vorschau als", exact: true }).click();
       await page.getByTestId("layout-preview-option-32:9").click();
       await expect.poll(ratioOf).toBeCloseTo(32 / 9, 1);
       await shot(page, `05-preview-32x9-${mode.name}`);
