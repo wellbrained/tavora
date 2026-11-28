@@ -324,7 +324,7 @@ When the user shows a panel in game (the [`inGame`](./manifest.md#panel-types) i
 
 - The page reads the state with `watchOverlay`, like any overlay page (no key to pick: it gets the state of its own panel). It has no bridge and no network, and can't take input.
 - Nothing shows until the panel passes a state. While the layer is open the full panel is there instead, and the view returns in the new spot and size when the layer closes. The panel learns that it is over the game with `panel.isOverGame` and the `panel.overGame` event (`tavora.panel.isOverGame()` and `onOverGameChange` in the SDK; Tavora 0.24.90 and newer), so it can keep the live view's look there and let the user edit in place.
-- The user picks per panel whether the view is always there or toggled by a key, its opacity, and Hide from capture, on the Overlay page (the Overlay button in the workspace header).
+- The user picks per panel whether the view is always there or toggled by a key, and its opacity, on the Overlay page (the Overlay button in the workspace header).
 - Needs no click and no permission. Tavora 0.21.11 and newer, so set `minTavora` to at least `0.21.11` if you rely on it.
 
 ### Running with the game

@@ -43,7 +43,6 @@ interface Item {
   panel?: boolean;
   page?: boolean;
   opacity?: 100 | 75 | 50 | 25;
-  hideFromCapture?: boolean;
   locked?: boolean;
   z?: number;
   /** A frame that follows its content: its scale. */
@@ -68,7 +67,7 @@ function setup(items: Item[], options: { seen?: Record<string, SeenSize>; handle
     added: [] as { setup: string; instanceId: string }[],
     moved: [] as { from: string; to: string }[],
     /** The copies asked for, and what the next one answers with. */
-    copies: [] as { from: string; to: string; mode: string }[],
+    copies: [] as { from: string; to: string; mode: string; only?: readonly unknown[] }[],
     copyOutcome: { copied: 1, skipped: [], removed: { overlays: [], panels: [] } } as CopyOutcome | null,
     /** The copy really copies the items (Copy to… undo). */
     copyItems: false,
@@ -97,7 +96,6 @@ function setup(items: Item[], options: { seen?: Record<string, SeenSize>; handle
       scope: item.scope,
       mode: item.mode ?? "always",
       opacity: item.opacity ?? 100,
-      hideFromCapture: item.hideFromCapture ?? false,
       rect: item.rect,
       locked: item.locked ?? false,
       z: item.z ?? null,
@@ -157,8 +155,8 @@ function setup(items: Item[], options: { seen?: Record<string, SeenSize>; handle
       }
       return item !== undefined;
     },
-    copy: (from, to, mode) => {
-      world.copies.push({ from, to, mode });
+    copy: (from, to, mode, only) => {
+      world.copies.push({ from, to, mode, ...(only ? { only } : {}) });
       if (world.copyItems) {
         if (mode === "replace") world.items = world.items.filter((item) => setupOf(item) !== to);
         world.items.push(...world.items.filter((item) => setupOf(item) === from).map((item) => ({ ...item, setup: to })));
@@ -187,7 +185,7 @@ function setup(items: Item[], options: { seen?: Record<string, SeenSize>; handle
     state: (setupId, ref) => {
       const item = find(setupId, ref);
       if (!item) return null;
-      const settings = { mode: item.mode ?? "always", opacity: item.opacity ?? 100, hideFromCapture: item.hideFromCapture ?? false, rect: { ...item.rect }, ...(item.locked ? { locked: true } : {}), ...(item.z !== undefined ? { z: item.z } : {}), ...(item.legacy ? { legacy: { ...item.legacy } } : {}), ...(item.scale === undefined ? {} : { scale: item.scale }) };
+      const settings = { mode: item.mode ?? "always", opacity: item.opacity ?? 100, hideFromCapture: false, rect: { ...item.rect }, ...(item.locked ? { locked: true } : {}), ...(item.z !== undefined ? { z: item.z } : {}), ...(item.legacy ? { legacy: { ...item.legacy } } : {}), ...(item.scale === undefined ? {} : { scale: item.scale }) };
       const who = { owner: "official", moduleId: "tavora.clock-counter", workspaceId: item.gameId };
       return { item: item.panel ? { ...who, instanceId: item.key, ...settings } : { ...who, key: item.key, ...settings }, index: world.items.indexOf(item), key: null };
     },
@@ -199,8 +197,8 @@ function setup(items: Item[], options: { seen?: Record<string, SeenSize>; handle
         return true;
       }
       if (world.refusePut) return false;
-      const { mode, opacity, hideFromCapture, rect, legacy, locked, z, scale } = state.item;
-      const settings = { mode, opacity, hideFromCapture, rect: { ...rect }, ...(legacy ? { legacy: { ...legacy } } : {}), ...(scale === undefined ? {} : { scale }) };
+      const { mode, opacity, rect, legacy, locked, z, scale } = state.item;
+      const settings = { mode, opacity, rect: { ...rect }, ...(legacy ? { legacy: { ...legacy } } : {}), ...(scale === undefined ? {} : { scale }) };
       if (item) {
         delete item.legacy;
         delete item.scale;
@@ -1673,18 +1671,18 @@ describe("several frames at once", () => {
     expect(layout.view().canUndo).toBe(false);
   });
 
-  it("sets Show, Opacity and Hide from capture on several as one step", () => {
+  it("sets Show and Opacity on several as one step", () => {
     const items = three();
     items[1]!.opacity = 75;
     const { layout, world } = setup(items, { seen: SEEN });
     layout.open("elden");
     const ids = layout.view().items.map((item) => item.id);
     layout.handle({ type: "set", ids, change: { opacity: 25 } }, true);
-    layout.handle({ type: "set", ids: ids.slice(0, 2), change: { hideFromCapture: true, mode: "toggle" } }, true);
-    expect(layout.view().items.map((item) => [item.opacity, item.hideFromCapture, item.mode])).toEqual([
-      [25, true, "toggle"],
-      [25, true, "toggle"],
-      [25, false, "always"],
+    layout.handle({ type: "set", ids: ids.slice(0, 2), change: { mode: "toggle" } }, true);
+    expect(layout.view().items.map((item) => [item.opacity, item.mode])).toEqual([
+      [25, "toggle"],
+      [25, "toggle"],
+      [25, "always"],
     ]);
     layout.handle({ type: "undo" }, true);
     layout.handle({ type: "undo" }, true);
@@ -1783,6 +1781,17 @@ describe("copying a setup to a game", () => {
     expect(world.copies).toEqual([{ from: "elden", to: "valheim", mode: "replace" }]);
     expect(layout.view().copied).toEqual({ gameId: "valheim", text: "Copied to Valheim" });
     expect(layout.view().notice).toBeNull();
+  });
+
+  it("copies only the frames a frame's menu names, and the whole setup without names", () => {
+    const { layout, world } = setup([clock("a", "elden"), clock("b", "elden", at(0.4, 0.4, 0.2, 0.2)), clock("c", "elden", at(0.7, 0.1, 0.2, 0.2))]);
+    layout.open("elden");
+    const [, second, third] = layout.view().items;
+    layout.handle({ type: "copy-setup", to: "valheim", mode: "add", ids: [second!.id, third!.id, "gone"] }, true);
+    const named = (key: string) => expect.objectContaining({ kind: "overlay", subject: expect.objectContaining({ key }) });
+    expect(world.copies[0]!.only).toEqual([named("b"), named("c")]);
+    layout.handle({ type: "copy-setup", to: "valheim", mode: "add" }, true);
+    expect(world.copies[1]!.only).toBeUndefined();
   });
 
   it("passes the mode on", () => {

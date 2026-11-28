@@ -813,7 +813,7 @@ test("Copy to lists the other games, copies right away to one without frames, as
     const shown = await state(page);
     expect(shown.items.map((item) => item.id.split("\n").at(-1))).toEqual(["shared", "extra"]);
     // Place and settings came along.
-    expect(shown.items[0]).toMatchObject({ mode: "toggle", opacity: 50, hideFromCapture: true, rect: { h: "right", v: "bottom", x: 0.05, y: 0.1, width: 0.25, height: 0.2 } });
+    expect(shown.items[0]).toMatchObject({ mode: "toggle", opacity: 50, rect: { h: "right", v: "bottom", x: 0.05, y: 0.1, width: 0.25, height: 0.2 } });
 
     // Satisfactory has two: a dialog asks. Cancel changes nothing.
     await page.getByRole("combobox", { name: "Overlay for", exact: true }).click();
@@ -853,6 +853,25 @@ test("Copy to lists the other games, copies right away to one without frames, as
   expect(ids("valheim")).toEqual(["shared", "extra"]);
   expect(ids("satisfactory")).toEqual(["shared", "extra"]);
   expect(ids(GAME)).toEqual(["own", "shared", "extra"]);
+});
+
+test("Copy to in a frame's menu copies only that frame", async () => {
+  const userData = await newUserData();
+  await seedCopy(userData);
+  const { app, page } = await launch(userData, [MODULES], { seed: false });
+  try {
+    await overlayPage(app, page, GAME);
+    await expect.poll(async () => (await state(page))?.items.length).toBe(3);
+    const shared = (await state(page)).items.find((item) => item.id.split("\n").at(-1) === "shared")!;
+    const layer = layerOf(app);
+    await layer.getByTestId(`layout-item-${shared.id}`).click({ button: "right" });
+    await layer.getByTestId("layout-menu-copy").click();
+    await layer.getByTestId("layout-menu-copy-valheim").click();
+    await expect(page.getByTestId("layout-copied")).toContainText("Copied to Valheim");
+    expect(await keysOf(page, "valheim")).toEqual(["shared"]);
+  } finally {
+    await app.close();
+  }
 });
 
 test("Copy to is off with a reason while the setup is empty", async () => {

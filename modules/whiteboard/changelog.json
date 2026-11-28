@@ -1,5 +1,12 @@
 [
   {
+    "version": "0.3.103",
+    "date": "2026-11-29",
+    "notes": [
+      "Small fixes."
+    ]
+  },
+  {
     "version": "0.3.102",
     "date": "2026-11-28",
     "notes": [
@@ -632,13 +639,6 @@
     "date": "2026-11-03",
     "notes": [
       "Small fixes."
-    ]
-  },
-  {
-    "version": "0.3.13",
-    "date": "2026-11-02",
-    "notes": [
-      "Loads a little lighter: the app keeps only the Latin letters of its fonts."
     ]
   }
 ]

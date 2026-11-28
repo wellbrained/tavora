@@ -273,7 +273,7 @@ export function hostActionTable(c: HostChecks) {
     "set-overlays-stay": { enabled: bool },
     /** Settings > Overlays: which side of the Overlay page the sidebar sits on. */
     "set-overlay-sidebar": { side: oneOf("left", "right") },
-    /** Changes what the user set for one game overlay (mode, opacity, Hide from capture), in one setup or in every setup that has it. */
+    /** Changes what the user set for one game overlay (mode, opacity), in one setup or in every setup that has it. */
     "set-game-overlay": {
       setup: optional(setup),
       owner: c.ownerId,
@@ -282,15 +282,13 @@ export function hostActionTable(c: HostChecks) {
       key: matching(/^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/),
       mode: optional(oneOf("always", "toggle")),
       opacity: optional(check<100 | 75 | 50 | 25>((value) => value === 100 || value === 75 || value === 50 || value === 25)),
-      hideFromCapture: optional(bool),
     },
-    /** Changes the live view of a panel in game (mode, opacity, Hide from capture). */
+    /** Changes the live view of a panel in game (mode, opacity). */
     "set-panel-view": {
       setup: optional(setup),
       instanceId: c.uuid,
       mode: optional(oneOf("always", "toggle")),
       opacity: optional(check<100 | 75 | 50 | 25>((value) => value === 100 || value === 75 || value === 50 || value === 25)),
-      hideFromCapture: optional(bool),
     },
     /** Removes one game overlay from one setup, or from every setup (and then its key). */
     "remove-game-overlay": { setup: optional(setup), owner: c.ownerId, moduleId: c.moduleId, workspaceId: c.workspaceId, key: matching(/^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/) },

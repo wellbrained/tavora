@@ -1,5 +1,12 @@
 [
   {
+    "version": "0.1.130",
+    "date": "2026-11-29",
+    "notes": [
+      "Small fixes."
+    ]
+  },
+  {
     "version": "0.1.129",
     "date": "2026-11-28",
     "notes": [
@@ -633,13 +640,6 @@
     "date": "2026-11-13",
     "notes": [
       "Lists has a new example: things you drag onto slots, with a swap and dragging off to empty a slot."
-    ]
-  },
-  {
-    "version": "0.1.40",
-    "date": "2026-11-13",
-    "notes": [
-      "The Item cards specimen shows icons before some of the stats, plain and in a skin."
     ]
   }
 ]

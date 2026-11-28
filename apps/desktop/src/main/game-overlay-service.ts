@@ -97,7 +97,6 @@ export interface LayoutItemInfo {
   scope: OverlayScope;
   mode: "always" | "toggle";
   opacity: Opacity;
-  hideFromCapture: boolean;
   rect: AnchoredRect;
   /** Lock position, and the place in the setup's stacking order (null: never arranged). */
   locked: boolean;
@@ -144,8 +143,8 @@ export interface LayoutSource {
   move(ref: LayoutItemRef, from: string, to: string): AddResult | "missing";
   /** `scale`: the new scale of a frame that follows its content; left out, it stays. */
   setRect(setupId: string, ref: LayoutItemRef, rect: AnchoredRect, scale?: number): boolean;
-  /** Copies the items of a setup into a game's setup, replacing what it has or adding to it; see GameOverlayStore.copySetup. */
-  copy(from: string, to: string, mode: "replace" | "add"): CopyOutcome | null;
+  /** Copies the items of a setup (with `only`, those) into a game's setup, replacing what it has or adding to it; see GameOverlayStore.copySetup. */
+  copy(from: string, to: string, mode: "replace" | "add", only?: readonly LayoutItemRef[]): CopyOutcome | null;
   /** The size a new item of this kind starts with in a window of this size (Reset size), in units of the window's height. */
   startSize(ref: LayoutItemRef, window: { width: number; height: number }): { width: number; height: number };
   setOverlay(setupId: string, subject: GameOverlaySubject, change: GameOverlayChange): void;
@@ -562,7 +561,7 @@ export class GameOverlays {
     if (this.hasPanel(instanceId)) this.lookSoon();
   }
 
-  /** The live view's mode, opacity and Hide from capture of a panel, in one setup (or in every setup that has it). */
+  /** The live view's mode and opacity of a panel, in one setup (or in every setup that has it). */
   updatePanelView(instanceId: string, change: InGamePanelChange, setupId?: string): void {
     if (this.store.updatePanelView(instanceId, change, setupId)) this.tick();
     this.options.changed();
@@ -1258,7 +1257,7 @@ export class GameOverlays {
         if (done) this.tick();
         return done;
       },
-      copy: (from, to, mode) => this.copySetup(from, to, mode),
+      copy: (from, to, mode, only) => this.copySetup(from, to, mode, only),
       startSize: (ref, window) => {
         const area = { x: 0, y: 0, ...window };
         // The same lookups as when the item was made: an overlay's size from its module, a panel's from its viewport.
@@ -1360,9 +1359,9 @@ export class GameOverlays {
   }
 
   /** Copy to… on the Overlay page: a setup's items go into a game's setup (GameOverlayStore.copySetup). */
-  private copySetup(from: string, to: string, mode: "replace" | "add"): CopyOutcome | null {
+  private copySetup(from: string, to: string, mode: "replace" | "add", only?: readonly LayoutItemRef[]): CopyOutcome | null {
     // The same test as prune: a panel whose type doesn't allow being shown in game can't be shown there.
-    const outcome = this.store.copySetup(from, to, mode, (item) => !("instanceId" in item) || this.options.panels === undefined || this.options.panels.info(item.instanceId, item.workspaceId)?.allowed === true);
+    const outcome = this.store.copySetup(from, to, mode, (item) => !("instanceId" in item) || this.options.panels === undefined || this.options.panels.info(item.instanceId, item.workspaceId)?.allowed === true, only);
     if (!outcome) return null;
     // What a replace took out and is in no setup any more loses its key, as when the user removes it.
     for (const overlay of outcome.removed.overlays) if (!this.store.find(overlay)) this.releaseOverlay(overlay);
@@ -1453,7 +1452,6 @@ export class GameOverlays {
         scope: this.options.workspaces.scopeOf(overlay.workspaceId),
         mode: overlay.mode,
         opacity: overlay.opacity,
-        hideFromCapture: overlay.hideFromCapture,
         rect: overlay.rect,
         locked: overlay.locked === true,
         z: overlay.z ?? null,
@@ -1476,7 +1474,6 @@ export class GameOverlays {
         scope: this.options.workspaces.scopeOf(panel.workspaceId),
         mode: panel.mode,
         opacity: panel.opacity,
-        hideFromCapture: panel.hideFromCapture,
         rect: panel.rect,
         locked: panel.locked === true,
         z: panel.z ?? null,

@@ -1,9 +1,9 @@
 <script setup lang="ts">
 // The Overlay page's Settings panel: what the user sets for the selected frame itself (when it shows: always or with a
-// key, how see-through it is, Hide from capture) and Move to… another setup. What the item is (its name, its look) is the
+// key, how see-through it is) and Move to… another setup. What the item is (its name, its look) is the
 // module's own, behind the gear; Reset position, Reset size and Remove are on the frame's toolbar. It is sized to its
 // content; a short hint shows while nothing is selected. With several frames selected it says how many and has the settings
-// that apply to all of them (Show, Opacity, Hide from capture); one that differs between them shows as Mixed. Each change
+// that apply to all of them (Show, Opacity); one that differs between them shows as Mixed. Each change
 // goes through the Overlay page, so it is one undo step for all.
 import { computed } from "vue";
 import { ChevronDown } from "@lucide/vue";
@@ -13,7 +13,6 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { Kbd } from "@tavora/official-ui/components/ui/kbd";
 import { SegmentedControl } from "@tavora/official-ui/components/ui/segmented-control";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@tavora/official-ui/components/ui/select";
-import { Switch } from "@tavora/official-ui/components/ui/switch";
 import { hotkeyKeys } from "../../../shared/hotkey-keys";
 import type { LayoutItemView } from "../../../shared/layout-view";
 import type { LayoutItemChange } from "../../../shared/layout-view";
@@ -49,9 +48,6 @@ const modes = computed(() => [
   { value: "toggle" as const, label: t("overlays.mode.toggle") },
 ]);
 const mode = computed(() => shared((one) => one.mode));
-const capture = computed(() => shared((one) => one.hideFromCapture));
-/** Only panels selected: the hint says it covers the whole panel in the in-game layer too. */
-const panelsOnly = computed(() => props.items.every((one) => one.kind === "panel"));
 const opacity = computed({
   get: () => {
     const value = shared((one) => one.opacity);
@@ -103,14 +99,6 @@ const opacity = computed({
           </SelectContent>
         </Select>
         <span v-if="opacity === MIXED" class="text-muted-foreground text-xs" data-testid="layout-opacity-mixed">{{ t("overlays.layout.mixed") }}</span>
-      </div>
-      <div class="flex flex-col gap-1.5">
-        <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
-          <span class="text-muted-foreground w-28 flex-none text-sm">{{ t("overlays.capture.label") }}</span>
-          <Switch :model-value="capture === true" :aria-label="t('overlays.capture.label')" data-testid="layout-capture" @update:model-value="change({ hideFromCapture: $event })" />
-          <span v-if="capture === null" class="text-muted-foreground text-xs" data-testid="layout-capture-mixed">{{ t("overlays.layout.mixed") }}</span>
-        </div>
-        <p class="text-muted-foreground text-xs" data-testid="layout-capture-hint">{{ t(panelsOnly ? "overlays.capture.panelHint" : "overlays.capture.hint") }}</p>
       </div>
       <div v-if="item && item.moveTargets.length" class="border-t pt-3">
         <DropdownMenu>

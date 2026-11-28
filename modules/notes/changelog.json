@@ -1,5 +1,12 @@
 [
   {
+    "version": "0.6.98",
+    "date": "2026-11-29",
+    "notes": [
+      "Small fixes."
+    ]
+  },
+  {
     "version": "0.6.97",
     "date": "2026-11-28",
     "notes": [
@@ -637,13 +644,6 @@
     "date": "2026-11-02",
     "notes": [
       "Lists, dialogs and settings pages move smoothly."
-    ]
-  },
-  {
-    "version": "0.6.8",
-    "date": "2026-11-02",
-    "notes": [
-      "Small fades and menus follow the shared timing."
     ]
   }
 ]

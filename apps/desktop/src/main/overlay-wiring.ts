@@ -7,6 +7,7 @@ import { readFile, stat } from "node:fs/promises";
 import path from "node:path";
 import { isVoicePaused } from "../shared/discord-voice";
 import { translate, type Language } from "../shared/i18n";
+import { previewScreen } from "../shared/layout-preview";
 import { HOST_SCHEME } from "./assets";
 import type { TavoraTheme } from "@tavora/sdk/protocol";
 import { electronLayerPlatform } from "./game-layer-electron";
@@ -168,7 +169,7 @@ function overlayLayout(wiring: OverlayWiring, gameOverlays: GameOverlays): Overl
     source: gameOverlays.layout,
     pictures,
     workspaces: wiring.workspaces,
-    screen: () => screen.getPrimaryDisplay().workArea,
+    screen: () => previewScreen(screen.getPrimaryDisplay()),
     // The monitors in their own pixels (DIPs times the scale), the main one first: only their shapes are used, for "Preview as".
     monitors: () => {
       const main = screen.getPrimaryDisplay().id;

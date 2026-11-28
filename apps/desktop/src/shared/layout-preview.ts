@@ -33,6 +33,14 @@ const NAMED: readonly [number, number][] = [
   [9, 16],
 ];
 
+/**
+ * The area of a screen the canvas takes its shape from: the whole screen, as games and Everywhere's items use it. The work
+ * area leaves out the taskbar, which showed a 16:9 screen as "1.84:1".
+ */
+export function previewScreen<T>(display: { bounds: T; workArea: T }): T {
+  return display.bounds;
+}
+
 /** A shape's name: "16:9" for the usual ones (a hair off counts, like 3440x1440 for 21:9), else "2.40:1". */
 export function ratioLabel(width: number, height: number): string {
   const aspect = width / height;

@@ -34,7 +34,8 @@ const row = (id: FrameActionId): FrameAction => actions.value[id];
 const shown = (id: FrameActionId) => offered(id, selection.value);
 
 /** Copy to… games with frames of their own ask what to do: both ways are rows, Replace is the one to be careful with. */
-const copy = (to: string, mode: "replace" | "add") => send({ type: "copy-setup", to, mode });
+// Only the frames the menu is for go; Copy to above the canvas copies the whole setup.
+const copy = (to: string, mode: "replace" | "add") => send({ type: "copy-setup", to, mode, ids: props.items.map((item) => item.id) });
 </script>
 
 <template>
@@ -55,7 +56,7 @@ const copy = (to: string, mode: "replace" | "add") => send({ type: "copy-setup",
         <Copy />
         <span class="min-w-0 flex-1 truncate">{{ t("overlays.copy.button") }}</span>
       </ContextMenuSubTrigger>
-      <ContextMenuSubContent class="max-h-80 max-w-72 min-w-52" data-testid="layout-menu-copy-list">
+      <ContextMenuSubContent class="max-h-[min(20rem,var(--reka-context-menu-content-available-height))] max-w-72 min-w-52" data-testid="layout-menu-copy-list">
         <template v-for="game in copyTargets" :key="game.id">
           <!-- A game without frames takes the copy at once; one with frames asks how, in a submenu. -->
           <ContextMenuItem v-if="game.frames === 0" :data-testid="`layout-menu-copy-${game.id}`" @select="copy(game.id, 'replace')">

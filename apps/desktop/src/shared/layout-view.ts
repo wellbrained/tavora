@@ -43,7 +43,6 @@ export interface LayoutItemView {
   scale: number;
   mode: "always" | "toggle";
   opacity: 100 | 75 | 50 | 25;
-  hideFromCapture: boolean;
   hotkey: { accelerator: string; taken: boolean } | null;
   /** Its page is drawn live on the canvas; without, the canvas shows a box with the name. */
   live: boolean;
@@ -167,7 +166,6 @@ export interface PlacedRect {
 export interface LayoutItemChange {
   mode?: "always" | "toggle";
   opacity?: 100 | 75 | 50 | 25;
-  hideFromCapture?: boolean;
 }
 
 /** A message about one item (`id`) or several (`ids`, one undo step for all). */
@@ -183,8 +181,11 @@ export type LayoutMessage =
   | { type: "grid"; grid: GridSetting }
   /** Preview the canvas in another shape (one of `preview.options`), for this setup. */
   | { type: "preview"; choice: string }
-  /** Copy the frames of the setup shown into a game's setup: `replace` puts them where its own were, `add` after them. */
-  | { type: "copy-setup"; to: string; mode: "replace" | "add" }
+  /**
+   * Copy frames of the setup shown into a game's setup: `replace` puts them where its own were, `add` after them.
+   * `ids`: only these (a frame's menu and toolbar); without it, every frame of the setup (Copy to above the canvas).
+   */
+  | { type: "copy-setup"; to: string; mode: "replace" | "add"; ids?: string[] }
   /** One item selected (null: none), or exactly these. */
   | { type: "select"; id: string | null }
   | { type: "select"; ids: string[] }
@@ -219,7 +220,7 @@ export type LayoutMessage =
   | ({ locked: boolean } & OneOrMany<"lock">)
   /** The toolbar setting: show or hide it, and/or which actions it holds (a preference, not an undo step). */
   | { type: "toolbar"; show?: boolean; buttons?: string[] }
-  /** The Settings box: Show, Opacity and Hide from capture for the selected items, as one undo step. */
+  /** The Settings box: Show and Opacity for the selected items, as one undo step. */
   | { type: "set"; ids: string[]; change: LayoutItemChange }
   /** The toolbar's Settings: the settings of what the item shows (its panel, until a module can be asked for more). */
   | { type: "settings"; id: string }
@@ -275,10 +276,6 @@ function parseChange(value: unknown): LayoutItemChange | null {
     if (value.opacity !== 100 && value.opacity !== 75 && value.opacity !== 50 && value.opacity !== 25) return null;
     change.opacity = value.opacity;
   }
-  if (value.hideFromCapture !== undefined) {
-    if (typeof value.hideFromCapture !== "boolean") return null;
-    change.hideFromCapture = value.hideFromCapture;
-  }
   return Object.keys(change).length ? change : null;
 }
 
@@ -298,8 +295,13 @@ export function parseLayoutMessage(raw: unknown): LayoutMessage | null {
       return isGridSetting(raw.grid) ? { type: "grid", grid: raw.grid } : null;
     case "preview":
       return text(raw.choice, 64) ? { type: "preview", choice: raw.choice } : null;
-    case "copy-setup":
-      return text(raw.to, 128) && (raw.mode === "replace" || raw.mode === "add") ? { type: "copy-setup", to: raw.to, mode: raw.mode } : null;
+    case "copy-setup": {
+      if (!text(raw.to, 128) || (raw.mode !== "replace" && raw.mode !== "add")) return null;
+      if (raw.ids === undefined) return { type: "copy-setup", to: raw.to, mode: raw.mode };
+      // A bad or empty list is refused: it must never turn into a copy of the whole setup.
+      const ids = parseIds(raw.ids);
+      return ids?.length ? { type: "copy-setup", to: raw.to, mode: raw.mode, ids } : null;
+    }
     case "select": {
       if (raw.ids !== undefined) {
         const ids = parseIds(raw.ids);

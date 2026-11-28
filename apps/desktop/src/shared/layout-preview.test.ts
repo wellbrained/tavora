@@ -1,5 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { previewAspect, ratioLabel } from "./layout-preview";
+import { previewAspect, previewScreen, ratioLabel } from "./layout-preview";
+
+describe("previewScreen", () => {
+  it("takes the whole screen, so a taskbar doesn't turn 16:9 into another shape", () => {
+    const display = { bounds: { x: 0, y: 0, width: 2560, height: 1440 }, workArea: { x: 0, y: 0, width: 2560, height: 1392 } };
+    const { width, height } = previewScreen(display);
+    expect(ratioLabel(width, height)).toBe("16:9");
+    expect(ratioLabel(display.workArea.width, display.workArea.height)).toBe("1.84:1");
+  });
+});
 
 describe("ratioLabel", () => {
   it("names the usual shapes, a hair off included", () => {
