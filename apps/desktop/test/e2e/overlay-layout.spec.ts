@@ -53,7 +53,7 @@ test("The old file moves to setups once, each setup keeps its own place and opac
     expect(general.placed.x).toBe(39);
 
     const choose = async (setupId: string) => {
-      await page.getByRole("button", { name: "Overlay for", exact: true }).click();
+      await page.getByRole("combobox", { name: "Overlay for", exact: true }).click();
       await page.getByTestId(`layout-game-option-${setupId}`).click();
       await expect.poll(async () => (await state(page)).gameId).toBe(setupId);
     };
@@ -293,7 +293,7 @@ test("The page opens on Everywhere, lists every panel with the reason one can't 
 
     // The game gets its setup the way a user adds it (the rail's Add overlay); the dropdown then lists it, and the panel can be added there.
     await page.evaluate((workspaceId) => (window as unknown as Host).tavoraHost.act({ type: "add-game-overlay", workspaceId }), GAME);
-    await page.getByRole("button", { name: "Overlay for", exact: true }).click();
+    await page.getByRole("combobox", { name: "Overlay for", exact: true }).click();
     await page.getByTestId(`layout-game-option-${GAME}`).click();
     await expect.poll(async () => (await state(page)).gameId).toBe(GAME);
     await row(page, todos.id).getByRole("button").first().click();
@@ -558,7 +558,7 @@ for (const mode of [
       await shot(page, `01-all-games-picture-${mode.name}`);
 
       // Everywhere has none yet: a quiet hint says how to add one.
-      await page.getByRole("button", { name: en ? "Overlay for" : "Overlay für", exact: true }).click();
+      await page.getByRole("combobox", { name: en ? "Overlay for" : "Overlay für", exact: true }).click();
       await page.getByTestId("layout-game-option-$everywhere").click();
       await expect.poll(async () => (await state(page)).gameId).toBe("$everywhere");
       await expect(page.getByTestId("layout-picture")).toHaveCount(0);
@@ -568,7 +568,7 @@ for (const mode of [
       await shot(page, `02-hint-everywhere-${mode.name}`);
 
       // Back to All games, then Preview as.
-      await page.getByRole("button", { name: en ? "Overlay for" : "Overlay für", exact: true }).click();
+      await page.getByRole("combobox", { name: en ? "Overlay for" : "Overlay für", exact: true }).click();
       await page.getByTestId("layout-game-option-$all").click();
       await expect.poll(async () => (await state(page)).gameId).toBe("$all");
       const before = (await state(page)).items.map((item) => item.rect);
@@ -602,11 +602,11 @@ for (const mode of [
       expect((await state(page)).items.map((item) => item.rect)).toEqual(before);
 
       // The choice is kept for the setup while the app runs; the other setup still has its own.
-      await page.getByRole("button", { name: en ? "Overlay for" : "Overlay für", exact: true }).click();
+      await page.getByRole("combobox", { name: en ? "Overlay for" : "Overlay für", exact: true }).click();
       await page.getByTestId("layout-game-option-$everywhere").click();
       await expect.poll(async () => (await state(page)).gameId).toBe("$everywhere");
       expect((await state(page)).preview.choice).toBe("default");
-      await page.getByRole("button", { name: en ? "Overlay for" : "Overlay für", exact: true }).click();
+      await page.getByRole("combobox", { name: en ? "Overlay for" : "Overlay für", exact: true }).click();
       await page.getByTestId("layout-game-option-$all").click();
       await expect.poll(async () => (await state(page)).preview.choice).toBe("32:9");
 
@@ -776,7 +776,7 @@ async function seedCopy(userData: string) {
 }
 
 const keysOf = async (page: Page, setup: string) => {
-  await page.getByRole("button", { name: "Overlay for", exact: true }).click();
+  await page.getByRole("combobox", { name: "Overlay for", exact: true }).click();
   await page.getByTestId(`layout-game-option-${setup}`).click();
   await expect.poll(async () => (await state(page)).gameId).toBe(setup);
   return (await state(page)).items.map((item) => item.id.split("\n").at(-1));
@@ -810,7 +810,7 @@ test("Copy to lists the other games, copies right away to one without frames, as
     expect(shown.items[0]).toMatchObject({ mode: "toggle", opacity: 50, hideFromCapture: true, rect: { h: "right", v: "bottom", x: 0.05, y: 0.1, width: 0.25, height: 0.2 } });
 
     // Satisfactory has two: a dialog asks. Cancel changes nothing.
-    await page.getByRole("button", { name: "Overlay for", exact: true }).click();
+    await page.getByRole("combobox", { name: "Overlay for", exact: true }).click();
     await page.getByTestId(`layout-game-option-${GAME}`).click();
     await expect.poll(async () => (await state(page)).gameId).toBe(GAME);
     await page.getByTestId("layout-copy").click();
@@ -822,7 +822,7 @@ test("Copy to lists the other games, copies right away to one without frames, as
     expect(await keysOf(page, "satisfactory")).toEqual(["mine", "other"]);
 
     // Add to them: its own stay, the copies come after.
-    await page.getByRole("button", { name: "Overlay for", exact: true }).click();
+    await page.getByRole("combobox", { name: "Overlay for", exact: true }).click();
     await page.getByTestId(`layout-game-option-${GAME}`).click();
     await expect.poll(async () => (await state(page)).gameId).toBe(GAME);
     await page.getByTestId("layout-copy").click();
@@ -832,7 +832,7 @@ test("Copy to lists the other games, copies right away to one without frames, as
     expect(await keysOf(page, "satisfactory")).toEqual(["mine", "other", "shared", "extra"]);
 
     // Replace them: only the copies are left.
-    await page.getByRole("button", { name: "Overlay for", exact: true }).click();
+    await page.getByRole("combobox", { name: "Overlay for", exact: true }).click();
     await page.getByTestId(`layout-game-option-${GAME}`).click();
     await page.getByTestId("layout-copy").click();
     await page.getByTestId("layout-copy-option-satisfactory").click();

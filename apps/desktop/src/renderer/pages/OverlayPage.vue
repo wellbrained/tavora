@@ -5,13 +5,15 @@
 // (main/overlay-canvas.ts); this page only tells the main process where the canvas is.
 import { Camera, Image as ImageIcon, Layers, Redo2, Trash2, Undo2 } from "@lucide/vue";
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
-import { Button } from "@tavora/official-ui/components/ui/button";
+import { Button, DIP_PRESS } from "@tavora/official-ui/components/ui/button";
 import { Notice } from "@tavora/official-ui/components/ui/notice";
 import { Picker } from "@tavora/official-ui/components/ui/picker";
 import { SegmentedControl } from "@tavora/official-ui/components/ui/segmented-control";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@tavora/official-ui/components/ui/select";
 import { Toolbar } from "@tavora/official-ui/components/ui/toolbar";
+import { Tooltip, useTooltip } from "@tavora/official-ui/components/tooltip";
 import { GRID_SETTINGS, type GridSetting } from "../../shared/layout-math";
-import { LAYOUT_ALL_GAMES } from "../../shared/layout-view";
+import { LAYOUT_ALL_GAMES, LAYOUT_EVERYWHERE } from "../../shared/layout-view";
 import { act, deleteWithUndo, state } from "../host";
 import { t } from "../i18n";
 import HeaderTools from "../components/workspace/HeaderTools.vue";
@@ -119,12 +121,28 @@ onBeforeUnmount(() => {
 // The canvas moves when its size does, and the first view brings it.
 watch([size, () => view.value?.gameId], () => requestAnimationFrame(report), { flush: "post" });
 
-const isGame = computed(() => !!view.value && view.value.gameId !== "$everywhere" && view.value.gameId !== "$all");
+const isGame = computed(() => !!view.value && view.value.gameId !== LAYOUT_EVERYWHERE && view.value.gameId !== LAYOUT_ALL_GAMES);
 const setup = computed({
   get: () => view.value?.gameId ?? "",
   set: (value: string) => send({ type: "game", gameId: value }),
 });
-const setupOptions = computed(() => (view.value?.games ?? []).map((item) => ({ value: item.id, label: item.name })));
+/** The setups as the list shows them: Everywhere and All games say what they are for under their name, a game in a tooltip. */
+const setupOptions = computed(() =>
+  (view.value?.games ?? []).map((item) => ({
+    value: item.id,
+    label: item.name,
+    description: item.id === LAYOUT_EVERYWHERE ? t("overlays.layout.setup.everywhere") : item.id === LAYOUT_ALL_GAMES ? t("overlays.layout.setup.all") : undefined,
+  })),
+);
+const setupTip = useTooltip<string>({ side: "right" });
+/** The setup Select's button, in the look of the secondary Button the Pickers beside it use (chevron at full strength). */
+const setupLook = [
+  "bg-secondary text-secondary-foreground max-w-56 min-w-44 border-0 font-medium shadow-[inset_0_1px_0_color-mix(in_srgb,white_5%,transparent)]",
+  "dark:bg-secondary hover:bg-[color-mix(in_srgb,var(--foreground)_10%,var(--secondary))] dark:hover:bg-[color-mix(in_srgb,var(--foreground)_10%,var(--secondary))]",
+  "pr-(--pill-px-icon) [--pill-border:0px] [--pill-icon:--spacing(4)] [--pill-pad-icon:--spacing(2.5)]",
+  "[&>svg]:opacity-100 [&_svg:not([class*='text-'])]:text-secondary-foreground",
+  DIP_PRESS,
+];
 const setupName = computed(() => view.value?.games.find((item) => item.id === view.value?.gameId)?.name ?? "");
 const selected = computed(() => selectedItems(view.value));
 
@@ -188,7 +206,35 @@ const stayDetails = computed<Record<string, string>>(() => ({ stay: t("overlays.
           <div class="flex items-center gap-1">
             <label class="flex items-center gap-2 text-sm">
               <span class="text-muted-foreground">{{ t("overlays.layout.setup") }}</span>
-              <Picker v-model="setup" :options="setupOptions" :label="t('overlays.layout.setup')" testid="layout-game" />
+              <!-- A Select for its description rows, dressed like the Pickers beside it. -->
+              <Select v-model="setup" @update:open="setupTip.hide()">
+                <SelectTrigger
+                  :class="setupLook"
+                  :aria-label="t('overlays.layout.setup')"
+                  data-testid="layout-game"
+                >
+                  <!-- Every name sits in the same cell, hidden but for the picked one, so the button keeps one width (as a Picker). -->
+                  <template #value>
+                    <span class="grid min-w-0">
+                      <span v-for="item in setupOptions" :key="item.value" class="invisible col-start-1 row-start-1 truncate" aria-hidden="true">{{ item.label }}</span>
+                      <SelectValue class="col-start-1 row-start-1" />
+                    </span>
+                  </template>
+                </SelectTrigger>
+                <SelectContent align="start" :side-offset="2" :collision-padding="8" class="shadow-elevation-3 max-w-80 rounded-lg" data-testid="layout-game-menu">
+                  <SelectItem
+                    v-for="item in setupOptions"
+                    :key="item.value"
+                    :value="item.value"
+                    :description="item.description"
+                    v-bind="item.description ? {} : setupTip.on(t('overlays.layout.setup.game', { game: item.label }))"
+                    :data-testid="`layout-game-option-${item.value}`"
+                  >
+                    {{ item.label }}
+                  </SelectItem>
+                </SelectContent>
+              </Select>
+              <Tooltip v-bind="setupTip.props" compact :description="setupTip.content ?? undefined" />
             </label>
             <!-- Only a game's own overlay can go; Everywhere and All games always exist. -->
             <Button v-if="isGame" variant="danger" size="icon-sm" :aria-label="t('overlays.layout.deleteSetup', { game: setupName })" :title="t('overlays.layout.deleteSetup', { game: setupName })" data-testid="layout-delete-setup" @click="deleteSetup"><Trash2 /></Button>
