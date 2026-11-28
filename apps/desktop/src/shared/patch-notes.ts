@@ -28,6 +28,22 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    version: "0.26.14",
+    date: "2026-11-29",
+    title: "Overlay and menu fixes",
+    notes: [
+      "Copy to in a frame's menu and toolbar works, and copies only the frames you picked.",
+      "Long menus scroll.",
+      "Undoing a copy no longer leaves a game with an empty overlay.",
+      "Preview as no longer counts the taskbar when it shows your screen's shape.",
+      "Hide from capture is gone: some anti-cheats don't like it.",
+    ],
+    prs: [
+      { number: 1071, title: "Four small overlay and menu fixes before 1.0" },
+    ],
+    tags: ["calculator", "clock-counter", "notes", "overlays", "pdf-viewer", "privacy", "system-monitor", "todos", "ui-kit", "website", "whiteboard"],
+  },
+  {
     version: "0.26.13",
     date: "2026-11-28",
     title: "Easier Sources list on the Overlay page",
