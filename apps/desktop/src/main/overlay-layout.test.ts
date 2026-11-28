@@ -1426,7 +1426,7 @@ describe("what a panel lists", () => {
   const counter = (over: Partial<SourcePanel> = {}) => panel("cc", "personal", { moduleId: "tavora.clock-counter", sources: things, ...over });
   const overlaps = (a: { x: number; y: number; width: number; height: number }, b: { x: number; y: number; width: number; height: number }) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
 
-  it("makes the panel a header over its things, in the panel's order", () => {
+  it("lists the panel's things one by one, in the panel's order", () => {
     const { layout } = setup([], { sources: [counter(), panel("notes", "elden")] });
     layout.open(LAYOUT_EVERYWHERE);
     const [header, notes] = layout.view().sources;

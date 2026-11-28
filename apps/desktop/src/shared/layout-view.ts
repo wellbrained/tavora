@@ -99,7 +99,7 @@ export interface LayoutSourceView {
   block: SourceBlock | null;
   /**
    * What the panel can show on its own, in the module's order (overlay.setSources); null when it never said. A panel with a
-   * list is a header only: its things are added one by one, the panel as a whole is not.
+   * list adds its things one by one, never the panel as a whole.
    */
   children: LayoutSourceChild[] | null;
 }

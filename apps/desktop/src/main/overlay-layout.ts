@@ -277,7 +277,7 @@ export class OverlayLayout<W extends LayoutWindow = LayoutWindow> {
 
   /**
    * Every panel of every workspace, with why it can't go into the setup shown (if it can't). A panel that listed its things
-   * (overlay.setSources) is a header over them: each is added on its own, the panel as a whole is not.
+   * (overlay.setSources) has them listed one by one: each is added on its own, the panel as a whole is not.
    */
   private sources(setupId: string, items: readonly LayoutItemInfo[], panels: readonly SourcePanel[]): LayoutSourceView[] {
     const inSetup = new Set(items.flatMap((info) => (info.ref.kind === "panel" ? [info.ref.instanceId] : [])));

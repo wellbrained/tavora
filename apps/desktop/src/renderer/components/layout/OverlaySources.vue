@@ -6,7 +6,7 @@
 // Panels that can't go in aren't listed. The list keeps its order, and adding from it doesn't move the rows under the
 // pointer. A search shows its matches from all workspaces in one list; when it finds nothing but names a panel that can't
 // be used, one quiet line says why. What is listed is worked out in source-list.ts.
-import { Check, Eye, EyeOff, Plus, Settings } from "@lucide/vue";
+import { Eye, EyeOff, Settings } from "@lucide/vue";
 import { computed, ref, useTemplateRef, watch, nextTick } from "vue";
 import { Button } from "@tavora/official-ui/components/ui/button";
 import { CountTo } from "@tavora/official-ui/components/ui/count-to";
@@ -56,7 +56,7 @@ const tagOf = (row: SourceRow) => (row.whole ? t("overlays.layout.panel") : row.
 const scroller = useTemplateRef<HTMLElement>("scroller");
 /** Room under the list, for when it is too short to scroll by what was added above it. */
 const room = ref(0);
-let anchor: { key: string; top: number; setup: string } | null = null;
+let anchor: { key: string; top: number; setup: string; until: number } | null = null;
 const rowElement = (key: string) => scroller.value?.querySelector(`[data-row="${CSS.escape(key)}"]`);
 
 function press(row: SourceRow, event: MouseEvent) {
@@ -64,7 +64,7 @@ function press(row: SourceRow, event: MouseEvent) {
   if (row.item) send({ type: "select", id: current.value?.selection === row.item ? null : row.item });
   else if (row.add && current.value) {
     const element = (event.currentTarget as Element).closest("[data-row]");
-    if (element) anchor = { key: row.key, top: element.getBoundingClientRect().top, setup: current.value.gameId };
+    if (element) anchor = { key: row.key, top: element.getBoundingClientRect().top, setup: current.value.gameId, until: performance.now() + 2000 };
     send({ type: "add-source", ...row.add });
   }
 }
@@ -74,7 +74,7 @@ watch(
   async () => {
     const held = anchor;
     if (!held) return;
-    if (current.value?.gameId !== held.setup) {
+    if (current.value?.gameId !== held.setup || performance.now() > held.until) {
       anchor = null;
       return;
     }
@@ -94,7 +94,10 @@ watch(
   },
   { flush: "post" },
 );
-watch([query, () => current.value?.gameId], () => (room.value = 0));
+watch([query, () => current.value?.gameId], () => {
+  room.value = 0;
+  anchor = null;
+});
 </script>
 
 <template>
@@ -142,12 +145,7 @@ watch([query, () => current.value?.gameId], () => (room.value = 0));
 
       <ul v-if="results.length" :class="['flex flex-col gap-1', addedShown.length && 'border-t pt-3']">
         <li v-for="row in results" :key="row.key" :data-row="row.key" :data-testid="`layout-source-${row.key}`">
-          <SourceItem :row="row" :selected="selected(row)" :tag="row.whole ? t('overlays.layout.panel') : null" :where="whereLine(row)" @press="press(row, $event)">
-            <template #trailing>
-              <Check v-if="row.item" class="text-primary size-4" aria-hidden="true" />
-              <Plus v-else class="size-4" aria-hidden="true" />
-            </template>
-          </SourceItem>
+          <SourceItem :row="row" :selected="selected(row)" :tag="row.whole ? t('overlays.layout.panel') : null" :where="whereLine(row)" listed @press="press(row, $event)" />
         </li>
       </ul>
 
@@ -158,12 +156,7 @@ watch([query, () => current.value?.gameId], () => (room.value = 0));
           <ul class="flex flex-col gap-1">
             <template v-for="entry in section.entries" :key="entry.key">
               <li v-if="entry.module === null" :data-row="entry.row.key" :data-testid="`layout-source-${entry.row.key}`">
-                <SourceItem :row="entry.row" :selected="selected(entry.row)" :tag="tagOf(entry.row)" @press="press(entry.row, $event)">
-                  <template #trailing>
-                    <Check v-if="entry.row.item" class="text-primary size-4" aria-hidden="true" />
-                    <Plus v-else class="size-4" aria-hidden="true" />
-                  </template>
-                </SourceItem>
+                <SourceItem :row="entry.row" :selected="selected(entry.row)" :tag="tagOf(entry.row)" listed @press="press(entry.row, $event)" />
               </li>
               <li v-else :data-testid="`layout-module-${entry.key}`">
                 <!-- Only a name: what can be added sits under it. -->
@@ -173,12 +166,7 @@ watch([query, () => current.value?.gameId], () => (room.value = 0));
                 </p>
                 <ul class="flex flex-col gap-1 pl-7" :aria-labelledby="`layout-module-name-${entry.key}`">
                   <li v-for="row in entry.rows" :key="row.key" :data-row="row.key" :data-testid="`layout-source-${row.key}`">
-                    <SourceItem :row="row" :selected="selected(row)" :tag="tagOf(row)" bare @press="press(row, $event)">
-                      <template #trailing>
-                        <Check v-if="row.item" class="text-primary size-4" aria-hidden="true" />
-                        <Plus v-else class="size-4" aria-hidden="true" />
-                      </template>
-                    </SourceItem>
+                    <SourceItem :row="row" :selected="selected(row)" :tag="tagOf(row)" bare listed @press="press(row, $event)" />
                   </li>
                 </ul>
               </li>
