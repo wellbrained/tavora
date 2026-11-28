@@ -3,14 +3,14 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
-// A divider in a tooltip runs edge to edge; an upright one (ZoomPane's zoom bar in a hover card) keeps its own size.
+// The kit's tooltip.css: a divider in a tooltip runs edge to edge; an upright one (ZoomPane's zoom bar in a hover card) keeps its own size.
 // jsdom doesn't apply all of tooltip.css, so this checks which elements its divider rules pick.
 
-const css = readFileSync(join(import.meta.dirname, "tooltip.css"), "utf8");
+const css = readFileSync(join(import.meta.dirname, "../../shared/src/components/tooltip/tooltip.css"), "utf8");
 
 /** The selector list of the first rule in tooltip.css that holds `text` (in its selector or its body). */
 function selectorOf(text: string): string {
-  const rule = css.split("}").find((part) => part.includes(text));
+  const rule = css.split("}").find((part: string) => part.includes(text));
   if (!rule) throw new Error(`No rule with ${text} in tooltip.css`);
   return rule.slice(0, rule.indexOf("{")).replace(/\/\*[\s\S]*?\*\//g, "").trim();
 }
