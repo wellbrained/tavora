@@ -2146,12 +2146,12 @@ export class Host {
         this.previews.show(subject);
       },
       "set-game-overlay": (action) => {
-        const { setup, owner, moduleId, workspaceId, key, mode, opacity, hideFromCapture } = action;
-        this.gameOverlays.update({ owner, moduleId, workspaceId, key }, { ...(mode ? { mode } : {}), ...(opacity ? { opacity } : {}), ...(hideFromCapture !== undefined ? { hideFromCapture } : {}) }, setup);
+        const { setup, owner, moduleId, workspaceId, key, mode, opacity } = action;
+        this.gameOverlays.update({ owner, moduleId, workspaceId, key }, { ...(mode ? { mode } : {}), ...(opacity ? { opacity } : {}) }, setup);
       },
       "set-panel-view": (action) => {
-        const { setup, instanceId, mode, opacity, hideFromCapture } = action;
-        this.gameOverlays.updatePanelView(instanceId, { ...(mode ? { mode } : {}), ...(opacity ? { opacity } : {}), ...(hideFromCapture !== undefined ? { hideFromCapture } : {}) }, setup);
+        const { setup, instanceId, mode, opacity } = action;
+        this.gameOverlays.updatePanelView(instanceId, { ...(mode ? { mode } : {}), ...(opacity ? { opacity } : {}) }, setup);
       },
       "remove-game-overlay": ({ setup, owner, moduleId, workspaceId, key }) => this.gameOverlays.remove({ owner, moduleId, workspaceId, key }, setup),
       "set-overlay-key": (action) => {

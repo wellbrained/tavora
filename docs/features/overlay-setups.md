@@ -4,7 +4,7 @@ Decided with the owner on 2026-10-27. Replaces the separate Overlay layout windo
 
 ## Setups
 
-An overlay setup is a saved overlay layout: which items show, where, and how each one is set (mode, opacity, hotkey, Hide from capture).
+An overlay setup is a saved overlay layout: which items show, where, and how each one is set (mode, opacity, hotkey).
 
 | Setup | Exists | Shows when |
 |---|---|---|
@@ -36,7 +36,7 @@ A page in the main window that works like a workspace (no entry on the rail; onl
 - Preview as, next to Grid: the canvas shows the game's window or this screen (with its ratio), 16:9, 16:10, 21:9, 32:9, or any connected monitor's shape. It is a preview only: positions are saved anchored to edges, so the choice never changes them. A drop in another shape is saved through the anchored rectangle. The choice is kept per setup until Tavora closes.
 - Sidebar, two stacked panels:
   - Sources, with search. "In this overlay" on top, then everything that can be added, one section per workspace (see Sources list under Details).
-  - Settings of the selected item (picked in the list or on the canvas), its name at the top right, sized to its content; Show (Always on / On a key, with a line saying what it does), Key, Opacity, Hide from capture (with a line saying what it does), then Move to; a short hint when nothing is selected. Reset position, Reset size and Remove are on the frame's toolbar.
+  - Settings of the selected item (picked in the list or on the canvas), its name at the top right, sized to its content; Show (Always on / On a key, with a line saying what it does), Key, Opacity, then Move to; a short hint when nothing is selected. Reset position, Reset size and Remove are on the frame's toolbar.
 
 ## Header
 

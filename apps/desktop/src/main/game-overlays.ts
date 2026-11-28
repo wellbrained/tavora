@@ -108,7 +108,7 @@ export interface ItemSettings {
   /** Its live view or page: always there, or with a key of its own. */
   mode: OverlayMode;
   opacity: Opacity;
-  /** Whether the window is hidden from screen capture (opt-in; off by default, as some anti-cheats flag it). */
+  /** Saved by older Tavora ("Hide from capture", since removed): read and written as it is, never applied. */
   hideFromCapture: boolean;
   rect: AnchoredRect;
   /** Lock position (Overlay page): the frame can't be moved or resized there; it can still be opened and removed. Absent: not locked. */
@@ -213,7 +213,7 @@ type GameOverlayFile = {
 };
 
 /** What the user can change on an existing overlay. */
-export type GameOverlayChange = Partial<Pick<GameOverlay, "mode" | "opacity" | "hideFromCapture" | "rect">>;
+export type GameOverlayChange = Partial<Pick<GameOverlay, "mode" | "opacity" | "rect">>;
 
 /** The most games whose window size is kept. */
 const MAX_SEEN = 200;
@@ -233,7 +233,7 @@ export const liveWindowId = (instanceId: string) => `live\n${instanceId}`;
 export const itemId = (item: GameOverlaySubject | { instanceId: string }) => ("instanceId" in item ? panelWindowId(item.instanceId) : overlayId(item));
 
 /** What the user can change on an in-game panel's live view. */
-export type InGamePanelChange = Partial<Pick<InGamePanel, "mode" | "opacity" | "hideFromCapture">>;
+export type InGamePanelChange = Partial<Pick<InGamePanel, "mode" | "opacity">>;
 
 /** The rule of the Live badge on a panel's tab: the panel is in the game, or its module has an overlay that shows over the game. */
 export const isLive = (panelInGame: boolean, moduleOverlays: number) => panelInGame || moduleOverlays > 0;
@@ -781,14 +781,17 @@ export class GameOverlayStore {
    * workspace's into another game, a panel that can't show over a game, `canShow` says), one the game's setup has
    * already (`add`) or one that does not fit the limit is left out and listed in `skipped`. A `replace` that has
    * nothing to put in changes nothing, so it never empties a setup. The game gets a setup of its own only when
-   * something goes into it. Null when there is nothing to copy from or the target is not a game.
+   * something goes into it. Null when there is nothing to copy from or the target is not a game. With `only`, just those
+   * items of the source are copied (and listed when left out); a `replace` still takes out everything the game had.
    */
-  copySetup(from: string, to: string, mode: "replace" | "add", canShow: (item: GameOverlay | InGamePanel) => boolean): CopyOutcome | null {
+  copySetup(from: string, to: string, mode: "replace" | "add", canShow: (item: GameOverlay | InGamePanel) => boolean, only?: readonly ItemRef[]): CopyOutcome | null {
     const source = this.setup(from);
     if (!source || !isGameSetup(to) || !validField(to) || from === to) return null;
     const skipped: CopyOutcome["skipped"] = [];
+    const picked = (item: GameOverlay | InGamePanel) =>
+      only === undefined || only.some((ref) => ("instanceId" in item ? ref.kind === "panel" && ref.instanceId === item.instanceId : ref.kind === "overlay" && sameOverlay(item, ref.subject)));
     const usable = <T extends GameOverlay | InGamePanel>(items: readonly T[]) =>
-      items.filter((item) => {
+      items.filter(picked).filter((item) => {
         const reason = !allowedIn(to, item.workspaceId, this.scopeOf(item.workspaceId)) ? "game-only" : !canShow(item) ? "not-in-game" : null;
         if (reason) skipped.push({ reason, workspaceId: item.workspaceId });
         return reason === null;
@@ -1054,9 +1057,8 @@ export class GameOverlayStore {
   }
 }
 
-/** Sets what a change has that is valid: the mode, an opacity Tavora offers, Hide from capture. */
+/** Sets what a change has that is valid: the mode, an opacity Tavora offers. */
 function applySettings(item: ItemSettings, change: InGamePanelChange): void {
   if (change.mode === "always" || change.mode === "toggle") item.mode = change.mode;
   if (change.opacity !== undefined && OPACITIES.includes(change.opacity)) item.opacity = change.opacity;
-  if (change.hideFromCapture !== undefined) item.hideFromCapture = change.hideFromCapture === true;
 }

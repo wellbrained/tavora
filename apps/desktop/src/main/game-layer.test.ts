@@ -173,7 +173,7 @@ describe("layerScene", () => {
     const scene = layerScene(input({ elden: { overlays: [clock] } }));
     expect(scene.layer).toBeNull();
     expect(scene.items).toHaveLength(1);
-    expect(scene.items[0]).toMatchObject({ id: overlayId(clock), kind: "overlay", setup: "elden", look: { mode: "off", zoom: 1, z: null, opacity: 100, hideFromCapture: false } });
+    expect(scene.items[0]).toMatchObject({ id: overlayId(clock), kind: "overlay", setup: "elden", look: { mode: "off", zoom: 1, z: null, opacity: 100 } });
     expect(scene.items[0]!.look!.rect.width).toBeGreaterThan(0);
   });
 
@@ -228,13 +228,6 @@ describe("layerScene", () => {
     expect(ids(layerScene(input({ elden: { panels: [todos] } }, { layer: open() })))).toEqual(["panel use", "live off"]);
     expect(ids(layerScene(input({ elden: { panels: [todos] } }, { layer: open({ mode: "arrange" }) })))).toEqual(["panel arrange", "live off"]);
     expect(layerScene(input({ elden: { panels: [todos] } }, { layer: open() })).items[0]).toMatchObject({ id: panelWindowId("p1"), instanceId: "p1", setup: "elden" });
-  });
-
-  it("hides a panel in the open layer from capture as its item says, the whole panel as well as its live view", () => {
-    const hidden = panel("p1", { hideFromCapture: true });
-    const items = layerScene(input({ elden: { panels: [hidden] } }, { layer: open() })).items;
-    expect(items).toMatchObject([{ kind: "panel", look: { hideFromCapture: true } }, { kind: "live", look: { hideFromCapture: true } }]);
-    expect(layerScene(input({ elden: { panels: [panel("p1")] } }, { layer: open() })).items[0]).toMatchObject({ kind: "panel", look: { hideFromCapture: false } });
   });
 
   it("passes on the handle of the game window in front", () => {

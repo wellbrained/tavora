@@ -95,13 +95,13 @@ describe("setups", () => {
     expect(store.add("poe2", subject())).toBe("added");
     expect(store.add("poe2", subject())).toBe("exists");
     expect(store.find(subject(), "poe2")).toMatchObject({ mode: "always", opacity: 100, hideFromCapture: false });
-    store.update(subject(), { mode: "toggle", opacity: 50, hideFromCapture: true, rect: at(0.5, 0.25, 0.1, 0.1) }, "poe2");
+    store.update(subject(), { mode: "toggle", opacity: 50, rect: at(0.5, 0.25, 0.1, 0.1) }, "poe2");
     store.markExclusiveHintShown();
     await store.save();
 
     const again = await loadStore(dir);
     expect(again.setupIds()).toEqual([EVERYWHERE, ALL_GAMES, "poe2"]);
-    expect(again.find(subject(), "poe2")).toEqual({ ...subject(), mode: "toggle", opacity: 50, hideFromCapture: true, rect: at(0.5, 0.25, 0.1, 0.1) });
+    expect(again.find(subject(), "poe2")).toEqual({ ...subject(), mode: "toggle", opacity: 50, hideFromCapture: false, rect: at(0.5, 0.25, 0.1, 0.1) });
     expect(again.exclusiveHintShown).toBe(true);
   });
 
@@ -833,24 +833,38 @@ describe("copying a setup to a game", () => {
     const store = await loadStore(dir);
     store.add("elden", subject("own", "elden"));
     store.add("elden", subject("clock", "personal"));
-    store.update(subject("clock", "personal"), { mode: "toggle", opacity: 50, hideFromCapture: true, rect: at(0.4, 0.3, 0.2, 0.1) }, "elden");
+    store.update(subject("clock", "personal"), { mode: "toggle", opacity: 50, rect: at(0.4, 0.3, 0.2, 0.1) }, "elden");
     store.addPanel("elden", panel(ID, "personal"));
     store.addPanel("elden", panel(ID2, "elden"));
     return store;
   }
 
-  it("keeps place, mode, opacity and hide from capture of what can show in the game, and says what stayed behind", async () => {
+  it("keeps place, mode and opacity of what can show in the game, and says what stayed behind", async () => {
     const store = await elden();
     const outcome = store.copySetup("elden", "valheim", "replace", always)!;
     expect(outcome).toEqual({ copied: 2, skipped: [{ reason: "game-only", workspaceId: "elden" }, { reason: "game-only", workspaceId: "elden" }], removed: { overlays: [], panels: [] } });
     expect(keys(store, "valheim")).toEqual(["personal/clock"]);
     expect(panelIds(store, "valheim")).toEqual([ID]);
     expect(store.find(subject("clock", "personal"), "valheim")).toEqual(store.find(subject("clock", "personal"), "elden"));
-    expect(store.find(subject("clock", "personal"), "valheim")).toMatchObject({ mode: "toggle", opacity: 50, hideFromCapture: true, rect: at(0.4, 0.3, 0.2, 0.1) });
+    expect(store.find(subject("clock", "personal"), "valheim")).toMatchObject({ mode: "toggle", opacity: 50, rect: at(0.4, 0.3, 0.2, 0.1) });
     // The source stays as it was, and the copy is its own: a change in one leaves the other.
     expect(keys(store, "elden")).toEqual(["elden/own", "personal/clock"]);
     store.update(subject("clock", "personal"), { opacity: 25 }, "valheim");
     expect(store.find(subject("clock", "personal"), "elden")!.opacity).toBe(50);
+  });
+
+  it("copies only the items named, and a replace still takes out all the game had", async () => {
+    const store = await elden();
+    store.add("valheim", subject("old", "personal"));
+    // Only what was named is copied or listed as left out.
+    expect(store.copySetup("elden", "valheim", "replace", always, [{ kind: "panel", instanceId: ID }])).toMatchObject({ copied: 1, skipped: [] });
+    expect(panelIds(store, "valheim")).toEqual([ID]);
+    expect(keys(store, "valheim")).toEqual([]);
+    expect(store.copySetup("elden", "valheim", "add", always, [{ kind: "overlay", subject: subject("clock", "personal") }])!.copied).toBe(1);
+    expect(keys(store, "valheim")).toEqual(["personal/clock"]);
+    // Nothing named that is there: nothing changes, also with Replace.
+    expect(store.copySetup("elden", "valheim", "replace", always, [])!.copied).toBe(0);
+    expect(keys(store, "valheim")).toEqual(["personal/clock"]);
   });
 
   it("copies from Everywhere and All games too, and a game workspace's own items back into its game", async () => {
@@ -960,6 +974,6 @@ describe("copying a setup to a game", () => {
     await store.save();
     const again = await loadStore(dir);
     expect(keys(again, "valheim")).toEqual(["personal/clock"]);
-    expect(again.find(subject("clock", "personal"), "valheim")).toMatchObject({ mode: "toggle", opacity: 50, hideFromCapture: true });
+    expect(again.find(subject("clock", "personal"), "valheim")).toMatchObject({ mode: "toggle", opacity: 50 });
   });
 });

@@ -1,7 +1,7 @@
 // The window one game overlay lives in: a frameless, transparent Tavora window above the game that never takes the
 // keyboard or the mouse (clicks go through to the game), loading the module's overlay page from game-overlay-page.ts.
 // Nothing is injected into the game or drawn by it. The page has no bridge and no preload, its session can reach only
-// its own address, and the window is visible to screen capture unless the user turned "Hide from capture" on (some anti-cheats flag windows hidden from capture over a game). While
+// its own address, and the window is always visible to screen capture (some anti-cheats flag windows hidden from capture over a game). While
 // the in-game layer is in Arrange a second view of Tavora's own, with an outline, edges and a close button, sits on top
 // and the window takes the mouse, but still never the keyboard.
 //
@@ -161,7 +161,6 @@ export class GameOverlayWindow {
       // Above full-screen windows too; the lowest level that is.
       window.setAlwaysOnTop(true, "screen-saver");
       window.setIgnoreMouseEvents(true);
-      // Visible to screen capture; setHideFromCapture hides it when the user asks.
       if (options.hidden || !options.panel) window.setOpacity(0);
       const contents = window.webContents;
       lockContents(contents);
@@ -423,11 +422,6 @@ export class GameOverlayWindow {
     // The window grows by the frame's room, or gives it back.
     if (this.place) this.setRect(this.place);
     this.placePanel();
-  }
-
-  /** Only with this on is the window hidden from screen capture. */
-  setHideFromCapture(hide: boolean): void {
-    if (!this.isDestroyed) this.window.setContentProtection(hide);
   }
 
   setOpacity(opacity: Opacity): void {

@@ -13,7 +13,7 @@ import type { OverlayPage } from "./overlays";
 import type { PanelInGame } from "./panel-views";
 
 /** The part of a game overlay's window the layer drives (a test stands in for Electron). */
-export type OverlayWindow = Pick<GameOverlayWindow, "setRect" | "setShown" | "setMode" | "setHideFromCapture" | "setOpacity" | "destroy" | "dragging"> &
+export type OverlayWindow = Pick<GameOverlayWindow, "setRect" | "setShown" | "setMode" | "setOpacity" | "destroy" | "dragging"> &
   Partial<Pick<GameOverlayWindow, "focused" | "focusPanel" | "raise" | "setZoom" | "refreshFont" | "placed" | "setVeiled" | "setTopmost" | "handle">>;
 
 /** What a window shows and tells back; the service makes it for each item. */
@@ -82,7 +82,6 @@ interface Entry {
   setup: string;
   showing: Showing;
   opacity: Opacity;
-  hideFromCapture: boolean;
   /** When the window was shown last, to tell which of several panel windows is the newest. */
   shownOrder: number;
   /** The content zoom the window was given; 1 until set. */
@@ -248,7 +247,7 @@ export class LayerWindows {
     entry ??= this.openWindow(item, item.make());
     entry.setup = item.setup;
     if (entry.showing.status === "idle") entry.showing = { status: "hidden" };
-    this.style(entry, look.opacity, look.hideFromCapture);
+    this.style(entry, look.opacity);
     if (!entry.window.dragging) entry.window.setRect(look.rect);
     this.zoomTo(entry, look.zoom);
     // Where it goes before it shows, so it never comes up over a window that covers the game.
@@ -268,8 +267,6 @@ export class LayerWindows {
     const entry = this.open.get(item.id) ?? this.lend(item);
     if (!entry) return false;
     entry.setup = item.setup;
-    // Hidden from capture before it shows, as its live view is: the whole panel, not only the view, stays off a stream.
-    this.style(entry, entry.opacity, look.hideFromCapture);
     if (!entry.window.dragging) entry.window.setRect(look.rect);
     this.zoomTo(entry, look.zoom);
     const shownNow = this.reveal(entry);
@@ -297,7 +294,7 @@ export class LayerWindows {
     entry ??= this.openWindow(item, item.make());
     entry.setup = item.setup;
     if (entry.showing.status === "idle") entry.showing = { status: "hidden" };
-    this.style(entry, look.opacity, look.hideFromCapture);
+    this.style(entry, look.opacity);
     entry.window.setRect(look.rect);
     this.zoomTo(entry, look.zoom);
     if (entry.veiled !== veiled) entry.window.setVeiled?.((entry.veiled = veiled));
@@ -327,16 +324,15 @@ export class LayerWindows {
     return loan ? this.add(item, loan.window, loan) : null;
   }
 
-  /** A new window is fully opaque, click-through and visible to capture. */
+  /** A new window is fully opaque and click-through. */
   private add(item: { id: string; kind: ItemKind; setup: string }, window: OverlayWindow, loan?: PanelInGame<OverlayWindow>): Entry {
-    const entry: Entry = { kind: item.kind, window, setup: item.setup, showing: { status: "hidden" }, opacity: 100, hideFromCapture: false, shownOrder: 0, zoom: 1, veiled: false, loan };
+    const entry: Entry = { kind: item.kind, window, setup: item.setup, showing: { status: "hidden" }, opacity: 100, shownOrder: 0, zoom: 1, veiled: false, loan };
     this.open.set(item.id, entry);
     return entry;
   }
 
-  private style(entry: Entry, opacity: Opacity, hideFromCapture: boolean): void {
+  private style(entry: Entry, opacity: Opacity): void {
     if (entry.opacity !== opacity) entry.window.setOpacity((entry.opacity = opacity));
-    if (entry.hideFromCapture !== hideFromCapture) entry.window.setHideFromCapture((entry.hideFromCapture = hideFromCapture));
   }
 
   /** Content in the windows scales with the area's height (contentScale), from a 1080p reference. */

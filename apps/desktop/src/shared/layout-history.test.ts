@@ -214,3 +214,47 @@ describe("LayoutHistory.undoStep", () => {
     expect(two.history.undoStep(a)).toBeNull();
   });
 });
+
+describe("a step that made a setup", () => {
+  const rig = (there: "made" | "there" | "no") => {
+    const items = new Map<string, number>([["a", 1]]);
+    const calls: string[] = [];
+    const history = new LayoutHistory<number>({
+      read: (_setup, id) => items.get(id) ?? null,
+      write: (part, to) => {
+        calls.push(`write ${to}`);
+        if (to === null) items.delete(part.id);
+        else items.set(part.id, to);
+        return true;
+      },
+      same: (a, b) => a === b,
+      make: (setup) => (calls.push(`make ${setup}`), there),
+      drop: (setup) => void calls.push(`drop ${setup}`),
+    });
+    history.record([{ setupId: "s", id: "a", before: null, after: 1 }], undefined, "s");
+    return { history, calls };
+  };
+
+  it("drops it after undo and makes it before redo", () => {
+    const { history, calls } = rig("made");
+    history.undo();
+    history.redo();
+    expect(calls).toEqual(["write null", "drop s", "make s", "write 1"]);
+  });
+
+  it("leaves alone a setup someone else made meanwhile", () => {
+    const { history, calls } = rig("there");
+    history.undo();
+    history.redo();
+    calls.length = 0;
+    history.undo();
+    expect(calls).toEqual(["write null"]);
+  });
+
+  it("is dropped when the setup can't be made", () => {
+    const { history } = rig("no");
+    history.undo();
+    expect(history.redo()).toBeNull();
+    expect(history.canRedo).toBe(false);
+  });
+});

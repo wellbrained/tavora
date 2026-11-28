@@ -32,9 +32,6 @@ class Window implements OverlayWindow {
   setMode(mode: WindowMode) {
     this.log(mode);
   }
-  setHideFromCapture(hide: boolean) {
-    this.log(`capture ${hide}`);
-  }
   setOpacity(opacity: number) {
     this.log(`opacity ${opacity}`);
   }
@@ -101,7 +98,7 @@ function rig() {
 }
 
 const request = (id: string) => ({ id }) as OverlayWindowRequest;
-const look = (change: Partial<LiveLook> = {}): LiveLook => ({ rect: { x: 10, y: 10, width: 100, height: 50 }, zoom: 1, mode: "off", z: null, opacity: 100, hideFromCapture: false, veiled: false, ...change });
+const look = (change: Partial<LiveLook> = {}): LiveLook => ({ rect: { x: 10, y: 10, width: 100, height: 50 }, zoom: 1, mode: "off", z: null, opacity: 100, veiled: false, ...change });
 /** Shown from "elden" as `look()` says, unless `change` says otherwise (`look` null: hidden). */
 type Change = { setup?: string | null; look?: LiveLook | null };
 function placement(id: string, change: Change) {
@@ -230,23 +227,6 @@ describe("panels", () => {
     layer.show(scene([panel("p1", [], { look: look({ mode: "arrange" }) }), panel("p2", [], { look: look({ mode: "arrange" }) })], { layer: LAYER }));
     layer.show(scene([panel("p1", []), panel("p2", [])], { layer: LAYER }));
     expect(calls.filter((call) => call.endsWith("focus"))).toEqual(["p2 focus"]);
-  });
-
-  it("are hidden from capture before they show when the item says so, the whole panel and not only its live view", () => {
-    const { layer } = rig();
-    const hidden = panel("p", [], { look: { ...panel("p", []).look, hideFromCapture: true } });
-    layer.show(scene([hidden], { layer: LAYER }));
-    const own = calls.filter((call) => call.startsWith("p "));
-    expect(own).toContain("p capture true");
-    expect(own.indexOf("p capture true")).toBeLessThan(own.indexOf("p show"));
-    calls.length = 0;
-    layer.show(scene([hidden], { layer: LAYER }));
-    expect(calls).not.toContain("p capture true");
-    // Visible to capture by default: a new window already is, so nothing is said.
-    layer.show(scene([]));
-    calls.length = 0;
-    layer.show(scene([panel("q", [])], { layer: LAYER }));
-    expect(calls.some((call) => call.startsWith("q capture"))).toBe(false);
   });
 
   it("whose page ended give the view back, forget the dead window and are lent into a new one at the next look", () => {

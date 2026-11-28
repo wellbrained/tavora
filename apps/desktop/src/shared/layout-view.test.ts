@@ -23,6 +23,7 @@ describe("parseLayoutMessage", () => {
     expect(parseLayoutMessage({ type: "game", gameId: "poe2" })).toEqual({ type: "game", gameId: "poe2" });
     expect(parseLayoutMessage({ type: "grid", grid: "coarse" })).toEqual({ type: "grid", grid: "coarse" });
     expect(parseLayoutMessage({ type: "copy-setup", to: "valheim", mode: "add" })).toEqual({ type: "copy-setup", to: "valheim", mode: "add" });
+    expect(parseLayoutMessage({ type: "copy-setup", to: "valheim", mode: "add", ids: ["a", "b", "a"] })).toEqual({ type: "copy-setup", to: "valheim", mode: "add", ids: ["a", "b"] });
     expect(parseLayoutMessage({ type: "copy-setup", to: "valheim", mode: "replace", extra: 1 })).toEqual({ type: "copy-setup", to: "valheim", mode: "replace" });
     expect(parseLayoutMessage({ type: "select", id: "a" })).toEqual({ type: "select", id: "a" });
     expect(parseLayoutMessage({ type: "select", id: null })).toEqual({ type: "select", id: null });
@@ -55,6 +56,8 @@ describe("parseLayoutMessage", () => {
     expect(parseLayoutMessage({ type: "game", gameId: "x".repeat(200) })).toBeNull();
     expect(parseLayoutMessage({ type: "grid", grid: "huge" })).toBeNull();
     expect(parseLayoutMessage({ type: "copy-setup", to: "valheim", mode: "merge" })).toBeNull();
+    // A list of frames that is empty or broken is refused, never read as the whole setup.
+    for (const ids of [[], [""], "a", [1]]) expect(parseLayoutMessage({ type: "copy-setup", to: "valheim", mode: "add", ids })).toBeNull();
     expect(parseLayoutMessage({ type: "copy-setup", to: "", mode: "add" })).toBeNull();
     expect(parseLayoutMessage({ type: "copy-setup", mode: "add" })).toBeNull();
     expect(parseLayoutMessage({ type: "select", id: 3 })).toBeNull();
@@ -102,7 +105,9 @@ describe("messages about several frames", () => {
   });
 
   it("takes the Settings box's changes, and nothing else", () => {
-    expect(parseLayoutMessage({ type: "set", ids: ["a"], change: { opacity: 50, mode: "toggle", hideFromCapture: true } })).toEqual({ type: "set", ids: ["a"], change: { opacity: 50, mode: "toggle", hideFromCapture: true } });
+    expect(parseLayoutMessage({ type: "set", ids: ["a"], change: { opacity: 50, mode: "toggle" } })).toEqual({ type: "set", ids: ["a"], change: { opacity: 50, mode: "toggle" } });
+    // Hide from capture is gone: nothing can ask for it any more.
+    expect(parseLayoutMessage({ type: "set", ids: ["a"], change: { hideFromCapture: true } })).toBeNull();
     expect(parseLayoutMessage({ type: "set", ids: ["a"], change: { opacity: 40 } })).toBeNull();
     expect(parseLayoutMessage({ type: "set", ids: ["a"], change: { mode: "sometimes" } })).toBeNull();
     expect(parseLayoutMessage({ type: "set", ids: ["a"], change: {} })).toBeNull();

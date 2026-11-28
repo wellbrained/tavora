@@ -29,6 +29,9 @@ const actions = computed<FrameAction[]>(() => {
   return (view.value?.toolbar.buttons ?? []).filter((id: ToolbarActionId) => offered(id, selection)).map((id: ToolbarActionId) => all.value[id]);
 });
 
+// Only the frames the toolbar is for go, as in the right-click menu.
+const copy = (to: string, mode: "replace" | "add") => send({ type: "copy-setup", to, mode, ids: props.items.map((item) => item.id) });
+
 const tip = useTooltip<string>({ delay: 150 });
 
 function press(action: FrameAction) {
@@ -70,7 +73,7 @@ function press(action: FrameAction) {
           <!-- Copy to…: the games; one with frames of its own asks how in a submenu. -->
           <template v-if="action.id === 'copy'">
             <template v-for="game in copyTargets" :key="game.id">
-              <DropdownMenuItem v-if="game.frames === 0" :data-testid="`layout-frame-copy-${game.id}`" @select="send({ type: 'copy-setup', to: game.id, mode: 'replace' })">
+              <DropdownMenuItem v-if="game.frames === 0" :data-testid="`layout-frame-copy-${game.id}`" @select="copy(game.id, 'replace')">
                 <span class="min-w-0 flex-1 truncate">{{ game.name }}</span>
                 <span class="text-muted-foreground flex-none text-xs">{{ t("overlays.copy.noFrames") }}</span>
               </DropdownMenuItem>
@@ -80,8 +83,8 @@ function press(action: FrameAction) {
                   <span class="text-muted-foreground flex-none text-xs">{{ t("overlays.copy.frames", { count: game.frames }) }}</span>
                 </DropdownMenuSubTrigger>
                 <DropdownMenuSubContent>
-                  <DropdownMenuItem @select="send({ type: 'copy-setup', to: game.id, mode: 'add' })">{{ t("overlays.copy.add") }}</DropdownMenuItem>
-                  <DropdownMenuItem variant="destructive" @select="send({ type: 'copy-setup', to: game.id, mode: 'replace' })">{{ t("overlays.copy.replace") }}</DropdownMenuItem>
+                  <DropdownMenuItem @select="copy(game.id, 'add')">{{ t("overlays.copy.add") }}</DropdownMenuItem>
+                  <DropdownMenuItem variant="destructive" @select="copy(game.id, 'replace')">{{ t("overlays.copy.replace") }}</DropdownMenuItem>
                 </DropdownMenuSubContent>
               </DropdownMenuSub>
             </template>

@@ -52,7 +52,6 @@ class FakeWindow implements OverlayWindow {
   shown = false;
   /** What the window does in the layer: `off`, `use` (a panel takes input) or `arrange` (its frame). */
   mode: WindowMode = "off";
-  hideFromCapture = false;
   opacity = 100;
   dragging = false;
   destroyed = false;
@@ -97,9 +96,6 @@ class FakeWindow implements OverlayWindow {
   setVeiled(veiled: boolean) {
     this.veiled = veiled;
     this.log.push(veiled ? "veil" : "unveil");
-  }
-  setHideFromCapture(show: boolean) {
-    this.hideFromCapture = show;
   }
   setOpacity(opacity: 100 | 75 | 50 | 25) {
     this.opacity = opacity;
@@ -371,7 +367,7 @@ describe("showOverGame", () => {
     const { service, live } = await setup();
     expect(show(service)).toBe("shown");
     expect(live()).toHaveLength(1);
-    expect(live()[0]).toMatchObject({ shown: true, arranging: false, hideFromCapture: false, opacity: 100 });
+    expect(live()[0]).toMatchObject({ shown: true, arranging: false, opacity: 100 });
     expect(live()[0]!.rect).toMatchObject({ width: expect.any(Number) });
   });
 
@@ -631,11 +627,11 @@ describe("modes and settings", () => {
     expect(service.wants(key(layerBinding()))).toBe(false);
   });
 
-  it("applies opacity and Hide from capture to the window", async () => {
+  it("applies opacity to the window", async () => {
     const { service, live } = await setup();
     show(service);
-    service.update({ owner: "official", moduleId: CLOCK.manifest.id, workspaceId: "elden", key: "item-1" }, { opacity: 50, hideFromCapture: true });
-    expect(live()[0]).toMatchObject({ opacity: 50, hideFromCapture: true });
+    service.update({ owner: "official", moduleId: CLOCK.manifest.id, workspaceId: "elden", key: "item-1" }, { opacity: 50 });
+    expect(live()[0]).toMatchObject({ opacity: 50 });
   });
 
   it("removes an overlay with its window and its key", async () => {
@@ -1615,7 +1611,7 @@ describe("a panel in the game", () => {
   it("is over any library game in front when it comes from a workspace that is no game", async () => {
     const { service, world, key } = await setup();
     add(service, PANEL, "personal");
-    expect(service.layout.items("$all")).toMatchObject([{ name: "To-Dos", scope: "all", mode: "always", opacity: 100, hideFromCapture: false, hotkey: null, source: null, ref: { kind: "panel", instanceId: PANEL } }]);
+    expect(service.layout.items("$all")).toMatchObject([{ name: "To-Dos", scope: "all", mode: "always", opacity: 100, hotkey: null, source: null, ref: { kind: "panel", instanceId: PANEL } }]);
     world.foreground = { program: "D:\\Games\\Other\\other.exe", bounds: { ...SCREEN }, notification: 0 };
     service.tick();
     service.pressed(layerKey(key));
@@ -1767,7 +1763,7 @@ describe("a panel's live view", () => {
     expect(liveWindows(world)).toHaveLength(0);
     await feed(service, { hp: 3 });
     const [window] = liveWindows(world);
-    expect(window).toMatchObject({ shown: true, arranging: false, opacity: 100, hideFromCapture: false });
+    expect(window).toMatchObject({ shown: true, arranging: false, opacity: 100 });
     expect(window!.rect).toEqual({ x: expect.any(Number), y: expect.any(Number), width: expect.any(Number), height: expect.any(Number) });
     expect(window!.request.page()).toEqual({ root: "/nowhere", entry: "dist/overlay.html" });
     expect(window!.request.state()).toEqual({ hp: 3 });
@@ -1862,13 +1858,13 @@ describe("a panel's live view", () => {
     expect(service.wants(record)).toBe(false);
   });
 
-  it("applies opacity and Hide from capture, and lists them in the layout", async () => {
+  it("applies opacity, and lists it in the layout", async () => {
     const { service, world } = await setup();
     add(service);
     await feed(service, "x");
-    service.updatePanelView(PANEL, { opacity: 50, hideFromCapture: true });
-    expect(liveWindows(world)[0]).toMatchObject({ opacity: 50, hideFromCapture: true });
-    expect(service.layout.items("elden")).toMatchObject([{ name: "To-Dos", scope: "game", mode: "always", opacity: 50, hideFromCapture: true, hotkey: null, source: expect.anything() }]);
+    service.updatePanelView(PANEL, { opacity: 50 });
+    expect(liveWindows(world)[0]).toMatchObject({ opacity: 50 });
+    expect(service.layout.items("elden")).toMatchObject([{ name: "To-Dos", scope: "game", mode: "always", opacity: 50, hotkey: null, source: expect.anything() }]);
   });
 
   it("is not there for a module without an overlay page", async () => {
@@ -2646,7 +2642,7 @@ describe("the Overlay page", () => {
     const subject = { owner: "official", moduleId: CLOCK.manifest.id, workspaceId: "elden", key: "item-1" };
     service.update(subject, { opacity: 50, mode: "toggle" });
     service.layout.setRect("elden", { kind: "overlay", subject }, { h: "right", v: "bottom", x: 0.1, y: 0.2, width: 0.3, height: 0.15 });
-    service.layout.setPanel("elden", PANEL, { opacity: 25, hideFromCapture: true });
+    service.layout.setPanel("elden", PANEL, { opacity: 25 });
     const record = key(toggleBinding(subject));
     /** Every item of the setup as undo keeps it. */
     const states = () => service.layout.items("elden").map((info) => service.layout.state("elden", info.ref));
@@ -2727,6 +2723,25 @@ describe("the Overlay page", () => {
     expect(service.layout.items("elden")).toHaveLength(2);
     expect(restore()).toBe(true);
     expect(states().map((state) => ("instanceId" in state!.item ? state!.item.instanceId : state!.item.key)).sort()).toEqual([OTHER_PANEL, PANEL, "item-1", "item-2"].sort());
+  });
+
+  it("drops only an empty game setup and makes an empty one again, for undo and redo of a copy", async () => {
+    const { service } = await deletable();
+    service.removeSetup("elden");
+    // A game that left the library gets none.
+    expect(service.layout.makeSetup("gone")).toBe(false);
+    const items = () => service.layout.items("elden").length;
+    expect(service.layout.makeSetup("elden")).toBe(true);
+    // Empty: no copies of All games, unlike Add overlay.
+    expect(items()).toBe(0);
+    expect(service.layout.makeSetup("elden")).toBe(false);
+    service.layout.dropSetup("elden");
+    expect(service.hasSetup("elden")).toBe(false);
+    expect(service.layout.copy("$all", "elden", "add")).toMatchObject({ copied: 1 });
+    service.layout.dropSetup("elden");
+    expect(service.hasSetup("elden")).toBe(true);
+    service.layout.dropSetup("$all");
+    expect(service.layout.setups()).toContain("$all");
   });
 
   it("merges into the setup Copy to… made meanwhile, and keeps what does not fit out", async () => {

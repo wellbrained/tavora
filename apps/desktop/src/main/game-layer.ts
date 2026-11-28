@@ -224,16 +224,12 @@ export interface SceneInput {
   };
 }
 
-/**
- * How a shown panel looks: its place, zoom and mode, its place in the setup's stacking order (null: never arranged), and
- * whether screen capture sees it (the item's Hide from capture, which covers the whole panel as well as its live view).
- */
+/** How a shown panel looks: its place, zoom and mode, and its place in the setup's stacking order (null: never arranged). */
 export interface PanelLook {
   rect: Rect;
   zoom: number;
   mode: WindowMode;
   z: number | null;
-  hideFromCapture: boolean;
 }
 
 /** How a shown overlay looks: as a panel, and how see-through it is. */
@@ -295,7 +291,7 @@ export function layerScene(input: SceneInput): LayerScene {
     const visible = input.usable(overlay) && !input.stopped.has(id) && where !== null && overlayVisible({ enabled: active, gameInFront: placed !== undefined, mode: settings.mode, toggledOn: input.toggled.has(id), layerOpen });
     if (placed && where && visible) {
       // An overlay has its frame only in Arrange; in Use it stays click-through.
-      const look: OverlayLook = { rect: placeItem(settings, where), zoom: contentScale(where.height), mode: arranging ? "arrange" : "off", z: placed.item.z ?? null, opacity: settings.opacity, hideFromCapture: settings.hideFromCapture };
+      const look: OverlayLook = { rect: placeItem(settings, where), zoom: contentScale(where.height), mode: arranging ? "arrange" : "off", z: placed.item.z ?? null, opacity: settings.opacity };
       items.push({ id, kind: "overlay", setup: placed.setup, look, make: () => input.make.overlay(overlay, id) });
     } else items.push({ id, kind: "overlay", setup: placed?.setup ?? null, look: null });
   }
@@ -313,7 +309,7 @@ export function layerScene(input: SceneInput): LayerScene {
         kind: "panel",
         instanceId: panel.instanceId,
         setup,
-        look: { rect: placeItem(panel, where), zoom: contentScale(where.height), mode: arranging ? "arrange" : "use", z: panel.z ?? null, hideFromCapture: panel.hideFromCapture },
+        look: { rect: placeItem(panel, where), zoom: contentScale(where.height), mode: arranging ? "arrange" : "use", z: panel.z ?? null },
         make: () => input.make.panel(panel, id),
       });
     }
@@ -335,7 +331,7 @@ export function layerScene(input: SceneInput): LayerScene {
       overlayVisible({ enabled: active, gameInFront: placed !== undefined, mode: settings.mode, toggledOn: input.toggled.has(id), layerOpen: false });
     if (placed && where && visible) {
       const setup = placed.setup;
-      const look: LiveLook = { rect: placeItem(settings, where), zoom: contentScale(where.height), mode: "off", z: placed.item.z ?? null, opacity: settings.opacity, hideFromCapture: settings.hideFromCapture, veiled: layerOpen };
+      const look: LiveLook = { rect: placeItem(settings, where), zoom: contentScale(where.height), mode: "off", z: placed.item.z ?? null, opacity: settings.opacity, veiled: layerOpen };
       items.push({ id, kind: "live", instanceId, setup, look, make: () => input.make.live(panel, id, setup) });
     } else items.push({ id, kind: "live", instanceId, setup: placed?.setup ?? null, look: null });
   }

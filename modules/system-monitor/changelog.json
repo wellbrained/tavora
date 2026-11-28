@@ -1,5 +1,12 @@
 [
   {
+    "version": "0.1.96",
+    "date": "2026-11-29",
+    "notes": [
+      "Small fixes."
+    ]
+  },
+  {
     "version": "0.1.95",
     "date": "2026-11-28",
     "notes": [
@@ -624,13 +631,6 @@
     "date": "2026-11-01",
     "notes": [
       "Menus and tooltips open out of the spot they belong to, and buttons dip a little when you press them."
-    ]
-  },
-  {
-    "version": "0.1.6",
-    "date": "2026-10-31",
-    "notes": [
-      "Text fields and dropdowns look calmer in Dark mode."
     ]
   }
 ]

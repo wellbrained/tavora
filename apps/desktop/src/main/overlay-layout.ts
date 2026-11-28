@@ -65,7 +65,7 @@ export interface OverlayLayoutOptions<W extends LayoutWindow = LayoutWindow> {
   pictures: LayoutPictures;
   /** The library's workspaces: a game's name, null once it is gone. */
   workspaces: Pick<WorkspaceNames, "name" | "games">;
-  /** The main screen's work area (DIPs): the canvas takes its shape for a game whose window was never seen. */
+  /** The main screen, whole (DIPs): the canvas takes its shape for a game whose window was never seen. */
   screen(): Rect;
   /** The connected monitors in their own pixels, the main one first: the choices of "Preview as". */
   monitors(): Monitor[];
@@ -148,7 +148,7 @@ interface ItemSnapshot {
 
 /** Whether an item's settings and place are the same (where it is in the list, and its key, don't count: they change by themselves). */
 const sameItem = (a: LayoutItemState["item"], b: LayoutItemState["item"]) =>
-  a.mode === b.mode && a.opacity === b.opacity && a.hideFromCapture === b.hideFromCapture && (a.locked === true) === (b.locked === true) && (a.z ?? null) === (b.z ?? null) && a.scale === b.scale && sameRect(a.rect, b.rect) && JSON.stringify(a.legacy ?? null) === JSON.stringify(b.legacy ?? null);
+  a.mode === b.mode && a.opacity === b.opacity && (a.locked === true) === (b.locked === true) && (a.z ?? null) === (b.z ?? null) && a.scale === b.scale && sameRect(a.rect, b.rect) && JSON.stringify(a.legacy ?? null) === JSON.stringify(b.legacy ?? null);
 
 /** A move of an item: its new place, and the new scale of a frame that follows its content. */
 interface Move {
@@ -418,7 +418,6 @@ export class OverlayLayout<W extends LayoutWindow = LayoutWindow> {
       scale: info.scale ?? 1,
       mode: info.mode,
       opacity: info.opacity,
-      hideFromCapture: info.hideFromCapture,
       hotkey: info.hotkey,
       live: info.source !== null,
       idle: info.source === null || info.source.state() !== null ? null : this.running.get(info.id) === false ? "stopped" : "empty",
@@ -560,8 +559,9 @@ export class OverlayLayout<W extends LayoutWindow = LayoutWindow> {
         this.addSource(message.id, message.key);
         break;
       case "copy-setup":
-        if (!fromShell) return;
-        this.copySetup(message.to, message.mode);
+        // The layer (a frame's menu and toolbar) may copy the frames it names; the whole setup is the list page's.
+        if (!fromShell && !message.ids) return;
+        this.copySetup(message.to, message.mode, message.ids);
         break;
       case "move":
         if (!fromShell) return;
@@ -752,10 +752,16 @@ export class OverlayLayout<W extends LayoutWindow = LayoutWindow> {
   private history(setupId: string): LayoutHistory<ItemSnapshot> {
     let history = this.histories.get(setupId);
     if (!history) {
-      history = new LayoutHistory<ItemSnapshot>({ read: (setup, id) => this.snapshot(setup, id), write: (part, to) => this.restore(part, to), same: sameSnapshot });
+      history = new LayoutHistory<ItemSnapshot>({ read: (setup, id) => this.snapshot(setup, id), write: (part, to) => this.restore(part, to), same: sameSnapshot, make: (setup) => this.makeSetup(setup), drop: (setup) => this.options.source.dropSetup(setup) });
       this.histories.set(setupId, history);
     }
     return history;
+  }
+
+  /** Redo of a copy that made a game's setup: an empty one again. */
+  private makeSetup(setupId: string): "made" | "there" | "no" {
+    if (this.options.source.setups().includes(setupId)) return "there";
+    return this.options.source.makeSetup(setupId) ? "made" : "no";
   }
 
   /** The items hidden on the canvas in a setup. */
@@ -840,6 +846,8 @@ export class OverlayLayout<W extends LayoutWindow = LayoutWindow> {
     const setupId = this.current(this.games());
     const history = this.history(setupId);
     const step = side === "before" ? history.undo() : history.redo();
+    // The note about a copy goes with the setup that copy made.
+    if (this.copied && !this.options.source.setups().includes(this.copied.gameId)) this.copied = null;
     if (step) this.selection = step.parts.filter((part) => part.setupId === setupId && part[side] !== null).map((part) => part.id);
   }
 
@@ -883,7 +891,7 @@ export class OverlayLayout<W extends LayoutWindow = LayoutWindow> {
     );
   }
 
-  /** The Settings box: Show, Opacity or Hide from capture for each item, in the setup shown. */
+  /** The Settings box: Show or Opacity for each item, in the setup shown. */
   private setItems(ids: readonly string[], change: LayoutItemChange): void {
     const infos = this.infos(ids);
     if (!infos.length) return;
@@ -899,17 +907,19 @@ export class OverlayLayout<W extends LayoutWindow = LayoutWindow> {
     );
   }
 
-  /** Copy to…: the frames of the setup shown go into a game's setup, and a note says what went and what could not. */
-  private copySetup(to: string, mode: "replace" | "add"): void {
+  /** Copy to…: the frames of the setup shown (with `ids`, only those) go into a game's setup, and a note says what went and what could not. */
+  private copySetup(to: string, mode: "replace" | "add", only?: readonly string[]): void {
     const from = this.current(this.games());
     const target = this.copyTargets(from).find((game) => game.id === to);
     if (!target) return;
     const ids = () => this.itemsOf(to).map((info) => info.id);
     const before = new Map(ids().map((id) => [id, this.snapshot(to, id)]));
-    const outcome = this.options.source.copy(from, to, mode);
+    const had = this.options.source.setups().includes(to);
+    const outcome = this.options.source.copy(from, to, mode, only && this.infos(only).map((info) => info.ref));
+    const made = !had && this.options.source.setups().includes(to) ? to : undefined;
     // One undo step in the setup shown puts the other game's setup back as it was.
     const touched = [...new Set([...before.keys(), ...ids()])];
-    this.history(from).record(touched.map((id) => ({ setupId: to, id, before: before.get(id) ?? null, after: this.snapshot(to, id) })));
+    this.history(from).record(touched.map((id) => ({ setupId: to, id, before: before.get(id) ?? null, after: this.snapshot(to, id) })), undefined, made);
     if (!outcome) {
       this.copied = null;
       return this.say("overlays.copy.nothing");
