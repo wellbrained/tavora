@@ -28,6 +28,20 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    version: "0.26.13",
+    date: "2026-11-28",
+    title: "Easier Sources list on the Overlay page",
+    notes: [
+      "What's already in your overlay is on top, with its settings and eye.",
+      "Everything else is sorted by workspace, and nothing folds away.",
+      "Rows stay where they are when you add one.",
+    ],
+    prs: [
+      { number: 1070, title: "Overlay page: easier Sources list (by workspace)" },
+    ],
+    tags: ["overlays", "website"],
+  },
+  {
     version: "0.26.12",
     date: "2026-11-28",
     title: "Overlay panels for other games",
