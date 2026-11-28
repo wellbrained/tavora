@@ -137,6 +137,7 @@ const setupOptions = computed(() =>
 const setupTip = useTooltip<string>({ side: "right" });
 /** The setup Select's button, in the look of the secondary Button the Pickers beside it use (chevron at full strength). */
 const setupLook = [
+  // rules-allow: shadow the secondary Button's own top light, so this button looks like the Pickers beside it.
   "bg-secondary text-secondary-foreground max-w-56 min-w-44 border-0 font-medium shadow-[inset_0_1px_0_color-mix(in_srgb,white_5%,transparent)]",
   "dark:bg-secondary hover:bg-[color-mix(in_srgb,var(--foreground)_10%,var(--secondary))] dark:hover:bg-[color-mix(in_srgb,var(--foreground)_10%,var(--secondary))]",
   "pr-(--pill-px-icon) [--pill-border:0px] [--pill-icon:--spacing(4)] [--pill-pad-icon:--spacing(2.5)]",
