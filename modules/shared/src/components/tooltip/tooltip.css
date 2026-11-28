@@ -48,10 +48,11 @@
 .tavora-tooltip-keys{display:inline-flex;gap:3px;flex:none}
 .tavora-tooltip kbd{font:12px/1 var(--tavora-font-mono,ui-monospace,monospace);color:color-mix(in srgb,var(--tavora-tooltip-text) 80%,transparent);background:var(--background,#171412);border:1px solid var(--tavora-tooltip-badge-line);border-bottom-width:2px;border-radius:4px;padding:3px 5px}
 
-/* A divider runs edge to edge; label and value rows line their numbers up on the right. */
-.tavora-tooltip hr,.tavora-tooltip [data-slot=separator]{width:auto;height:1px;border:0;background:var(--tavora-tooltip-line);margin:8px calc(var(--tavora-tooltip-pad-x) * -1)}
+/* A divider runs edge to edge; an upright one (a toolbar's, as in ZoomPane) keeps its own size. Label and value rows
+   line their numbers up on the right. */
+.tavora-tooltip hr,.tavora-tooltip [data-slot=separator]:not([data-orientation=vertical]){width:auto;height:1px;border:0;background:var(--tavora-tooltip-line);margin:8px calc(var(--tavora-tooltip-pad-x) * -1)}
 .tavora-tooltip-rows{display:grid;grid-template-columns:1fr auto;gap:3px 16px;margin:6px 0 0;font-size:var(--tavora-panel-tooltip-text-size)}
-.tavora-tooltip hr+.tavora-tooltip-rows,.tavora-tooltip [data-slot=separator]+.tavora-tooltip-rows{margin-top:0}
+.tavora-tooltip hr+.tavora-tooltip-rows,.tavora-tooltip [data-slot=separator]:not([data-orientation=vertical])+.tavora-tooltip-rows{margin-top:0}
 .tavora-tooltip-rows dt{color:var(--tavora-tooltip-muted)}
 .tavora-tooltip-rows dd{margin:0;text-align:right;font-variant-numeric:tabular-nums}
 .tavora-tooltip-rows dd[data-trend=better]{color:var(--success,#8cbf7f)}.tavora-tooltip-rows dd[data-trend=worse]{color:var(--destructive,#e5675a)}
