@@ -277,7 +277,7 @@ export class OverlayLayout<W extends LayoutWindow = LayoutWindow> {
 
   /**
    * Every panel of every workspace, with why it can't go into the setup shown (if it can't). A panel that listed its things
-   * (overlay.setSources) is a header over them: each is added on its own, the panel as a whole is not.
+   * (overlay.setSources) has them listed one by one: each is added on its own, the panel as a whole is not.
    */
   private sources(setupId: string, items: readonly LayoutItemInfo[], panels: readonly SourcePanel[]): LayoutSourceView[] {
     const inSetup = new Set(items.flatMap((info) => (info.ref.kind === "panel" ? [info.ref.instanceId] : [])));
@@ -291,7 +291,7 @@ export class OverlayLayout<W extends LayoutWindow = LayoutWindow> {
           return { key: source.key, name: source.name, group: source.group === true, item: item?.id ?? null, block };
         });
         const header: SourceBlock | null = children.some((child) => child.block === "in-setup") ? "in-setup" : children.some((child) => child.block === null) ? null : (children[0]?.block ?? "game-only");
-        return { id: panel.instanceId, name: panel.name, moduleId: panel.moduleId, from: panel.workspaceName, game: panel.scope === "game" ? panel.workspaceName : null, block: header, children };
+        return { id: panel.instanceId, name: panel.name, moduleId: panel.moduleId, workspaceId: panel.workspaceId, from: panel.workspaceName, game: panel.scope === "game" ? panel.workspaceName : null, block: header, children };
       }
       const block: SourceBlock | null = inSetup.has(panel.instanceId)
         ? "in-setup"
@@ -302,7 +302,7 @@ export class OverlayLayout<W extends LayoutWindow = LayoutWindow> {
             : full
               ? "full"
               : null;
-      return { id: panel.instanceId, name: panel.name, moduleId: panel.moduleId, from: panel.workspaceName, game: panel.scope === "game" ? panel.workspaceName : null, block, children: null };
+      return { id: panel.instanceId, name: panel.name, moduleId: panel.moduleId, workspaceId: panel.workspaceId, from: panel.workspaceName, game: panel.scope === "game" ? panel.workspaceName : null, block, children: null };
     });
   }
 

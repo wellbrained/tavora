@@ -84,28 +84,27 @@ test("the Overlay page lists a Clock & Counter's things under its panel, adds th
     await click(app, "pick-stopwatch");
     await expect.poll(() => inModule<number>(app, ID, `document.querySelectorAll('article[data-testid^="item-"]').length`)).toBe(2);
     await overlayPage(app, page);
-    // The panel says what it can show, so it is a header with its things under it, not something to add as a whole.
+    // The panel says what it can show, so its things are under the module's name and it isn't something to add as a whole.
     await expect.poll(async () => (await state(page)).sources[0]?.children?.length).toBe(2);
     const header = (await state(page)).sources[0]!;
     expect(header).toMatchObject({ name: "Clock & Counter", from: "Personal", moduleId: ID, block: null });
     await expect(page.getByTestId("layout-unusable-toggle")).toHaveCount(0);
-    await expect(row(page, header.id)).toBeVisible();
-    await expect(row(page, header.id).getByTestId(/layout-gear-/)).toHaveCount(0);
+    await expect(row(page, header.id)).toHaveCount(0);
+    await expect(page.locator('[data-testid^="layout-module-"]')).toContainText("Clock & Counter");
     const rowIds = () => page.locator('[data-testid^="layout-source-"]').evaluateAll((nodes) => nodes.map((node) => node.getAttribute("data-testid")));
     const before = await rowIds();
-    expect(before).toHaveLength(3);
-    // Clicking the header folds it; it adds nothing.
-    await row(page, header.id).getByRole("button").first().click();
-    await expect(page.locator('[data-testid^="layout-source-"]')).toHaveCount(1);
-    await row(page, header.id).getByRole("button").first().click();
-    expect(await rowIds()).toEqual(before);
+    expect(before).toHaveLength(2);
     if (SHOTS) await page.screenshot({ path: path.join(SHOTS, "sources-addable.png") });
 
-    // The second thing goes in: its row stays where it was, and it gets a gear and an eye in place of the +.
+    // The second thing goes in: its row stays where it was with a check, and it is on top with a gear and an eye.
     const second = header.children![1]!;
-    await page.getByTestId(`layout-source-${header.id}:${second.key}`).getByRole("button").first().click();
+    const secondRow = page.getByTestId(`layout-source-${header.id}:${second.key}`);
+    const top = (await secondRow.boundingBox())!.y;
+    await secondRow.getByRole("button").click();
     await expect.poll(async () => (await state(page)).items.length).toBe(1);
     expect(await rowIds()).toEqual(before);
+    // The new row on top doesn't push the clicked one from under the pointer.
+    await expect.poll(async () => Math.abs((await secondRow.boundingBox())!.y - top)).toBeLessThan(2);
     const item = (await state(page)).items[0]!;
     expect(item.name).toBe(second.name);
     expect((await state(page)).selection).toBe(item.id);

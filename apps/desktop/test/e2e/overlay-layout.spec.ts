@@ -38,6 +38,8 @@ const layerOf = (app: ElectronApplication) => app.windows().find((candidate) => 
 const state = (page: Page) => page.evaluate(() => (window as unknown as Host).tavoraHost.layout.getState());
 /** The row of an item or panel in the Sources list. */
 const row = (page: Page, id: string) => page.getByTestId(`layout-source-${id}`);
+/** A row under "In this overlay", by the item's id. */
+const addedRow = (page: Page, id: string) => page.getByTestId(`layout-added-${id}`);
 
 test("The old file moves to setups once, each setup keeps its own place and opacity for an item, and opacity menus keep a preview", async () => {
   const userData = await newUserData();
@@ -73,7 +75,7 @@ test("The old file moves to setups once, each setup keeps its own place and opac
     await choose(GAME);
     expect((await itemOf()).placed.x).toBe(600);
 
-    await row(page, general.id).getByRole("button").first().click();
+    await addedRow(page, general.id).getByRole("button").first().click();
     await expect(page.getByTestId("layout-stills").locator("img")).toHaveCount(0);
     await page.getByTestId(`layout-opacity-${general.id}`).click();
     await expect.poll(() => page.getByTestId("layout-stills").locator("img").count()).toBeGreaterThan(0);
@@ -104,7 +106,7 @@ test("Reset position and Reset size work from the page, Take picture says why it
     await expect.poll(async () => (await state(page))?.items?.length).toBe(1);
     const first = (await state(page)).items[0]!;
     const id: string = first.id;
-    await row(page, id).getByRole("button").first().click();
+    await addedRow(page, id).getByRole("button").first().click();
     await expect.poll(async () => (await state(page)).selection).toBe(id);
     await expect(page.getByTestId("layout-settings")).toContainText("Clock & Counter");
 
@@ -301,9 +303,13 @@ test("The page opens on Everywhere, lists every panel with the reason one can't 
     expect((await state(page)).selection).toContain(todos.id);
     await expect(page.getByTestId("layout-count")).toHaveText("1 of 8");
     await expect(page.getByTestId("layout-settings")).toContainText("To-Dos");
-    // What the setup holds shows a gear and an eye instead of a check mark.
-    await expect(row(page, todos.id).getByLabel("Settings of To-Dos")).toBeVisible();
-    await expect(row(page, todos.id).getByTestId(/layout-eye-/)).toBeVisible();
+    // What the setup holds is on top with a gear and an eye; its row below stays, with a check.
+    const added = addedRow(page, (await state(page)).items[0]!.id);
+    await expect(added.getByLabel("Settings of To-Dos")).toBeVisible();
+    await expect(added.getByTestId(/layout-eye-/)).toBeVisible();
+    await expect(added).toContainText("Path of Exile 2 › To-Dos");
+    await expect(row(page, todos.id).getByRole("button")).toHaveCount(1);
+    await expect(row(page, todos.id).getByRole("button")).toHaveAttribute("aria-pressed", "true");
 
     // The rail: Remove overlay for the game takes its setup away, Add overlay brings an empty one back.
     const railMenu = async (workspaceId: string, item: string) => {
@@ -437,7 +443,7 @@ test("Dragging, resizing and the frame toolbar in another preview shape save thr
     await overlayPage(app, page, GAME);
     await expect.poll(async () => (await state(page))?.items?.length).toBe(1);
     const first = (await state(page)).items[0]!;
-    await row(page, first.id).getByRole("button").first().click();
+    await addedRow(page, first.id).getByRole("button").first().click();
     await expect.poll(async () => (await state(page)).selection).toBe(first.id);
     await page.getByRole("button", { name: "Preview as", exact: true }).click();
     await page.getByTestId("layout-preview-option-32:9").click();

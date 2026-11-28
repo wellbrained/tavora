@@ -1359,10 +1359,10 @@ describe("the sources", () => {
     const { layout } = setup([clock("a", "elden"), clock("b", "poe2")], { sources });
     layout.open("elden");
     expect(layout.view().sources).toEqual([
-      { id: "notes", name: "notes", moduleId: "tavora.notes", from: "Personal", game: null, block: null, children: null },
-      { id: "map", name: "map", moduleId: "tavora.notes", from: "Elden Ring", game: "Elden Ring", block: null, children: null },
-      { id: "build", name: "build", moduleId: "tavora.notes", from: "Path of Exile 2", game: "Path of Exile 2", block: "game-only", children: null },
-      { id: "timer", name: "timer", moduleId: "tavora.notes", from: "Personal", game: null, block: "not-in-game", children: null },
+      { id: "notes", name: "notes", moduleId: "tavora.notes", workspaceId: "personal", from: "Personal", game: null, block: null, children: null },
+      { id: "map", name: "map", moduleId: "tavora.notes", workspaceId: "elden", from: "Elden Ring", game: "Elden Ring", block: null, children: null },
+      { id: "build", name: "build", moduleId: "tavora.notes", workspaceId: "poe2", from: "Path of Exile 2", game: "Path of Exile 2", block: "game-only", children: null },
+      { id: "timer", name: "timer", moduleId: "tavora.notes", workspaceId: "personal", from: "Personal", game: null, block: "not-in-game", children: null },
     ]);
   });
 
@@ -1426,7 +1426,7 @@ describe("what a panel lists", () => {
   const counter = (over: Partial<SourcePanel> = {}) => panel("cc", "personal", { moduleId: "tavora.clock-counter", sources: things, ...over });
   const overlaps = (a: { x: number; y: number; width: number; height: number }, b: { x: number; y: number; width: number; height: number }) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
 
-  it("makes the panel a header over its things, in the panel's order", () => {
+  it("lists the panel's things one by one, in the panel's order", () => {
     const { layout } = setup([], { sources: [counter(), panel("notes", "elden")] });
     layout.open(LAYOUT_EVERYWHERE);
     const [header, notes] = layout.view().sources;

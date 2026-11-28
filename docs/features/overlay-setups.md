@@ -35,7 +35,7 @@ A page in the main window that works like a workspace (no entry on the rail; onl
 - Canvas: every setup can have a picture under the grid. Game setups can Take picture from the running game; every setup can Choose picture (the main way for Everywhere and All games, which have no one window to take) and Remove picture. With none, a quiet line under the canvas says how to add one. The picture is letterboxed, never stretched.
 - Preview as, next to Grid: the canvas shows the game's window or this screen (with its ratio), 16:9, 16:10, 21:9, 32:9, or any connected monitor's shape. It is a preview only: positions are saved anchored to edges, so the choice never changes them. A drop in another shape is saved through the anchored rectangle. The choice is kept per setup until Tavora closes.
 - Sidebar, two stacked panels:
-  - Sources, with search: every panel from every workspace that can go into the chosen setup, its source named ("Notes · Satisfactory"), in a steady order. Ones that can't go in are not listed (a search that names one says why). A click adds one; a click on one already in the setup selects it, and it shows a gear (its settings) and an eye.
+  - Sources, with search. "In this overlay" on top, then everything that can be added, one section per workspace (see Sources list under Details).
   - Settings of the selected item (picked in the list or on the canvas), its name at the top right, sized to its content; Show (Always on / On a key, with a line saying what it does), Key, Opacity, Hide from capture (with a line saying what it does), then Move to; a short hint when nothing is selected. Reset position, Reset size and Remove are on the frame's toolbar.
 
 ## Header
@@ -79,7 +79,13 @@ The Overlay page is `renderer/pages/OverlayPage.vue`, shown by a third screen (`
 
 - **No window of its own.** The live pages and the layer sit as native views over the page's canvas area (`main/overlay-canvas.ts`, the old window's code without the window); leaving the page (a workspace on the rail, Home, or the lit Overlay button) takes them away. The state stays `overlay-layout.ts`; the saved window place is gone from `game-overlays.json` (an older file's is ignored).
 - **Opens on** the setup asked for, else the running game's own, else All games while a game runs, else Everywhere. The dropdown always lists Everywhere and All games, then the games with a setup. Add overlay is on the rail only; Delete overlay is on the rail and next to the dropdown.
-- **Sources list.** Every panel of every workspace that can go into the setup, in a steady order, plus the module overlays the setup already holds that no panel lists (last). A panel that lists what it can show (`overlay.setSources`) is a header over those things. Panels that can't be added (only for their game, can't show over a game, no room left) are not listed; a search for one says why in one line. What the setup holds shows a gear (the item's settings) and an eye (hide on the canvas only).
+- **Sources list.** On top, "In this overlay · n of 8": what the setup holds, in the order it was added, each with a gear (the item's settings), an eye (hide on the canvas only) and a line saying where it is from. Then everything from every workspace that can go into the setup, one section per workspace, in a steady order:
+  - A panel added as a whole is one row with a quiet "Panel" tag.
+  - What a panel lists itself (`overlay.setSources`) sits under its module's name, a plain line that does nothing; a panel with a name of its own says it after the thing. A linked group has a link icon with a tooltip. Nothing folds, and there is at most one indent.
+  - A row that is in the setup shows a check instead of the +; a click selects it. A click on any other adds it, and the rows don't move under the pointer.
+  - The line "Workspace › Panel" names the module too when the panel's name differs ("StarCraft II › SC2 Companion: Live"). Only "In this overlay" and search results have it; under a workspace heading it isn't needed.
+  - A search lists its matches from all workspaces in one list, with the line; it matches names, panels, modules, workspaces and "Linked group". "In this overlay" is filtered too.
+  - Panels that can't be added (only for their game, can't show over a game, no room left) are not listed; a search for one says why in one line.
 - **Move to** is a menu in the Settings panel listing the other setups the item's workspace may be in (an item of a personal workspace: all of them; a game's own: none). The item goes with its place and settings; if the other setup has it already, that one stays and this one is dropped.
 - **Hotkey dialog** is the main window's one now (the old window asked for its own).
 - Leaving goes to the last workspace, else Home.

@@ -91,14 +91,15 @@ export interface LayoutSourceView {
   id: string;
   name: string;
   moduleId: string;
-  /** The workspace it is in. */
+  /** The workspace it is in, and its id (two workspaces may share a name). */
   from: string;
+  workspaceId: string;
   /** For a game workspace's panel, that game's name (it can only go into that game's setup). */
   game: string | null;
   block: SourceBlock | null;
   /**
    * What the panel can show on its own, in the module's order (overlay.setSources); null when it never said. A panel with a
-   * list is a header only: its things are added one by one, the panel as a whole is not.
+   * list adds its things one by one, never the panel as a whole.
    */
   children: LayoutSourceChild[] | null;
 }
