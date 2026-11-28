@@ -2557,6 +2557,33 @@ describe("which setups can show now", () => {
     expect(world.liveTold.map((told) => told.setups)).toEqual([["$everywhere", "other"]]);
   });
 
+  it("keeps All games while a game without a setup runs next to one with its own in front", async () => {
+    const { service, world } = await idle();
+    service.gamesRunning(new Set(["elden", "other"]));
+    world.foreground = { program: GAME_EXE, bounds: { ...SCREEN }, notification: 0 };
+    service.tick();
+    expect(setups(service)).toEqual(["$all", "$everywhere", "elden"]);
+  });
+
+  it("tries again at the next look when following the setups failed", async () => {
+    const { service, world } = await idle();
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const told = world.liveTold.length;
+    let fail = true;
+    const push = world.liveTold.push.bind(world.liveTold);
+    world.liveTold.push = (...items) => {
+      if (fail) throw new Error("no view");
+      return push(...items);
+    };
+    service.gamesRunning(new Set(["elden"]));
+    expect(warn).toHaveBeenCalled();
+    fail = false;
+    service.tick();
+    expect(world.liveTold.length).toBe(told + 1);
+    expect(world.liveTold.at(-1)!.setups).toEqual(["$everywhere", "elden"]);
+    warn.mockRestore();
+  });
+
   it("doesn't change with the in-game layer open or closed", async () => {
     const { service, world, key } = await idle();
     const layer = layerKey(key);

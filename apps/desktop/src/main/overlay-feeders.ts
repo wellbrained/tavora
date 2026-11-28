@@ -2,6 +2,7 @@
 // panels publishes for its key, so that panel has to run while the overlay is on screen, whichever workspace is shown.
 // The panel that published a key last is remembered (in memory only); until one has, every panel of the module in that
 // workspace runs, since any of them may be the one that feeds it (a module with several panel types, or two panels of one type).
+import type { PanelViews } from "./panel-views";
 import type { InstanceRecord } from "./workspace";
 
 /** An overlay's key in a module and workspace (who owns the module doesn't matter here: its panels are the same). */
@@ -72,4 +73,20 @@ export function overlayPanelPlan(input: OverlayPanelInput): { running: Set<strin
     for (const setup of input.setups) if (!input.live.has(setup.id)) for (const id of setup.panels) if (!running.has(id)) resting.add(id);
   }
   return { running, resting };
+}
+
+/**
+ * Puts a plan into Panel views: each panel gets its reason (`overlay` to run, `resting` to keep its view paused) and a
+ * view when it has none (`open`), and only then do the reasons no longer wanted go, so a panel moving between running
+ * and resting keeps its page. One still running with its game, shown in its workspace or over the game stays.
+ */
+export function applyOverlayPlan(views: Pick<PanelViews, "keepRunning" | "letGo" | "keptIds" | "has">, plan: { running: ReadonlySet<string>; resting: ReadonlySet<string> }, open: (instanceId: string) => void): void {
+  const wanted = [["overlay", plan.running], ["resting", plan.resting]] as const;
+  for (const [why, ids] of wanted) {
+    for (const instanceId of ids) {
+      views.keepRunning(instanceId, why);
+      if (!views.has(instanceId)) open(instanceId);
+    }
+  }
+  for (const [why, ids] of wanted) for (const instanceId of views.keptIds(why)) if (!ids.has(instanceId)) views.letGo(instanceId, why);
 }

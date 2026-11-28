@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { MAX_FEEDERS, OverlayFeeders, overlayPanelPlan } from "./overlay-feeders";
+import { MAX_FEEDERS, OverlayFeeders, applyOverlayPlan, overlayPanelPlan } from "./overlay-feeders";
+import { panelViewsRig } from "./panel-views.test-helper";
 
 const live = { instanceId: "live-1", moduleId: "wellbrained.starcraft2", panelType: "live" };
 const builds = { instanceId: "builds-1", moduleId: "wellbrained.starcraft2", panelType: "builds" };
@@ -79,5 +80,41 @@ describe("which panels run or rest for the overlays", () => {
 
   it("runs a panel OBS has open also when its setup rests", () => {
     expect(plan(["$everywhere"], { streamed: ["map"] })).toEqual({ running: ["clock", "map"], resting: ["builds", "general", "shared"] });
+  });
+});
+
+describe("putting the plan into the panel views", () => {
+  const A = "00000000-0000-4000-8000-000000000001";
+  const B = "00000000-0000-4000-8000-000000000002";
+  const apply = (rig: ReturnType<typeof panelViewsRig>, running: string[], resting: string[], opened: string[] = []) =>
+    applyOverlayPlan(rig.views, { running: new Set(running), resting: new Set(resting) }, (instanceId) => {
+      opened.push(instanceId);
+      rig.add(instanceId);
+    });
+
+  it("starts the views it needs, runs or pauses them, and keeps a panel's page as its game starts and quits", () => {
+    const rig = panelViewsRig();
+    rig.world.away = new Set([A, B]);
+    const opened: string[] = [];
+    // Started with no game: Everywhere's panel runs, the game's rests.
+    apply(rig, [A], [B], opened);
+    expect(opened).toEqual([A, B]);
+    const [a, b] = [rig.views.get(A) as unknown as { suspended: boolean }, rig.views.get(B) as unknown as { suspended: boolean; disposed: boolean }];
+    rig.views.applyBounds();
+    expect(a.suspended).toBe(false);
+    expect(b.suspended).toBe(true);
+    // The game starts: the same page runs, nothing new is opened.
+    apply(rig, [A, B], [], opened);
+    expect(opened).toEqual([A, B]);
+    expect(b.suspended).toBe(false);
+    // It quits: paused again, its page kept.
+    apply(rig, [A], [B], opened);
+    expect(b.suspended).toBe(true);
+    expect(b.disposed).toBe(false);
+    expect(rig.views.has(B)).toBe(true);
+    // Overlays stopped: both go.
+    apply(rig, [], [], opened);
+    expect(rig.views.has(A)).toBe(false);
+    expect(rig.views.has(B)).toBe(false);
   });
 });

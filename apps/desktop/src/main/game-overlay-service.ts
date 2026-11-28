@@ -742,8 +742,15 @@ export class GameOverlays {
   private liveFollow(): void {
     const key = [...this.liveSetups()].sort().join(",");
     if (key === this.liveKey) return;
+    // Noted first, so a look the host's sync starts doesn't tell it again.
     this.liveKey = key;
-    this.options.liveSetupsChanged?.();
+    try {
+      this.options.liveSetupsChanged?.();
+    } catch (error) {
+      // The next look tries again, and the look or game report that told it goes on.
+      this.liveKey = null;
+      console.warn(`[tavora] following the setups that can show failed: ${error instanceof Error ? error.message : String(error)}`);
+    }
   }
 
   /** Whether something shows for the keys now (keySetups have items): they work only then. */

@@ -127,7 +127,7 @@ import { readSteamKinds } from "./steam-appinfo";
 import { GameOverlays, layerBinding, toggleBinding, type PanelInfo } from "./game-overlay-service";
 import { scopeForKind } from "./game-overlays";
 import { OverlayLayout, type SourcePanel } from "./overlay-layout";
-import { OverlayFeeders, overlayPanelPlan, type FedKey } from "./overlay-feeders";
+import { OverlayFeeders, applyOverlayPlan, overlayPanelPlan, type FedKey } from "./overlay-feeders";
 import { OverlayCanvas } from "./overlay-canvas";
 import { PICTURES_FOLDER } from "./layout-pictures";
 import { parseLayoutMessage } from "../shared/layout-view";
@@ -2522,19 +2522,11 @@ export class Host {
     // An OBS source keeps its panel going as a game overlay does, also while Tavora shows another workspace or is minimized.
     const streamed = this.streaming.streamedSubjects().flatMap((subject) => panelsOf(subject.workspaceId, this.feedersOf(subject.workspaceId, subject)));
     const plan = overlayPanelPlan({ started, live: started ? this.gameOverlays.liveSetups() : new Set(), setups, streamed });
-    // The new reasons first, so a panel going from running to resting (or back) keeps its view.
-    for (const [why, ids] of [["overlay", plan.running], ["resting", plan.resting]] as const) {
-      for (const instanceId of ids) {
-        this.panels.keepRunning(instanceId, why);
-        const { record, workspaceId } = found.get(instanceId)!;
-        const entry = this.library.workspaces[workspaceId]!;
-        if (!this.panels.has(instanceId)) this.createView(record, { id: entry.id, displayName: entry.name, kind: entry.kind });
-      }
-    }
-    // One still running with its game, shown in its workspace or over the game stays.
-    for (const [why, ids] of [["overlay", plan.running], ["resting", plan.resting]] as const) {
-      for (const instanceId of this.panels.keptIds(why)) if (!ids.has(instanceId)) this.panels.letGo(instanceId, why);
-    }
+    applyOverlayPlan(this.panels, plan, (instanceId) => {
+      const panel = found.get(instanceId);
+      const entry = panel && this.library.workspaces[panel.workspaceId];
+      if (panel && entry) this.createView(panel.record, { id: entry.id, displayName: entry.name, kind: entry.kind });
+    });
   }
 
   /** Back from the Overlay page to the workspace it was opened from, else Home. */
