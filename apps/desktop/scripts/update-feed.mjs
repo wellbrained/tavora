@@ -247,7 +247,9 @@ export function refreshLatestYml({ latestYml, privateKey, pinned, statement = fr
 /**
  * Why latest.yml is not exactly electron-builder's feed for this one installer, or null: the update server's own check
  * (feed_problem in deploy/server/tavora-update-signature), line for line, so `pnpm release` finds out before it signs and
- * uploads. `signed`: whether the tavoraSignature line must be there (after signing) or must not (as built).
+ * uploads. `signed`: whether the tavoraSignature line must be there (after signing) or must not (as built). The
+ * tavoraSignature2 line stays optional here (`pnpm release:refresh` reads a live feed without it); the server's
+ * verify requires it.
  */
 export function feedProblem(text, { version, file, sha512 }, { signed = true } = {}) {
   // A YAML reader breaks lines at a lone CR too, so a notes line could start a key of its own: none of these anywhere.

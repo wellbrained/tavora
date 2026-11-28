@@ -217,7 +217,7 @@ describe("feedProblem and the second signature", () => {
   const line = text.split("\n").find((l: string) => l.startsWith(`${UPDATE_SIGNATURE2_FIELD}:`))!;
   const withoutLine = text.replace(`${line}\n`, "");
 
-  it("takes it right after v1, and a feed without it (it isn't required yet)", () => {
+  it("takes it right after v1, and a feed without it (only the server's verify requires it)", () => {
     expect(feedProblem(text, fields)).toBeNull();
     expect(feedProblem(withoutLine, fields)).toBeNull();
   });
