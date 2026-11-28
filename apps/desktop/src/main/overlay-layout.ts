@@ -291,7 +291,7 @@ export class OverlayLayout<W extends LayoutWindow = LayoutWindow> {
           return { key: source.key, name: source.name, group: source.group === true, item: item?.id ?? null, block };
         });
         const header: SourceBlock | null = children.some((child) => child.block === "in-setup") ? "in-setup" : children.some((child) => child.block === null) ? null : (children[0]?.block ?? "game-only");
-        return { id: panel.instanceId, name: panel.name, moduleId: panel.moduleId, from: panel.workspaceName, game: panel.scope === "game" ? panel.workspaceName : null, block: header, children };
+        return { id: panel.instanceId, name: panel.name, moduleId: panel.moduleId, workspaceId: panel.workspaceId, from: panel.workspaceName, game: panel.scope === "game" ? panel.workspaceName : null, block: header, children };
       }
       const block: SourceBlock | null = inSetup.has(panel.instanceId)
         ? "in-setup"
@@ -302,7 +302,7 @@ export class OverlayLayout<W extends LayoutWindow = LayoutWindow> {
             : full
               ? "full"
               : null;
-      return { id: panel.instanceId, name: panel.name, moduleId: panel.moduleId, from: panel.workspaceName, game: panel.scope === "game" ? panel.workspaceName : null, block, children: null };
+      return { id: panel.instanceId, name: panel.name, moduleId: panel.moduleId, workspaceId: panel.workspaceId, from: panel.workspaceName, game: panel.scope === "game" ? panel.workspaceName : null, block, children: null };
     });
   }
 

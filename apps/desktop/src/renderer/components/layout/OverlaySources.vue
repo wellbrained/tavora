@@ -1,113 +1,44 @@
 <script setup lang="ts">
-// The Overlay page's Sources panel: every panel from every workspace that can go into the setup shown, with the workspace it
-// is in ("Notes · Satisfactory"). A panel that lists what it can show on its own (overlay.setSources: Clock & Counter's
-// clocks, counters and groups) is a header with those under it, which it folds open and closed; each is added by itself.
-// A panel that lists nothing is added as a whole. What the setup holds shows a gear (the item's settings) and an eye (hide
-// on the canvas only) in place of the +. Panels that can't go in aren't listed. The list keeps its order whatever is added or
-// removed, and the search only filters it; when the search finds nothing addable but does match a panel that can't be used,
-// one quiet line says why.
-import { ChevronDown, ChevronRight, Eye, EyeOff, Link, Plus, Settings } from "@lucide/vue";
-import { computed, ref } from "vue";
+// The Overlay page's Sources panel. On top, what the setup holds ("In this overlay"), each with a gear (the item's
+// settings) and an eye (hide on the canvas only). Under it, everything from every workspace that can go in, one section per
+// workspace: a panel added as a whole is one row, and what a panel lists itself (overlay.setSources: Clock & Counter's
+// clocks, counters and groups) sits under its module's name. A row that is in the setup shows a check instead of the +.
+// Panels that can't go in aren't listed. The list keeps its order, and adding from it doesn't move the rows under the
+// pointer. A search shows its matches from all workspaces in one list; when it finds nothing but names a panel that can't
+// be used, one quiet line says why. What is listed is worked out in source-list.ts.
+import { Check, Eye, EyeOff, Plus, Settings } from "@lucide/vue";
+import { computed, ref, useTemplateRef, watch, nextTick } from "vue";
 import { Button } from "@tavora/official-ui/components/ui/button";
 import { CountTo } from "@tavora/official-ui/components/ui/count-to";
-import { ListRow } from "@tavora/official-ui/components/ui/list-row";
 import { SearchInput } from "@tavora/official-ui/components/ui/search-input";
-import { cn } from "@tavora/official-ui/lib/utils";
 import type { SourceBlock } from "../../../shared/layout-view";
+import { state } from "../../host";
 import { t } from "../../i18n";
 import { normalize } from "../../lib/search";
 import ModuleIcon from "../ModuleIcon.vue";
 import { send, view } from "./layout-state";
-
-interface Row {
-  key: string;
-  /** A panel with a list of its own (a header), a thing on such a list, or a panel added as a whole. */
-  type: "header" | "thing" | "panel" | "item";
-  name: string;
-  /** The line under the name: the workspace for a panel, "Linked group" for a group. */
-  sub: string | null;
-  moduleId: string;
-  group: boolean;
-  /** The item of the setup this row is, else null. */
-  item: string | null;
-  hidden: boolean;
-  /** What a click adds: the panel's id and, for a thing, its key; null when nothing can be added here. */
-  add: { id: string; key?: string } | null;
-  /** The panel this row belongs to (a header's own id). */
-  panel: string;
-}
+import SourceItem from "./SourceItem.vue";
+import { addedRows, searchRows, sourceRows, sourceSections, whereLine, type SourceRow } from "./source-list";
 
 const query = ref("");
-/** Headers folded shut; everything starts open, and nothing here changes by itself. */
-const folded = ref<ReadonlySet<string>>(new Set());
+const searching = computed(() => query.value.trim() !== "");
 
 const current = computed(() => view.value);
-const hiddenOf = (id: string | null) => (id ? (current.value?.items.find((item) => item.id === id)?.hiddenOnCanvas ?? false) : false);
+const moduleName = (id: string) => state.value?.modules.find((module) => module.id === id)?.name;
+const rows = computed(() => (current.value ? sourceRows(current.value, moduleName) : []));
+const added = computed(() => (current.value ? addedRows(current.value, rows.value, moduleName) : []));
+const sections = computed(() => sourceSections(rows.value));
+const matches = (list: SourceRow[]) => (searching.value ? searchRows(list, query.value, t("overlays.layout.group")) : list);
+const addedShown = computed(() => matches(added.value));
+const results = computed(() => (searching.value ? matches(rows.value) : []));
+const nothing = computed(() => (searching.value ? !results.value.length && !addedShown.value.length : !rows.value.length && !added.value.length));
 
-/** Every row that is in the setup or can be added, in the order the main process lists the panels and each panel its things. */
-const all = computed<Row[]>(() => {
-  const state = current.value;
-  if (!state) return [];
-  const inSetup = new Map(state.items.filter((item) => item.target.kind === "panel").map((item) => [item.target.kind === "panel" ? item.target.instanceId : "", item]));
-  const rows: Row[] = [];
-  const listed = new Set<string>();
-  for (const source of state.sources) {
-    if (source.children) {
-      const things = source.children.filter((child) => child.item !== null || child.block === null);
-      if (!things.length) continue;
-      rows.push({ key: source.id, type: "header", name: source.name, sub: source.from, moduleId: source.moduleId, group: false, item: null, hidden: false, add: null, panel: source.id });
-      for (const child of things) {
-        if (child.item) listed.add(child.item);
-        rows.push({
-          key: `${source.id}:${child.key}`,
-          type: "thing",
-          name: child.name,
-          sub: child.group ? t("overlays.layout.group") : null,
-          moduleId: source.moduleId,
-          group: child.group,
-          item: child.item,
-          hidden: hiddenOf(child.item),
-          add: child.item ? null : { id: source.id, key: child.key },
-          panel: source.id,
-        });
-      }
-      continue;
-    }
-    const item = inSetup.get(source.id) ?? null;
-    if (!item && source.block !== null) continue;
-    if (item) listed.add(item.id);
-    rows.push({ key: source.id, type: "panel", name: source.name, sub: source.from, moduleId: source.moduleId, group: false, item: item?.id ?? null, hidden: item?.hiddenOnCanvas ?? false, add: item ? null : { id: source.id }, panel: source.id });
-  }
-  // What the setup holds that no panel lists (its panel isn't running, the thing is gone from it, or it is a whole panel from before
-  // its panel listed things) still has its row, last.
-  for (const item of state.items) {
-    if (listed.has(item.id)) continue;
-    rows.push({ key: item.id, type: "item", name: item.name, sub: item.from, moduleId: item.moduleId, group: false, item: item.id, hidden: item.hiddenOnCanvas, add: null, panel: item.id });
-  }
-  return rows;
-});
-
-/** The rows shown: the search only takes rows away. A header stays while it or one of its things matches. */
-const shown = computed<Row[]>(() => {
-  const text = normalize(query.value.trim());
-  const matches = (row: Row) => normalize(`${row.name} ${row.sub ?? ""}`).includes(text);
-  if (!text) return all.value.filter((row) => row.type !== "thing" || !folded.value.has(row.panel));
-  const headers = new Map(all.value.filter((row) => row.type === "header").map((row) => [row.panel, row]));
-  return all.value.filter((row) => {
-    if (row.type === "header") return matches(row) || all.value.some((other) => other.type === "thing" && other.panel === row.panel && matches(other));
-    if (row.type === "thing") return matches(row) || (headers.has(row.panel) && matches(headers.get(row.panel)!));
-    return matches(row);
-  });
-});
-
-const count = computed(() => current.value?.items.length ?? 0);
-
-/** One quiet line when the search finds nothing to add but names a panel that can't be used here, with why. */
+/** One quiet line when the search finds nothing but names a panel that can't be used here, with why. */
 const blockedLine = computed<string | null>(() => {
   const text = normalize(query.value.trim());
-  const state = current.value;
-  if (!text || !state || shown.value.length) return null;
-  for (const source of state.sources) {
+  const shown = current.value;
+  if (!text || !shown || !nothing.value) return null;
+  for (const source of shown.sources) {
     if (!normalize(`${source.name} ${source.from}`).includes(text)) continue;
     const block: SourceBlock | null = source.block;
     if (block === null || block === "in-setup") continue;
@@ -116,78 +47,146 @@ const blockedLine = computed<string | null>(() => {
   return null;
 });
 
-function toggleFold(panel: string) {
-  const next = new Set(folded.value);
-  if (!next.delete(panel)) next.add(panel);
-  folded.value = next;
+const selected = (row: SourceRow) => row.item !== null && (current.value?.selected.includes(row.item) ?? false);
+const hidden = (row: SourceRow) => current.value?.items.find((item) => item.id === row.item)?.hiddenOnCanvas ?? false;
+/** Under a module's name, a thing of a panel with a name of its own says which panel. */
+const tagOf = (row: SourceRow) => (row.whole ? t("overlays.layout.panel") : row.panel === row.module ? null : row.panel);
+
+// Adding puts a row into "In this overlay", above the list: the row that was clicked stays where it was.
+const scroller = useTemplateRef<HTMLElement>("scroller");
+/** Room under the list, for when it is too short to scroll by what was added above it. */
+const room = ref(0);
+let anchor: { key: string; top: number; setup: string } | null = null;
+const rowElement = (key: string) => scroller.value?.querySelector(`[data-row="${CSS.escape(key)}"]`);
+
+function press(row: SourceRow, event: MouseEvent) {
+  anchor = null;
+  if (row.item) send({ type: "select", id: current.value?.selection === row.item ? null : row.item });
+  else if (row.add && current.value) {
+    const element = (event.currentTarget as Element).closest("[data-row]");
+    if (element) anchor = { key: row.key, top: element.getBoundingClientRect().top, setup: current.value.gameId };
+    send({ type: "add-source", ...row.add });
+  }
 }
 
-function press(row: Row) {
-  if (row.type === "header") toggleFold(row.panel);
-  else if (row.item) send({ type: "select", id: current.value?.selection === row.item ? null : row.item });
-  else if (row.add) send({ type: "add-source", ...row.add });
-}
-
-const selected = (row: Row) => row.item !== null && (current.value?.selected.includes(row.item) ?? false);
+watch(
+  current,
+  async () => {
+    const held = anchor;
+    if (!held) return;
+    if (current.value?.gameId !== held.setup) {
+      anchor = null;
+      return;
+    }
+    // Not added yet: another change of the page came first.
+    if (!rows.value.find((row) => row.key === held.key)?.item) return;
+    anchor = null;
+    const moved = () => (rowElement(held.key)?.getBoundingClientRect().top ?? held.top) - held.top;
+    if (scroller.value) scroller.value.scrollTop += moved();
+    const short = moved();
+    const list = scroller.value;
+    if (!list || short < 1) return;
+    // A list that doesn't fill its box has that space to make up first, or it still can't scroll.
+    const free = list.getBoundingClientRect().bottom - (list.lastElementChild?.getBoundingClientRect().bottom ?? 0);
+    room.value += short + Math.max(0, free);
+    await nextTick();
+    if (scroller.value) scroller.value.scrollTop += short;
+  },
+  { flush: "post" },
+);
+watch([query, () => current.value?.gameId], () => (room.value = 0));
 </script>
 
 <template>
   <section class="bg-card flex min-h-0 flex-1 flex-col gap-2 overflow-hidden rounded-lg border py-3 pr-3 pl-3" :aria-label="t('overlays.layout.sources')" data-testid="layout-sources">
-    <div class="flex items-baseline justify-between px-1">
-      <h2 class="text-muted-foreground text-xs font-medium tracking-wide uppercase">{{ t("overlays.layout.sources") }}</h2>
-      <span class="text-muted-foreground text-xs" data-testid="layout-count"><CountTo :value="count" :format="(shown) => t('overlays.layout.count', { count: shown, max: current?.limit ?? 0 })" /></span>
-    </div>
+    <!-- rules-allow: all-caps a small label naming a group, as the owner picked -->
+    <h2 class="text-muted-foreground px-1 text-xs font-medium tracking-wide uppercase">{{ t("overlays.layout.sources") }}</h2>
     <SearchInput v-model="query" :placeholder="t('overlays.layout.search')" :aria-label="t('overlays.layout.search')" data-testid="layout-search" />
-    <p v-if="!shown.length" class="text-muted-foreground px-1 py-2 text-sm" :data-testid="blockedLine ? 'layout-blocked' : 'layout-empty'">{{ blockedLine ?? (query ? t("overlays.layout.noSources") : t("overlays.layout.nothing")) }}</p>
-    <div v-else class="-mr-3 flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto pr-1 [scrollbar-gutter:stable]" data-testid="layout-sources-list">
-      <ul class="flex flex-col gap-1">
-        <li
-          v-for="row in shown"
-          :key="row.key"
-          :class="cn('flex items-center gap-1 rounded-md border', selected(row) ? 'border-primary bg-primary/5' : 'hover:bg-accent border-transparent', row.type === 'thing' && 'ml-6')"
-          :data-testid="`layout-source-${row.key}`"
-        >
-          <ListRow
-            class="min-w-0 flex-1 py-1.5"
-            :aria-pressed="row.item ? selected(row) : undefined"
-            :aria-expanded="row.type === 'header' ? !folded.has(row.panel) : undefined"
-            :aria-label="row.type === 'header' ? t(folded.has(row.panel) ? 'overlays.layout.expand' : 'overlays.layout.collapse', { name: row.name }) : row.add ? t('overlays.layout.addSource', { name: row.name }) : undefined"
-            @click="press(row)"
-          >
-            <template #leading>
-              <component :is="folded.has(row.panel) ? ChevronRight : ChevronDown" v-if="row.type === 'header'" class="text-muted-foreground -ml-1 size-4 flex-none" aria-hidden="true" />
-              <Link v-if="row.group" class="text-muted-foreground size-4 flex-none" aria-hidden="true" />
-              <ModuleIcon v-else :module-id="row.moduleId" />
+    <div ref="scroller" class="-mr-3 flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto pr-1 [scrollbar-gutter:stable]" data-testid="layout-sources-list">
+      <div v-if="!searching || addedShown.length" class="flex flex-col gap-1">
+        <!-- rules-allow: all-caps a small label naming a group, as the owner picked -->
+        <h3 class="text-muted-foreground px-2 text-xs font-medium tracking-wide uppercase">
+          {{ t("overlays.layout.inOverlay") }} ·
+          <span data-testid="layout-count"><CountTo :value="current?.items.length ?? 0" :format="(shown) => t('overlays.layout.count', { count: shown, max: current?.limit ?? 0 })" /></span>
+        </h3>
+        <ul v-if="addedShown.length" class="flex flex-col gap-1">
+          <li v-for="row in addedShown" :key="row.item!" :data-testid="`layout-added-${row.item}`">
+            <SourceItem :row="row" :selected="selected(row)" :where="whereLine(row)" @press="press(row, $event)">
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                :aria-label="t('overlays.layout.settingsNamed', { name: row.name })"
+                :title="t('overlays.layout.settings')"
+                :data-testid="`layout-gear-${row.item}`"
+                @click="send({ type: 'select', id: row.item }), send({ type: 'settings', id: row.item! })"
+              >
+                <Settings />
+              </Button>
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                :aria-label="hidden(row) ? t('overlays.layout.showOnCanvas') : t('overlays.layout.hideOnCanvas')"
+                :title="hidden(row) ? t('overlays.layout.showOnCanvas') : t('overlays.layout.hideOnCanvas')"
+                :data-testid="`layout-eye-${row.item}`"
+                @click="send({ type: 'canvas-hidden', id: row.item!, hidden: !hidden(row) })"
+              >
+                <EyeOff v-if="hidden(row)" />
+                <Eye v-else />
+              </Button>
+            </SourceItem>
+          </li>
+        </ul>
+      </div>
+
+      <p v-if="nothing" class="text-muted-foreground px-2 py-2 text-sm" :data-testid="blockedLine ? 'layout-blocked' : 'layout-empty'">{{ blockedLine ?? (searching ? t("overlays.layout.noSources") : t("overlays.layout.nothing")) }}</p>
+
+      <ul v-if="results.length" :class="['flex flex-col gap-1', addedShown.length && 'border-t pt-3']">
+        <li v-for="row in results" :key="row.key" :data-row="row.key" :data-testid="`layout-source-${row.key}`">
+          <SourceItem :row="row" :selected="selected(row)" :tag="row.whole ? t('overlays.layout.panel') : null" :where="whereLine(row)" @press="press(row, $event)">
+            <template #trailing>
+              <Check v-if="row.item" class="text-primary size-4" aria-hidden="true" />
+              <Plus v-else class="size-4" aria-hidden="true" />
             </template>
-            <span class="font-medium">{{ row.name }}</span>
-            <template v-if="row.sub" #description>{{ row.sub }}</template>
-            <template v-if="row.add" #trailing><Plus class="size-4" aria-hidden="true" /></template>
-          </ListRow>
-          <template v-if="row.item">
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              :aria-label="t('overlays.layout.settingsNamed', { name: row.name })"
-              :title="t('overlays.layout.settings')"
-              :data-testid="`layout-gear-${row.item}`"
-              @click="send({ type: 'select', id: row.item }), send({ type: 'settings', id: row.item })"
-            >
-              <Settings />
-            </Button>
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              :aria-label="row.hidden ? t('overlays.layout.showOnCanvas') : t('overlays.layout.hideOnCanvas')"
-              :title="row.hidden ? t('overlays.layout.showOnCanvas') : t('overlays.layout.hideOnCanvas')"
-              :data-testid="`layout-eye-${row.item}`"
-              @click="send({ type: 'canvas-hidden', id: row.item, hidden: !row.hidden })"
-            >
-              <EyeOff v-if="row.hidden" />
-              <Eye v-else />
-            </Button>
-          </template>
+          </SourceItem>
         </li>
       </ul>
+
+      <template v-if="!searching">
+        <div v-for="section in sections" :key="section.id" class="flex flex-col gap-1 border-t pt-3" :data-testid="`layout-section-${section.id}`">
+          <!-- rules-allow: all-caps a small label naming a group, as the owner picked -->
+          <h3 class="text-muted-foreground truncate px-2 text-xs font-medium tracking-wide uppercase">{{ section.name }}</h3>
+          <ul class="flex flex-col gap-1">
+            <template v-for="entry in section.entries" :key="entry.key">
+              <li v-if="entry.module === null" :data-row="entry.row.key" :data-testid="`layout-source-${entry.row.key}`">
+                <SourceItem :row="entry.row" :selected="selected(entry.row)" :tag="tagOf(entry.row)" @press="press(entry.row, $event)">
+                  <template #trailing>
+                    <Check v-if="entry.row.item" class="text-primary size-4" aria-hidden="true" />
+                    <Plus v-else class="size-4" aria-hidden="true" />
+                  </template>
+                </SourceItem>
+              </li>
+              <li v-else :data-testid="`layout-module-${entry.key}`">
+                <!-- Only a name: what can be added sits under it. -->
+                <p :id="`layout-module-name-${entry.key}`" class="text-muted-foreground flex min-h-8 items-center gap-2 px-2.25 text-sm">
+                  <span class="inline-flex min-w-5 flex-none justify-center"><ModuleIcon :module-id="entry.moduleId" /></span>
+                  <span class="truncate">{{ entry.module }}</span>
+                </p>
+                <ul class="flex flex-col gap-1 pl-7" :aria-labelledby="`layout-module-name-${entry.key}`">
+                  <li v-for="row in entry.rows" :key="row.key" :data-row="row.key" :data-testid="`layout-source-${row.key}`">
+                    <SourceItem :row="row" :selected="selected(row)" :tag="tagOf(row)" bare @press="press(row, $event)">
+                      <template #trailing>
+                        <Check v-if="row.item" class="text-primary size-4" aria-hidden="true" />
+                        <Plus v-else class="size-4" aria-hidden="true" />
+                      </template>
+                    </SourceItem>
+                  </li>
+                </ul>
+              </li>
+            </template>
+          </ul>
+        </div>
+      </template>
+      <div v-if="room" class="flex-none" :style="{ height: `${room}px` }" aria-hidden="true" />
     </div>
   </section>
 </template>

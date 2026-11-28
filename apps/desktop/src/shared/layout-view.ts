@@ -91,8 +91,9 @@ export interface LayoutSourceView {
   id: string;
   name: string;
   moduleId: string;
-  /** The workspace it is in. */
+  /** The workspace it is in, and its id (two workspaces may share a name). */
   from: string;
+  workspaceId: string;
   /** For a game workspace's panel, that game's name (it can only go into that game's setup). */
   game: string | null;
   block: SourceBlock | null;

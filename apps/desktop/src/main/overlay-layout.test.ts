@@ -1359,10 +1359,10 @@ describe("the sources", () => {
     const { layout } = setup([clock("a", "elden"), clock("b", "poe2")], { sources });
     layout.open("elden");
     expect(layout.view().sources).toEqual([
-      { id: "notes", name: "notes", moduleId: "tavora.notes", from: "Personal", game: null, block: null, children: null },
-      { id: "map", name: "map", moduleId: "tavora.notes", from: "Elden Ring", game: "Elden Ring", block: null, children: null },
-      { id: "build", name: "build", moduleId: "tavora.notes", from: "Path of Exile 2", game: "Path of Exile 2", block: "game-only", children: null },
-      { id: "timer", name: "timer", moduleId: "tavora.notes", from: "Personal", game: null, block: "not-in-game", children: null },
+      { id: "notes", name: "notes", moduleId: "tavora.notes", workspaceId: "personal", from: "Personal", game: null, block: null, children: null },
+      { id: "map", name: "map", moduleId: "tavora.notes", workspaceId: "elden", from: "Elden Ring", game: "Elden Ring", block: null, children: null },
+      { id: "build", name: "build", moduleId: "tavora.notes", workspaceId: "poe2", from: "Path of Exile 2", game: "Path of Exile 2", block: "game-only", children: null },
+      { id: "timer", name: "timer", moduleId: "tavora.notes", workspaceId: "personal", from: "Personal", game: null, block: "not-in-game", children: null },
     ]);
   });
 
