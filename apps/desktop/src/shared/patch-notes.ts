@@ -28,6 +28,18 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    version: "0.26.15",
+    date: "2026-11-29",
+    title: "Preview as names screen shapes",
+    notes: [
+      "Preview as names the screen shapes and shows your monitors with their model and where they sit.",
+    ],
+    prs: [
+      { number: 1072, title: "Preview as: named screen shapes, monitors with model, place and a drawn arrangement" },
+    ],
+    tags: ["calculator", "clock-counter", "notes", "overlays", "pdf-viewer", "privacy", "system-monitor", "todos", "ui-kit", "website", "whiteboard"],
+  },
+  {
     version: "0.26.14",
     date: "2026-11-29",
     title: "Overlay and menu fixes",

@@ -1,6 +1,6 @@
 {
   "name": "tavora",
-  "version": "0.26.14",
+  "version": "0.26.15",
   "private": true,
   "type": "module",
   "packageManager": "pnpm@12.18.0",

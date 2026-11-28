@@ -640,12 +640,5 @@
     "notes": [
       "Copy as image, Save as image and Clear board say why they are off when the board is empty."
     ]
-  },
-  {
-    "version": "0.3.14",
-    "date": "2026-11-03",
-    "notes": [
-      "Small fixes."
-    ]
   }
 ]
