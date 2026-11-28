@@ -7,7 +7,7 @@ import { readFile, stat } from "node:fs/promises";
 import path from "node:path";
 import { isVoicePaused } from "../shared/discord-voice";
 import { translate, type Language } from "../shared/i18n";
-import { previewScreen } from "../shared/layout-preview";
+import { monitorModel, previewScreen, sharedOrigin, type Monitor } from "../shared/layout-preview";
 import { HOST_SCHEME } from "./assets";
 import type { TavoraTheme } from "@tavora/sdk/protocol";
 import { electronLayerPlatform } from "./game-layer-electron";
@@ -161,6 +161,12 @@ export async function createOverlayServices(wiring: OverlayWiring): Promise<Over
   return { streaming, gameOverlays, previews, layout };
 }
 
+/** The `model` of a display's label, or nothing. */
+const modelOf = (label: string): { model?: string } => {
+  const model = monitorModel(label);
+  return model ? { model } : {};
+};
+
 /** The Overlay layout (overlay-layout.ts): the window where the user arranges the overlays and panels in game. */
 function overlayLayout(wiring: OverlayWiring, gameOverlays: GameOverlays): OverlayLayout<OverlayCanvas> {
   const { options, library, ports } = wiring;
@@ -173,10 +179,23 @@ function overlayLayout(wiring: OverlayWiring, gameOverlays: GameOverlays): Overl
     // The monitors in their own pixels (DIPs times the scale), the main one first: only their shapes are used, for "Preview as".
     monitors: () => {
       const main = screen.getPrimaryDisplay().id;
-      return screen
+      const monitors = screen
         .getAllDisplays()
         .sort((a, b) => Number(b.id === main) - Number(a.id === main))
-        .map((display) => ({ id: display.id, width: Math.round(display.size.width * display.scaleFactor), height: Math.round(display.size.height * display.scaleFactor) }));
+        .map((display): Monitor => {
+          // The position in physical pixels, to draw the arrangement. Windows' friendly name (its EDID) is the display's label.
+          const origin = process.platform === "win32" ? screen.dipToScreenPoint({ x: display.bounds.x, y: display.bounds.y }) : sharedOrigin(display.bounds, screen.getPrimaryDisplay().scaleFactor);
+          return {
+            id: display.id,
+            x: Math.round(origin.x),
+            y: Math.round(origin.y),
+            width: Math.round(display.size.width * display.scaleFactor),
+            height: Math.round(display.size.height * display.scaleFactor),
+            primary: display.id === main,
+            ...modelOf(display.label),
+          };
+        });
+      return monitors;
     },
     settings: library,
     language: ports.language,

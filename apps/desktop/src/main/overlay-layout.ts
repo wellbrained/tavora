@@ -9,8 +9,8 @@ import { translate, type Language, type MessageKey } from "../shared/i18n";
 import { LayoutHistory, type Part } from "../shared/layout-history";
 import { alignRect, canvasFor, gridCell, type AlignEdge, type Canvas } from "../shared/layout-math";
 import { arrange, stackOrder, type ArrangeTo } from "../shared/layout-stack";
-import { PREVIEW_DEFAULT, PREVIEW_MONITOR, PREVIEW_RATIOS, previewAspect, ratioLabel, type Monitor } from "../shared/layout-preview";
-import { LAYOUT_ALL_GAMES, LAYOUT_EVERYWHERE, idsOf, rectsOf, type LayoutItemChange, type LayoutItemView, type LayoutMessage, type LayoutSourceChild, type LayoutSourceView, type LayoutView, type PlacedRect, type SourceBlock } from "../shared/layout-view";
+import { monitorPlaces, PREVIEW_DEFAULT, PREVIEW_MONITOR, PREVIEW_RATIOS, previewAspect, ratioLabel, type Monitor, type MonitorPlace } from "../shared/layout-preview";
+import { LAYOUT_ALL_GAMES, LAYOUT_EVERYWHERE, idsOf, rectsOf, type LayoutItemChange, type LayoutItemView, type LayoutMessage, type LayoutPreviewOption, type LayoutSourceChild, type LayoutSourceView, type LayoutView, type PlacedRect, type SourceBlock } from "../shared/layout-view";
 import type { ToolbarSetting } from "../shared/layout-toolbar";
 import { DEFAULT_RECT, MIN_OVERLAY_SIZE, REFERENCE_HEIGHT, anchorIn, anchorOf, contentScale, placeAnchored, placeLegacy, type AnchoredRect, type Rect } from "../shared/overlay-anchor";
 import { contentFrameSize, resizeContentRect, type Size } from "../shared/overlay-content";
@@ -103,6 +103,16 @@ export function edgesToBounds(layer: Rect, placed: Rect, scale: number): Rect {
   const top = Math.round(layer.y + placed.y * scale);
   return { x: left, y: top, width: Math.max(1, Math.round(layer.x + (placed.x + placed.width) * scale) - left), height: Math.max(1, Math.round(layer.y + (placed.y + placed.height) * scale) - top) };
 }
+
+/** The words of "Preview as": a fixed shape's name, and where a monitor sits. */
+const SHAPE_TEXT = { "16:9": "overlays.layout.shape.wide", "16:10": "overlays.layout.shape.tall", "21:9": "overlays.layout.shape.ultra", "32:9": "overlays.layout.shape.super" } as const satisfies Record<(typeof PREVIEW_RATIOS)[number]["id"], MessageKey>;
+const PLACE_TEXT = {
+  left: "overlays.layout.place.left",
+  right: "overlays.layout.place.right",
+  top: "overlays.layout.place.top",
+  bottom: "overlays.layout.place.bottom",
+  middle: "overlays.layout.place.middle",
+} as const satisfies Record<MonitorPlace, MessageKey>;
 
 /** How often the live pages are looked at for having something to show. */
 const IDLE_CHECK_MS = 1000;
@@ -351,10 +361,28 @@ export class OverlayLayout<W extends LayoutWindow = LayoutWindow> {
   private previewOf(gameId: string, shape: Shape): LayoutView["preview"] {
     const monitors = this.options.monitors();
     const own = ratioLabel(shape.real.width, shape.real.height);
-    const options = [
-      { id: PREVIEW_DEFAULT, label: shape.seen ? this.text("overlays.layout.previewWindow", { ratio: own }) : this.text("overlays.layout.previewScreen", { ratio: own }) },
-      ...PREVIEW_RATIOS.map((item) => ({ id: item.id, label: item.id })),
-      ...monitors.map((monitor, index) => ({ id: `${PREVIEW_MONITOR}${monitor.id}`, label: this.text("overlays.layout.previewMonitor", { n: index + 1, size: `${monitor.width}×${monitor.height}` }) })),
+    const drawn = (width: number, height: number) => [{ x: 0, y: 0, width, height }];
+    const places = monitorPlaces(monitors);
+    const options: LayoutPreviewOption[] = [
+      {
+        id: PREVIEW_DEFAULT,
+        group: "current",
+        label: shape.seen ? this.text("overlays.layout.previewWindow", { ratio: own }) : this.text("overlays.layout.previewScreen", { ratio: own }),
+        screens: drawn(shape.real.width, shape.real.height),
+      },
+      ...PREVIEW_RATIOS.map((item) => ({ id: item.id, group: "shapes" as const, label: this.text(SHAPE_TEXT[item.id]), screens: drawn(item.aspect, 1) })),
+      ...monitors.map((monitor, index) => {
+        const place = places[index];
+        const parts = [monitor.model, place ? this.text(PLACE_TEXT[place]) : undefined, monitor.primary ? this.text("overlays.layout.previewMain") : undefined, `${monitor.width}×${monitor.height}`];
+        return {
+          id: `${PREVIEW_MONITOR}${monitor.id}`,
+          group: "monitors" as const,
+          label: this.text("overlays.layout.previewMonitor", { n: index + 1, ratio: ratioLabel(monitor.width, monitor.height) }),
+          description: parts.filter(Boolean).join(" · "),
+          screens: monitors.map(({ x, y, width, height }) => ({ x, y, width, height })),
+          active: index,
+        };
+      }),
     ];
     const choice = this.previews.get(gameId) ?? PREVIEW_DEFAULT;
     return { choice: options.some((option) => option.id === choice) ? choice : PREVIEW_DEFAULT, options };

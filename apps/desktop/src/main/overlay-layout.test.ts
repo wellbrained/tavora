@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { GridSetting } from "../shared/layout-math";
 import { normalizeToolbar, type ToolbarSetting } from "../shared/layout-toolbar";
 import { LAYOUT_ALL_GAMES, LAYOUT_EVERYWHERE, type LayoutMessage, type LayoutView } from "../shared/layout-view";
+import type { Monitor } from "../shared/layout-preview";
 import { DEFAULT_PANEL_ANCHORED, DEFAULT_RECT, placeAnchored, placeLegacy, type AnchoredRect, type LegacyRect } from "../shared/overlay-anchor";
 import type { LayoutItemInfo, LayoutItemRef, LayoutSource } from "./game-overlay-service";
 import type { CopyOutcome, SeenSize } from "./game-overlays";
@@ -49,7 +50,7 @@ interface Item {
   scale?: number;
 }
 
-function setup(items: Item[], options: { seen?: Record<string, SeenSize>; handles?: Record<string, string>; running?: string[]; sources?: SourcePanel[]; startSizes?: { overlay?: { width: number; height: number }; panel?: { width: number; height: number } }; monitors?: { id: number; width: number; height: number }[]; capture?: Buffer | null | "throws"; choose?: Buffer | "cancelled" | "bad"; enabled?: boolean } = {}) {
+function setup(items: Item[], options: { seen?: Record<string, SeenSize>; handles?: Record<string, string>; running?: string[]; sources?: SourcePanel[]; startSizes?: { overlay?: { width: number; height: number }; panel?: { width: number; height: number } }; monitors?: Monitor[]; capture?: Buffer | null | "throws"; choose?: Buffer | "cancelled" | "bad"; enabled?: boolean } = {}) {
   const sent: LayoutView[] = [];
   const placed: { frames: LayoutFrame[]; layer: { x: number; y: number; width: number; height: number } | null; covered: boolean }[] = [];
   const world = {
@@ -1221,28 +1222,30 @@ describe("a picture for every setup", () => {
 
 describe("Preview as", () => {
   const MONITORS = [
-    { id: 7, width: 2560, height: 1440 },
-    { id: 9, width: 3440, height: 1440 },
+    { id: 7, x: 0, y: 0, width: 2560, height: 1440, primary: true, model: "XF272U" },
+    { id: 9, x: 2560, y: 0, width: 3440, height: 1440, primary: false },
   ];
   const find = (view: LayoutView, choice: string) => view.preview.options.find((option) => option.id === choice);
 
   it("lists the setup's own shape, the usual ratios and every monitor", () => {
     const { layout } = setup([clock("a")], { seen: { elden: { width: 2560, height: 1080 } }, monitors: MONITORS });
     layout.open("elden");
-    expect(layout.view().preview).toEqual({
-      choice: "default",
-      options: [
-        { id: "default", label: "Game window · 21:9" },
-        { id: "16:9", label: "16:9" },
-        { id: "16:10", label: "16:10" },
-        { id: "21:9", label: "21:9" },
-        { id: "32:9", label: "32:9" },
-        { id: "monitor:7", label: "Monitor 1 · 2560×1440" },
-        { id: "monitor:9", label: "Monitor 2 · 3440×1440" },
-      ],
-    });
+    const { choice, options } = layout.view().preview;
+    expect(choice).toBe("default");
+    expect(options.map((option) => [option.id, option.group, option.label, option.description])).toEqual([
+      ["default", "current", "Game window · 21:9", undefined],
+      ["16:9", "shapes", "Widescreen · 16:9", undefined],
+      ["16:10", "shapes", "Tall widescreen · 16:10", undefined],
+      ["21:9", "shapes", "Ultrawide · 21:9", undefined],
+      ["32:9", "shapes", "Super ultrawide · 32:9", undefined],
+      ["monitor:7", "monitors", "Monitor 1 · 16:9", "XF272U · Left · Main screen · 2560×1440"],
+      ["monitor:9", "monitors", "Monitor 2 · 21:9", "Right · 3440×1440"],
+    ]);
+    // A monitor is drawn among the others with itself filled; a shape alone.
+    expect(find(layout.view(), "monitor:9")).toMatchObject({ active: 1, screens: [{ x: 0, y: 0, width: 2560, height: 1440 }, { x: 2560, y: 0, width: 3440, height: 1440 }] });
+    expect(find(layout.view(), "21:9")?.screens).toHaveLength(1);
     layout.open(LAYOUT_EVERYWHERE);
-    expect(layout.view().preview.options[0]).toEqual({ id: "default", label: "This screen · 16:9" });
+    expect(layout.view().preview.options[0]).toMatchObject({ id: "default", label: "Main screen · 16:9" });
   });
 
   it("changes only the canvas's shape, never what is saved", () => {

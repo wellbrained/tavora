@@ -103,6 +103,18 @@ export interface LayoutSourceView {
   children: LayoutSourceChild[] | null;
 }
 
+/** One choice of "Preview as". `group` sorts it in the list; `screens` (with `active`) are drawn small in front of it. */
+export interface LayoutPreviewOption {
+  id: string;
+  group: "current" | "shapes" | "monitors";
+  label: string;
+  /** A second, smaller line: a monitor's model, place and size. */
+  description?: string;
+  screens: { x: number; y: number; width: number; height: number }[];
+  /** The one of `screens` this choice is (drawn filled); none for a plain shape. */
+  active?: number;
+}
+
 export interface LayoutView {
   /** The overlay setups: Everywhere, All games, then the games that have one, in name order. */
   games: { id: string; name: string }[];
@@ -119,7 +131,7 @@ export interface LayoutView {
   /** Whether the game window's size was seen; false means the shape of the main screen is used. */
   seen: boolean;
   /** "Preview as": the shape the canvas is shown in. Only a preview: saved positions are anchored and never change with it. */
-  preview: { choice: string; options: { id: string; label: string }[] };
+  preview: { choice: string; options: LayoutPreviewOption[] };
   grid: GridSetting;
   /** One grid cell in canvas units (0 with the grid off). */
   cell: number;
