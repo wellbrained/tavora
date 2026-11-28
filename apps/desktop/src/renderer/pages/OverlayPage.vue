@@ -5,7 +5,7 @@
 // (main/overlay-canvas.ts); this page only tells the main process where the canvas is.
 import { Camera, Image as ImageIcon, Layers, Redo2, Trash2, Undo2 } from "@lucide/vue";
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
-import { Button, DIP_PRESS } from "@tavora/official-ui/components/ui/button";
+import { Button, buttonVariants } from "@tavora/official-ui/components/ui/button";
 import { Notice } from "@tavora/official-ui/components/ui/notice";
 import { Picker } from "@tavora/official-ui/components/ui/picker";
 import { SegmentedControl } from "@tavora/official-ui/components/ui/segmented-control";
@@ -135,15 +135,20 @@ const setupOptions = computed(() =>
   })),
 );
 const setupTip = useTooltip<string>({ side: "right" });
-/** The setup Select's button, in the look of the secondary Button the Pickers beside it use (chevron at full strength). */
+/** The setup Select's button wears the kit's secondary Button look, as the Pickers beside it do (chevron at full strength). */
 const setupLook = [
-  // rules-allow: shadow the secondary Button's own top light, so this button looks like the Pickers beside it.
-  "bg-secondary text-secondary-foreground max-w-56 min-w-44 border-0 font-medium shadow-[inset_0_1px_0_color-mix(in_srgb,white_5%,transparent)]",
-  "dark:bg-secondary hover:bg-[color-mix(in_srgb,var(--foreground)_10%,var(--secondary))] dark:hover:bg-[color-mix(in_srgb,var(--foreground)_10%,var(--secondary))]",
-  "pr-(--pill-px-icon) [--pill-border:0px] [--pill-icon:--spacing(4)] [--pill-pad-icon:--spacing(2.5)]",
+  buttonVariants({ variant: "secondary", press: "dip" }),
+  "max-w-56 min-w-44 justify-between border-0 pr-(--pill-px-icon) [--pill-border:0px]",
+  // The Select's own dark fill gives way to the Button's.
+  "dark:bg-secondary dark:hover:bg-[color-mix(in_srgb,var(--foreground)_10%,var(--secondary))]",
   "[&>svg]:opacity-100 [&_svg:not([class*='text-'])]:text-secondary-foreground",
-  DIP_PRESS,
 ];
+/** A press on "Overlay for" opens the list, as for the Pickers: a Select on its own would only take the focus. */
+const setupOpen = ref(false);
+function showSetupList(open: boolean) {
+  setupOpen.value = open;
+  setupTip.hide();
+}
 const setupName = computed(() => view.value?.games.find((item) => item.id === view.value?.gameId)?.name ?? "");
 const selected = computed(() => selectedItems(view.value));
 
@@ -206,9 +211,9 @@ const stayDetails = computed<Record<string, string>>(() => ({ stay: t("overlays.
         <Toolbar variant="bar" wrap class="gap-x-4 gap-y-2 rounded-t-lg px-3 py-2" :label="t('overlays.layout.toolbarLabel')">
           <div class="flex items-center gap-1">
             <label class="flex items-center gap-2 text-sm">
-              <span class="text-muted-foreground">{{ t("overlays.layout.setup") }}</span>
+              <span class="text-muted-foreground" @click.prevent="showSetupList(true)">{{ t("overlays.layout.setup") }}</span>
               <!-- A Select for its description rows, dressed like the Pickers beside it. -->
-              <Select v-model="setup" @update:open="setupTip.hide()">
+              <Select v-model="setup" :open="setupOpen" @update:open="showSetupList">
                 <SelectTrigger
                   :class="setupLook"
                   :aria-label="t('overlays.layout.setup')"
@@ -228,10 +233,12 @@ const stayDetails = computed<Record<string, string>>(() => ({ stay: t("overlays.
                     :key="item.value"
                     :value="item.value"
                     :description="item.description"
+                    :aria-description="item.description"
+                    class="[&>span]:min-w-0"
                     v-bind="item.description ? {} : setupTip.on(t('overlays.layout.setup.game', { game: item.label }))"
                     :data-testid="`layout-game-option-${item.value}`"
                   >
-                    {{ item.label }}
+                    <span class="block truncate">{{ item.label }}</span>
                   </SelectItem>
                 </SelectContent>
               </Select>
