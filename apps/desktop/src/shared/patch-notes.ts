@@ -28,6 +28,19 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    version: "0.26.11",
+    date: "2026-11-28",
+    title: "What each overlay is for",
+    notes: [
+      "The overlay setup list says what Everywhere and All games mean.",
+      "Hover over a game in it to see where its overlay shows.",
+    ],
+    prs: [
+      { number: 1068, title: "Say what each overlay setup means in the Overlay page's list" },
+    ],
+    tags: ["overlays"],
+  },
+  {
     version: "0.26.10",
     date: "2026-11-28",
     title: "Overlay and drag fixes",
