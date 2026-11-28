@@ -227,7 +227,7 @@ const stayDetails = computed<Record<string, string>>(() => ({ stay: t("overlays.
                     </span>
                   </template>
                 </SelectTrigger>
-                <SelectContent align="start" :side-offset="2" :collision-padding="8" class="shadow-elevation-3 max-w-80 rounded-lg" data-testid="layout-game-menu">
+                <SelectContent align="start" :side-offset="2" :collision-padding="8" class="shadow-elevation-3 max-w-96 min-w-92 rounded-lg" data-testid="layout-game-menu">
                   <SelectItem
                     v-for="item in setupOptions"
                     :key="item.value"
