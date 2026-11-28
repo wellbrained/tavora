@@ -1794,6 +1794,17 @@ describe("copying a setup to a game", () => {
     expect(world.copies[1]!.only).toBeUndefined();
   });
 
+  it("takes a copy of named frames from the layer, where the frame's menu is, but not of the whole setup", () => {
+    const { layout, world } = setup([clock("a", "elden")]);
+    layout.open("elden");
+    const ids = layout.view().items.map((item) => item.id);
+    layout.handle({ type: "copy-setup", to: "valheim", mode: "add" }, false);
+    expect(world.copies).toEqual([]);
+    layout.handle({ type: "copy-setup", to: "valheim", mode: "add", ids }, false);
+    expect(world.copies).toHaveLength(1);
+    expect(layout.view().copied?.gameId).toBe("valheim");
+  });
+
   it("passes the mode on", () => {
     const { layout, world } = setup([clock("a", "elden")]);
     layout.open("elden");

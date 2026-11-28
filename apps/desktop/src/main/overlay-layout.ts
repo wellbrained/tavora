@@ -559,7 +559,8 @@ export class OverlayLayout<W extends LayoutWindow = LayoutWindow> {
         this.addSource(message.id, message.key);
         break;
       case "copy-setup":
-        if (!fromShell) return;
+        // The layer (a frame's menu and toolbar) may copy the frames it names; the whole setup is the list page's.
+        if (!fromShell && !message.ids) return;
         this.copySetup(message.to, message.mode, message.ids);
         break;
       case "move":
