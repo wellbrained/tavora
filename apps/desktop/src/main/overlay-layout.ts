@@ -752,10 +752,16 @@ export class OverlayLayout<W extends LayoutWindow = LayoutWindow> {
   private history(setupId: string): LayoutHistory<ItemSnapshot> {
     let history = this.histories.get(setupId);
     if (!history) {
-      history = new LayoutHistory<ItemSnapshot>({ read: (setup, id) => this.snapshot(setup, id), write: (part, to) => this.restore(part, to), same: sameSnapshot });
+      history = new LayoutHistory<ItemSnapshot>({ read: (setup, id) => this.snapshot(setup, id), write: (part, to) => this.restore(part, to), same: sameSnapshot, make: (setup) => this.makeSetup(setup), drop: (setup) => this.options.source.dropSetup(setup) });
       this.histories.set(setupId, history);
     }
     return history;
+  }
+
+  /** Redo of a copy that made a game's setup: an empty one again. */
+  private makeSetup(setupId: string): "made" | "there" | "no" {
+    if (this.options.source.setups().includes(setupId)) return "there";
+    return this.options.source.makeSetup(setupId) ? "made" : "no";
   }
 
   /** The items hidden on the canvas in a setup. */
@@ -840,6 +846,8 @@ export class OverlayLayout<W extends LayoutWindow = LayoutWindow> {
     const setupId = this.current(this.games());
     const history = this.history(setupId);
     const step = side === "before" ? history.undo() : history.redo();
+    // The note about a copy goes with the setup that copy made.
+    if (this.copied && !this.options.source.setups().includes(this.copied.gameId)) this.copied = null;
     if (step) this.selection = step.parts.filter((part) => part.setupId === setupId && part[side] !== null).map((part) => part.id);
   }
 
@@ -906,10 +914,12 @@ export class OverlayLayout<W extends LayoutWindow = LayoutWindow> {
     if (!target) return;
     const ids = () => this.itemsOf(to).map((info) => info.id);
     const before = new Map(ids().map((id) => [id, this.snapshot(to, id)]));
+    const had = this.options.source.setups().includes(to);
     const outcome = this.options.source.copy(from, to, mode, only && this.infos(only).map((info) => info.ref));
+    const made = !had && this.options.source.setups().includes(to) ? to : undefined;
     // One undo step in the setup shown puts the other game's setup back as it was.
     const touched = [...new Set([...before.keys(), ...ids()])];
-    this.history(from).record(touched.map((id) => ({ setupId: to, id, before: before.get(id) ?? null, after: this.snapshot(to, id) })));
+    this.history(from).record(touched.map((id) => ({ setupId: to, id, before: before.get(id) ?? null, after: this.snapshot(to, id) })), undefined, made);
     if (!outcome) {
       this.copied = null;
       return this.say("overlays.copy.nothing");

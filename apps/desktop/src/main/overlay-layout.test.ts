@@ -158,10 +158,20 @@ function setup(items: Item[], options: { seen?: Record<string, SeenSize>; handle
     copy: (from, to, mode, only) => {
       world.copies.push({ from, to, mode, ...(only ? { only } : {}) });
       if (world.copyItems) {
+        if (!world.gameSetups.includes(to)) world.gameSetups.push(to);
         if (mode === "replace") world.items = world.items.filter((item) => setupOf(item) !== to);
-        world.items.push(...world.items.filter((item) => setupOf(item) === from).map((item) => ({ ...item, setup: to })));
+        const picked = (item: Item) => !only || only.some((ref) => ref.kind === "overlay" && ref.subject.key === item.key);
+        world.items.push(...world.items.filter((item) => setupOf(item) === from && picked(item)).map((item) => ({ ...item, setup: to })));
       }
       return world.copyOutcome;
+    },
+    makeSetup: (gameId) => {
+      if (world.gameSetups.includes(gameId)) return false;
+      world.gameSetups.push(gameId);
+      return true;
+    },
+    dropSetup: (gameId) => {
+      if (!world.items.some((item) => setupOf(item) === gameId)) world.gameSetups = world.gameSetups.filter((id) => id !== gameId);
     },
     startSize: (ref, size) => {
       world.sizedOn.push(size);
@@ -1856,6 +1866,44 @@ describe("copying a setup to a game", () => {
     expect(world.items.filter((item) => setupOf(item) === "poe2").map((item) => [item.key, item.opacity])).toEqual([["own", 50]]);
     layout.handle({ type: "redo" }, true);
     expect(world.items.filter((item) => setupOf(item) === "poe2").map((item) => item.key)).toEqual(["p"]);
+  });
+
+  for (const [path, frames, fromShell] of [["Copy to above the canvas", false, true], ["a frame's Copy to", true, false]] as const) {
+    it(`takes the setup ${path} made away again on undo, and makes it again on redo`, () => {
+      const { layout, world } = setup([clock("a", "elden"), clock("b", "elden", at(0.4, 0.4, 0.2, 0.2))]);
+      world.copyItems = true;
+      layout.open("elden");
+      const ids = frames ? [layout.view().items[0]!.id] : undefined;
+      const copied = frames ? ["a"] : ["a", "b"];
+      const inValheim = () => world.items.filter((item) => setupOf(item) === "valheim").map((item) => item.key);
+      layout.handle({ type: "copy-setup", to: "valheim", mode: "add", ...(ids ? { ids } : {}) }, fromShell);
+      expect(world.gameSetups).toContain("valheim");
+      expect(inValheim()).toEqual(copied);
+      layout.handle({ type: "undo" }, true);
+      expect(world.gameSetups).not.toContain("valheim");
+      expect(inValheim()).toEqual([]);
+      expect(layout.view().copied).toBeNull();
+      layout.handle({ type: "redo" }, true);
+      expect(world.gameSetups).toContain("valheim");
+      expect(inValheim()).toEqual(copied);
+      layout.handle({ type: "undo" }, true);
+      expect(world.gameSetups).not.toContain("valheim");
+    });
+  }
+
+  it("keeps a setup that was there before the copy, and one that got something else meanwhile", () => {
+    const { layout, world } = setup([clock("a", "elden"), clock("own", "poe2")]);
+    world.copyItems = true;
+    layout.open("elden");
+    world.gameSetups.push("empty");
+    layout.handle({ type: "copy-setup", to: "poe2", mode: "add" }, true);
+    layout.handle({ type: "undo" }, true);
+    expect(world.gameSetups).toContain("poe2");
+    layout.handle({ type: "copy-setup", to: "valheim", mode: "add" }, true);
+    world.items.push({ ...clock("later", "valheim"), setup: "valheim" });
+    layout.handle({ type: "undo" }, true);
+    expect(world.gameSetups).toContain("valheim");
+    expect(world.items.filter((item) => setupOf(item) === "valheim").map((item) => item.key)).toEqual(["later"]);
   });
 
   it("drops the note when the page is closed, shows the game it went to, or another setup is picked", () => {

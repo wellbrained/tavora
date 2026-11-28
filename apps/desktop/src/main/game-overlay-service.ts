@@ -145,6 +145,10 @@ export interface LayoutSource {
   setRect(setupId: string, ref: LayoutItemRef, rect: AnchoredRect, scale?: number): boolean;
   /** Copies the items of a setup (with `only`, those) into a game's setup, replacing what it has or adding to it; see GameOverlayStore.copySetup. */
   copy(from: string, to: string, mode: "replace" | "add", only?: readonly LayoutItemRef[]): CopyOutcome | null;
+  /** An empty setup for a game, to redo a copy that had made one; false when it can't be (the game is gone, it has one). */
+  makeSetup(gameId: string): boolean;
+  /** Takes a game's setup away when nothing is in it (undo of the copy that made it): All games shows over the game again. */
+  dropSetup(gameId: string): void;
   /** The size a new item of this kind starts with in a window of this size (Reset size), in units of the window's height. */
   startSize(ref: LayoutItemRef, window: { width: number; height: number }): { width: number; height: number };
   setOverlay(setupId: string, subject: GameOverlaySubject, change: GameOverlayChange): void;
@@ -1258,6 +1262,8 @@ export class GameOverlays {
         return done;
       },
       copy: (from, to, mode, only) => this.copySetup(from, to, mode, only),
+      makeSetup: (gameId) => this.makeEmptySetup(gameId),
+      dropSetup: (gameId) => this.dropEmptySetup(gameId),
       startSize: (ref, window) => {
         const area = { x: 0, y: 0, ...window };
         // The same lookups as when the item was made: an overlay's size from its module, a panel's from its viewport.
@@ -1356,6 +1362,20 @@ export class GameOverlays {
       this.tick();
     }
     return added;
+  }
+
+  private makeEmptySetup(gameId: string): boolean {
+    // At the end of the list, where Copy to… made it.
+    if (this.options.workspaces.name(gameId) == null || !this.store.insertSetup(gameId, Number.MAX_SAFE_INTEGER)) return false;
+    this.options.changed();
+    this.tick();
+    return true;
+  }
+
+  private dropEmptySetup(gameId: string): void {
+    if (this.store.overlaysIn(gameId).length + this.store.panelsIn(gameId).length > 0 || !this.store.removeSetup(gameId)) return;
+    this.options.changed();
+    this.tick();
   }
 
   /** Copy to… on the Overlay page: a setup's items go into a game's setup (GameOverlayStore.copySetup). */

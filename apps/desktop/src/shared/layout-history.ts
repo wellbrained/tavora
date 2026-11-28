@@ -6,6 +6,9 @@
 // back, redo every "after". So a removed item comes back exactly as it was, and Move to… is just two parts (gone from one
 // setup, there in the other).
 //
+// A step that made a game's setup (Copy to… into a game without one) takes it away again when it is taken back and
+// nothing else is in it, and makes it again when it is done again.
+//
 // A step only applies while each of its items is still exactly as the step left it. One that changed since (moved in the
 // game, removed by its module, a panel that closed) is never written over: that step is dropped and the one before it is
 // tried. A write that can't be done (the setup is full now) stops there: what was written is put back and the step goes.
@@ -24,6 +27,8 @@ export interface Step<S> {
   id: number;
   /** What kind of step it is, where someone needs to know ("remove": the toast with Undo after a remove). */
   tag?: string;
+  /** The setup the step made. */
+  made?: string;
   parts: Part<S>[];
 }
 
@@ -36,6 +41,10 @@ export interface Stage<S> {
   /** Makes the item in the part's setup what `to` says (null: takes it out); false when that can't be done. */
   write(part: Part<S>, to: S | null): boolean;
   same(a: S, b: S): boolean;
+  /** Makes an empty setup again before a step that made it is done again: "there" when someone else made one meanwhile. */
+  make?(setupId: string): "made" | "there" | "no";
+  /** Takes the setup away when nothing is in it. */
+  drop?(setupId: string): void;
 }
 
 export class LayoutHistory<S> {
@@ -54,12 +63,12 @@ export class LayoutHistory<S> {
 
   /**
    * Keeps what one user action changed, as one step; parts that end as they began are left out, and with nothing changed
-   * there is no step. Redo is forgotten. Whether a step was made.
+   * there is no step. Redo is forgotten. Whether a step was made. `made`: the setup the action made.
    */
-  record(parts: readonly Part<S>[], tag?: string): boolean {
+  record(parts: readonly Part<S>[], tag?: string, made?: string): boolean {
     const changed = parts.filter((part) => !this.same(part.before, part.after));
     if (changed.length === 0) return false;
-    this.done.push({ id: nextStepId++, ...(tag ? { tag } : {}), parts: changed });
+    this.done.push({ id: nextStepId++, ...(tag ? { tag } : {}), ...(made ? { made } : {}), parts: changed });
     if (this.done.length > this.limit) this.done.shift();
     this.undone = [];
     return true;
@@ -96,6 +105,15 @@ export class LayoutHistory<S> {
   /** Writes one side of a step; when a write can't be done, what was written is put back and the answer is false. */
   private write(step: Step<S>, side: "before" | "after"): boolean {
     const other = side === "before" ? "after" : "before";
+    const made = step.made;
+    let remade = false;
+    if (made && side === "after") {
+      const setup = this.stage.make?.(made);
+      if (setup === "no") return false;
+      remade = setup === "made";
+      // Someone made one meanwhile: it isn't this step's to take away any more.
+      if (setup === "there") delete step.made;
+    }
     // Items leave first, so one coming back into a full setup has the room another one leaves.
     const order = [...step.parts].sort((a, b) => Number(a[side] !== null) - Number(b[side] !== null));
     const written: Part<S>[] = [];
@@ -105,8 +123,10 @@ export class LayoutHistory<S> {
         continue;
       }
       for (const back of written.reverse()) this.stage.write(back, back[other]);
+      if (remade) this.stage.drop?.(made!);
       return false;
     }
+    if (made && side === "before") this.stage.drop?.(made);
     return true;
   }
 

@@ -2725,6 +2725,25 @@ describe("the Overlay page", () => {
     expect(states().map((state) => ("instanceId" in state!.item ? state!.item.instanceId : state!.item.key)).sort()).toEqual([OTHER_PANEL, PANEL, "item-1", "item-2"].sort());
   });
 
+  it("drops only an empty game setup and makes an empty one again, for undo and redo of a copy", async () => {
+    const { service } = await deletable();
+    service.removeSetup("elden");
+    // A game that left the library gets none.
+    expect(service.layout.makeSetup("gone")).toBe(false);
+    const items = () => service.layout.items("elden").length;
+    expect(service.layout.makeSetup("elden")).toBe(true);
+    // Empty: no copies of All games, unlike Add overlay.
+    expect(items()).toBe(0);
+    expect(service.layout.makeSetup("elden")).toBe(false);
+    service.layout.dropSetup("elden");
+    expect(service.hasSetup("elden")).toBe(false);
+    expect(service.layout.copy("$all", "elden", "add")).toMatchObject({ copied: 1 });
+    service.layout.dropSetup("elden");
+    expect(service.hasSetup("elden")).toBe(true);
+    service.layout.dropSetup("$all");
+    expect(service.layout.setups()).toContain("$all");
+  });
+
   it("merges into the setup Copy to… made meanwhile, and keeps what does not fit out", async () => {
     const { service, states } = await deletable();
     const restore = service.takeSetup("elden")!;
