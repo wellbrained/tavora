@@ -296,6 +296,8 @@ export class GameOverlays {
   private readonly stopped = new Set<string>();
   /** When a failed look was last written to the log (one line per CRASH_SPAN_MS, not one per look). */
   private lastTickWarning = 0;
+  /** When a failed sync of the setups that can show was last written to the log (one line per CRASH_SPAN_MS). */
+  private lastLiveWarning = 0;
   /** What each panel passes to panel.setLive, and who listens (live view windows); kept while the panel exists, in memory only. */
   private readonly liveStates = new Map<string, { owner: string; state: JsonValue }>();
   /** closeNow ran: Tavora is quitting, and the service never looks or opens a window again. */
@@ -749,7 +751,12 @@ export class GameOverlays {
     } catch (error) {
       // The next look tries again, and the look or game report that told it goes on.
       this.liveKey = null;
-      console.warn(`[tavora] following the setups that can show failed: ${error instanceof Error ? error.message : String(error)}`);
+      // One line per CRASH_SPAN_MS, like a failed look: a sync that keeps failing would retry at every look.
+      const now = Date.now();
+      if (now - this.lastLiveWarning >= CRASH_SPAN_MS) {
+        this.lastLiveWarning = now;
+        console.warn(`[tavora] following the setups that can show failed: ${error instanceof Error ? error.message : String(error)}`);
+      }
     }
   }
 
