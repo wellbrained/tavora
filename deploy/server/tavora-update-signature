@@ -4,9 +4,9 @@
 # of the two keys pinned in update-keys.ts, over
 #   tavora-update-v1\n<version>\n<installer file name>\n<sha512 base64>
 # so a stolen deploy key can't put an installer on the feed that Tavora's update key didn't sign. A second line,
-# tavoraSignature2, may follow it (not required yet): the same fields plus the channel, the platform and when the
-# statement was issued and expires, so an app can tell a feed held back from a fresh one. The signature
-# doesn't cover the rest of latest.yml, so that must be exactly what electron-builder writes for this one installer
+# tavoraSignature2, must follow it: the same fields plus the channel, the platform and when the statement was
+# issued and expires, so an app can tell a feed held back from a fresh one. The signatures
+# don't cover the rest of latest.yml, so that must be exactly what electron-builder writes for this one installer
 # (feed_problem): an older Tavora would also follow an extra `files` entry, an address, `packages` or
 # `isAdminRightsRequired`.
 # Installed by the maintainer as root:root 0755 in /usr/local/sbin, with the pins as /etc/tavora-deploy/update-keys.ts
@@ -15,8 +15,8 @@
 #   tavora-update-signature keys <update-keys.ts>
 #       checks that the file pins two different keys (the setup runs this)
 #   tavora-update-signature verify <update-keys.ts> <latest.yml> <version> <installer> <sha512> [<live latest.yml>]
-#       exits 0 and prints which key signed it, or says why not (the layout or the signature) and exits 1; with the
-#       live feed, a second signature must be issued after the live one's
+#       exits 0 and prints which keys signed it, or says why not (the layout or a signature) and exits 1; with the
+#       live feed, the second signature must be issued after the live one's
 #   tavora-update-signature refresh <update-keys.ts> <latest.yml> <version> <installer> <sha512> <live latest.yml>
 #       the same for a refresh: the live version's feed byte for byte, but for a newer second signature
 set -euo pipefail
@@ -159,40 +159,39 @@ case "${1:-}" in
     done <<< "$keys"
     [[ -n "$signer" ]] || die "the Tavora signature does not match $version, $installer and its SHA-512 under either pinned update key"
     echo "signed by the $signer update key"
-    # The second signature (tavora-update-v2), when the feed has one; it isn't required yet. feed_problem took its line
-    # only as the stable Windows feed's, right after the first. It must be a real statement: issued now or before
+    # The second signature (tavora-update-v2); a feed without it is refused. feed_problem took its line only as the
+    # stable Windows feed's, once, right after the first. It must be a real statement: issued now or before
     # (10 minutes of clock leeway), not expired, at most 90 days long, later than the live feed's, and signed by a
     # pinned key over
     #   tavora-update-v2\n<version>\n<installer>\n<sha512>\n<channel>\n<platform>\n<issuedAt>\n<expiresAt>
-    if grep -q '^tavoraSignature2:' "$feed"; then
-      read -r channel platform issued expires signature2 <<< "$(sed -nE "s|^tavoraSignature2: '(.*)'\$|\1|p" "$feed")"
-      for time in "$issued" "$expires"; do
-        seconds="$(date -u -d "$time" +%s 2>/dev/null)" && [[ "$(date -u -d "@$seconds" +%Y-%m-%dT%H:%M:%SZ)" == "$time" ]] ||
-          die "the second Tavora signature's time $time is not a real UTC time"
-      done
-      issued_s="$(date -u -d "$issued" +%s)" expires_s="$(date -u -d "$expires" +%s)" now="$(date -u +%s)"
-      (( expires_s > issued_s )) || die 'the second Tavora signature expires before it was issued'
-      (( expires_s - issued_s <= 90 * 86400 )) || die 'the second Tavora signature is good for more than 90 days'
-      (( issued_s <= now + 600 )) || die "the second Tavora signature is issued in the future ($issued); is a clock wrong?"
-      (( expires_s > now )) || die "the second Tavora signature expired at $expires"
-      # The times have one spelling (checked above), so they compare as text.
-      if [[ -n "$live" && -f "$live" ]]; then
-        live_issued="$(sed -nE "s/^tavoraSignature2: '[a-z]+ [a-z0-9-]+ ([0-9TZ:-]+) .*'\$/\1/p" "$live" | head -n 1)"
-        [[ -z "$live_issued" || "$issued" > "$live_issued" ]] || die "the second Tavora signature ($issued) is not later than the live one ($live_issued)"
-      fi
-      printf 'tavora-update-v2\n%s\n%s\n%s\n%s\n%s\n%s\n%s' "$version" "$installer" "$sha512" "$channel" "$platform" "$issued" "$expires" > "$work/signed2"
-      printf '%s' "$signature2" | openssl base64 -d -A > "$work/signature2"
-      (( $(wc -c < "$work/signature2") == 64 )) || die "latest.yml's second Tavora signature is not 64 bytes"
-      signer2=""
-      while read -r name key; do
-        if openssl pkeyutl -verify -pubin -inkey "$work/$name.pem" -rawin -in "$work/signed2" -sigfile "$work/signature2" >/dev/null 2>&1; then
-          signer2="$name"
-          break
-        fi
-      done <<< "$keys"
-      [[ -n "$signer2" ]] || die "the second Tavora signature does not match $version, $installer, its SHA-512, $channel $platform and its times under either pinned update key"
-      echo "fresh until $expires, signed by the $signer2 update key"
+    grep -q '^tavoraSignature2:' "$feed" || die 'latest.yml has no second Tavora signature (tavoraSignature2)'
+    read -r channel platform issued expires signature2 <<< "$(sed -nE "s|^tavoraSignature2: '(.*)'\$|\1|p" "$feed")"
+    for time in "$issued" "$expires"; do
+      seconds="$(date -u -d "$time" +%s 2>/dev/null)" && [[ "$(date -u -d "@$seconds" +%Y-%m-%dT%H:%M:%SZ)" == "$time" ]] ||
+        die "the second Tavora signature's time $time is not a real UTC time"
+    done
+    issued_s="$(date -u -d "$issued" +%s)" expires_s="$(date -u -d "$expires" +%s)" now="$(date -u +%s)"
+    (( expires_s > issued_s )) || die 'the second Tavora signature expires before it was issued'
+    (( expires_s - issued_s <= 90 * 86400 )) || die 'the second Tavora signature is good for more than 90 days'
+    (( issued_s <= now + 600 )) || die "the second Tavora signature is issued in the future ($issued); is a clock wrong?"
+    (( expires_s > now )) || die "the second Tavora signature expired at $expires"
+    # The times have one spelling (checked above), so they compare as text.
+    if [[ -n "$live" && -f "$live" ]]; then
+      live_issued="$(sed -nE "s/^tavoraSignature2: '[a-z]+ [a-z0-9-]+ ([0-9TZ:-]+) .*'\$/\1/p" "$live" | head -n 1)"
+      [[ -z "$live_issued" || "$issued" > "$live_issued" ]] || die "the second Tavora signature ($issued) is not later than the live one ($live_issued)"
     fi
+    printf 'tavora-update-v2\n%s\n%s\n%s\n%s\n%s\n%s\n%s' "$version" "$installer" "$sha512" "$channel" "$platform" "$issued" "$expires" > "$work/signed2"
+    printf '%s' "$signature2" | openssl base64 -d -A > "$work/signature2"
+    (( $(wc -c < "$work/signature2") == 64 )) || die "latest.yml's second Tavora signature is not 64 bytes"
+    signer2=""
+    while read -r name key; do
+      if openssl pkeyutl -verify -pubin -inkey "$work/$name.pem" -rawin -in "$work/signed2" -sigfile "$work/signature2" >/dev/null 2>&1; then
+        signer2="$name"
+        break
+      fi
+    done <<< "$keys"
+    [[ -n "$signer2" ]] || die "the second Tavora signature does not match $version, $installer, its SHA-512, $channel $platform and its times under either pinned update key"
+    echo "fresh until $expires, signed by the $signer2 update key"
     ;;
   *) die 'usage: tavora-update-signature keys <update-keys.ts> | verify <update-keys.ts> <latest.yml> <version> <installer> <sha512> [<live latest.yml>] | refresh <update-keys.ts> <latest.yml> <version> <installer> <sha512> <live latest.yml>' ;;
 esac

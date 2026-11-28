@@ -42,8 +42,9 @@ gets that token, so the Admin key is no weaker than the API key), and the
 updates key can stall releases (it can hold the job's publish lock while an upload of its own hangs), but can't put
 anything on the feed that Tavora's update key didn't sign. The receiver publishes an update only when its `latest.yml`
 is exactly electron-builder's for that one installer (one `files` entry, no address outside the plain release notes,
-no `packages` or `isAdminRightsRequired`; `pnpm release` runs the same check before it signs) and carries Tavora's signature for that version, installer name and SHA-512, under the keys
-pinned in `apps/desktop/src/main/update-keys.ts` (`server/tavora-update-signature`; the setup installs the pins as
+no `packages` or `isAdminRightsRequired`; `pnpm release` runs the same check before it signs) and carries both of
+Tavora's signatures ([Refresh the update feed](#refresh-the-update-feed)) for that version, installer name and
+SHA-512, under the keys pinned in `apps/desktop/src/main/update-keys.ts` (`server/tavora-update-signature`; the setup installs the pins as
 `/etc/tavora-deploy/update-keys.ts`, a deploy can't change them). Apps that check the signature themselves (see
 [The update key](#the-update-key-maintainer-once)) refuse any installer it didn't sign. The tailnet-only rule and the passphrases below make using a stolen key harder.
 
@@ -67,6 +68,8 @@ The setup ([server/setup-deploy-access.sh](server/setup-deploy-access.sh)) makes
 sshd and sudo rules, and installs the API's root-level files (systemd unit, Caddy site, the `tavora-api-*`
 helpers, the backup timer, the clamd filter), which a deploy no longer touches. Run it again whenever one of those changes or a
 deploy says the server's setup is older than the repo. It changes only what differs and prints what it did.
+It also installs the update feed's check (`server/tavora-update-signature`): after a change to it or to the pinned
+keys, `pnpm release` and `pnpm release:refresh` stop until you have run the setup.
 
 ```powershell
 node deploy/send-server-setup.mjs --admin-key "D:\Server\vpn ssh-key-2026-10-05.key"
@@ -188,12 +191,12 @@ Each release signs `latest.yml` twice (decided 2026-11-24, vault `Github/Tavora/
   before it installs; its bytes never change.
 - `tavoraSignature2`, on the line right after it: the same, plus the channel (`stable`), the platform (`win-x64`),
   when it was signed and an expiry 30 days later. It tells an app that the feed it sees is still the newest, so a
-  server that keeps serving an old feed shows. Apps before it ignore the line. For now apps only log what they find; a
-  later release shows "Can't confirm you're up to date" once the expiry has passed (it never blocks an update).
+  server that keeps serving an old feed shows: the app says "Can't confirm you're up to date" once the expiry has
+  passed (an expired line alone never blocks an update). Apps from before the line ignore it.
 
-The server takes a second signature only from a pinned key, issued no more than 10 minutes ahead of its clock, not
-expired, at most 90 days long and issued after the live feed's. So `pnpm release` and `pnpm release:refresh` first
-check this PC's clock against the server's (within 5 minutes; fix it with Settings > Time > Sync now).
+The server publishes no feed without the second signature. It takes it only from a pinned key, issued no more than
+10 minutes ahead of its clock, not expired, at most 90 days long and issued after the live feed's. So `pnpm release`
+and `pnpm release:refresh` first check this PC's clock against the server's (within 5 minutes; fix it with Settings > Time > Sync now).
 
 When no release came out for about three weeks, sign the live feed again before the 30 days run out:
 

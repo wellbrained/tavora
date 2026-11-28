@@ -203,8 +203,12 @@ describe.skipIf(!capable)("the update server and pnpm release agree", () => {
     for (const feed of FEEDS) {
       const js = feedProblem(feed, fields);
       const server = verify(feed);
-      expect({ feed, ok: server.ok }).toEqual({ feed, ok: js === null });
+      // The same layout check; on top of it the server wants the second signature, which feedProblem leaves optional
+      // (pnpm release:refresh still reads a live feed without it).
+      const second = SIGNATURE2.test(feed);
+      expect({ feed, ok: server.ok }).toEqual({ feed, ok: js === null && second });
       if (js !== null) expect(server.err).toContain(js.trim());
+      else if (!second) expect(server.err).toContain("no second Tavora signature");
     }
   }, 120_000);
 });
@@ -213,8 +217,10 @@ describe.skipIf(!capable)("tavora-update-signature", { timeout: 30_000 }, () => 
   it("takes an update signed by the release or the backup key", () => {
     expect(verify(signed())).toMatchObject({ ok: true, out: expect.stringMatching(/^signed by the release update key\nfresh until \S+Z, signed by the release update key$/) });
     expect(verify(signed(backup.privateKey))).toMatchObject({ ok: true, out: expect.stringMatching(/^signed by the backup update key\nfresh until \S+Z, signed by the backup update key$/) });
-    // Without the second line (it isn't required yet), as before.
-    expect(verify(v1Only(signed()))).toMatchObject({ ok: true, out: "signed by the release update key" });
+  });
+
+  it("refuses a feed with only the first signature", () => {
+    expect(verify(v1Only(signed()))).toMatchObject({ ok: false, err: expect.stringContaining("no second Tavora signature") });
   });
 
   it("refuses an unsigned update", () => {
@@ -339,8 +345,8 @@ describe.skipIf(!capable)("tavora-update-signature and the second signature", { 
     expect(verify(signed(), { live: v1Only(live) }).ok).toBe(true);
     expect(verify(signed(release.privateKey, undefined, statementAt(-3)), { live }).err).toContain("not later than the live one");
     expect(verify(live, { live }).err).toContain("not later than the live one");
-    // A feed without the second line still goes on (it isn't required yet).
-    expect(verify(v1Only(signed()), { live }).ok).toBe(true);
+    // The live feed may be from before the second line; the new one may not.
+    expect(verify(v1Only(signed()), { live }).err).toContain("no second Tavora signature");
   });
 });
 
