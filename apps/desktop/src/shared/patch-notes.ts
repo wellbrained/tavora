@@ -28,6 +28,20 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    version: "0.26.10",
+    date: "2026-11-28",
+    title: "Overlay and drag fixes",
+    notes: [
+      "Panels over a game stay in front after you click them.",
+      "Dropping a folder no longer leaves the drop hint stuck.",
+      "A key shared with an overlay no longer also does something in another workspace.",
+    ],
+    prs: [
+      { number: 1066, title: "Fix pre-release review findings: panel order, drop hint, shared key, docs" },
+    ],
+    tags: ["privacy", "website"],
+  },
+  {
     version: "0.26.9",
     date: "2026-11-28",
     title: "Small fixes",
