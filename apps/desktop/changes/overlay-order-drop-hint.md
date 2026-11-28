@@ -2,4 +2,4 @@
 
 - Panels over a game stay in front after you click them.
 - Dropping a folder no longer leaves the drop hint stuck.
-- One key no longer does two things at once.
+- A key shared with an overlay no longer also does something in another workspace.

@@ -102,9 +102,10 @@ export type Seen = ({ status: "front" } & FrontGame) | { status: "away"; game: s
 /**
  * What the service watches (game-overlay-service.ts), one value changed only by `watchStep`. `hidden`: the user hid the
  * overlays for now ("Hide all for now", and at every start until the header button). `failed`: Windows' functions could
- * not be loaded, or too many looks in a row failed (`FAILED_LOOKS_ALLOWED`); nothing is looked at until Tavora starts again. `foregroundWindow`: the handle of whatever window is
- * in front. `tavoraFront`: one of Tavora's own windows (not an overlay's) is in front, so Everywhere hides. `lastGame`:
- * the last game window seen in front, which a panel shown in the game while Tavora is in front is sized against.
+ * not be loaded, or too many looks in a row failed (`FAILED_LOOKS_ALLOWED`); nothing is looked at until Tavora starts
+ * again. `foregroundWindow`: the handle of whatever window is in front. `tavoraFront`: one of Tavora's own windows (not
+ * an overlay's) is in front, so Everywhere hides. `lastGame`: the last game window seen in front, which a panel shown in
+ * the game while Tavora is in front is sized against.
  */
 export interface Watch {
   hidden: boolean;
