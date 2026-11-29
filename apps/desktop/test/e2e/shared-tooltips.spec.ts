@@ -69,7 +69,8 @@ test('shared module hints support pointer, keyboard, dynamic labels and narrow p
 });
 
 test('the host shows its own hints and rail labels with the shared tooltip', async () => {
-  const { app, page } = await launch();
+  // No live catalog: its modules for the game are tiles with hints of their own, and each new one moves the others.
+  const { app, page } = await launch(undefined, [], { env: { TAVORA_API_URL: 'http://127.0.0.1:9' } });
   const tooltip = page.locator('[role=tooltip]');
   try {
     // A rail item: the compact card replaces the system tooltip, and fits a short label.
@@ -78,7 +79,8 @@ test('the host shows its own hints and rail labels with the shared tooltip', asy
     await expect(page.getByTestId('rail-settings')).not.toHaveAttribute('title', /.+/);
     expect(await tooltip.evaluate(e => getComputedStyle(e.querySelector('.tavora-tooltip-title')!).fontSize)).toBe('13px');
     expect((await tooltip.boundingBox())!.width).toBeLessThan(200);
-    await page.mouse.move(600, 400);
+    // An empty part of the page, beside the start page's tiles.
+    await page.mouse.move(200, 400);
     await expect(tooltip).toHaveCount(0);
 
     // A workspace label: the game's name as the heading, beside its icon.
