@@ -278,6 +278,8 @@ export async function setContentSize(app: ElectronApplication, width: number, he
 /** Opens a module from the module library behind the header's Add module button. */
 export async function openModule(page: Page, moduleId: string): Promise<void> {
   await page.getByTestId("add-module").click();
+  // In a game workspace with modules made for its game the library opens on For this game.
+  await page.getByTestId("module-category-all").click();
   await page.getByTestId(`open-${moduleId}`).click();
   await expect(page.getByTestId("add-module-dialog")).toHaveCount(0);
 }

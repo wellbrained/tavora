@@ -144,6 +144,11 @@ test("a module made for one game is listed in Add module only in that game's wor
 
     // In Satisfactory it is listed and opens.
     await openWorkspace(page, "satisfactory");
+    // The library opens on For this game there.
+    await page.getByTestId("add-module").click();
+    await expect(page.getByTestId("module-view-title")).toHaveText("For Satisfactory");
+    await expect(page.getByTestId(`module-${ID}`)).toBeVisible();
+    await page.keyboard.press("Escape");
     await openModule(page, ID);
     await expectModuleText(app, ID, "build", "first build");
   } finally {

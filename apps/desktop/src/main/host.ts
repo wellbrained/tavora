@@ -30,7 +30,7 @@ import {
 import type { TavoraWorkspace } from "@tavora/sdk/protocol";
 import type { AccountView, ActionResult, AiUsageView, BrowserCommand, CatalogListResult, CatalogPageResult, CatalogReviewsResult, DeveloperLink, InstalledGameView, LegalPage, LicenceList, ModulePageResult, WorkspaceView, HostViewState, OnlineSearchResult, PanelPlacement, ReleaseStatus, Screen, SteamLibraryResult, SteamShareResult, UnlistedGame } from "../shared/host-api";
 import { MAX_PICKER_COVERS } from "../shared/host-api";
-import { isForWorkspaceGame } from "./workspace-game";
+import { isForWorkspaceGame, isMadeForGame } from "./workspace-game";
 import { resolveLanguage, translate, type Language } from "../shared/i18n";
 import { ownKeys } from "./own-keys";
 import { isVoicePaused } from "../shared/discord-voice";
@@ -3806,6 +3806,7 @@ export class Host {
         name: this.shown(module.manifest).name,
         description: this.shown(module.manifest).description ?? null,
         available: current !== null && this.supportsWorkspace(module, current.id),
+        ...(current !== null && library.workspaces[current.id] && isMadeForGame(module.manifest.games, library.workspaces[current.id]!) ? { madeForGame: true as const } : {}),
         minWidth: module.manifest.viewport.minWidth,
         minHeight: module.manifest.viewport.minHeight,
         ...(module.manifest.viewport.wide ? { wide: { ...module.manifest.viewport.wide } } : {}),

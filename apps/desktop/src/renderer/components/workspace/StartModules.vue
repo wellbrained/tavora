@@ -15,6 +15,7 @@ import { useActionStatus } from "../../action-status";
 import { act, addModule, api, dialog, installProgress, openPanels, state } from "../../host";
 import { t } from "../../i18n";
 import { madeForWorkspace } from "../../lib/game-picker";
+import { rememberCatalog } from "../../lib/use-catalog-list";
 import CatalogIcon from "../CatalogIcon.vue";
 import ModuleIcon from "../ModuleIcon.vue";
 
@@ -37,6 +38,7 @@ watch(
     made.value = null;
     // Always one run, so moving on (to a personal workspace, too) drops an answer still on its way.
     const listed = await loader.run(async () => (game ? api.browseCatalog({ workspaceId }) : null));
+    if (listed) rememberCatalog(workspaceId, listed);
     if (listed?.status === "ok" && props.workspace.id === workspaceId) made.value = madeForWorkspace(listed.modules);
   },
   { immediate: true },
