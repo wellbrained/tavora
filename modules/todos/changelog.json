@@ -1,5 +1,12 @@
 [
   {
+    "version": "0.2.108",
+    "date": "2026-11-29",
+    "notes": [
+      "Over the game, one click on a to-do renames it."
+    ]
+  },
+  {
     "version": "0.2.107",
     "date": "2026-11-29",
     "notes": [
