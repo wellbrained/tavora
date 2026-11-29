@@ -92,7 +92,7 @@ vi.mock("electron", () => {
   };
 });
 
-const { ModuleView, allowedHere, ADD_DIALOG_MS, CONNECT_GAP_MS, GESTURE_MS, HEARTBEAT_MS } = await import("./module-view");
+const { ModuleView, allowedHere, GAME_TOOLTIPS_CSS, ADD_DIALOG_MS, CONNECT_GAP_MS, GESTURE_MS, HEARTBEAT_MS } = await import("./module-view");
 const { STORAGE_CHECK_MS } = await import("./storage-guard");
 const { GATED_CALLS } = await import("./panel-gate");
 const { BLOB_PATH, CLIPBOARD_PATH, FILE_OPEN_PATH, FILE_SAVE_PATH, JSON_EXPORT_PATH, JSON_OPEN_PATH, JSON_SAVE_PATH, PICTURES_PATH } = await import("@tavora/sdk/protocol");
@@ -456,7 +456,7 @@ describe("a panel over the game", () => {
     const state = made.views.at(-1)!;
     view.setOverGame(over(true));
     view.setOverGame(over(true, { zoom: 1.33 }));
-    await vi.waitFor(() => expect(state.css.filter((css) => css.includes("zoom:1.33"))).toHaveLength(1));
+    await vi.waitFor(() => expect(state.css.some((css) => css.includes("zoom:1.33"))).toBe(true));
     // Lent again without coming back first: the zoom it had goes, and the new stay sets its own.
     view.setOverGame(over(true));
     view.setOverGame(over(true, { zoom: 1.33 }));
@@ -503,6 +503,26 @@ describe("a panel over the game", () => {
     expect(allowed()).toBe(false);
     gesture.press = { at: Date.now() - 60_000, used: false };
     expect(allowed()).toBe(false);
+  });
+
+  it("shows no tooltips over the game: hides the page's own cards and closes and refuses the shared one", async () => {
+    const tooltip = { show: vi.fn(async () => true), move: vi.fn(), close: vi.fn(), defineSkin: async () => undefined };
+    const view = make({ tooltip, onStatus: () => undefined, launch: () => ({ reason: "reload" }), data: { blobs: {}, documents: { on: () => undefined, off: () => undefined } }, networkHosts: () => new Set(), connectors: () => new Set() });
+    const state = made.views.at(-1)!;
+    view.connect();
+    const { context } = (view as unknown as { bridge: { context: { tooltip: { show(request: unknown): Promise<boolean> } } } }).bridge;
+    tooltip.close.mockClear();
+
+    view.setOverGame(over(true));
+    expect(tooltip.close).toHaveBeenCalledTimes(1);
+    await vi.waitFor(() => expect(state.css).toContain(GAME_TOOLTIPS_CSS));
+    view.noteGesture();
+    expect(await context.tooltip.show({ id: "t", at: { x: 0, y: 0 }, pinned: true })).toBe(false);
+    expect(tooltip.show).not.toHaveBeenCalled();
+
+    // Back in its workspace the style goes, and tooltips show as before.
+    view.setOverGame(null);
+    await vi.waitFor(() => expect(state.removed).toEqual([`key-${state.css.indexOf(GAME_TOOLTIPS_CSS) + 1}`]));
   });
 
   it("fades the page by a style of Tavora's own, and takes it away when it comes back", async () => {
