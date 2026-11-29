@@ -19,6 +19,7 @@ import { t } from "../i18n";
 import HeaderTools from "../components/workspace/HeaderTools.vue";
 import OverlayCopied from "../components/layout/OverlayCopied.vue";
 import OverlayCopy from "../components/layout/OverlayCopy.vue";
+import OverlayKeyLine from "../components/layout/OverlayKeyLine.vue";
 import OverlayPreviewAs from "../components/layout/OverlayPreviewAs.vue";
 import { selectLook } from "../components/layout/select-look";
 import OverlaySettings from "../components/layout/OverlaySettings.vue";
@@ -291,6 +292,7 @@ const stayDetails = computed<Record<string, string>>(() => ({ stay: t("overlays.
           <p v-if="isGame && !view.seen" class="text-muted-foreground absolute right-4 bottom-1 left-4 truncate text-center text-xs">{{ t("overlays.layout.unseen") }}</p>
           <p v-else-if="!view.picture" class="text-muted-foreground absolute right-4 bottom-1 left-4 truncate text-center text-xs" data-testid="layout-picture-hint">{{ t("overlays.layout.pictureHint") }}</p>
         </div>
+        <OverlayKeyLine />
       </section>
       <aside class="flex w-[22rem] flex-none flex-col gap-2" :aria-label="setupName">
         <OverlaySources />

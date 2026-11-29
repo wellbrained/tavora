@@ -53,6 +53,7 @@ const ACCEPTED: [{ type: string; [field: string]: unknown }][] = [
   [{ type: "remove-game-overlay", owner: "official", moduleId: "tavora.clock-counter", workspaceId: "poe2", key: "item-1" }],
   [{ type: "remove-game-overlay", owner: "official", moduleId: "tavora.clock-counter", workspaceId: "poe2", key: "item-1", setup: "$all" }],
   [{ type: "set-overlay-key" }],
+  [{ type: "set-overlays-start-key" }],
   [{ type: "set-game-overlays-hidden", hidden: true }],
   [{ type: "open-overlay-page" }],
   [{ type: "open-overlay-page", setup: "poe2" }],

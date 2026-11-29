@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { Trash2 } from "@lucide/vue";
 // Settings > Overlays & Streaming. Over your game (only on PCs that can show it): the master switch and the global
-// options (the one key that opens the in-game layer, keep when you switch windows, the sidebar's side). Arranging
+// options (the key that opens the in-game layer, the key that starts and stops overlays, keep when you switch windows, the sidebar's side). Arranging
 // and pausing are in the workspace header's Overlay button; modules add overlays with "Show over game" and panels
 // get "Show in game" in their menu. On stream: stream overlays (module pages for OBS, served on this PC only), their
 // links and the modules that may show them. Then the hotkeys set for module actions, in every workspace. Lists open
@@ -20,6 +20,7 @@ import type { HotkeyView } from "../../../shared/host-api";
 import { act, confirmAction, deleteWithUndo, state, submitAction } from "../../host";
 import { t } from "../../i18n";
 import GrantedModules from "./GrantedModules.vue";
+import OverlayKeyControl from "./OverlayKeyControl.vue";
 import SettingExpand from "./SettingExpand.vue";
 import SettingGroup from "./SettingGroup.vue";
 import SettingRow from "./SettingRow.vue";
@@ -123,21 +124,18 @@ watch(
       <template #below>
         <span v-if="overlays.layerKey?.taken" class="text-destructive text-sm">{{ t("overlays.key.taken") }}</span>
       </template>
-      <span class="flex items-center gap-2">
-        <span v-if="overlays.layerKey" class="flex flex-none items-center gap-1">
-          <Kbd v-for="key in hotkeyKeys(overlays.layerKey.accelerator, mac)" :key="key">{{ key }}</Kbd>
-        </span>
-        <span v-else class="text-muted-foreground text-xs">{{ t("overlays.key.none") }}</span>
-        <Button
-          variant="secondary"
-          size="sm"
-          :aria-label="t(overlays.layerKey ? 'overlays.key.changeLabel' : 'overlays.key.setLabel', { name: t('settings.overlay-layer-key.label') })"
-          data-testid="overlay-layer-key"
-          @click="act({ type: 'set-overlay-key' })"
-        >
-          {{ overlays.layerKey ? t("overlays.key.change") : t("overlays.key.set") }}
-        </Button>
-      </span>
+      <OverlayKeyControl :hotkey="overlays.layerKey" :name="t('settings.overlay-layer-key.label')" testid="overlay-layer-key" @set="act({ type: 'set-overlay-key' })" />
+    </SettingRow>
+    <SettingRow
+      :label="t('settings.overlay-start-key.label')"
+      :description="t('settings.overlay-start-key.description')"
+      setting="overlay-start-key"
+      :highlighted="highlight === 'overlay-start-key'"
+    >
+      <template #below>
+        <span v-if="overlays.startKey?.taken" class="text-destructive text-sm">{{ t("overlays.key.taken") }}</span>
+      </template>
+      <OverlayKeyControl :hotkey="overlays.startKey" :name="t('settings.overlay-start-key.label')" testid="overlay-start-key" @set="act({ type: 'set-overlays-start-key' })" />
     </SettingRow>
     <SettingRow
       :label="t('settings.overlays-stay.label')"

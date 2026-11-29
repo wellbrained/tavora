@@ -125,6 +125,7 @@ export const SETTING_SECTIONS: readonly (readonly [id: string, section: Settings
   ["leaderboards", "connections"],
   ["game-overlays", "overlays"],
   ["overlay-layer-key", "overlays"],
+  ["overlay-start-key", "overlays"],
   ["overlays-stay", "overlays"],
   ["overlay-sidebar", "overlays"],
   ["stream-overlays", "overlays"],

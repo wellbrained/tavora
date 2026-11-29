@@ -94,3 +94,14 @@ export function hotkeyKeys(accelerator: string, mac = false): string[] {
     return { numadd: "Num +", numsub: "Num −", nummult: "Num *", numdiv: "Num /", numdec: "Num ." }[part] ?? part;
   });
 }
+
+/**
+ * A hotkey for a button's `aria-keyshortcuts`, which its tooltip shows as key caps: "Control+Shift+O". The tooltip
+ * writes Control and Meta in the user's words ("Strg", "Cmd").
+ */
+export function hotkeyAria(accelerator: string): string {
+  return accelerator
+    .split("+")
+    .map((part) => (part === "Ctrl" ? "Control" : part === "Super" ? "Meta" : hotkeyKeys(part)[0]!))
+    .join("+");
+}

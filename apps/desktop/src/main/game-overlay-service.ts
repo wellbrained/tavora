@@ -39,6 +39,7 @@ import {
   LAYER_OWNER,
   LEGACY_ARRANGE_ACTION,
   OVERLAY_LAYER_ACTION,
+  OVERLAY_START_ACTION,
   OVERLAY_TOGGLE_ACTION,
   RESERVED_KEY_PREFIX,
   gameInFront,
@@ -232,6 +233,8 @@ export interface GameOverlayServiceOptions {
   language(): Language;
   /** Something the Settings page or the hotkeys depend on changed. */
   changed(): void;
+  /** The start or stop key was pressed: the host does what the header's button does. */
+  startStop?(): void;
   /** The overlays of a module in a workspace scope changed (the Overlay page added or removed one, or a panel did): its panels hear the keys now shown. */
   overGameChanged?(module: { owner: string; moduleId: string; workspaceId: string }): void;
   /** Which setups can show now changed (`liveSetups`): a game started or quit, came in front, or got a setup of its own. */
@@ -261,8 +264,11 @@ export const FAILED_LOOKS_ALLOWED = 5;
 export const layerBinding = () => ({ owner: LAYER_OWNER, moduleId: LAYER_OWNER, workspaceId: ALL_GAMES, action: OVERLAY_LAYER_ACTION, target: "layer" });
 export const toggleBinding = (overlay: GameOverlaySubject) => ({ owner: overlay.owner, moduleId: overlay.moduleId, workspaceId: overlay.workspaceId, action: OVERLAY_TOGGLE_ACTION, target: overlay.key });
 
+/** The hotkey binding of the key that starts and stops overlays. */
+export const startStopBinding = () => ({ owner: LAYER_OWNER, moduleId: LAYER_OWNER, workspaceId: ALL_GAMES, action: OVERLAY_START_ACTION, target: "start-stop" });
+
 /** Whether a hotkey is one of game overlays (they are listed in Settings > Overlays, not in Streaming). */
-export const isOverlayAction = (action: string) => action === OVERLAY_TOGGLE_ACTION || action === OVERLAY_LAYER_ACTION;
+export const isOverlayAction = (action: string) => action === OVERLAY_TOGGLE_ACTION || action === OVERLAY_LAYER_ACTION || action === OVERLAY_START_ACTION;
 
 export class GameOverlays {
   private layoutPort: LayoutPort | undefined;
@@ -790,8 +796,14 @@ export class GameOverlays {
     return undefined;
   }
 
-  /** Whether a hotkey of game overlays should be registered now (only while something shows). */
+  /** Whether the start or stop key works: while overlays are on in Settings, stopped or not. */
+  private canStartStop(): boolean {
+    return !this.closedForGood && this.options.platform.supported && this.options.settings.gameOverlays;
+  }
+
+  /** Whether a hotkey of game overlays should be registered now: only while something shows, but the start or stop key whenever overlays are on. */
   wants(record: HotkeyRecord): boolean {
+    if (record.action === OVERLAY_START_ACTION) return this.canStartStop();
     if (!this.showing()) return false;
     if (record.action === OVERLAY_LAYER_ACTION) return true;
     if (record.action !== OVERLAY_TOGGLE_ACTION) return false;
@@ -808,7 +820,7 @@ export class GameOverlays {
 
   /** Whether a key works outside one game (the layer key, and the toggle key of an item in Everywhere or All games): it collides with any workspace's keys. */
   general(record: Pick<HotkeyRecord, "owner" | "moduleId" | "workspaceId" | "action" | "target">): boolean {
-    if (record.action === OVERLAY_LAYER_ACTION) return true;
+    if (record.action === OVERLAY_LAYER_ACTION || record.action === OVERLAY_START_ACTION) return true;
     if (record.action !== OVERLAY_TOGGLE_ACTION) return false;
     const overlay = this.store.find({ owner: record.owner, moduleId: record.moduleId, workspaceId: record.workspaceId, key: record.target });
     const panel = overlay ? undefined : this.panelOfKey(record);
@@ -817,6 +829,10 @@ export class GameOverlays {
   }
 
   pressed(record: HotkeyRecord): void {
+    if (record.action === OVERLAY_START_ACTION) {
+      if (this.canStartStop()) this.options.startStop?.();
+      return;
+    }
     if (!this.showing()) return;
     if (record.action === OVERLAY_LAYER_ACTION) return this.stepLayer({ type: "key", look: this.layerLook() });
     const placed = this.placedOfKey(record);
@@ -1564,6 +1580,7 @@ export class GameOverlays {
       showing: this.windowsShown,
       gameSetups: this.store.gameSetups(),
       layerKey: this.options.streaming.keyOf(layerBinding()),
+      startKey: this.options.streaming.keyOf(startStopBinding()),
     };
   }
 
@@ -1571,6 +1588,7 @@ export class GameOverlays {
   dialogNames(binding: Pick<HotkeyRecord, "owner" | "moduleId" | "workspaceId" | "action" | "target">): { label: string; module: string; action: string } {
     const language = this.options.language();
     if (binding.action === OVERLAY_LAYER_ACTION) return { label: translate(language, "overlays.layerLabel"), module: "Tavora", action: translate(language, "overlays.layerAction") };
+    if (binding.action === OVERLAY_START_ACTION) return { label: translate(language, "overlays.startKeyLabel"), module: "Tavora", action: translate(language, "overlays.startKeyAction") };
     const where = (workspaceId: string) => (this.options.workspaces.scopeOf(workspaceId) === "all" ? translate(language, "overlays.allGames") : (this.options.workspaces.name(workspaceId) ?? workspaceId));
     const overlay = this.store.find({ owner: binding.owner, moduleId: binding.moduleId, workspaceId: binding.workspaceId, key: binding.target });
     const panel = overlay ? undefined : this.panelOfKey(binding);

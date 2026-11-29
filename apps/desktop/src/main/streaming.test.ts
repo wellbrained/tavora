@@ -723,3 +723,28 @@ describe("open Stream overlay pages", () => {
   });
 });
 
+describe("the start or stop key", () => {
+  const start = { owner: "tavora", moduleId: "tavora", workspaceId: "$all", action: "$start-stop", target: "start-stop" };
+
+  it("is registered while nothing shows over a game, and stays out of the module hotkeys in Settings", async () => {
+    const { streaming, registered } = await setup();
+    const heard: string[] = [];
+    streaming.useOverlayKeys({ showing: () => false, wants: (record) => record.action === "$start-stop", has: () => false, pressed: (record) => void heard.push(record.action), general: () => true, moduleShowing: () => false });
+    const asked = streaming.askOverlayKey(start, "Overlays", { module: "Tavora", action: "Start or stop" });
+    streaming.answer(streaming.request()!.id, "set", "Ctrl+Shift+O");
+    expect(await asked).toBe("set");
+    streaming.sync();
+    registered.get("Ctrl+Shift+O")!();
+    expect(heard).toEqual(["$start-stop"]);
+    expect(streaming.keyOf(start)).toEqual({ accelerator: "Ctrl+Shift+O", taken: false });
+    expect(streaming.view().hotkeys).toEqual([]);
+  });
+
+  it("says when another app holds it", async () => {
+    const { streaming } = await setup({ held: ["F8"] });
+    streaming.useOverlayKeys({ showing: () => false, wants: () => true, has: () => false, pressed: () => {}, general: () => true, moduleShowing: () => false });
+    streaming.restoreKey({ ...start, label: "Overlays", accelerator: "F8" });
+    streaming.sync();
+    expect(streaming.keyOf(start)).toEqual({ accelerator: "F8", taken: true });
+  });
+});

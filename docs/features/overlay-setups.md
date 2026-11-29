@@ -43,14 +43,16 @@ A page in the main window that works like a workspace (no entry on the rail; onl
 The header is the workspace's own header on the Overlay page too, with every button in the same place (the ones for a workspace, Layouts and Add module, are dimmed there). A two-part button in it, next to Layouts:
 
 - **Overlay** opens the Overlay page.
-- **Start / Stop** (the right part of the button, text and icon) starts and stops overlays. Overlays are stopped whenever Tavora starts; the user starts them. There is no Pause state. Start is green and Stop is red; the tooltip says whether something shows or the overlays wait for a game. Its tooltip says what a click does.
+- **Start / Stop** (the right part of the button, text and icon) starts and stops overlays. Overlays are stopped whenever Tavora starts; the user starts them. There is no Pause state. Its text is "Start overlays" or "Stop overlays". Start is green and Stop is red; the tooltip says what a click does, whether something shows or the overlays wait for a game, and shows the start or stop key once one is set.
 
 The button is hidden while overlays are off in Settings. Main sends a new live state to the renderer for it; today's `GameOverlaysView` has none.
 
 ## Settings and runtime
 
-- Settings > Overlays keeps only the on/off switch and the global options (Keep overlays on the game when you alt-tab, the layer key).
+- Settings > Overlays keeps only the on/off switch and the global options (Keep overlays on the game when you alt-tab, the layer key, the key that starts and stops overlays).
 - The layer key works whenever something shows, including Everywhere over the desktop; Esc closes it. The layer opens in Use (panels ready to click and type in, no frames); its card at the top switches to Arrange to move and resize ([overlay-layout.md](overlay-layout.md#panels-in-the-in-game-layer)).
+- "Start or stop overlays" is a second key, none by default. It does what the header button does, from anywhere, in game too, so it is taken whenever overlays are on in Settings, stopped or not (`$start-stop` in `hotkeys.json`; an older Tavora keeps the entry and never takes the key).
+- Under the Overlay page's canvas a quiet line shows the layer key with Change, or Set key while there is none: the same setting as in Settings.
 - Everywhere showing outside games is a new reach for module pages: the [security model](../../apps/docs/guide/security.md) is updated in the same pull request.
 
 ## Moving today's data
