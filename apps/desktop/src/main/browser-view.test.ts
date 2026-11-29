@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 // A Browser panel needs a little of Electron: a page view whose contents report navigations, and a session to lock.
 const world = vi.hoisted(() => ({
   pairing: [] as ((details: unknown, callback: (response: { confirmed: boolean }) => void) => void)[],
+  sendHeaders: undefined as ((details: { requestHeaders: Record<string, string> }, callback: (response: { requestHeaders?: Record<string, string> }) => void) => void) | undefined,
   /** Every loadURL: which page view, the address and its options. */
   loads: [] as { contents: number; url: string; options: unknown }[],
 }));
@@ -59,7 +60,10 @@ vi.mock("electron", () => {
   const ses = {
     setUserAgent: () => undefined,
     setSpellCheckerEnabled: () => undefined,
-    webRequest: { onBeforeRequest: () => undefined },
+    webRequest: {
+      onBeforeRequest: () => undefined,
+      onBeforeSendHeaders: (listener: typeof world.sendHeaders) => (world.sendHeaders = listener),
+    },
     setPermissionRequestHandler: () => undefined,
     setPermissionCheckHandler: () => undefined,
     setDevicePermissionHandler: () => undefined,
@@ -67,10 +71,10 @@ vi.mock("electron", () => {
     setDisplayMediaRequestHandler: () => undefined,
     on: () => undefined,
   };
-  return { WebContentsView, session: { fromPartition: () => ses } };
+  return { app: { userAgentFallback: "Tavora/1.2.3 Electron/45.2.3" }, WebContentsView, session: { fromPartition: () => ses } };
 });
 
-const { BrowserPanel, browserSession, crossSessionStep, pageReferrer } = await import("./browser-view");
+const { BrowserPanel, browserSession, browserUserAgent, crossSessionStep, pageReferrer, replaceElectronAgent } = await import("./browser-view");
 
 type Emitting = { emit(name: string, ...args: unknown[]): void };
 
@@ -170,6 +174,30 @@ describe("the address a Browser panel's requests are judged against", () => {
   });
 });
 
+describe("the Browser's user agent", () => {
+  it("is Chromium's with the Electron version at the end, on every system", () => {
+    const agent = (os: string) => `Mozilla/5.0 (${os}) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36 Electron/45.2.3`;
+    expect(browserUserAgent("win32", "156.0.8078.80", "45.2.3")).toBe(agent("Windows NT 10.0; Win64; x64"));
+    expect(browserUserAgent("darwin", "156.0.8078.80", "45.2.3")).toBe(agent("Macintosh; Intel Mac OS X 10_15_7"));
+    expect(browserUserAgent("linux", "156.0.8078.80", "45.2.3")).toBe(agent("X11; Linux x86_64"));
+  });
+});
+
+describe("the user agent of a request", () => {
+  const electron = "Tavora/1.2.3 Electron/45.2.3";
+
+  it("is the Browser's in place of Electron's own, with the other headers kept", () => {
+    expect(replaceElectronAgent({ "User-Agent": electron, Accept: "*/*" }, electron, "UA")).toEqual({ "User-Agent": "UA", Accept: "*/*" });
+    expect(replaceElectronAgent({ "user-agent": electron }, electron, "UA")).toEqual({ "user-agent": "UA" });
+  });
+
+  it("stays as it is when it is the page's, the site's own or missing", () => {
+    expect(replaceElectronAgent({ "User-Agent": "UA" }, electron, "UA")).toBeNull();
+    expect(replaceElectronAgent({ "User-Agent": "site/1" }, electron, "UA")).toBeNull();
+    expect(replaceElectronAgent({ Accept: "*/*" }, electron, "UA")).toBeNull();
+  });
+});
+
 describe("a Browser session", () => {
   it("pairs no Bluetooth device", () => {
     browserSession("persist:browser@test", { userAgent: "UA", ads: null, topUrlOf: () => null, adblockOn: () => true, onAdBlocked: () => undefined, onDownloadRefused: () => undefined });
@@ -177,6 +205,12 @@ describe("a Browser session", () => {
     const answers: { confirmed: boolean }[] = [];
     world.pairing[0]!({ deviceId: "d", pairingKind: "confirm", frame: null }, (response) => answers.push(response));
     expect(answers).toEqual([{ confirmed: false }]);
+  });
+
+  it("gives a worker's request the Browser's user agent and leaves the others alone", () => {
+    const answers: unknown[] = [];
+    for (const agent of ["Tavora/1.2.3 Electron/45.2.3", "UA"]) world.sendHeaders!({ requestHeaders: { "User-Agent": agent } }, (response) => answers.push(response));
+    expect(answers).toEqual([{ requestHeaders: { "User-Agent": "UA" } }, {}]);
   });
 });
 

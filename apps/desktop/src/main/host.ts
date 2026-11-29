@@ -2930,7 +2930,7 @@ export class Host {
   /** Built once: every browser session shares the ad blocker and the lookups. */
   private sessionHooks(): BrowserSessionHooks {
     return (this.browserHooks ??= {
-      userAgent: browserUserAgent(process.platform, process.versions.chrome ?? "0"),
+      userAgent: browserUserAgent(process.platform, process.versions.chrome ?? "0", process.versions.electron ?? "0"),
       ads: Host.adBlocker(),
       topUrlOf: (id) => (id === undefined ? null : (this.browserByContents(id)?.topUrl ?? null)),
       adblockOn: (topUrl) => !this.isSiteListed("adblockOff", topUrl),
