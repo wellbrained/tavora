@@ -23,6 +23,8 @@ let tlsPort: number;
 const hits: string[] = [];
 /** The Referer of each request, by host, path and query. */
 const referers = new Map<string, string | undefined>();
+/** The User-Agent of each request, by path. */
+const userAgents = new Map<string, string | undefined>();
 
 /** openssl from PATH, or else the one Git for Windows ships (Windows has none of its own). */
 function openssl(): string {
@@ -62,11 +64,26 @@ const PAGES: Record<string, (request: IncomingMessage) => string> = {
   "/landing": () => `<title>Landing</title><h1>Landing</h1>`,
   "/to-shared": () => `<title>To shared</title>
     <a id="go" href="${publicUrl("/landing?via=click")}" style="position:fixed;inset:0;display:block">go</a>`,
+  "/workers": () => `<title>Workers</title>
+    <script>
+      window.answered = {};
+      const got = (event) => Object.assign(answered, event.data);
+      new SharedWorker("/shared-worker.js").port.onmessage = got;
+      navigator.serviceWorker.onmessage = got;
+      navigator.serviceWorker.register("/service-worker.js").then(() => navigator.serviceWorker.ready).then((ready) => ready.active.postMessage(null));
+    </script>`,
+};
+
+/** Workers that make a request and then tell the page. */
+const SCRIPTS: Record<string, string> = {
+  "/shared-worker.js": `onconnect = (event) => fetch("/from-shared-worker").then(() => event.ports[0].postMessage({ shared: true }));`,
+  "/service-worker.js": `onmessage = (event) => event.waitUntil(fetch("/from-service-worker").then(() => event.source.postMessage({ service: true })));`,
 };
 
 function handle(request: IncomingMessage, response: ServerResponse) {
   const url = new URL(request.url ?? "/", "http://x");
   hits.push(`${request.headers.host?.split(":")[0]}${url.pathname}`);
+  userAgents.set(url.pathname, request.headers["user-agent"]);
   referers.set(`${request.headers.host?.split(":")[0]}${url.pathname}${url.search}`, request.headers.referer);
   if (url.pathname === "/redirect-file") return response.writeHead(302, { Location: "file:///etc/passwd" }).end();
   if (url.pathname === "/redirect-local") return response.writeHead(302, { Location: localUrl("/redirected") }).end();
@@ -75,6 +92,8 @@ function handle(request: IncomingMessage, response: ServerResponse) {
     response.writeHead(200, { "Content-Type": "application/octet-stream", "Content-Disposition": 'attachment; filename="tavora-e2e.bin"' });
     return response.end("payload");
   }
+  const script = SCRIPTS[url.pathname];
+  if (script) return response.writeHead(200, { "Content-Type": "text/javascript" }).end(script);
   const page = PAGES[url.pathname];
   response.writeHead(200, { "Content-Type": page ? "text/html" : "text/plain" });
   response.end(page ? page(request) : "reached");
@@ -230,6 +249,23 @@ test("a page cannot reach Tavora, modules, other schemes or the local network (B
   expect(permissions.geolocation).toBe("denied 1");
   expect(permissions.camera).not.toBe("granted");
 
+  await app.close();
+});
+
+test("requests of a page and its workers carry one user agent, without Tavora's name", async () => {
+  // Service workers need https; the test's public name counts as that here.
+  const { app, page } = await launch(undefined, [], { args: [...ARGS(), `--unsafely-treat-insecure-origin-as-secure=${publicUrl("")}`] });
+  await openModule(page, BROWSER);
+  await go(page, publicUrl("/workers"));
+  await waitForPage(app, publicUrl("/workers"));
+  await expect.poll(async () => Object.keys(await inPage<Record<string, unknown>>(app, publicUrl("/"), "answered")).sort()).toEqual(["service", "shared"]);
+
+  const agent = await inPage<string>(app, publicUrl("/"), "navigator.userAgent");
+  expect(agent).toMatch(/ Chrome\/\d+\.0\.0\.0 Safari\/537\.36 Electron\/[\d.]+$/);
+  expect(agent).not.toMatch(/tavora/i);
+  for (const request of ["/workers", "/shared-worker.js", "/from-shared-worker", "/service-worker.js", "/from-service-worker"]) {
+    expect(userAgents.get(request), request).toBe(agent);
+  }
   await app.close();
 });
 

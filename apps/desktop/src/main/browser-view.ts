@@ -1,7 +1,7 @@
 // The Browser panel's page (the Browser security notes). Unlike a module view
 // it has no preload, no bridge and no IPC: the toolbar is drawn by the host
 // UI, and the page is only ever told where to go by the main process.
-import { session, WebContentsView, type Referrer, type Session, type WebContents } from "electron";
+import { app, session, WebContentsView, type Referrer, type Session, type WebContents } from "electron";
 import type { PanelCorners } from "./panel-corners";
 import type { BrowserError, BrowserState, InstanceStatus } from "../shared/host-api";
 import { judgedTopUrl, judgeRequest, requestingOrigins, type AdBlocker } from "./browser-filter";
@@ -75,14 +75,25 @@ function sameAddress(a: string, b: string): boolean {
 const ALLOWED_PERMISSIONS = new Set(["clipboard-sanitized-write", "fullscreen"]);
 
 /**
- * A plain Chrome user agent for the bundled Chromium, without "Electron",
- * "Tavora" or the app version, so sites work and Tavora is not fingerprinted.
+ * The bundled Chromium's user agent, with the Electron version at the end. A plain Chrome one claims a browser this
+ * isn't (its client hints name only Chromium), and Cloudflare's "are you human" check never passes it. With the
+ * Electron token the identity is honest, and the check accepts it. It still has no "Tavora" and no app version, so
+ * sites can't tell Tavora from other Electron apps by it.
  */
-export function browserUserAgent(platform: NodeJS.Platform, chromeVersion: string): string {
+export function browserUserAgent(platform: NodeJS.Platform, chromeVersion: string, electronVersion: string): string {
   const os =
     platform === "win32" ? "Windows NT 10.0; Win64; x64" : platform === "darwin" ? "Macintosh; Intel Mac OS X 10_15_7" : "X11; Linux x86_64";
   const major = chromeVersion.split(".")[0] ?? "0";
-  return `Mozilla/5.0 (${os}) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${major}.0.0.0 Safari/537.36`;
+  return `Mozilla/5.0 (${os}) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${major}.0.0.0 Safari/537.36 Electron/${electronVersion}`;
+}
+
+/**
+ * A request's headers with the Browser's user agent in place of Electron's own (`electronAgent`), or null when it has
+ * another one: the page's, or one the site set itself.
+ */
+export function replaceElectronAgent(headers: Record<string, string>, electronAgent: string, userAgent: string): Record<string, string> | null {
+  const name = Object.keys(headers).find((key) => key.toLowerCase() === "user-agent");
+  return name !== undefined && headers[name] === electronAgent ? { ...headers, [name]: userAgent } : null;
 }
 
 /** What every browser session needs from the host. */
@@ -110,6 +121,13 @@ export function browserSession(partition: string, hooks: BrowserSessionHooks): S
   hardened.add(ses);
 
   ses.setUserAgent(hooks.userAgent);
+  // Service and shared workers don't take the session's user agent: their requests carry Electron's own, which names
+  // Tavora and its version. Only the requests can be changed for one session; navigator.userAgent inside these workers
+  // stays Electron's own (only app.userAgentFallback reaches it, and that is for all of Tavora).
+  ses.webRequest.onBeforeSendHeaders((details, callback) => {
+    const requestHeaders = replaceElectronAgent(details.requestHeaders, app.userAgentFallback, hooks.userAgent);
+    callback(requestHeaders ? { requestHeaders } : {});
+  });
   ses.setSpellCheckerEnabled(false);
   ses.webRequest.onBeforeRequest((details, callback) => {
     const verdict = judgeRequest(
