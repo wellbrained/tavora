@@ -14,7 +14,9 @@ const hotkey = computed(() => state.value?.gameOverlays.layerKey ?? null);
 /** The sentence around the key caps. */
 const around = computed(() => {
   const [before = "", after = ""] = t("overlays.keyLine.set").split("{keys}");
-  return { before: before.trim(), after: after.trim() };
+  const rest = after.trim();
+  // A comma right after the keys ("Drück im Spiel Strg Shift Space, um …") sits against the last cap, not a gap away.
+  return { before: before.trim(), after: rest, tight: /^[,.;:!?]/.test(rest) };
 });
 </script>
 
@@ -26,7 +28,7 @@ const around = computed(() => {
         <span class="flex items-center gap-1">
           <Kbd v-for="key in hotkeyKeys(hotkey.accelerator, mac)" :key="key">{{ key }}</Kbd>
         </span>
-        <span>{{ around.after }}</span>
+        <span :class="around.tight && '-ml-1.5'">{{ around.after }}</span>
       </template>
       <span v-else>{{ t("overlays.keyLine.none") }}</span>
     </span>
