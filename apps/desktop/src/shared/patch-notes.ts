@@ -28,6 +28,19 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    version: "0.26.16",
+    date: "2026-11-29",
+    title: "Calmer panels over your game",
+    notes: [
+      "Panels over a game no longer show tooltips.",
+      "Click a to-do's title over your game to rename it.",
+    ],
+    prs: [
+      { number: 1074, title: "No tooltips on panels over a game, and one click renames a to-do there" },
+    ],
+    tags: ["modules", "todos", "website"],
+  },
+  {
     version: "0.26.15",
     date: "2026-11-29",
     title: "Overlays in game, tidied and fixed",
