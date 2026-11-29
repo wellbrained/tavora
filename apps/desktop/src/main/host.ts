@@ -124,7 +124,7 @@ import { OfficialUpdates, resolveOfficialPins } from "./official-updates";
 import { CATALOGUE_PUBLIC_KEY, SAFETY_REFRESH_MS, SafetyLists } from "./safety-lists";
 import { fetchSteamLibrary, MAX_IMPORT_GAMES, steamLibraryView } from "./steam-import";
 import { readSteamKinds } from "./steam-appinfo";
-import { GameOverlays, layerBinding, toggleBinding, type PanelInfo } from "./game-overlay-service";
+import { GameOverlays, layerBinding, startStopBinding, toggleBinding, type PanelInfo } from "./game-overlay-service";
 import { scopeForKind } from "./game-overlays";
 import { OverlayLayout, type SourcePanel } from "./overlay-layout";
 import { OverlayFeeders, applyOverlayPlan, overlayPanelPlan, type FedKey } from "./overlay-feeders";
@@ -1324,6 +1324,8 @@ export class Host {
     }
     host.syncGameWatcher();
     host.gameOverlays.start();
+    // The start or stop key works from the first moment, before anything changes.
+    host.streaming.sync();
     void host.files.check();
     // Icons of games of game workspaces that have none yet are looked for quietly in the background.
     host.gameIcons.lookSoon();
@@ -2133,11 +2135,7 @@ export class Host {
       "open-overlay-page": (action) => this.showOverlayPage(action.setup ?? null),
       "add-game-overlay": (action) => this.addGameSetup(action.workspaceId),
       "remove-game-setup": (action) => this.removeGameSetup(action.workspaceId),
-      "set-game-overlays-hidden": (action) => {
-        this.gameOverlays.setHidden(action.hidden);
-        this.syncGameWatcher();
-        this.syncOverlayPanels();
-      },
+      "set-game-overlays-hidden": (action) => this.setOverlaysHidden(action.hidden),
       "preview-overlay": (action) => {
         const { owner, moduleId, workspaceId, key } = action;
         // Only an overlay the user has: a game overlay, or an OBS link.
@@ -2161,6 +2159,11 @@ export class Host {
         const binding = overlay ? toggleBinding(overlay) : layerBinding();
         const names = this.gameOverlays.dialogNames(binding);
         // The dialog is answered by hotkey-answer; this action only opens it.
+        void this.streaming.askOverlayKey(binding, names.label, { module: names.module, action: names.action });
+      },
+      "set-overlays-start-key": () => {
+        const binding = startStopBinding();
+        const names = this.gameOverlays.dialogNames(binding);
         void this.streaming.askOverlayKey(binding, names.label, { module: names.module, action: names.action });
       },
       "set-overlay-port": (action) => this.streaming.setPort(action.port),
@@ -2527,6 +2530,13 @@ export class Host {
       const entry = panel && this.library.workspaces[panel.workspaceId];
       if (panel && entry) this.createView(panel.record, { id: entry.id, displayName: entry.name, kind: entry.kind });
     });
+  }
+
+  /** Starts or stops everything over the game: the header's button and its key. */
+  private setOverlaysHidden(hidden: boolean): void {
+    this.gameOverlays.setHidden(hidden);
+    this.syncGameWatcher();
+    this.syncOverlayPanels();
   }
 
   /** Back from the Overlay page to the workspace it was opened from, else Home. */
@@ -4088,6 +4098,7 @@ export class Host {
           this.pushStateSoon();
         },
         overGameChanged: (changed) => this.tellOverGameChanged(changed),
+        startStopOverlays: () => this.setOverlaysHidden(!this.gameOverlays.hidden),
         // Before the overlays are wired (a stream can't open before the server listens, but to be safe) there is nothing to sync.
         streamsChanged: () => {
           if (this.gameOverlays) this.syncOverlayPanels();

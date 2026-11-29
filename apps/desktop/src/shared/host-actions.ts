@@ -304,6 +304,7 @@ export function hostActionTable(c: HostChecks) {
     "remove-game-setup": { workspaceId: c.workspaceId },
     /** "Hide all for now" in Settings > Overlays, and "Show again": until Tavora starts again. */
     "set-game-overlays-hidden": { hidden: bool },
+    "set-overlays-start-key": {},
     /** Opens the preview window of an overlay (Settings > Overlays, Settings > Streaming). */
     "preview-overlay": { owner: c.ownerId, moduleId: c.moduleId, workspaceId: c.workspaceId, key: matching(/^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/) },
     /** The answer in the consent dialog for a connector a module asks for on request (HostViewState.pendingConnector). */

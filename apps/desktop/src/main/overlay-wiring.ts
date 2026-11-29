@@ -39,6 +39,8 @@ export interface OverlayHostPorts {
   changed(): void;
   /** Something the Settings page or the game watcher depends on changed (a game overlay was added, removed or toggled). */
   overlaysChanged(): void;
+  /** The start or stop key was pressed. */
+  startStopOverlays(): void;
   /** Which overlay links OBS has open changed: the panels feeding them keep running or may stop. */
   streamsChanged?(): void;
   /** Which overlay setups can show now changed (a game started or quit): the panels behind their items run or rest. */
@@ -141,6 +143,7 @@ export async function createOverlayServices(wiring: OverlayWiring): Promise<Over
     shell: ports.shell,
     language: ports.language,
     changed: ports.overlaysChanged,
+    startStop: ports.startStopOverlays,
     overGameChanged: ports.overGameChanged,
     ...(ports.liveSetupsChanged ? { liveSetupsChanged: ports.liveSetupsChanged } : {}),
   });

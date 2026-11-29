@@ -16,10 +16,10 @@ test("the header button opens the Overlay page, starts and stops overlays", asyn
     const live = page.getByTestId("overlay-live");
     // Overlays are stopped until the user starts them.
     await expect(live).toHaveAttribute("data-state", "stopped");
-    await expect(live).toHaveText("Start");
+    await expect(live).toHaveText("Start overlays");
     await live.click();
     await expect(live).toHaveAttribute("data-state", "ready");
-    await expect(live).toHaveText("Stop");
+    await expect(live).toHaveText("Stop overlays");
     await live.click();
     await expect(live).toHaveAttribute("data-state", "stopped");
     // A workspace with a panel has the ▾ next to Add module; the page keeps it, dimmed, so the header never changes size.

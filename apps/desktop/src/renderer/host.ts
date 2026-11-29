@@ -210,7 +210,7 @@ watch(
 export const hiddenSettings = computed<ReadonlySet<SettingsPlace>>(() => new Set<SettingsPlace>(account.value?.enabled ? [] : ["account"]));
 
 /** The settings for overlays over a game, on PCs that can show them. */
-export const GAME_OVERLAY_SETTINGS = ["game-overlays", "overlay-layer-key", "overlays-stay", "overlay-sidebar"] as const;
+export const GAME_OVERLAY_SETTINGS = ["game-overlays", "overlay-layer-key", "overlay-start-key", "overlays-stay", "overlay-sidebar"] as const;
 
 /** The user makes modules: they pressed Let's go, or have project folders or a developer account. */
 export const makesModules = computed(() => Boolean(state.value?.library.makesModules || state.value?.developmentFolders.length || account.value?.developer));

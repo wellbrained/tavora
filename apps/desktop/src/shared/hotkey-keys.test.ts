@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { hotkeyFromInput, hotkeyKeys, isHotkey } from "./hotkey-keys";
+import { hotkeyAria, hotkeyFromInput, hotkeyKeys, isHotkey } from "./hotkey-keys";
 
 const press = (code: string, mods: Partial<Record<"ctrlKey" | "altKey" | "shiftKey" | "metaKey", boolean>> = {}) => ({
   code,
@@ -57,5 +57,16 @@ describe("hotkeyKeys", () => {
     expect(hotkeyKeys("Super+num5")).toEqual(["Win", "Num 5"]);
     expect(hotkeyKeys("Ctrl+numsub")).toEqual(["Ctrl", "Num −"]);
     expect(hotkeyKeys("Ctrl+Alt+K", true)).toEqual(["⌃", "⌥", "K"]);
+  });
+});
+
+describe("hotkeyAria", () => {
+  it.each([
+    ["Ctrl+Shift+O", "Control+Shift+O"],
+    ["Super+Up", "Meta+Up"],
+    ["Ctrl+num5", "Control+Num 5"],
+    ["F9", "F9"],
+  ])("writes %s as %s", (accelerator, aria) => {
+    expect(hotkeyAria(accelerator)).toBe(aria);
   });
 });

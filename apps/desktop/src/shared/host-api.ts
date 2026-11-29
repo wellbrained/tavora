@@ -1041,6 +1041,8 @@ export interface GameOverlaysView {
   /** The game workspaces that have an overlay setup of their own (Add overlay / Remove overlay on the rail). */
   gameSetups: string[];
   layerKey: OverlayKeyView | null;
+  /** The key that starts and stops overlays, from anywhere. */
+  startKey: OverlayKeyView | null;
 }
 
 export interface HotkeyView {

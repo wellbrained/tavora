@@ -8,6 +8,7 @@ import { isHotkey } from "../shared/hotkey-keys";
 import { translate, type Language } from "../shared/i18n";
 import { HostError } from "./errors";
 import { isOverlayAction } from "./game-overlay-service";
+import { OVERLAY_LAYER_ACTION, OVERLAY_START_ACTION } from "./game-overlays";
 import { HotkeyRegistrar, HotkeyStore, sameBinding, type HotkeyRecord, type ShortcutRegistry } from "./hotkeys";
 import { OverlayServer, OverlayStore, overlayUrl, type OverlayLink, type OverlaySubject } from "./overlays";
 import type { GrantSubject } from "./grants";
@@ -64,7 +65,7 @@ export interface StreamingOptions {
 
 /** What game overlays need of the hotkeys: which of their keys work now, and what a press does (game-overlay-service.ts). */
 export interface OverlayKeys {
-  /** Whether something shows over a game or the screen now; the keys of game overlays work only then. */
+  /** Whether something shows over a game or the screen now; the keys of game overlays work only then, but for the start or stop key. */
   showing(): boolean;
   wants(record: HotkeyRecord): boolean;
   /** Whether the user has a game overlay for this key. */
@@ -328,10 +329,12 @@ export class Streaming {
     const open = new Set(listeners.map((panel) => panel.moduleId));
     const installed = (record: HotkeyRecord) => this.options.installed.shown(record.moduleId)?.owner === record.owner;
     const wanted = workspaceId === null ? [] : this.hotkeys.all().filter((record) => record.workspaceId === workspaceId && !isOverlayAction(record.action) && open.has(record.moduleId) && installed(record));
-    if (this.overlayKeys?.showing()) {
-      // The keys of game overlays follow what shows instead (a game's setup, All games, Everywhere), so they take no key
-      // from other programs while nothing does. An item's key works where the item shows.
-      const overlayWanted = this.hotkeys.all().filter((record) => isOverlayAction(record.action) && this.overlayKeys!.wants(record));
+    // The keys of game overlays follow what shows instead (a game's setup, All games, Everywhere), so they take no key
+    // from other programs while nothing does. An item's key works where the item shows. The start or stop key is wanted
+    // while stopped too.
+    const showing = this.overlayKeys?.showing() ?? false;
+    const overlayWanted = this.hotkeys.all().filter((record) => isOverlayAction(record.action) && (showing || record.action === OVERLAY_START_ACTION) && this.overlayKeys?.wants(record));
+    if (showing) {
       // A counter's or a song's key works in game while its overlay is there, whatever Tavora shows. A key the workspace
       // shown has, one of a game overlay, or one taken by an earlier overlay's module wins: one press, one action.
       const taken = new Set([...wanted, ...overlayWanted].map((record) => record.accelerator));
@@ -340,8 +343,8 @@ export class Streaming {
         taken.add(record.accelerator);
         wanted.push(record);
       }
-      wanted.push(...overlayWanted);
     }
+    wanted.push(...overlayWanted);
     this.registrar.apply(wanted);
   }
 
@@ -426,7 +429,10 @@ export class Streaming {
   }
 
   private actionName(record: Pick<HotkeyRecord, "moduleId" | "action">): string {
-    if (isOverlayAction(record.action)) return translate(this.options.language(), record.action === "$layer" ? "overlays.layerAction" : "overlays.toggleAction");
+    if (isOverlayAction(record.action)) {
+      const key = record.action === OVERLAY_LAYER_ACTION ? "overlays.layerAction" : record.action === OVERLAY_START_ACTION ? "overlays.startKeyAction" : "overlays.toggleAction";
+      return translate(this.options.language(), key);
+    }
     return this.options.installed.shown(record.moduleId)?.manifest.actions?.find((action) => action.id === record.action)?.name ?? record.action;
   }
 

@@ -149,3 +149,18 @@ describe("HotkeyRegistrar", () => {
     expect(registered.size).toBe(0);
   });
 });
+
+describe("a key a newer Tavora added", () => {
+  // An older Tavora reads hotkeys.json the same way whatever the action: the new key is kept, and no other is lost.
+  it("is kept with the other keys when the file is read and written again", async () => {
+    const added = record({ owner: "tavora", moduleId: "tavora", workspaceId: "$all", action: "$start-stop", target: "start-stop", label: "Overlays", accelerator: "Ctrl+Shift+O" });
+    const first = await load();
+    first.set(record());
+    first.set(added);
+    await first.flush();
+    const again = await load();
+    again.set(record({ target: "item-2", accelerator: "F9" }));
+    await again.flush();
+    expect((await load()).all()).toEqual([record(), added, record({ target: "item-2", accelerator: "F9" })]);
+  });
+});

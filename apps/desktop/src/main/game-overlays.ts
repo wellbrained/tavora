@@ -38,6 +38,8 @@ export const GAME_OVERLAYS_FILE = "game-overlays.json";
 export const OVERLAY_TOGGLE_ACTION = "$overlay";
 /** The one key that opens and closes the in-game layer. */
 export const OVERLAY_LAYER_ACTION = "$layer";
+/** The key that starts and stops overlays, from anywhere (the header's button). An older Tavora keeps it and never takes it. */
+export const OVERLAY_START_ACTION = "$start-stop";
 /** The per-game arrange keys of 0.20.54; the layer key replaced them, and they are dropped when found. */
 export const LEGACY_ARRANGE_ACTION = "$arrange";
 /** Who owns the layer key: Tavora itself. */

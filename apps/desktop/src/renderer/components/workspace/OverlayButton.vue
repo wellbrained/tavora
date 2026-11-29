@@ -4,6 +4,7 @@
 import { Play, Square } from "@lucide/vue";
 import { computed } from "vue";
 import { Button } from "@tavora/official-ui/components/ui/button";
+import { hotkeyAria } from "../../../shared/hotkey-keys";
 import { act, state } from "../../host";
 import { t } from "../../i18n";
 
@@ -14,6 +15,11 @@ const tint = {
   live: "bg-destructive/15 text-destructive hover:bg-destructive/25 hover:text-destructive",
   ready: "",
 };
+/** The start or stop key, shown in the tooltip as key caps; not while another app holds it. */
+const shortcut = computed(() => {
+  const key = overlays.value.startKey;
+  return key && !key.taken ? hotkeyAria(key.accelerator) : undefined;
+});
 const tip = { stopped: "overlays.button.startTip", live: "overlays.button.liveTip", ready: "overlays.button.readyTip" } as const;
 </script>
 
@@ -23,6 +29,7 @@ const tip = { stopped: "overlays.button.startTip", live: "overlays.button.liveTi
     variant="secondary"
     :class="['h-9 min-w-[4.5rem] px-3 text-sm [&_svg]:size-5', tint[look]]"
     :title="t(tip[look])"
+    :aria-keyshortcuts="shortcut"
     :data-state="look"
     data-testid="overlay-live"
     @click="act({ type: 'set-game-overlays-hidden', hidden: !overlays.hidden })"

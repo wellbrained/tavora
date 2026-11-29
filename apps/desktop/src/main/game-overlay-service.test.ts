@@ -6,7 +6,7 @@ import { LIMITS, type JsonValue } from "@tavora/sdk/protocol";
 import { DEFAULT_RECT, placeLegacy } from "../shared/overlay-anchor";
 import { fillScale } from "../shared/overlay-content";
 import type { Foreground, ForegroundProbe } from "./foreground";
-import { FAILED_LOOKS_ALLOWED, GameOverlays, isOverlayAction, layerBinding, toggleBinding } from "./game-overlay-service";
+import { FAILED_LOOKS_ALLOWED, GameOverlays, isOverlayAction, layerBinding, startStopBinding, toggleBinding } from "./game-overlay-service";
 import type { OverlayWindow, OverlayWindowRequest } from "./game-layer-windows";
 import type { OverlayPanel } from "./game-overlay-window";
 import type { VeilWindow } from "./game-veil-window";
@@ -312,6 +312,8 @@ async function setup({ supported = true, enabled = true, file }: { supported?: b
     },
     language: () => "en",
     changed: () => void world.changes++,
+    // As the host does for the header's button.
+    startStop: () => service.setHidden(!service.hidden),
     liveSetupsChanged: () => void world.liveTold.push({ setups: [...service.liveSetups()].sort(), shown: world.windows.filter((window) => window.shown && !window.destroyed).map((window) => window.request.id) }),
   });
   service.useLayout({
@@ -687,7 +689,7 @@ describe("modes and settings", () => {
     const { service } = await setup();
     show(service);
     show(service, CLOCK, "elden", "item-2");
-    expect(service.view()).toEqual({ supported: true, enabled: true, stay: false, sidebar: "right", hidden: false, showing: true, gameSetups: ["elden"], layerKey: null });
+    expect(service.view()).toEqual({ supported: true, enabled: true, stay: false, sidebar: "right", hidden: false, showing: true, gameSetups: ["elden"], layerKey: null, startKey: null });
     expect(service.layout.setups()).toEqual(["$everywhere", "$all", "elden"]);
     expect(service.layout.items("elden")).toMatchObject([
       { name: "Clock & Counter · item-1", mode: "always", scope: "game", source: expect.anything() },
@@ -2984,5 +2986,38 @@ describe("frames that follow their content", () => {
     const again = await GameOverlayStore.load(dir);
     expect(again.overlaysIn("elden")[0]!.scale).toBe(2.5);
     expect(again.overlaysIn("elden")[0]!.rect).toEqual(frame(service).rect);
+  });
+});
+
+describe("the start or stop key", () => {
+  const pressedKey = (): HotkeyRecord => ({ ...startStopBinding(), label: "Overlays", accelerator: "Ctrl+Shift+O" });
+
+  it("works while stopped and with nothing over a game, and does what the header button does", async () => {
+    const { service } = await setup();
+    service.setHidden(true);
+    expect(service.showing()).toBe(false);
+    expect(service.wants(pressedKey())).toBe(true);
+    service.pressed(pressedKey());
+    expect(service.hidden).toBe(false);
+    service.pressed(pressedKey());
+    expect(service.hidden).toBe(true);
+  });
+
+  it("does nothing while game overlays are off in Settings, or after quitting", async () => {
+    const { service, world } = await setup();
+    world.enabled = false;
+    expect(service.wants(pressedKey())).toBe(false);
+    service.pressed(pressedKey());
+    expect(service.hidden).toBe(false);
+    world.enabled = true;
+    service.closeNow();
+    expect(service.wants(pressedKey())).toBe(false);
+  });
+
+  it("is an overlay action that works in every game, with its own words in the dialog", async () => {
+    const { service } = await setup();
+    expect(isOverlayAction(startStopBinding().action)).toBe(true);
+    expect(service.general(startStopBinding())).toBe(true);
+    expect(service.dialogNames(startStopBinding())).toEqual({ label: "Overlays", module: "Tavora", action: "Start or stop" });
   });
 });
