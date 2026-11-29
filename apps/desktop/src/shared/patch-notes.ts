@@ -28,6 +28,17 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    version: "0.26.20",
+    date: "2026-11-29",
+    title: "Cloudflare checks work in the Browser",
+    notes: [
+      "Cloudflare's \"are you human\" check now works in the Browser, for example when you sign in to Path of Exile.",
+    ],
+    prs: [
+      { number: 1079, title: "Cloudflare's check works in the Browser, and workers' requests send its user agent" },
+    ],
+  },
+  {
     version: "0.26.19",
     date: "2026-11-29",
     title: "Links in your own browser",
