@@ -160,14 +160,26 @@ describe("a panel's gate", () => {
     return { gate: made, state, told };
   }
 
-  it("says which press a call used up, with its Shift", async () => {
+  it("says which press a call used up, and whether it goes the other way", async () => {
     const { gate: g } = gate();
     const press = g.notePress(true, true);
     await expect(g.enterWithPress("links.open")).resolves.toBe(press);
-    expect(press).toMatchObject({ used: true, shift: true });
+    expect(press).toMatchObject({ used: true, otherWay: true });
     g.notePress();
-    await expect(g.enterWithPress("links.open")).resolves.toMatchObject({ used: true, shift: false });
+    await expect(g.enterWithPress("links.open")).resolves.toMatchObject({ used: true, otherWay: false });
     await expect(g.enterWithPress("overlay.resetLink")).resolves.toBeNull();
+  });
+
+  it.each([
+    ["over the game", "overGame", "over the game"],
+    ["out of sight", "withGame", "runs with its game"],
+  ] as const)("refuses a call whose panel moved %s while it waited for the press, and leaves the press unused", async (_name, where, message) => {
+    const { gate: g, state } = gate();
+    const refused = expect(g.enter("links.open")).rejects.toMatchObject({ code: "PERMISSION_DENIED", message: expect.stringContaining(message) });
+    state[where] = true;
+    const press = g.notePress(true, true);
+    await refused;
+    expect(press.used).toBe(false);
   });
 
   it("lets one press through once, and none older than the window", async () => {

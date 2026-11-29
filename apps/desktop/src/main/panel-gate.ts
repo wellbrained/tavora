@@ -164,8 +164,8 @@ export function grantedCapabilities(granted: { networkHosts(): ReadonlySet<strin
 export interface Press {
   at: number;
   used: boolean;
-  /** Shift was held, as the main process saw it (module-view.ts): its link opens the other way (module-links.ts). */
-  shift: boolean;
+  /** Made with Shift, and one that counts for that (preload/press.ts opensOtherWay): its link opens the other way (module-links.ts). */
+  otherWay: boolean;
 }
 
 /** The press is recent and no call has used it yet. */
@@ -220,8 +220,8 @@ export class PanelGate {
    * The user clicked or typed in the page: a new press, which the caller shares with the session. Calls waiting for it
    * go on at once, unless `wake` is false (the page is gone already); then they look again when their wait is over.
    */
-  notePress(wake = true, shift = false): Press {
-    this.press = { at: Date.now(), used: false, shift };
+  notePress(wake = true, otherWay = false): Press {
+    this.press = { at: Date.now(), used: false, otherWay };
     if (wake) for (const done of this.waiters) done();
     return this.press;
   }
@@ -308,6 +308,8 @@ export class PanelGate {
     }
     const press = this.press;
     if (!unused(press)) throw new HostError("PERMISSION_DENIED", `${as.detail ?? call} must be called right after a click or key press`);
+    // The panel may have moved over the game or out of sight while the call waited.
+    this.check(call, as);
     press.used = true;
     return press;
   }

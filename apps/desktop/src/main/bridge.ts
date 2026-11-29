@@ -55,6 +55,7 @@ import {
 import { isFolderPath, MAX_PANEL_TYPES } from "@tavora/module-schema";
 import { measureWire } from "../shared/wire";
 import { HostError } from "./errors";
+import { LINK_MAX } from "./module-links";
 import { serializeJson } from "./json";
 import { discordCommand, discordSubscription } from "./discord-commands";
 import { checkMenu, type CheckedMenu } from "./module-menu";
@@ -303,8 +304,6 @@ function required(params: Record<string, unknown>, name: string): unknown {
   return params[name];
 }
 
-/** Longest address links.open accepts. */
-const LINK_MAX = 2048;
 
 /** The params as a shared check (@tavora/sdk/protocol) took them, or its refusal as a HostError. */
 function checked<T>(result: ParamCheck<T>): T {

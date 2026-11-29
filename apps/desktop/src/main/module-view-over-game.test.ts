@@ -94,6 +94,7 @@ vi.mock("electron", () => {
 
 const { ModuleView, allowedHere, GAME_TOOLTIPS_CSS, ADD_DIALOG_MS, CONNECT_GAP_MS, GESTURE_MS, HEARTBEAT_MS } = await import("./module-view");
 const { STORAGE_CHECK_MS } = await import("./storage-guard");
+const { countsAsPress, opensOtherWay } = await import("../preload/press");
 const { GATED_CALLS } = await import("./panel-gate");
 const { BLOB_PATH, CLIPBOARD_PATH, FILE_OPEN_PATH, FILE_SAVE_PATH, JSON_EXPORT_PATH, JSON_OPEN_PATH, JSON_SAVE_PATH, PICTURES_PATH } = await import("@tavora/sdk/protocol");
 
@@ -388,62 +389,78 @@ describe("links.open", () => {
     expect(opened).toEqual(["https://example.com/"]);
   });
 
-  /** A panel, the input the main process sends its page, and each link it opened with whether Shift was held. */
+  /** A panel whose preload reports presses as the real one does (preload/press.ts), and each link it opened. */
   function clicked(extra: Record<string, unknown> = {}) {
-    const opened: boolean[] = [];
-    const view = make({ onOpenLink: (_url: string, shift: boolean) => void opened.push(shift), ...extra });
-    const input = made.handlers["input-event"]!;
+    const opened: { url: string; otherWay: boolean }[] = [];
+    const view = make({ onOpenLink: (url: string, otherWay: boolean) => void opened.push({ url, otherWay }), ...extra });
     return {
       view,
       opened,
-      input: (type: string, ...modifiers: string[]) => input({}, { type, modifiers }),
-      open: () => (view as unknown as { openLink(url: string): Promise<void> }).openLink("https://example.com/"),
+      /** A real event in the page; `deliver` is its report arriving in the main process, which nothing but a press has. */
+      event(type: string, fields: Record<string, unknown>) {
+        const event = { type, isTrusted: true, shiftKey: false, repeat: false, ...fields } as unknown as Event;
+        const report = countsAsPress(event) ? { otherWay: opensOtherWay(event) } : null;
+        return { deliver: () => void (report && view.noteGesture(report.otherWay)) };
+      },
+      open: (url = "https://example.com/") => (view as unknown as { openLink(url: string): Promise<void> }).openLink(url),
     };
   }
+  const click = { button: 0, isPrimary: true, pointerType: "mouse" };
 
-  it.each(["mouseDown", "touchStart", "rawKeyDown", "keyDown"])("says whether Shift was held for the press that opened it (%s)", async (type) => {
-    const { view, opened, input, open } = clicked();
-    input(type, "shift", "leftbuttondown");
-    view.noteGesture();
-    // What comes after the press (letting go, moving) changes nothing.
-    input("mouseMove");
-    input("mouseUp");
-    input("keyUp");
+  it.each([
+    ["a click", "pointerdown", click, false],
+    ["Shift + click", "pointerdown", { ...click, shiftKey: true }, true],
+    ["Shift + a tap", "pointerdown", { ...click, pointerType: "touch", shiftKey: true }, true],
+    ["Shift + right-click", "pointerdown", { ...click, button: 2, shiftKey: true }, false],
+    ["Enter", "keydown", { key: "Enter" }, false],
+    ["Shift + Enter", "keydown", { key: "Enter", shiftKey: true }, true],
+    ["Shift + A", "keydown", { key: "A", shiftKey: true }, false],
+    ["Shift + Tab", "keydown", { key: "Tab", shiftKey: true }, false],
+  ])("%s opens one link, the other way only for Shift with a main click, a tap or Enter", async (_name, type, fields, otherWay) => {
+    const { event, open, opened } = clicked();
+    event(type, fields).deliver();
     await open();
-    input(type, "control");
-    view.noteGesture();
-    input("mouseMove", "shift");
-    input("mouseUp", "shift");
-    input("char", "shift");
-    await open();
-    expect(opened).toEqual([true, false]);
+    expect(opened).toEqual([{ url: "https://example.com/", otherWay }]);
     await expect(open()).rejects.toMatchObject({ code: "PERMISSION_DENIED" });
+    expect(opened).toHaveLength(1);
   });
 
-  it("keeps the Shift of the press that allowed it, whatever is pressed later", async () => {
-    const { view, opened, input, open } = clicked();
-    input("mouseDown");
-    view.noteGesture();
-    // Shift alone is no press.
-    input("rawKeyDown", "shift");
-    await open();
-    expect(opened).toEqual([false]);
+  it("takes nothing about Shift from Electron's own input events, whose mouse ones have no modifiers", () => {
+    clicked();
+    expect(made.handlers["input-event"]).toBeUndefined();
   });
 
-  it("counts one Shift input for one press: a report without an input of its own has none", async () => {
-    const { view, opened, input, open } = clicked();
-    input("mouseDown", "shift");
-    view.noteGesture();
-    view.noteGesture();
-    await open();
-    expect(opened).toEqual([false]);
+  it("isn't the other way for a plain click whose report comes late, after Shift alone was pressed", async () => {
+    const { event, open, opened } = clicked();
+    const pressed = event("pointerdown", click);
+    const shift = event("keydown", { key: "Shift", shiftKey: true });
+    const opening = open();
+    pressed.deliver();
+    // Shift alone is no press: it reports nothing that could take the click's place.
+    shift.deliver();
+    await opening;
+    expect(opened).toEqual([{ url: "https://example.com/", otherWay: false }]);
   });
 
-  it("opens nothing from a Shift input the page never reported as a press", async () => {
-    const { opened, input, open } = clicked();
-    input("mouseDown", "shift");
-    await expect(open()).rejects.toMatchObject({ code: "PERMISSION_DENIED" });
-    expect(opened).toEqual([]);
+  it("is the other way for a Shift + click whose report comes late, after Shift was let go", async () => {
+    const { event, open, opened } = clicked();
+    // Read when it was made. Letting Shift go (keyup) is nothing the preload listens to, so nothing comes after it.
+    const pressed = event("pointerdown", { ...click, shiftKey: true });
+    const opening = open();
+    pressed.deliver();
+    await opening;
+    expect(opened).toEqual([{ url: "https://example.com/", otherWay: true }]);
+  });
+
+  it("refuses an address before the press is used, also one only too long percent-encoded or with a user name", async () => {
+    const { event, open, opened } = clicked();
+    event("pointerdown", { ...click, shiftKey: true }).deliver();
+    const over = `https://example.com/${"a".repeat(2048 - 25)}ü`;
+    expect(over.length).toBeLessThan(2048);
+    await expect(open(over)).rejects.toMatchObject({ code: "INVALID_PARAMS" });
+    await expect(open("https://paypal.com@evil.com/")).rejects.toMatchObject({ code: "PERMISSION_DENIED" });
+    await open("https://Example.com/a b");
+    expect(opened).toEqual([{ url: "https://example.com/a%20b", otherWay: true }]);
   });
 
   it("opens nothing out of sight or over the game, with Shift or without", async () => {
@@ -451,11 +468,26 @@ describe("links.open", () => {
     const inGame = clicked({ onNeedsTavora: () => undefined });
     inGame.view.setOverGame(over(true));
     for (const panel of [outOfSight, inGame]) {
-      for (const modifiers of [[], ["shift"]]) {
-        panel.input("mouseDown", ...modifiers);
-        panel.view.noteGesture();
+      for (const shiftKey of [false, true]) {
+        panel.event("pointerdown", { ...click, shiftKey }).deliver();
         await expect(panel.open()).rejects.toMatchObject({ code: "PERMISSION_DENIED" });
       }
+      expect(panel.opened).toEqual([]);
+    }
+  });
+
+  it("opens nothing when the panel moved over the game or out of sight while the call waited for its press", async () => {
+    let outOfSight = false;
+    const hidden = clicked({ runsOnlyWithGame: () => outOfSight });
+    const inGame = clicked({ onNeedsTavora: () => undefined });
+    for (const [panel, move] of [
+      [hidden, () => void (outOfSight = true)],
+      [inGame, () => inGame.view.setOverGame(over(true))],
+    ] as const) {
+      const refused = expect(panel.open()).rejects.toMatchObject({ code: "PERMISSION_DENIED" });
+      move();
+      panel.event("pointerdown", { ...click, shiftKey: true }).deliver();
+      await refused;
       expect(panel.opened).toEqual([]);
     }
   });
@@ -561,7 +593,7 @@ describe("a panel over the game", () => {
   });
 
   it("refuses the dialogs the session answers when the last press came from a panel over the game", () => {
-    const gesture: { press: { at: number; used: boolean; shift: boolean }; overGame?: boolean; refuse?: () => void } = { press: { at: Date.now(), used: false, shift: false } };
+    const gesture: { press: { at: number; used: boolean; otherWay: boolean }; overGame?: boolean; refuse?: () => void } = { press: { at: Date.now(), used: false, otherWay: false } };
     const refuse = vi.fn();
     const allowed = allowedHere(gesture);
     expect(allowed()).toBe(true);
@@ -573,7 +605,7 @@ describe("a panel over the game", () => {
     expect(allowed()).toBe(true);
     gesture.press.used = true;
     expect(allowed()).toBe(false);
-    gesture.press = { at: Date.now() - 60_000, used: false, shift: false };
+    gesture.press = { at: Date.now() - 60_000, used: false, otherWay: false };
     expect(allowed()).toBe(false);
   });
 

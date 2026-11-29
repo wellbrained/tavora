@@ -7,7 +7,7 @@
 import { contextBridge, ipcRenderer } from "electron";
 import { HELLO_MESSAGE, PORT_MESSAGE, PROTOCOL_VERSION } from "@tavora/sdk/protocol";
 import { guardPickerEvents, lockPickersInMainWorld } from "./file-pickers";
-import { countsAsPress } from "./press";
+import { countsAsPress, opensOtherWay } from "./press";
 import { relayBridge } from "./relay";
 
 // No system file or folder picker: files come only through Tavora's own dialogs (file-pickers.ts). Before any of
@@ -48,13 +48,15 @@ ipcRenderer.on("tavora:port", (event) => {
 
 // Real clicks and key presses only (a script cannot make an event trusted). The host lets a
 // module open a link only right after one, so a page cannot open links on its own.
-// Every real event is reported (no throttle): a fast second click must count as its own gesture.
+// Every real event is reported (no throttle): a fast second click must count as its own gesture. Whether it sends its
+// link the other way (Shift) goes in the same report, so it can't be matched to another press: Electron's mouse
+// input-event in the main process has no modifiers.
 for (const type of ["pointerdown", "keydown"]) {
   window.addEventListener(
     type,
     (event) => {
       if (!countsAsPress(event)) return;
-      ipcRenderer.send("tavora:gesture");
+      ipcRenderer.send("tavora:gesture", opensOtherWay(event));
     },
     true,
   );

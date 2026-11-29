@@ -4,7 +4,7 @@ import { mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { expect, test, type ElectronApplication } from "@playwright/test";
-import { inModule, launch, openModule, openWorkspace, panels, PDF_VIEWER, q, realClick } from "./harness";
+import { inModule, launch, openModule, openWorkspace, panels, PDF_VIEWER, q, realClick, waitForShown } from "./harness";
 
 
 /** A one-page PDF with a line of text (the xref is left for the reader to rebuild). */
@@ -232,6 +232,8 @@ test("pdf viewer: a link to another page jumps there, and a web link goes to Tav
 
   // With links in the user's browser, Shift + click opens one in Tavora, which asks as before.
   await page.evaluate(() => (window as unknown as { tavoraHost: { act(action: unknown): Promise<unknown> } }).tavoraHost.act({ type: "set-module-links", open: "browser" }));
+  // The panel steps aside for a dialog: click once it is back.
+  await waitForShown(app, PDF_VIEWER);
   await clickLink(true);
   await expect(page.getByTestId("link-choice-url")).toHaveText("https://example.com/guide");
   await page.getByTestId("link-choice-cancel").click();

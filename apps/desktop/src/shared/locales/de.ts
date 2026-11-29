@@ -1427,6 +1427,7 @@ export const de: Record<keyof typeof en, string> = {
   "error.copyWorkspace": "Dieses Beispiel braucht {name}, das nur im Tavora-Code funktioniert.",
   "error.installFolderTaken": "In deinem Modulordner gibt es schon einen Ordner namens {folder}. Verschieb ihn und versuch es noch mal.",
   "error.readmeLink": "Dieser Link lässt sich nicht öffnen.",
+  "error.linkBrowser": "Der Link ließ sich nicht in deinem Browser öffnen.",
   "error.privateLink": "Links zu diesem PC oder deinem lokalen Netzwerk öffnen sich hier nicht.",
   "error.updatesUnreachable": "Updates lassen sich nicht prüfen. Prüf deine Verbindung und versuch es noch mal.",
   "error.updatesFailed": "Ein Update ist da, ließ sich aber nicht laden. Versuch es gleich noch mal.",

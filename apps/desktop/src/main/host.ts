@@ -1621,9 +1621,9 @@ export class Host {
       if (!view || !event.senderFrame || event.senderFrame.parent !== null) return;
       view.connect();
     });
-    ipcMain.on("tavora:gesture", (event: IpcMainEvent) => {
+    ipcMain.on("tavora:gesture", (event: IpcMainEvent, otherWay: unknown) => {
       if (event.senderFrame?.parent !== null) return;
-      this.moduleByContents(event.sender.id)?.noteGesture();
+      this.moduleByContents(event.sender.id)?.noteGesture(otherWay === true);
     });
     ipcMain.on("tavora:pointer",(event:IpcMainEvent,point:unknown)=>{
       if(event.senderFrame?.parent!==null)return;
@@ -2670,6 +2670,35 @@ export class Host {
     }
   }
 
+  /** links.open, after its press was taken: in Tavora or the user's own browser (module-links.ts). */
+  private openPanelLink(url: string, workspaceId: string, otherWay: boolean): void {
+    openModuleLink(
+      { url, workspaceId, otherWay },
+      {
+        setting: moduleLinksOf(this.library),
+        shownWorkspace: this.workspace?.id ?? null,
+        openInTavora: (address) => this.openLinkInTavora(address),
+        openInBrowser: (address) => void this.openInUserBrowser(address),
+      },
+    );
+  }
+
+  /** The system's opener; a test puts its own here. Test runs keep the window hidden and open no browser. */
+  private readonly openExternal = async (url: string): Promise<void> => {
+    if (!this.options.hidden) await shell.openExternal(url);
+  };
+
+  /** Opens a checked web address in the user's own browser. When that fails the user is told, never the module. */
+  private async openInUserBrowser(url: string): Promise<void> {
+    try {
+      await this.openExternal(url);
+    } catch (error) {
+      console.error("[tavora]", error);
+      this.notice = translate(this.language, "error.linkBrowser");
+      this.pushState();
+    }
+  }
+
   /**
    * Opens a web address from a listing, a developer's contact link, or a module's panel when its link opens in Tavora
    * (module-links.ts): a new tab in the workspace's newest Browser panel, or in that panel itself while it is still
@@ -2710,7 +2739,7 @@ export class Host {
     const { url } = pending.payload;
     if (choice === "cancel" || !isWebUrl(url) || isPrivateUrl(url)) return;
     if (choice === "system") {
-      void shell.openExternal(url).catch((error: unknown) => console.error("[tavora]", error));
+      void this.openInUserBrowser(url);
       return;
     }
     const id = this.openModule(BROWSER_MODULE_ID);
@@ -3127,19 +3156,7 @@ export class Host {
         if (!this.panels.isPlaced(record.instanceId) || this.panels.opening) return;
         this.window.webContents.send("host:shortcut", `panel:${record.instanceId}`);
       },
-      onOpenLink: (url, shift) =>
-        openModuleLink(
-          { url, workspaceId: workspace.id, shift },
-          {
-            setting: moduleLinksOf(this.library),
-            shownWorkspace: this.workspace?.id ?? null,
-            openInTavora: (address) => this.openLinkInTavora(address),
-            openInBrowser: (address) => {
-              // Test runs keep the window hidden and open no browser.
-              if (!this.options.hidden) void shell.openExternal(address).catch((error: unknown) => console.error("[tavora]", error));
-            },
-          },
-        ),
+      onOpenLink: (url, otherWay) => this.openPanelLink(url, workspace.id, otherWay),
       onNeedsTavora: () => {
         this.notice = translate(this.language, "overlays.bringBackFirst");
         this.pushState();
