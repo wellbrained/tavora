@@ -59,13 +59,15 @@ export const RELEASE_CATALOG: readonly CatalogGroup[] = [
       { en: "Calculator: quick sums that remember your last results.", de: "Rechner: Schnelle Rechnungen, die sich deine letzten Ergebnisse merken." },
       { en: "System Monitor: see how busy your PC and your connection are.", de: "Systemmonitor: Sieh, wie ausgelastet dein PC und deine Verbindung sind." },
       { en: "Browser: keep guides open in tabs, with ad blocking.", de: "Browser: Halte Guides in Tabs offen, mit Werbeblocker." },
+      { en: "Links from modules open in Tavora or in your own browser, and Shift+click picks the other.", de: "Links aus Modulen öffnen sich in Tavora oder in deinem Browser, und Shift+Klick nimmt das andere." },
     ],
   },
   {
     id: "overlays",
     title: { en: "In your game and on stream", de: "Im Spiel und im Stream" },
     items: [
-      { en: "Show a module's overlay over your game. It stays when you switch windows.", de: "Zeig das Overlay eines Moduls über deinem Spiel. Es bleibt, wenn du das Fenster wechselst." },
+      { en: "Show a module's overlay over your game. It can stay when you switch windows.", de: "Zeig das Overlay eines Moduls über deinem Spiel. Es kann bleiben, wenn du das Fenster wechselst." },
+      { en: "Start or stop your overlays with the button or a key of your own.", de: "Starte oder stoppe deine Overlays per Button oder mit einer eigenen Taste." },
       { en: "Place overlays on the Overlay page, for all games or just one.", de: "Platziere Overlays auf der Overlay-Seite, für alle Spiele oder nur eins." },
       { en: "Add a picture of your game to see where everything lands.", de: "Füge ein Bild deines Spiels hinzu, um zu sehen, wo alles landet." },
       { en: "Show overlays in OBS or another streaming app on this PC with a link.", de: "Zeig Overlays in OBS oder einer anderen Streaming-App auf diesem PC, per Link." },
@@ -77,6 +79,7 @@ export const RELEASE_CATALOG: readonly CatalogGroup[] = [
     items: [
       { en: "Browse modules other people made, with ratings and reviews.", de: "Stöbere in Modulen von anderen, mit Bewertungen und Rezensionen." },
       { en: "A game's own modules come along when you add it.", de: "Die Module eines Spiels kommen mit, wenn du es hinzufügst." },
+      { en: "For this game lists every module made for the game you're in, installed or not.", de: "Für dieses Spiel zeigt jedes Modul, das für dein Spiel gemacht ist, installiert oder nicht." },
       { en: "Ask for a module for a game that has none yet.", de: "Wünsch dir ein Modul für ein Spiel, das noch keins hat." },
       { en: "Modules ask before they use anything, and you can take it back any time.", de: "Module fragen, bevor sie etwas nutzen, und du kannst es jederzeit zurücknehmen." },
       { en: "Updates wait for your OK, or install on their own if you prefer.", de: "Updates warten auf dein OK oder installieren sich selbst, wenn du das willst." },
