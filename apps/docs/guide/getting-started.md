@@ -178,7 +178,7 @@ Settings go in `tavora.storage`, the user's work in `tavora.documents`, pictures
 | `tavora.ui.getLanguage()`, `onLanguageChange` | The language of Tavora's own texts (`"en"`, `"de"`). Show your module in it, or in English when you have no translation. |
 | `tavora.blobs` | Pictures, PDFs and sounds too big for a document: up to 50 MB each and 500 MB per module and workspace. `put` a file, show it with `url(id)`. See [Files](../reference/protocol.md#files-blobs). |
 | `tavora.clipboard.writeImage(png)` | Puts a PNG on the system clipboard. Call it from the click or key press that asked for it. See [Clipboard](../reference/protocol.md#clipboard). |
-| `tavora.links.open(url)` | Opens a web address in the workspace's Browser panel, from a click or key press. |
+| `tavora.links.open(url)` | Opens a web address in the workspace's Browser panel or the user's own browser, as they chose, from a click or key press. |
 | `tavora.network.fetch(url, init)` | A web request to a host listed in `permissions.network`, once the user granted it. See [Network](../reference/protocol.md#network). |
 | `tavora.connectors.aiUsage` | The usage of the user's Claude and Codex accounts, with the `ai-usage` connector. |
 | `tavora.connectors.systemInfo` | Your PC's hardware, how busy it is (CPU, graphics card, memory, drives) and how its connection is doing (ping, lost pings, drops), with the `system-info` connector. |

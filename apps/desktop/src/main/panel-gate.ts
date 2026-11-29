@@ -164,6 +164,8 @@ export function grantedCapabilities(granted: { networkHosts(): ReadonlySet<strin
 export interface Press {
   at: number;
   used: boolean;
+  /** Shift was held, as the main process saw it (module-view.ts): its link opens the other way (module-links.ts). */
+  shift: boolean;
 }
 
 /** The press is recent and no call has used it yet. */
@@ -218,8 +220,8 @@ export class PanelGate {
    * The user clicked or typed in the page: a new press, which the caller shares with the session. Calls waiting for it
    * go on at once, unless `wake` is false (the page is gone already); then they look again when their wait is over.
    */
-  notePress(wake = true): Press {
-    this.press = { at: Date.now(), used: false };
+  notePress(wake = true, shift = false): Press {
+    this.press = { at: Date.now(), used: false, shift };
     if (wake) for (const done of this.waiters) done();
     return this.press;
   }
@@ -280,14 +282,19 @@ export class PanelGate {
    * still checked: out of sight, a hotkey allows nothing more than a click would.
    */
   async enter(call: GatedCall, as: EnterAs = {}): Promise<void> {
+    await this.enterWithPress(call, as);
+  }
+
+  /** `enter`, for a call that goes by how the press was made: the press it used up, or null when it needed none. */
+  async enterWithPress(call: GatedCall, as: EnterAs = {}): Promise<Press | null> {
     const needs: CallNeeds = GATED_CALLS[call];
     this.check(call, as);
     const hotkey = this.mediaHotkey;
     if (needs.press === "or-media-hotkey" && as.control !== undefined && hotkey?.action === as.control && Date.now() - hotkey.at <= GESTURE_MS) {
       this.mediaHotkey = null;
-      return;
+      return null;
     }
-    if (!needs.press) return;
+    if (!needs.press) return null;
     if (!unused(this.press)) {
       await new Promise<void>((resolve) => {
         const done = () => {
@@ -302,6 +309,7 @@ export class PanelGate {
     const press = this.press;
     if (!unused(press)) throw new HostError("PERMISSION_DENIED", `${as.detail ?? call} must be called right after a click or key press`);
     press.used = true;
+    return press;
   }
 
   /** Whether `page` is still the panel's page, and (with `grant`) the grant still holds: what a call checks again after it waited. */

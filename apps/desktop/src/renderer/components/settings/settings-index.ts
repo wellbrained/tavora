@@ -132,6 +132,7 @@ export const SETTING_SECTIONS: readonly (readonly [id: string, section: Settings
   ["overlay-port", "overlays"],
   ["overlay-links", "overlays"],
   ["hotkeys", "overlays"],
+  ["browser-links", "browser"],
   ["browser-shared-sites", "browser"],
   ["browser-adblock-off", "browser"],
   ["browser-clear-workspace", "browser"],

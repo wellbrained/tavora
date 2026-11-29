@@ -220,10 +220,19 @@ test("pdf viewer: a link to another page jumps there, and a web link goes to Tav
   await inModule(app, PDF_VIEWER, `${q("pdf-prev")}.click()`);
   await expect.poll(() => inModule<string>(app, PDF_VIEWER, `${q("pdf-page-input")}.value`)).toBe("1");
   const box = await inModule<{ x: number; y: number }>(app, PDF_VIEWER, `(() => { const button = ${link(true)}; button.scrollIntoView({ block: "center" }); const r = button.getBoundingClientRect(); return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) }; })()`);
-  await app.evaluate(({ webContents }, { moduleId, x, y }) => {
-    const target = webContents.getAllWebContents().find((contents) => contents.getURL().startsWith(`tavora-module://${moduleId}/`))!;
-    for (const type of ["mouseDown", "mouseUp"] as const) target.sendInputEvent({ type, x, y, button: "left", clickCount: 1 });
-  }, { moduleId: PDF_VIEWER, ...box });
+  const clickLink = (shift = false) =>
+    app.evaluate(({ webContents }, { moduleId, x, y, shift }) => {
+      const target = webContents.getAllWebContents().find((contents) => contents.getURL().startsWith(`tavora-module://${moduleId}/`))!;
+      for (const type of ["mouseDown", "mouseUp"] as const) target.sendInputEvent({ type, x, y, button: "left", clickCount: 1, modifiers: shift ? ["shift"] : [] });
+    }, { moduleId: PDF_VIEWER, ...box, shift });
+  await clickLink();
+  await expect(page.getByTestId("link-choice-url")).toHaveText("https://example.com/guide");
+  await page.getByTestId("link-choice-cancel").click();
+  await expect(page.getByTestId("link-choice")).toHaveCount(0);
+
+  // With links in the user's browser, Shift + click opens one in Tavora, which asks as before.
+  await page.evaluate(() => (window as unknown as { tavoraHost: { act(action: unknown): Promise<unknown> } }).tavoraHost.act({ type: "set-module-links", open: "browser" }));
+  await clickLink(true);
   await expect(page.getByTestId("link-choice-url")).toHaveText("https://example.com/guide");
   await page.getByTestId("link-choice-cancel").click();
   expect(await inModule<string>(app, PDF_VIEWER, "location.href")).toMatch(/^tavora-module:/);

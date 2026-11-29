@@ -232,7 +232,7 @@ export interface BridgeContext {
   isSuspended(): boolean;
   /** Whether Tavora's window is behind another program (the game) and this panel is not over the game. Optional: a context without it is never behind. */
   isBehind?(): boolean;
-  /** Opens a web address in a Browser panel. Throws a HostError when the panel did not just get a click or key press, or the address is not a web address. */
+  /** Opens a web address in a Browser panel or the user's own browser, as they chose. Throws a HostError when the panel did not just get a click or key press, or the address is not a web address. */
   openLink(url: string): void | Promise<void>;
   /** ui.showMenu: Tavora draws the checked menu above every panel; the chosen id, or null. Throws PERMISSION_DENIED without a click or key press first. */
   showMenu(menu: CheckedMenu): Promise<string | null>;

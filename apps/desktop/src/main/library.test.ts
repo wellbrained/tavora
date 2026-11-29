@@ -879,6 +879,15 @@ describe("Browser sites", () => {
   });
 });
 
+describe("where links from modules open", () => {
+  it("is Tavora unless the user's browser was picked", () => {
+    expect(emptyLibrary().moduleLinks).toBe("tavora");
+    expect(sanitizeLibrary({}).moduleLinks).toBe("tavora");
+    for (const moduleLinks of ["tavora", "browser"]) expect(sanitizeLibrary({ moduleLinks }).moduleLinks).toBe(moduleLinks);
+    for (const moduleLinks of ["system", "", true, null, 1, ["browser"], { open: "browser" }]) expect(sanitizeLibrary({ moduleLinks }).moduleLinks).toBe("tavora");
+  });
+});
+
 describe("development folders", () => {
   const [a, b, c] = ["a", "b", "c"].map((name) => (process.platform === "win32" ? `D:\\Code\\${name}` : `/code/${name}`)) as [string, string, string];
 

@@ -74,8 +74,8 @@ export interface ModuleViewOptions {
   onDrawn?(): void;
   /** The panel's page took the keyboard focus (a click or Tab into it), so its dock group becomes the active one. */
   onFocus?(): void;
-  /** The user opened a web address from the module (links.open); it was checked to be one. */
-  onOpenLink(url: string): void;
+  /** The user opened a web address from the module (links.open); it was checked to be one. `shift`: their click or key press was made with Shift. */
+  onOpenLink(url: string, shift: boolean): void;
   /** A call that needs Tavora's own window was refused because the panel is over the game; the host tells the user (once per press). */
   onNeedsTavora?(): void;
   /** Shows a module's menu in the host UI, over this panel (host.ts); resolves with the chosen id, or null. */
@@ -379,6 +379,9 @@ export { GESTURE_MS };
  */
 export const ADD_DIALOG_MS = 10_000;
 
+/** The input events that start a click, a tap or a key press (Windows reports a key as rawKeyDown). */
+const PRESS_INPUTS: ReadonlySet<string> = new Set(["mouseDown", "touchStart", "rawKeyDown", "keyDown"]);
+
 /** The corner of a module's view when the host gives none: Classic's (panel-corners.ts). */
 const PANEL_VIEW_RADIUS = 9;
 /**
@@ -506,6 +509,10 @@ export class ModuleView implements PanelViewAdapter {
 
     // The page is a native view, so a click in it never reaches the dock: the host makes its group active instead.
     contents.on("focus", () => !this.disposed && this.options.onFocus?.());
+    // Comes before the page gets the input, so before the preload reports the press it makes (noteGesture).
+    contents.on("input-event", (_event, input) => {
+      if (PRESS_INPUTS.has(input.type)) this.shiftHeld = input.modifiers?.includes("shift") ?? false;
+    });
     contents.setWindowOpenHandler(() => ({ action: "deny" }));
     contents.setWebRTCIPHandlingPolicy("disable_non_proxied_udp");
     // A blocked main-frame navigation starts no page: Electron asks these after did-start-navigation counted it.
@@ -618,13 +625,21 @@ export class ModuleView implements PanelViewAdapter {
   }
   tooltipClosed(id:string):void{this.bridge?.emit("ui.tooltipClosed",{id});}
 
+  /**
+   * Whether Shift was held for the newest click or key press sent to the page, from the main process's own input
+   * events: nothing the page says sets it. The press reported next takes it, so one input counts for one press.
+   */
+  private shiftHeld = false;
+
   noteGesture(): void {
+    const shift = this.shiftHeld;
+    this.shiftHeld = false;
     // A closed panel's last click opens nothing more (see letGo).
     if (this.disposed) return;
     // Over the game the panel takes input only in Use (OverGame.takesInput); any report at another time is not the user's.
     if (!gestureCounts(this.overGame !== null, this.overGame?.takesInput ?? false)) return;
     const page = this.contents();
-    const press = this.gate.notePress(page !== undefined);
+    const press = this.gate.notePress(page !== undefined, shift);
     this.usedAt = press.at;
     if (!page) return;
     const shared = gestureOf(page.session);
@@ -638,8 +653,8 @@ export class ModuleView implements PanelViewAdapter {
     if (!isWebUrl(url)) throw new HostError("INVALID_PARAMS", "params.url must be an http or https address");
     if (isPrivateUrl(url)) throw new HostError("PERMISSION_DENIED", "links.open opens only public addresses, not this PC or the local network");
     // One click opens one link, so a script cannot open a pile of them.
-    await this.gate.enter("links.open");
-    this.options.onOpenLink(url);
+    const press = await this.gate.enterWithPress("links.open");
+    this.options.onOpenLink(url, press?.shift ?? false);
   }
 
   /** When this view's first page started loading: the pass of a panel just added counts from here. */

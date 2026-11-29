@@ -7,6 +7,9 @@ export const PANEL_STYLES = ["classic", "framed", "folders"] as const;
 export type PanelStyle = (typeof PANEL_STYLES)[number];
 export const TAB_OVERFLOWS = ["list", "arrows"] as const;
 export type TabOverflow = (typeof TAB_OVERFLOWS)[number];
+export const MODULE_LINKS = ["tavora", "browser"] as const;
+/** Where links from modules open: in Tavora's Browser panel, or in the user's own browser (module-links.ts). */
+export type ModuleLinks = (typeof MODULE_LINKS)[number];
 import { isWorkspaceId } from "./workspace-id";
 import type { GameStart, RootItem, RootSort, Startup } from "../shared/host-api";
 import { isProfileBanner, type ProfileBanner } from "../shared/profile-banner";
@@ -186,6 +189,11 @@ export interface Library {
   seenVersion: string | null;
   /** Browser panel sites: signed in for all workspaces instead of per workspace, and ad blocking turned off. */
   browser: { sharedSites: string[]; adblockOff: string[] };
+  /**
+   * Where links from modules open (Settings > Browser). Not inside `browser`: a Tavora that doesn't know it keeps
+   * unknown fields at the top when it saves, and opens links in Tavora.
+   */
+  moduleLinks: ModuleLinks;
   lastWorkspaceId: string | null;
   /**
    * Settings that belong to this PC and came after 1.0, by name, kept as they were saved. A cloud copy from another PC
@@ -303,6 +311,7 @@ export function emptyLibrary(): Library {
     makesModules: false,
     seenVersion: null,
     browser: { sharedSites: [], adblockOff: [] },
+    moduleLinks: "tavora",
     lastWorkspaceId: null,
     pc: {},
   };
@@ -983,6 +992,7 @@ export function sanitizeLibrary(raw: unknown): Library {
   setRail(library, asRecord(saved.rail));
   const browser = asRecord(saved.browser);
   library.browser = { sharedSites: siteList(browser.sharedSites), adblockOff: siteList(browser.adblockOff) };
+  if (MODULE_LINKS.includes(saved.moduleLinks as ModuleLinks)) library.moduleLinks = saved.moduleLinks as ModuleLinks;
   if (typeof saved.lastWorkspaceId === "string" && isLive(library, saved.lastWorkspaceId)) library.lastWorkspaceId = saved.lastWorkspaceId;
   library.pc = { ...asRecord(saved.pc) };
   // Fields a library may leave out (font) are known too: a bad saved value is dropped, not passed through.

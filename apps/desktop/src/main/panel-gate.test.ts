@@ -160,6 +160,16 @@ describe("a panel's gate", () => {
     return { gate: made, state, told };
   }
 
+  it("says which press a call used up, with its Shift", async () => {
+    const { gate: g } = gate();
+    const press = g.notePress(true, true);
+    await expect(g.enterWithPress("links.open")).resolves.toBe(press);
+    expect(press).toMatchObject({ used: true, shift: true });
+    g.notePress();
+    await expect(g.enterWithPress("links.open")).resolves.toMatchObject({ used: true, shift: false });
+    await expect(g.enterWithPress("overlay.resetLink")).resolves.toBeNull();
+  });
+
   it("lets one press through once, and none older than the window", async () => {
     vi.useFakeTimers();
     const { gate: g } = gate();

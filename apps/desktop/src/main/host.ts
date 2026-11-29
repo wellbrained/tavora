@@ -147,6 +147,7 @@ import { FileDialogs } from "./file-dialogs";
 import { GameIcons } from "./game-icons";
 import { loadAdBlocker, type AdBlocker } from "./browser-filter";
 import { isPrivateUrl, isWebUrl, siteOfUrl } from "./browser-url";
+import { openModuleLink } from "./module-links";
 import { defaultFilesRoot } from "./module-files";
 import { ModuleFilesFolder } from "./module-files-folder";
 import { BrowserPanel, browserPartition, browserSession, browserUserAgent, type BrowserKind, type BrowserSessionHooks } from "./browser-view";
@@ -842,7 +843,7 @@ export class Host {
       updates: this.lifecycle.updates,
       language: () => this.language,
       shownWorkspace: () => this.workspaceId,
-      openLink: (url) => this.openLinkFromModule(url),
+      openLink: (url) => this.openLinkInTavora(url),
       // Test runs keep the window hidden and open no mail app.
       openExternal: options.hidden ? null : (url) => void shell.openExternal(url).catch((error: unknown) => console.error("[tavora]", error)),
       sendRequest: (game, installId) => sendModuleRequest({ baseUrl: serviceUrl(options.apiUrl) }, game, installId),
@@ -1006,7 +1007,7 @@ export class Host {
       onChange: (view) => {
         if (!this.window.isDestroyed()) this.window.webContents.send("host:inbox", view);
       },
-      openLink: (url) => this.openLinkFromModule(url),
+      openLink: (url) => this.openLinkInTavora(url),
       copy: (text) => clipboard.writeText(text),
     });
     this.publisherNames = new PublisherNames({
@@ -2320,6 +2321,9 @@ export class Host {
         setSiteListed(this.library, action.list === "shared" ? "sharedSites" : "adblockOff", action.site, false);
         this.browserSitesChanged();
       }),
+      "set-module-links": saved((action) => {
+        this.library.moduleLinks = action.open;
+      }),
       "clear-browser-data": (action) => this.clearBrowserData(action.scope),
 
       // Discord and AI usage
@@ -2665,15 +2669,14 @@ export class Host {
   }
 
   /**
-   * A module asked to open a web address (links.open, already checked): a new tab in the workspace's
-   * newest Browser panel, or in that panel itself while it is still empty, or in a new Browser panel.
+   * Opens a web address from a listing, a developer's contact link, or a module's panel when its link opens in Tavora
+   * (module-links.ts): a new tab in the workspace's newest Browser panel, or in that panel itself while it is still
+   * empty, or, with no Browser panel, where the user picks.
    */
-  private openLinkFromModule(url: string, workspaceId?: string): void {
+  private openLinkInTavora(url: string): void {
     // Like a page in the Browser panel, a link from a module or a listing can't reach this PC or the local network.
     if (isPrivateUrl(url)) throw new UserError("error.privateLink");
     const workspace = this.workspace;
-    // The panel that asked belongs to a workspace that isn't the one shown (it is over its game): its link is not for this one.
-    if (workspaceId !== undefined && workspace?.id !== workspaceId) throw new HostError("PERMISSION_DENIED", "links.open works only in the workspace shown now");
     if (!workspace) return;
     try {
       const browserId = this.records(workspace.id)
@@ -3122,7 +3125,19 @@ export class Host {
         if (!this.panels.isPlaced(record.instanceId) || this.panels.opening) return;
         this.window.webContents.send("host:shortcut", `panel:${record.instanceId}`);
       },
-      onOpenLink: (url) => this.openLinkFromModule(url, workspace.id),
+      onOpenLink: (url, shift) =>
+        openModuleLink(
+          { url, workspaceId: workspace.id, shift },
+          {
+            setting: this.library.moduleLinks,
+            shownWorkspace: this.workspace?.id ?? null,
+            openInTavora: (address) => this.openLinkInTavora(address),
+            openInBrowser: (address) => {
+              // Test runs keep the window hidden and open no browser.
+              if (!this.options.hidden) void shell.openExternal(address).catch((error: unknown) => console.error("[tavora]", error));
+            },
+          },
+        ),
       onNeedsTavora: () => {
         this.notice = translate(this.language, "overlays.bringBackFirst");
         this.pushState();
@@ -3799,6 +3814,7 @@ export class Host {
         seenVersion: library.seenVersion,
         rail: { ...library.rail },
         browser: { sharedSites: [...library.browser.sharedSites], adblockOff: [...library.browser.adblockOff] },
+        moduleLinks: library.moduleLinks,
       },
       modules: [...this.modules.values()].map((module) => ({
         id: module.manifest.id,
