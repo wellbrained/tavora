@@ -138,6 +138,7 @@ test("a module made for one game is listed in Add module only in that game's wor
   try {
     // Path of Exile 2 is shown first: the module is not in its library at all.
     await page.getByTestId("add-module").click();
+    await page.getByTestId("module-category-all").click();
     await expect(page.getByTestId("add-module-dialog")).toBeVisible();
     await expect(page.getByTestId(`module-${ID}`)).toHaveCount(0);
     await page.keyboard.press("Escape");

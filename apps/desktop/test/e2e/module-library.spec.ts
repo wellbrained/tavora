@@ -23,6 +23,7 @@ test("80 modules distinguish ten game modules from duplicate panels", async () =
     for (let index = 0; index < 10; index++) await openModule(page, "local.test.library-" + String(index).padStart(3, "0"));
     await openModule(page, "local.test.library-000");
     await page.getByTestId("add-module").click();
+    await page.getByTestId("module-category-all").click();
     const library = page.getByTestId("add-module-dialog");
     await expect.poll(async () => Math.round((await library.boundingBox())!.width)).toBe(1240);
     await expect.poll(async () => Math.round((await library.boundingBox())!.height)).toBe(852);
@@ -54,6 +55,7 @@ test("80 modules distinguish ten game modules from duplicate panels", async () =
     await page.getByTestId("module-search").press("Enter");
     await expect(library).toHaveCount(0);
     await page.getByTestId("add-module").click();
+    await page.getByTestId("module-category-all").click();
     await setContentSize(app, 600, 500);
     const viewport = await page.evaluate(() => ({ width: innerWidth, height: innerHeight }));
     await expect.poll(async () => Math.round((await library.boundingBox())!.width)).toBe(viewport.width - 48);

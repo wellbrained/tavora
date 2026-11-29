@@ -18,6 +18,7 @@ test("the icons show on tabs and in the module lists, and the switch only hides 
 
   // Add module shows the icon of a built-in module.
   await page.getByTestId("add-module").click();
+  await page.getByTestId("module-category-all").click();
   await expect(page.getByTestId("module-tavora.notes").getByTestId("module-icon")).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(page.getByTestId("add-module-dialog")).toHaveCount(0);
@@ -38,6 +39,7 @@ test("the icons show on tabs and in the module lists, and the switch only hides 
 
   // So does Add module.
   await page.getByTestId("add-module").click();
+  await page.getByTestId("module-category-all").click();
   await expect(page.getByTestId("module-tavora.notes").getByTestId("module-icon")).toBeVisible();
   await app.close();
 });
@@ -51,6 +53,7 @@ test("a module's own icon is shown, and a module without one gets a puzzle piece
 
   // Add module: the manifest icon is a picture, the plain module's is a drawn icon.
   await page.getByTestId("add-module").click();
+  await page.getByTestId("module-category-all").click();
   const own = page.getByTestId(`module-${OWN}`).getByTestId("module-icon");
   await expect(own).toHaveJSProperty("tagName", "IMG");
   await expect(own).toHaveAttribute("src", /^data:image\/png;base64,/);

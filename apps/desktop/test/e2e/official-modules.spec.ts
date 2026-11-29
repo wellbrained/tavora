@@ -104,6 +104,7 @@ test.describe("the module list", () => {
   test("official modules sit under Official without a tag of their own, the examples are marked Example", async () => {
     const { page } = running;
     await page.getByTestId("add-module").click();
+    await page.getByTestId("module-category-all").click();
     const official = page.getByRole("region", { name: "Official", exact: true });
     for (const id of [NOTES, TODOS, PLAYGROUND, PDF_VIEWER]) {
       await expect(official.getByTestId(`module-${id}`)).toBeVisible();
@@ -115,6 +116,7 @@ test.describe("the module list", () => {
   test("the example modules are listed under Development, the playground with the official modules", async () => {
     const { page } = running;
     await page.getByTestId("add-module").click();
+    await page.getByTestId("module-category-all").click();
     const development = page.getByRole("region", { name: "Development" });
     await expect(development.getByTestId(`module-${VUE}`)).toBeVisible();
     await expect(development.getByTestId(`module-${PLAYGROUND}`)).toHaveCount(0);

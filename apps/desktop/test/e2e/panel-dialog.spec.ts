@@ -14,6 +14,7 @@ const openDialog = (app: ElectronApplication) => inModule<Answer>(app, PROBE, `w
 /** Adds one panel of the probe from the module library, which stays open for the next one. */
 async function addProbe(page: Page) {
   await page.getByTestId("add-module").click();
+  await page.getByTestId("module-category-all").click();
   await page.getByTestId(`panel-menu-toggle-${PROBE}`).click();
   await page.getByTestId(`open-${PROBE}-welcome`).click();
 }
@@ -132,6 +133,7 @@ test("Add all gives one welcome, from the last panel only, the one in front", as
   const { app, page } = await launch(undefined, [PROBES]);
   try {
     await page.getByTestId("add-module").click();
+    await page.getByTestId("module-category-all").click();
     await page.getByTestId(`open-all-${PROBE}`).click();
     await expectModuleText(app, PROBE, "probe-auto", "PERMISSION_DENIED", 0);
     await expectModuleText(app, PROBE, "probe-auto", "opened", 1);

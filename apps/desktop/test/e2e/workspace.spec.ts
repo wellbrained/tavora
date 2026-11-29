@@ -41,6 +41,7 @@ test("a layout chosen on the empty workspace, by mouse or keyboard, fills it wit
   await expect(slots).toHaveCount(3);
   await expect(page.getByTestId("empty-workspace")).toHaveCount(0);
   await slots.first().getByTestId("slot-add-module").click();
+  await page.getByTestId("module-category-all").click();
   await expect(page.getByRole("dialog")).toBeVisible();
   await app.close();
 

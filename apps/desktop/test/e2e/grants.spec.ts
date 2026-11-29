@@ -36,6 +36,7 @@ interface Reply {
 /** Opens the module library and presses Add on the module. */
 async function pressAdd(page: Page, moduleId: string) {
   await page.getByTestId("add-module").click();
+  await page.getByTestId("module-category-all").click();
   // In a game workspace with modules made for its game the library opens on For this game.
   await page.getByTestId("module-category-all").click();
   await page.getByTestId(`open-${moduleId}`).click();
