@@ -28,6 +28,19 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    version: "0.26.18",
+    date: "2026-11-29",
+    title: "Modules for your game",
+    notes: [
+      "In a game's workspace, For this game lists every module made for it, installed or not.",
+      "Community modules and a module's page have Add all too, with each panel in a list.",
+    ],
+    prs: [
+      { number: 1076, title: "For this game in the module library, and Add all in Community modules" },
+    ],
+    tags: ["catalog", "modules", "privacy", "website", "workspace"],
+  },
+  {
     version: "0.26.17",
     date: "2026-11-29",
     title: "A key to start and stop overlays",
