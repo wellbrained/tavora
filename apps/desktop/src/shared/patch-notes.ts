@@ -28,6 +28,19 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    version: "0.26.19",
+    date: "2026-11-29",
+    title: "Links in your own browser",
+    notes: [
+      "Links from modules can open in your own browser: pick it in Settings > Browser.",
+      "Shift + click opens a link the other way.",
+    ],
+    prs: [
+      { number: 1078, title: "Choose where links from modules open, and Shift for the other way" },
+    ],
+    tags: ["games", "modules", "privacy", "sdk", "settings", "website", "workspace"],
+  },
+  {
     version: "0.26.18",
     date: "2026-11-29",
     title: "Modules for your game, a key for overlays",
