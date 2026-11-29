@@ -49,8 +49,9 @@ ipcRenderer.on("tavora:port", (event) => {
 // Real clicks and key presses only (a script cannot make an event trusted). The host lets a
 // module open a link only right after one, so a page cannot open links on its own.
 // Every real event is reported (no throttle): a fast second click must count as its own gesture. Whether it sends its
-// link the other way (Shift) goes in the same report, so it can't be matched to another press: Electron's mouse
-// input-event in the main process has no modifiers.
+// link the other way (Shift) goes in the same report, so it stays with the press it was read from (Electron's mouse
+// input-event in the main process has no modifiers). A call isn't tied to a press, though: one that arrives before its
+// own press's report uses an earlier press no call has used yet, if there is one, with that press's Shift.
 for (const type of ["pointerdown", "keydown"]) {
   window.addEventListener(
     type,

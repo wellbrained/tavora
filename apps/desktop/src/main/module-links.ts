@@ -4,8 +4,24 @@ import { isPrivateUrl, isWebUrl, parseUrl } from "./browser-url";
 import { HostError } from "./errors";
 import type { ModuleLinks } from "./library";
 
-/** Longest address links.open takes, as the module sent it and as it is opened (percent-encoded). */
+/** Longest address links.open takes, as the module sent it and as it is opened (percent-encoded, see openedLength). */
 export const LINK_MAX = 2048;
+
+/**
+ * A domain name (letters, digits, hyphens and dots, other scripts as punycode, no empty label) or an IPv6 address in
+ * brackets. The URL parser lets more through, such as quotes.
+ */
+const LINK_HOST = /^(?:[a-z0-9-]+(?:\.[a-z0-9-]+)*\.?|\[[0-9a-f:]+\])$/;
+
+/**
+ * What shell.openExternal still escapes on Windows (Chromium's EscapeExternalHandlerValue): each becomes three
+ * characters. The URL parser leaves some of these as they are, such as | { } and, after #, ^.
+ */
+// eslint-disable-next-line no-control-regex
+const ESCAPED_OUTSIDE = /[\x00-\x20"<>\\^`{|}\x7f-\uffff]|%(?![0-9a-f]{2})/gi;
+
+/** How long `address` (a parsed one, all ASCII) is once the system gets it. */
+const openedLength = (address: string): number => address.length + 2 * (address.match(ESCAPED_OUTSIDE)?.length ?? 0);
 
 /**
  * The address as it will be opened, in either place: parsed and percent-encoded, so nothing later can read the module's
@@ -14,7 +30,8 @@ export const LINK_MAX = 2048;
 export function checkedLink(raw: string): string {
   const url = parseUrl(raw);
   if (!url || !isWebUrl(url.href)) throw new HostError("INVALID_PARAMS", "params.url must be an http or https address");
-  if (url.href.length > LINK_MAX) throw new HostError("INVALID_PARAMS", `params.url must be at most ${LINK_MAX} characters, percent-encoded`);
+  if (!LINK_HOST.test(url.hostname)) throw new HostError("INVALID_PARAMS", "params.url must have a plain domain name or IP address");
+  if (openedLength(url.href) > LINK_MAX) throw new HostError("INVALID_PARAMS", `params.url must be at most ${LINK_MAX} characters, percent-encoded`);
   if (url.username || url.password) throw new HostError("PERMISSION_DENIED", "links.open addresses cannot carry a user name or password");
   if (isPrivateUrl(url.href)) throw new HostError("PERMISSION_DENIED", "links.open opens only public addresses, not this PC or the local network");
   return url.href;

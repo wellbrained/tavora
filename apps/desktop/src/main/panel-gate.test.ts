@@ -182,6 +182,28 @@ describe("a panel's gate", () => {
     expect(press.used).toBe(false);
   });
 
+  it("lets a press made over the game open nothing of Tavora's window once the panel is back, only what needs no window", async () => {
+    const { gate: g, state, told } = gate({ overGame: true });
+    const press = g.notePress(true, true);
+    expect(press.overGame).toBe(true);
+    await expect(g.enter("links.open")).rejects.toMatchObject({ message: expect.stringContaining("over the game") });
+    expect(told).toHaveBeenCalledTimes(1);
+    state.overGame = false;
+    for (const [call, as] of [["links.open"], ["ui.showMenu"], ["panels.open"], ["overlay.copyLink", { opensWindow: true }]] as const) {
+      await expect(g.enter(call, as), call).rejects.toMatchObject({ code: "PERMISSION_DENIED", message: expect.stringContaining("after the panel came back") });
+      expect(press.used, call).toBe(false);
+    }
+    expect(told).toHaveBeenCalledTimes(1);
+    // The same press still allows what opens no window, and opening the panel's dialog.
+    await g.enter("panel.setDialog");
+    g.notePress();
+    await g.enter("links.open");
+    state.overGame = true;
+    g.notePress();
+    state.overGame = false;
+    await g.enter("overlay.copyLink", { opensWindow: false });
+  });
+
   it("lets one press through once, and none older than the window", async () => {
     vi.useFakeTimers();
     const { gate: g } = gate();

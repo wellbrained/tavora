@@ -72,6 +72,37 @@ describe("isPrivateHost", () => {
     for (const url of ["http://[::8.8.8.8]/", "http://[64:ff9b::808:808]/"]) expect(isPrivateUrl(url), url).toBe(false);
   });
 
+  it("takes a name with an empty label for a local one", () => {
+    for (const url of ["http://localhost../", "http://127.0.0.1../", "http://example.com../", "http://a..example.com/", "http://.example.com/"]) expect(isPrivateUrl(url), url).toBe(true);
+    for (const url of ["http://example.com./", "http://a.example.com/"]) expect(isPrivateUrl(url), url).toBe(false);
+  });
+
+  it("knows site-local addresses (fec0::/10), next to link-local ones", () => {
+    for (const host of ["[fec0::1]", "[feff:ffff::1]", "[fe80::1]", "[febf::1]"]) expect(isPrivateHost(host), host).toBe(true);
+    expect(isPrivateHost("[fe00::1]")).toBe(false);
+  });
+
+  it("sees a private IPv4 address inside a 6to4 one (2002::/16)", () => {
+    for (const url of ["http://[2002:7f00:1::]/", "http://[2002:c0a8:101::1]/", "http://[2002:a00:1:2:3:4:5:6]/", "http://[2002:7f00::]/", "http://[2002::]/"]) expect(isPrivateUrl(url), url).toBe(true);
+    for (const url of ["http://[2002:808:808::]/", "http://[2002:808:808:1::1]/"]) expect(isPrivateUrl(url), url).toBe(false);
+  });
+
+  it("takes every IPv4-translated address (::ffff:0:0:0/96) for a local one", () => {
+    for (const url of ["http://[::ffff:0:127.0.0.1]/", "http://[::ffff:0:c0a8:101]/", "http://[::ffff:0:8.8.8.8]/"]) expect(isPrivateUrl(url), url).toBe(true);
+    // Mapped ones (::ffff:0:0/96) are still judged by their IPv4 address.
+    expect(isPrivateUrl("http://[::ffff:8.8.8.8]/")).toBe(false);
+  });
+
+  it("takes the local-use NAT64 prefix (64:ff9b:1::/48) for a local one as a whole", () => {
+    for (const url of ["http://[64:ff9b:1::7f00:1]/", "http://[64:ff9b:1::808:808]/", "http://[64:ff9b:1:ffff::1]/"]) expect(isPrivateUrl(url), url).toBe(true);
+    for (const url of ["http://[64:ff9b:2::1]/", "http://[64:ff9b::808:808]/"]) expect(isPrivateUrl(url), url).toBe(false);
+  });
+
+  it("reads the forms DNS gives too, and takes what is no IPv6 address for a local one", () => {
+    for (const host of ["[::ffff:127.0.0.1]", "[fe80::1%eth0]", "[0:0:0:0:0:0:0:1]", "[1::2::3]", "[1:2:3]", "[1:2:3:4:5:6:7:8:9]", "[nonsense]"]) expect(isPrivateHost(host), host).toBe(true);
+    for (const host of ["[::ffff:8.8.8.8]", "[2606:4700:4700::1111]", "[2a00:1450:4001:82a:0:0:0:200e]"]) expect(isPrivateHost(host), host).toBe(false);
+  });
+
   it("sees through the number forms the URL parser normalises", () => {
     expect(isPrivateUrl("http://2130706433/")).toBe(true);
     expect(isPrivateUrl("http://0x7f.1/")).toBe(true);

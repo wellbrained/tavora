@@ -28,6 +28,21 @@ const REFUSED: [url: string, code: string][] = [
   ["\\\\server\\share\\run.exe", "INVALID_PARAMS"],
   ["not a link", "INVALID_PARAMS"],
   ["", "INVALID_PARAMS"],
+  ['https://ex"ample.com/', "INVALID_PARAMS"],
+  ["https://ex'ample.com/", "INVALID_PARAMS"],
+  ["https://ex`ample.com/", "INVALID_PARAMS"],
+  ["https://ex{am}ple.com/", "INVALID_PARAMS"],
+  ["https://ex&ample.com/", "INVALID_PARAMS"],
+  ["https://ex$ample.com/", "INVALID_PARAMS"],
+  ["https://ex_ample.com/", "INVALID_PARAMS"],
+  ["https://example.com../", "INVALID_PARAMS"],
+  ["https://a..example.com/", "INVALID_PARAMS"],
+  ["http://localhost../", "INVALID_PARAMS"],
+  ["http://127.0.0.1../", "INVALID_PARAMS"],
+  ["http://[fec0::1]/", "PERMISSION_DENIED"],
+  ["http://[2002:7f00:1::]/", "PERMISSION_DENIED"],
+  ["http://[::ffff:0:127.0.0.1]/", "PERMISSION_DENIED"],
+  ["http://[64:ff9b:1::1]/", "PERMISSION_DENIED"],
   ["https://user:pw@example.com/", "PERMISSION_DENIED"],
   ["https://user@example.com/", "PERMISSION_DENIED"],
   ["https://:pw@example.com/", "PERMISSION_DENIED"],
@@ -49,6 +64,24 @@ describe("checkedLink", () => {
 
   it.each(REFUSED)("refuses %s", (url, code) => {
     expect(() => checkedLink(url)).toThrowError(expect.objectContaining({ code }));
+  });
+
+  it("takes domain names, punycode and IPv6 addresses", () => {
+    for (const url of ["https://a-b.example.com./", "https://xn--mnchen-3ya.de/", "https://8.8.8.8/", "https://[2606:4700:4700::1111]/", "https://example.com:8443/"]) expect(checkedLink(url), url).toBe(url);
+    expect(checkedLink("https://München.de/")).toBe("https://xn--mnchen-3ya.de/");
+  });
+
+  it("counts what the system still escapes as three characters, and lets such links through when they fit", () => {
+    const start = "https://example.com/?a=";
+    const at = (length: number, tail: string) => start + "a".repeat(length - start.length - tail.length) + tail;
+    // As they stay in a parsed address: after ?, after #, and a % that starts no escape.
+    for (const tail of ["|", "^", "`", "{", "}", "#{", "#^", "#|", "%", "%zz"]) {
+      const fits = at(LINK_MAX - 2, tail);
+      expect(checkedLink(fits), tail).toBe(fits);
+      expect(() => checkedLink(at(LINK_MAX - 1, tail)), tail).toThrowError(expect.objectContaining({ code: "INVALID_PARAMS" }));
+    }
+    // What it keeps, an escape among them, counts as it is.
+    for (const tail of ["%7C", "~!$&()*+,;=:@[]"]) expect(checkedLink(at(LINK_MAX, tail)), tail).toHaveLength(LINK_MAX);
   });
 
   it("counts the percent-encoded address: one that only grows over the limit is refused", () => {

@@ -476,6 +476,21 @@ describe("links.open", () => {
     }
   });
 
+  it("opens nothing from a press made over the game once the panel is back, until the user presses again", async () => {
+    for (const tryThere of [false, true]) {
+      const { view, event, open, opened } = clicked({ onNeedsTavora: () => undefined });
+      view.setOverGame(over(true));
+      event("pointerdown", { ...click, shiftKey: true }).deliver();
+      if (tryThere) await expect(open()).rejects.toMatchObject({ code: "PERMISSION_DENIED" });
+      view.setOverGame(null);
+      await expect(open()).rejects.toMatchObject({ code: "PERMISSION_DENIED" });
+      expect(opened).toEqual([]);
+      event("pointerdown", click).deliver();
+      await open();
+      expect(opened).toEqual([{ url: "https://example.com/", otherWay: false }]);
+    }
+  });
+
   it("opens nothing when the panel moved over the game or out of sight while the call waited for its press", async () => {
     let outOfSight = false;
     const hidden = clicked({ runsOnlyWithGame: () => outOfSight });
@@ -593,7 +608,7 @@ describe("a panel over the game", () => {
   });
 
   it("refuses the dialogs the session answers when the last press came from a panel over the game", () => {
-    const gesture: { press: { at: number; used: boolean; otherWay: boolean }; overGame?: boolean; refuse?: () => void } = { press: { at: Date.now(), used: false, otherWay: false } };
+    const gesture: { press: { at: number; used: boolean; otherWay: boolean; overGame: boolean }; overGame?: boolean; refuse?: () => void } = { press: { at: Date.now(), used: false, otherWay: false, overGame: true } };
     const refuse = vi.fn();
     const allowed = allowedHere(gesture);
     expect(allowed()).toBe(true);
@@ -605,7 +620,7 @@ describe("a panel over the game", () => {
     expect(allowed()).toBe(true);
     gesture.press.used = true;
     expect(allowed()).toBe(false);
-    gesture.press = { at: Date.now() - 60_000, used: false, otherWay: false };
+    gesture.press = { at: Date.now() - 60_000, used: false, otherWay: false, overGame: false };
     expect(allowed()).toBe(false);
   });
 
