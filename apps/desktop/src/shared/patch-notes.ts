@@ -30,42 +30,21 @@ export const PATCH_NOTES: readonly PatchNote[] = [
   {
     version: "0.26.18",
     date: "2026-11-29",
-    title: "Modules for your game",
+    title: "Modules for your game, a key for overlays",
     notes: [
-      "In a game's workspace, For this game lists every module made for it, installed or not.",
-      "Community modules and a module's page have Add all too, with each panel in a list.",
+      "In a game's workspace, the module library opens on For this game: every module made for it, installed or not.",
+      "Add all in Community modules and on a module's page adds every panel at once, or pick them one by one.",
+      "Start or stop overlays with a key of your own, from anywhere, in game too. Set it in Settings > Overlays & Streaming.",
+      "The header button now says Start overlays or Stop overlays, and the Overlay page shows your Tavora over game key.",
+      "Panels over a game no longer show tooltips.",
+      "To-Dos: one click on a to-do over your game renames it.",
     ],
     prs: [
       { number: 1076, title: "For this game in the module library, and Add all in Community modules" },
-    ],
-    tags: ["catalog", "modules", "privacy", "website", "workspace"],
-  },
-  {
-    version: "0.26.17",
-    date: "2026-11-29",
-    title: "A key to start and stop overlays",
-    notes: [
-      "Set a key in Settings > Overlays & Streaming to start or stop overlays from anywhere, in game too.",
-      "The Overlay page shows your \"Tavora over game\" key under the canvas.",
-      "The header button now says Start overlays or Stop overlays.",
-    ],
-    prs: [
       { number: 1075, title: "A key to start and stop overlays, and the in-game key on the Overlay page" },
-    ],
-    tags: ["hotkeys", "overlays", "privacy", "settings", "website", "workspace"],
-  },
-  {
-    version: "0.26.16",
-    date: "2026-11-29",
-    title: "Calmer panels over your game",
-    notes: [
-      "Panels over a game no longer show tooltips.",
-      "Click a to-do's title over your game to rename it.",
-    ],
-    prs: [
       { number: 1074, title: "No tooltips on panels over a game, and one click renames a to-do there" },
     ],
-    tags: ["modules", "todos", "website"],
+    tags: ["catalog", "hotkeys", "modules", "overlays", "privacy", "settings", "todos", "website", "workspace"],
   },
   {
     version: "0.26.15",
