@@ -125,7 +125,7 @@ describe("over the game", () => {
     // It stays, ticked (Keep finished to-dos is on in a new panel).
     expect(row("t1").classList.contains("done")).toBe(true);
 
-    row("t2").querySelector<HTMLElement>("[data-testid=plate-title]")!.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+    row("t2").querySelector<HTMLElement>("[data-testid=plate-title]")!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     await settle();
     const input = row("t2").querySelector<HTMLTextAreaElement>("[data-testid=plate-title-input]")!;
     expect(input.value).toBe("Light the torch");
@@ -150,7 +150,7 @@ describe("over the game", () => {
   it("keeps a title being typed when the layer closes, and waits for the end of IME input", async () => {
     const host = await mount({ overGame: true });
     const row = $("[data-testid=plate-task-t2]")!;
-    row.querySelector<HTMLElement>("[data-testid=plate-title]")!.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+    row.querySelector<HTMLElement>("[data-testid=plate-title]")!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     await settle();
     const input = row.querySelector<HTMLTextAreaElement>("[data-testid=plate-title-input]")!;
     input.value = "Light the 松明";

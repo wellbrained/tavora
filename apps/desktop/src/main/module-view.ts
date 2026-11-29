@@ -381,6 +381,11 @@ export const ADD_DIALOG_MS = 10_000;
 
 /** The corner of a module's view when the host gives none: Classic's (panel-corners.ts). */
 const PANEL_VIEW_RADIUS = 9;
+/**
+ * Panels over the game show no tooltips: their small window squeezes and cuts them off. These are the kit's cards (every
+ * tooltip, closing ones too, and hover cards), by names that kits already built into installed modules have.
+ */
+export const GAME_TOOLTIPS_CSS = ".tavora-tooltip,[data-slot=hover-card]{display:none !important}";
 
 /** One panel instance of a module, bound to one workspace. */
 export class ModuleView implements PanelViewAdapter {
@@ -550,9 +555,9 @@ export class ModuleView implements PanelViewAdapter {
     // The theme's colours go in a second one, replaced when the theme changes.
     contents.on("dom-ready", () => {
       if (this.disposed) return;
-      // A new document starts without the style of Tavora's own that fades it over the game.
+      // A new document starts without the style of Tavora's own for over the game.
       this.gameCss = undefined;
-      if (this.overGame) void this.applyGameOpacity();
+      if (this.overGame) void this.applyGameStyle();
       this.themeCss.forget();
       this.fontCss.forget();
       contents.insertCSS(options.baseCss, { cssOrigin: "user" }).catch(() => {
@@ -820,6 +825,8 @@ export class ModuleView implements PanelViewAdapter {
               if(!this.tooltipPointerMatches(request)&&!this.gate.pressed)return false;
             }
             if(!this.gate.live(bridge))return false;
+            // No tooltips over the game (GAME_TOOLTIPS_CSS): the page hears this one closed, so it marks nothing as open.
+            if(this.overGame){this.tooltipClosed(request.id);return false;}
             return this.options.tooltip?.show(request)??false;
           },
           move:anchor=>{if(this.tooltipAnchorAllowed(anchor.at)&&this.tooltipPointerMatches(anchor))this.options.tooltip?.move(anchor);},
@@ -1003,7 +1010,7 @@ export class ModuleView implements PanelViewAdapter {
 
   /**
    * The panel is over its game, in a window of Tavora's own (game-overlay-window.ts), which says how with `setOverGame`.
-   * It is this same view and page, with the same bridge; only the look changes (see through and zoomed, as the window
+   * It is this same view and page, with the same bridge; only the look changes (see through, zoomed and without tooltips, as the window
    * says) and clicks and keys count as the user's only in Use (`OverGame.takesInput`).
    */
   private overGame: OverGame | null = null;
@@ -1031,27 +1038,29 @@ export class ModuleView implements PanelViewAdapter {
       this.bridge?.emit("panel.overGame", { over: false });
       this.view.setBackgroundColor(this.options.getTheme().tokens.background);
       // After any style being set or removed, so the style it inserts last isn't left behind.
-      void this.applyGameOpacity();
+      void this.applyGameStyle();
       return;
     }
     this.overGame = { ...next };
     if (was) {
       // Faded or zoomed differently (or a new stay over the game, the panel lent again, with a style of its own).
-      if (was.opacity !== next.opacity || was.zoom !== next.zoom) void this.applyGameOpacity();
+      if (was.opacity !== next.opacity || was.zoom !== next.zoom) void this.applyGameStyle();
       return;
     }
     // Without a colour of its own, so the opacity the user chose lets the game show through.
     this.view.setBackgroundColor("#00000000");
     this.refreshBehind();
+    // A card open in Tavora's shared tooltip closes; the page's own are hidden by the style below.
+    this.options.tooltip?.close();
     // The page may draw a lighter look of itself there (panel.isOverGame asks the same).
     this.bridge?.emit("panel.overGame", { over: true });
-    if (next.opacity !== 100 || next.zoom !== 1) void this.applyGameOpacity();
+    void this.applyGameStyle();
   }
 
-  private gameOpacityQueue: Promise<void> = Promise.resolve();
+  private gameStyleQueue: Promise<void> = Promise.resolve();
 
-  private applyGameOpacity(): Promise<void> {
-    this.gameOpacityQueue = this.gameOpacityQueue.then(async () => {
+  private applyGameStyle(): Promise<void> {
+    this.gameStyleQueue = this.gameStyleQueue.then(async () => {
       const away = this.overGame;
       const contents = this.contents();
       if (!contents) return;
@@ -1062,12 +1071,12 @@ export class ModuleView implements PanelViewAdapter {
         // Back in its workspace: no style of Tavora's own at all.
         if (!away) return;
         const rules = [away.opacity === 100 ? "" : `opacity:${away.opacity / 100} !important;`, away.zoom === 1 ? "" : `zoom:${away.zoom} !important;`].join("");
-        if (rules) this.gameCss = await contents.insertCSS(`html{${rules}}`, { cssOrigin: "user" });
+        this.gameCss = await contents.insertCSS(`${rules ? `html{${rules}}` : ""}${GAME_TOOLTIPS_CSS}`, { cssOrigin: "user" });
       } catch {
         // The page went away; the next load sets it again.
       }
     });
-    return this.gameOpacityQueue;
+    return this.gameStyleQueue;
   }
 
   /** Whether the panel's group fills the workspace, as the host UI last reported it. */

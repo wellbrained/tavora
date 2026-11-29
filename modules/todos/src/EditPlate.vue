@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // The list over the game while the in-game layer is open. The overlay page shows the live view read-only while the
 // layer is closed; when it opens, Tavora lends this panel to the layer in the same spot, and the panel draws the very
-// same plate (plate.ts, plate.css: same rows, look and box), now editable: the box ticks a to-do, a double-click on
+// same plate (plate.ts, plate.css: same rows, look and box), now editable: the box ticks a to-do, a click on
 // the title renames it, and the last line adds a to-do. Groups, Keep finished and the settings
 // stay in the full panel in Tavora. Rows that don't fit scroll inside the plate instead of being cut.
 import { useFocusRecovery } from "@tavora/official-ui";
@@ -144,7 +144,7 @@ function add(text: string) {
           @keydown="onTitleKey($event, entry.task)"
           @blur="finishRename(entry.task, true)"
         />
-        <span v-else class="text" data-testid="plate-title" @dblclick="startRename(entry.task)">{{ entry.row.text }}</span>
+        <span v-else class="text" data-testid="plate-title" @click="startRename(entry.task)">{{ entry.row.text }}</span>
         <span v-if="entry.row.progress" class="progress">{{ entry.row.progress }}</span>
       </li>
     </template>
