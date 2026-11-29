@@ -28,6 +28,20 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    version: "0.26.17",
+    date: "2026-11-29",
+    title: "A key to start and stop overlays",
+    notes: [
+      "Set a key in Settings > Overlays & Streaming to start or stop overlays from anywhere, in game too.",
+      "The Overlay page shows your \"Tavora over game\" key under the canvas.",
+      "The header button now says Start overlays or Stop overlays.",
+    ],
+    prs: [
+      { number: 1075, title: "A key to start and stop overlays, and the in-game key on the Overlay page" },
+    ],
+    tags: ["hotkeys", "overlays", "privacy", "settings", "website", "workspace"],
+  },
+  {
     version: "0.26.16",
     date: "2026-11-29",
     title: "Calmer panels over your game",
