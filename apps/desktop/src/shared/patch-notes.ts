@@ -30,23 +30,13 @@ export const PATCH_NOTES: readonly PatchNote[] = [
   {
     version: "0.26.20",
     date: "2026-11-29",
-    title: "Cloudflare checks work in the Browser",
+    title: "Links where you want them, and Cloudflare checks",
     notes: [
       "Cloudflare's \"are you human\" check now works in the Browser, for example when you sign in to Path of Exile.",
+      "Links from modules can open in your own browser: pick it in Settings > Browser. Shift + click opens a link the other way.",
     ],
     prs: [
       { number: 1079, title: "Cloudflare's check works in the Browser, and workers' requests send its user agent" },
-    ],
-  },
-  {
-    version: "0.26.19",
-    date: "2026-11-29",
-    title: "Links in your own browser",
-    notes: [
-      "Links from modules can open in your own browser: pick it in Settings > Browser.",
-      "Shift + click opens a link the other way.",
-    ],
-    prs: [
       { number: 1078, title: "Choose where links from modules open, and Shift for the other way" },
     ],
     tags: ["games", "modules", "privacy", "sdk", "settings", "website", "workspace"],
