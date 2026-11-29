@@ -211,6 +211,8 @@ const ACCEPTED: [{ type: string; [field: string]: unknown }][] = [
   [{ type: "browser-new-tab", instanceId: FOLDER }],
   [{ type: "browser-set-shared", instanceId: FOLDER, shared: true }],
   [{ type: "browser-set-adblock", instanceId: FOLDER, enabled: false }],
+  [{ type: "set-module-links", open: "tavora" }],
+  [{ type: "set-module-links", open: "browser" }],
   [{ type: "browser-forget-site", list: "shared", site: "google.com" }],
   [{ type: "browser-forget-site", list: "adblock-off", site: "localhost" }],
   [{ type: "clear-browser-data", scope: "workspace" }],
@@ -557,6 +559,9 @@ describe("parseAction", () => {
     [{ type: "browser-set-shared", instanceId: FOLDER, shared: true, site: "google.com" }],
     [{ type: "browser-forget-site", list: "shared", site: "accounts.google.com" }],
     [{ type: "browser-forget-site", list: "history", site: "google.com" }],
+    [{ type: "set-module-links", open: "system" }],
+    [{ type: "set-module-links" }],
+    [{ type: "set-module-links", open: "browser", url: "https://a.com" }],
     [{ type: "clear-browser-data", scope: "everything" }],
     // Since 0.6.1 there is no Client Secret to set.
     [{ type: "discord-set-secret", secret: "AbC_dEf-123456789012345678901234" }],

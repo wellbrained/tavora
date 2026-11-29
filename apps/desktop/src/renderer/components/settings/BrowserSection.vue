@@ -1,10 +1,12 @@
 <script setup lang="ts">
-// Settings > Browser: the sites the user marked in a Browser panel's
+// Settings > Browser: where links from modules open, the sites the user marked in a Browser panel's
 // toolbar, and clearing what websites stored. Sites are only added from the
 // toolbar, where the user is on the site; here they can be removed.
 import { computed } from "vue";
 import { Button } from "@tavora/official-ui/components/ui/button";
 import { Chip } from "@tavora/official-ui/components/ui/chip";
+import { Kbd } from "@tavora/official-ui/components/ui/kbd";
+import { SegmentedControl } from "@tavora/official-ui/components/ui/segmented-control";
 import { act, confirmAction, state, submitAction } from "../../host";
 import { t } from "../../i18n";
 import SettingGroup from "./SettingGroup.vue";
@@ -17,6 +19,16 @@ const workspace = computed(() => {
   const view = state.value!;
   return view.currentWorkspaceId ? view.library.workspaces[view.currentWorkspaceId] : undefined;
 });
+
+const links = computed({
+  get: () => state.value!.library.moduleLinks,
+  set: (open: "tavora" | "browser") => void act({ type: "set-module-links", open }),
+});
+const linkOptions = computed(() =>
+  (["tavora", "browser"] as const).map((value) => ({ value, label: t(`settings.browser-links.${value}`), testid: `browser-links-${value}` })),
+);
+/** The sentence around the Shift key cap. */
+const aroundShift = computed(() => t("settings.browser-links.description").split("{key}"));
 
 const LISTS = [
   {
@@ -51,6 +63,14 @@ function clear(scope: "workspace" | "shared") {
 </script>
 
 <template>
+  <SettingGroup :title="t('settings.heading.links')">
+    <SettingRow :label="t('settings.browser-links.label')" setting="browser-links" :highlighted="highlight === 'browser-links'">
+      <template #below>
+        <span class="text-muted-foreground text-sm">{{ aroundShift[0] }}<Kbd>Shift</Kbd>{{ aroundShift[1] }}</span>
+      </template>
+      <SegmentedControl v-model="links" :label="t('settings.browser-links.label')" :options="linkOptions" />
+    </SettingRow>
+  </SettingGroup>
   <SettingGroup :title="t('settings.heading.sites')" :description="t('settings.browser.intro')">
     <SettingRow
       v-for="list in LISTS"

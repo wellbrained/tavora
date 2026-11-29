@@ -88,29 +88,54 @@ const LOCAL_NAMES = new Set(["fritz.box", "speedport.ip", "myfritz.box", "router
  * local network: loopback, private and link-local ranges (and the reserved and
  * multicast ones, where no public site lives), `localhost`, a name
  * without a dot (`http://router/`, which only the local network's DNS knows),
+ * a name with an empty label (`localhost..`, which some resolvers read as `localhost`),
  * local endings such as `.local`, `.lan` and `.home.arpa`, and common router
  * names. Other names that resolve to such an address are not caught (see DNS
  * rebinding in the Browser security notes).
  */
 export function isPrivateHost(hostname: string): boolean {
   const host = hostname.toLowerCase().replace(/\.$/, "");
+  if (host !== "" && host.split(".").includes("")) return true;
   if (host === "localhost" || LOCAL_NAMES.has(host) || LOCAL_SUFFIXES.some((suffix) => host.endsWith(suffix))) return true;
   const v4 = ipv4(host);
   if (v4) return privateIpv4(v4);
   if (!host.startsWith("[")) return host !== "" && !host.includes(".");
-  const v6 = host.slice(1, -1);
-  if (v6 === "::" || v6 === "::1") return true;
-  // IPv4-mapped (::ffff:7f00:1, as the URL parser writes ::ffff:127.0.0.1), IPv4-compatible (::7f00:1) and NAT64
-  // (64:ff9b::7f00:1) addresses are judged by the IPv4 address in them (audit run 7).
-  const mapped = /^(?:::ffff:|::|64:ff9b::)([0-9a-f]{1,4}):([0-9a-f]{1,4})$/.exec(v6);
-  if (mapped) {
-    const high = parseInt(mapped[1]!, 16);
-    const low = parseInt(mapped[2]!, 16);
-    return privateIpv4([high >> 8, high & 255, low >> 8, low & 255]);
+  const v6 = ipv6(host.replace(/^\[|\]$/g, ""));
+  // Nothing the URL parser or DNS gives; never taken for a public address.
+  if (!v6) return true;
+  const [a, b, c, d, e, f, high, low] = v6 as [number, number, number, number, number, number, number, number];
+  const v4In = (first: number, second: number) => privateIpv4([first >> 8, first & 255, second >> 8, second & 255]);
+  if (a === 0 && b === 0 && c === 0 && d === 0) {
+    // IPv4-compatible (::7f00:1, also :: and ::1) and IPv4-mapped (::ffff:7f00:1, as the URL parser writes
+    // ::ffff:127.0.0.1) addresses are judged by the IPv4 address in them (audit run 7).
+    if (e === 0 && (f === 0 || f === 0xffff)) return v4In(high, low);
+    // IPv4-translated (::ffff:0:0:0/96): only used inside a network's own translation.
+    if (e === 0xffff && f === 0) return true;
   }
-  const first = parseInt(v6.split(":")[0] || "0", 16);
-  // fc00::/7 unique local, fe80::/10 link-local, ff00::/8 multicast.
-  return (first & 0xfe00) === 0xfc00 || (first & 0xffc0) === 0xfe80 || (first & 0xff00) === 0xff00;
+  if (a === 0x64 && b === 0xff9b) {
+    // NAT64: by the IPv4 address in it (audit run 7), and the local-use prefix (64:ff9b:1::/48) as a whole.
+    if (c === 0 && d === 0 && e === 0 && f === 0) return v4In(high, low);
+    if (c === 1) return true;
+  }
+  // 6to4 (2002::/16) goes to the IPv4 address in it.
+  if (a === 0x2002) return v4In(b, c);
+  // fc00::/7 unique local, fe80::/10 link-local, fec0::/10 site-local (deprecated), ff00::/8 multicast.
+  return (a & 0xfe00) === 0xfc00 || (a & 0xff80) === 0xfe80 || (a & 0xff00) === 0xff00;
+}
+
+/** The eight groups of an IPv6 address (no brackets; a zone such as `%eth0` left out), or null when it isn't one. */
+function ipv6(address: string): number[] | null {
+  const text = address.replace(/%.*$/, "").replace(/(\d+\.\d+\.\d+\.\d+)$/, (tail) => {
+    const v4 = ipv4(tail);
+    return v4 ? `${((v4[0]! << 8) | v4[1]!).toString(16)}:${((v4[2]! << 8) | v4[3]!).toString(16)}` : tail;
+  });
+  const halves = text.split("::");
+  if (halves.length > 2) return null;
+  const [start, end] = halves.map((half) => (half === "" ? [] : half.split(":")));
+  const missing = 8 - start!.length - (end?.length ?? 0);
+  if (end ? missing < 1 : missing !== 0) return null;
+  const groups = end ? [...start!, ...Array<string>(missing).fill("0"), ...end] : start!;
+  return groups.every((group) => /^[0-9a-f]{1,4}$/i.test(group)) ? groups.map((group) => parseInt(group, 16)) : null;
 }
 
 /** Whether a page address is on this PC or the local network. */

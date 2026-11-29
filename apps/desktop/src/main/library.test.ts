@@ -41,6 +41,8 @@ import {
   setWorkspaceImage,
   type Library,
   MAX_SITES,
+  moduleLinksOf,
+  setModuleLinks,
   setSiteListed,
 } from "./library";
 
@@ -876,6 +878,29 @@ describe("Browser sites", () => {
     expect(library.browser.sharedSites).toEqual([]);
     library.browser.adblockOff = Array.from({ length: MAX_SITES }, (_, i) => `site${i}.com`);
     expect(() => setSiteListed(library, "adblockOff", "one-more.com", true)).toThrow(LibraryError);
+  });
+});
+
+describe("where links from modules open", () => {
+  it("is Tavora unless the user's browser was picked", () => {
+    expect(moduleLinksOf(emptyLibrary())).toBe("tavora");
+    expect(moduleLinksOf(sanitizeLibrary({}))).toBe("tavora");
+    expect(moduleLinksOf(sanitizeLibrary({ moduleLinks: "browser" }))).toBe("browser");
+    for (const moduleLinks of ["tavora", "system", "", true, null, 1, ["browser"], { open: "browser" }]) {
+      const library = sanitizeLibrary({ moduleLinks });
+      expect(moduleLinksOf(library)).toBe("tavora");
+      // A bad value is dropped, not passed through as a field this Tavora doesn't know.
+      expect(library).not.toHaveProperty("moduleLinks");
+    }
+  });
+
+  it("is saved only for the user's browser, so a library that never picked it, or went back, is written as before", () => {
+    const library = emptyLibrary();
+    const before = JSON.stringify(library);
+    setModuleLinks(library, "browser");
+    expect(moduleLinksOf(sanitizeLibrary(JSON.parse(JSON.stringify(library))))).toBe("browser");
+    setModuleLinks(library, "tavora");
+    expect(JSON.stringify(library)).toBe(before);
   });
 });
 

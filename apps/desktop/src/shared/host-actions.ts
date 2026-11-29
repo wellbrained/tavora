@@ -519,6 +519,8 @@ export function hostActionTable(c: HostChecks) {
     "browser-set-adblock": { instanceId: c.uuid, enabled: bool },
     /** Removes a site from one of the lists in Settings > Browser. */
     "browser-forget-site": { list: oneOf("shared", "adblock-off"), site: c.site },
+    /** Settings > Browser: where links from modules open. */
+    "set-module-links": { open: oneOf("tavora", "browser") },
     /** Deletes cookies, logins and caches: the current workspace's, or the ones shared by all workspaces. */
     "clear-browser-data": { scope: oneOf("workspace", "shared") },
 

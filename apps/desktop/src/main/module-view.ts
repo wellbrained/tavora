@@ -34,7 +34,7 @@ import { DRAW_CAP_MS, ON_SCREEN_MS } from "./panel-cover";
 import { stillOf } from "./panel-still";
 import type { PanelViewAdapter } from "./panel-views";
 import { recordCrash } from "./crash-log";
-import { isPrivateUrl, isWebUrl } from "./browser-url";
+import { checkedLink } from "./module-links";
 import { HostError } from "./errors";
 import { GESTURE_MS, unused, type PanelGate, type Press } from "./panel-gate";
 import type { InstalledModule } from "./registry";
@@ -74,8 +74,8 @@ export interface ModuleViewOptions {
   onDrawn?(): void;
   /** The panel's page took the keyboard focus (a click or Tab into it), so its dock group becomes the active one. */
   onFocus?(): void;
-  /** The user opened a web address from the module (links.open); it was checked to be one. */
-  onOpenLink(url: string): void;
+  /** The user opened a web address from the module (links.open); it was checked to be one. `otherWay`: not where the setting says (Press.otherWay). */
+  onOpenLink(url: string, otherWay: boolean): void;
   /** A call that needs Tavora's own window was refused because the panel is over the game; the host tells the user (once per press). */
   onNeedsTavora?(): void;
   /** Shows a module's menu in the host UI, over this panel (host.ts); resolves with the chosen id, or null. */
@@ -618,13 +618,14 @@ export class ModuleView implements PanelViewAdapter {
   }
   tooltipClosed(id:string):void{this.bridge?.emit("ui.tooltipClosed",{id});}
 
-  noteGesture(): void {
+  /** The preload reports a real click or key press, and whether it sends its link the other way (preload/press.ts). */
+  noteGesture(otherWay = false): void {
     // A closed panel's last click opens nothing more (see letGo).
     if (this.disposed) return;
     // Over the game the panel takes input only in Use (OverGame.takesInput); any report at another time is not the user's.
     if (!gestureCounts(this.overGame !== null, this.overGame?.takesInput ?? false)) return;
     const page = this.contents();
-    const press = this.gate.notePress(page !== undefined);
+    const press = this.gate.notePress(page !== undefined, otherWay);
     this.usedAt = press.at;
     if (!page) return;
     const shared = gestureOf(page.session);
@@ -635,11 +636,10 @@ export class ModuleView implements PanelViewAdapter {
 
   /** links.open: only a web address, and only right after the user did something in the page. */
   private async openLink(url: string): Promise<void> {
-    if (!isWebUrl(url)) throw new HostError("INVALID_PARAMS", "params.url must be an http or https address");
-    if (isPrivateUrl(url)) throw new HostError("PERMISSION_DENIED", "links.open opens only public addresses, not this PC or the local network");
+    const address = checkedLink(url);
     // One click opens one link, so a script cannot open a pile of them.
-    await this.gate.enter("links.open");
-    this.options.onOpenLink(url);
+    const press = await this.gate.enterWithPress("links.open");
+    this.options.onOpenLink(address, press?.otherWay ?? false);
   }
 
   /** When this view's first page started loading: the pass of a panel just added counts from here. */

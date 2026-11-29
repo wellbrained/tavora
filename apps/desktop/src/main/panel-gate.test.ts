@@ -160,6 +160,50 @@ describe("a panel's gate", () => {
     return { gate: made, state, told };
   }
 
+  it("says which press a call used up, and whether it goes the other way", async () => {
+    const { gate: g } = gate();
+    const press = g.notePress(true, true);
+    await expect(g.enterWithPress("links.open")).resolves.toBe(press);
+    expect(press).toMatchObject({ used: true, otherWay: true });
+    g.notePress();
+    await expect(g.enterWithPress("links.open")).resolves.toMatchObject({ used: true, otherWay: false });
+    await expect(g.enterWithPress("overlay.resetLink")).resolves.toBeNull();
+  });
+
+  it.each([
+    ["over the game", "overGame", "over the game"],
+    ["out of sight", "withGame", "runs with its game"],
+  ] as const)("refuses a call whose panel moved %s while it waited for the press, and leaves the press unused", async (_name, where, message) => {
+    const { gate: g, state } = gate();
+    const refused = expect(g.enter("links.open")).rejects.toMatchObject({ code: "PERMISSION_DENIED", message: expect.stringContaining(message) });
+    state[where] = true;
+    const press = g.notePress(true, true);
+    await refused;
+    expect(press.used).toBe(false);
+  });
+
+  it("lets a press made over the game open nothing of Tavora's window once the panel is back, only what needs no window", async () => {
+    const { gate: g, state, told } = gate({ overGame: true });
+    const press = g.notePress(true, true);
+    expect(press.overGame).toBe(true);
+    await expect(g.enter("links.open")).rejects.toMatchObject({ message: expect.stringContaining("over the game") });
+    expect(told).toHaveBeenCalledTimes(1);
+    state.overGame = false;
+    for (const [call, as] of [["links.open"], ["ui.showMenu"], ["panels.open"], ["overlay.copyLink", { opensWindow: true }]] as const) {
+      await expect(g.enter(call, as), call).rejects.toMatchObject({ code: "PERMISSION_DENIED", message: expect.stringContaining("after the panel came back") });
+      expect(press.used, call).toBe(false);
+    }
+    expect(told).toHaveBeenCalledTimes(1);
+    // The same press still allows what opens no window, and opening the panel's dialog.
+    await g.enter("panel.setDialog");
+    g.notePress();
+    await g.enter("links.open");
+    state.overGame = true;
+    g.notePress();
+    state.overGame = false;
+    await g.enter("overlay.copyLink", { opensWindow: false });
+  });
+
   it("lets one press through once, and none older than the window", async () => {
     vi.useFakeTimers();
     const { gate: g } = gate();

@@ -53,7 +53,7 @@ Values you store must be JSON. Type parameters such as `get<number>()` are not c
 | `tavora.clipboard.writeImage(png)` | Puts a PNG on the system clipboard. Call it from the click or key press that asked for it. See [Clipboard](https://docs.mytavora.app/reference/protocol#clipboard). |
 | `tavora.clipboard.writeText(text)` | Puts plain text on the system clipboard, the same way. Tavora 0.25.23 and newer. |
 | `tavora.pictures.save(png, name)` | Saves a PNG in the user's `Pictures\Tavora` folder and resolves with the file name. Call it from the click or key press that asked for it. See [Saving pictures](https://docs.mytavora.app/reference/protocol#saving-pictures). |
-| `tavora.links.open(url)` | Opens a web address in the workspace's Browser panel, from a click or key press. |
+| `tavora.links.open(url)` | Opens a web address in the workspace's Browser panel or the user's own browser, as they chose, from a click or key press. |
 | `tavora.network.fetch(url, init)` | A web request to a host listed in `permissions.network`, once the user granted it. See [Network](https://docs.mytavora.app/reference/protocol#network). |
 | `tavora.network.readPage(url)` | Capture a public page in an isolated temporary browser, using the same grants. No user sign-ins or module scripts; Tavora 0.19.3+. |
 | `tavora.connectors.aiUsage` | The usage of the user's Claude and Codex accounts, with the `ai-usage` connector. |

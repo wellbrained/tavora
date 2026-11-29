@@ -164,7 +164,14 @@ export function grantedCapabilities(granted: { networkHosts(): ReadonlySet<strin
 export interface Press {
   at: number;
   used: boolean;
+  /** Made with Shift, and one that counts for that (preload/press.ts opensOtherWay): its link opens the other way (module-links.ts). */
+  otherWay: boolean;
+  /** Made while the panel was over the game: it opens nothing of Tavora's window, also once the panel is back in its slot. */
+  overGame: boolean;
 }
+
+/** Whether the call opens something in Tavora's own window this time (CallNeeds.window). */
+const opensWindow = (needs: CallNeeds, as: EnterAs): boolean => needs.window === true || (needs.window === "when-it-opens-one" && as.opensWindow === true);
 
 /** The press is recent and no call has used it yet. */
 export function unused(press: Press | null): press is Press {
@@ -218,8 +225,8 @@ export class PanelGate {
    * The user clicked or typed in the page: a new press, which the caller shares with the session. Calls waiting for it
    * go on at once, unless `wake` is false (the page is gone already); then they look again when their wait is over.
    */
-  notePress(wake = true): Press {
-    this.press = { at: Date.now(), used: false };
+  notePress(wake = true, otherWay = false): Press {
+    this.press = { at: Date.now(), used: false, otherWay, overGame: this.options.overGame() };
     if (wake) for (const done of this.waiters) done();
     return this.press;
   }
@@ -267,7 +274,7 @@ export class PanelGate {
     const named = as.detail ?? call;
     if (needs.systemMonitor) onlySystemMonitor(this.options.module.owner, this.options.module.manifest.id, call);
     if (needs.inSight && this.options.runsOnlyWithGame()) throw new HostError("PERMISSION_DENIED", `${named} is not available while the panel runs with its game, out of sight`);
-    if (needs.window === true || (needs.window === "when-it-opens-one" && as.opensWindow)) {
+    if (opensWindow(needs, as)) {
       if (!this.options.overGame()) return;
       this.tellNeedsTavora();
       throw new HostError("PERMISSION_DENIED", `${call} is not available while the panel is shown over the game; bring it back first`);
@@ -280,14 +287,19 @@ export class PanelGate {
    * still checked: out of sight, a hotkey allows nothing more than a click would.
    */
   async enter(call: GatedCall, as: EnterAs = {}): Promise<void> {
+    await this.enterWithPress(call, as);
+  }
+
+  /** `enter`, for a call that goes by how the press was made: the press it used up, or null when it needed none. */
+  async enterWithPress(call: GatedCall, as: EnterAs = {}): Promise<Press | null> {
     const needs: CallNeeds = GATED_CALLS[call];
     this.check(call, as);
     const hotkey = this.mediaHotkey;
     if (needs.press === "or-media-hotkey" && as.control !== undefined && hotkey?.action === as.control && Date.now() - hotkey.at <= GESTURE_MS) {
       this.mediaHotkey = null;
-      return;
+      return null;
     }
-    if (!needs.press) return;
+    if (!needs.press) return null;
     if (!unused(this.press)) {
       await new Promise<void>((resolve) => {
         const done = () => {
@@ -301,7 +313,13 @@ export class PanelGate {
     }
     const press = this.press;
     if (!unused(press)) throw new HostError("PERMISSION_DENIED", `${as.detail ?? call} must be called right after a click or key press`);
+    // The panel may have moved over the game or out of sight while the call waited.
+    this.check(call, as);
+    // Nor does coming back make a press made over the game one for Tavora's window. The user has the panel back, so
+    // there is nothing to tell them.
+    if (press.overGame && opensWindow(needs, as)) throw new HostError("PERMISSION_DENIED", `${as.detail ?? call} needs a click or key press made after the panel came back from the game`);
     press.used = true;
+    return press;
   }
 
   /** Whether `page` is still the panel's page, and (with `grant`) the grant still holds: what a call checks again after it waited. */

@@ -850,6 +850,8 @@ export interface HostViewState {
     rail: { expanded: boolean; width: number };
     /** Sites the user marked: signed in for all workspaces, and ad blocking off. */
     browser: { sharedSites: string[]; adblockOff: string[] };
+    /** Where links from modules open: in a Browser panel, or in the user's own browser. */
+    moduleLinks: "tavora" | "browser";
   };
   modules: {
     id: string;
