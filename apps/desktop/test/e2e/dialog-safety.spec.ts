@@ -344,6 +344,7 @@ test("a page dialog over a panel's dialog hides the panel's view, and it comes b
   const { app, page } = await launch(undefined, [PROBES]);
   try {
     await page.getByTestId("add-module").click();
+    await page.getByTestId("module-category-all").click();
     await page.getByTestId(`panel-menu-toggle-${PROBE}`).click();
     await page.getByTestId(`open-${PROBE}-welcome`).click();
     await expectModuleText(app, PROBE, "probe-auto", "opened");

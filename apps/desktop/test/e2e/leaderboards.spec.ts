@@ -89,6 +89,7 @@ test("a module's results go public only after the user says yes in its panel, an
 
     // Adding it asks first, in Tavora's words, what the connector does.
     await page.getByTestId("add-module").click();
+    await page.getByTestId("module-category-all").click();
     await page.getByTestId(`open-${PROBE}`).click();
     await expect(page.getByTestId("grant-leaderboards")).toContainText("only after you say yes in its panel");
     await page.getByTestId("grant-allow").click();
@@ -175,6 +176,7 @@ test("signed out, the question offers to sign in, and the module says offline in
   const { app, page } = await launch(undefined, [PROBES], { env: { TAVORA_API_URL: apiUrl } });
   try {
     await page.getByTestId("add-module").click();
+    await page.getByTestId("module-category-all").click();
     await page.getByTestId(`open-${PROBE}`).click();
     await page.getByTestId("grant-allow").click();
     await expectModuleText(app, PROBE, "probe-status", "ready");
@@ -195,6 +197,7 @@ test("signed out, the question offers to sign in, and the module says offline in
   const offline = await launch(undefined, [PROBES], { env: { TAVORA_API_URL: `http://127.0.0.1:${await freePort()}` } });
   try {
     await offline.page.getByTestId("add-module").click();
+    await offline.page.getByTestId("module-category-all").click();
     await offline.page.getByTestId(`open-${PROBE}`).click();
     await offline.page.getByTestId("grant-allow").click();
     await expectModuleText(offline.app, PROBE, "probe-status", "ready");

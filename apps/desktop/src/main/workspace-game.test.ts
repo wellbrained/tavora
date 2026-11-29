@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { addOrRestoreWorkspace } from "./game-copy";
 import { addWorkspace, emptyLibrary, sanitizeLibrary, type Library } from "./library";
-import { isForWorkspaceGame, learnGameIds, withOnlineId, workspaceGameIds, type ListedGame } from "./workspace-game";
+import { isForWorkspaceGame, isMadeForGame, learnGameIds, withOnlineId, workspaceGameIds, type ListedGame } from "./workspace-game";
 
 const day = (n: number) => new Date(Date.UTC(2026, 10, n, 12));
 /** A module for 9 Kings, as the catalog lists its game. */
@@ -140,5 +140,20 @@ describe("which game a workspace is, whichever way it was added", () => {
     const spy = async () => ((asked = true), { status: "ok" as const, games: [] });
     for (const other of [{ name: "9 Kings" }, { catalogId: "elden-ring" }, { personal: "Notes" }, { online: { id: "9-kings", name: "9 Kings" } }]) expect(await withOnlineId(other, spy)).toBe(other);
     expect(asked).toBe(false);
+  });
+});
+
+describe("a module made for this game (the library's For this game)", () => {
+  const byName = { id: "local-1", kind: "game" as const, catalogId: null, gameId: "9-kings" };
+
+  it("names the workspace's game, by any id the game goes by", () => {
+    expect(isMadeForGame(["9-kings"], byName)).toBe(true);
+    expect(isMadeForGame(["elden-ring", "9-kings"], byName)).toBe(true);
+  });
+
+  it("is not one for any game, one for another game, or anything in a personal workspace", () => {
+    expect(isMadeForGame([], byName)).toBe(false);
+    expect(isMadeForGame(["elden-ring"], byName)).toBe(false);
+    expect(isMadeForGame(["local-1"], { ...byName, kind: "personal" })).toBe(false);
   });
 });

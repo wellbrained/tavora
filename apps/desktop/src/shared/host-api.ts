@@ -858,6 +858,8 @@ export interface HostViewState {
     name: string;
     description: string | null;
     available: boolean;
+    /** The open workspace is a game workspace and the module's manifest names its game (not set for modules for any game). */
+    madeForGame?: true;
     /** The smallest panel content area the module works in. */
     minWidth: number;
     minHeight: number;

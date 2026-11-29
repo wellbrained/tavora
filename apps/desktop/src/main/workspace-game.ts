@@ -37,6 +37,11 @@ export function isForWorkspaceGame(games: readonly string[], workspace: Workspac
   return games.some((game) => ids.includes(game));
 }
 
+/** Whether a module is made for this workspace's game: it names the game. One for any game is not, and a personal workspace has none. */
+export function isMadeForGame(games: readonly string[], workspace: WorkspaceGameFields): boolean {
+  return workspace.kind !== "personal" && games.length > 0 && isForWorkspaceGame(games, workspace);
+}
+
 /** A game id a workspace may learn: one from Tavora's game list, never one made on this PC. */
 export function isLearnableGameId(id: unknown): id is string {
   return isGameId(id) && !id.startsWith("local-");

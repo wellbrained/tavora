@@ -35,6 +35,7 @@ test("a personal workspace offers only modules for any game, and is worded as a 
 
     // Notes is for any game, so it is offered; the module for one game and the one that opted out are not.
     await page.getByTestId("add-module").click();
+    await page.getByTestId("module-category-all").click();
     await expect(page.getByTestId("module-tavora.notes")).toBeVisible();
     await expect(page.getByTestId("module-devtest.tracker")).toHaveCount(0);
     await expect(page.getByTestId("module-devtest.overlay")).toHaveCount(0);

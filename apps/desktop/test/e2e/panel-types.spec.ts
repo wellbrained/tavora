@@ -13,6 +13,7 @@ const PANELS = "local.example.panels-module";
 
 async function addPanel(page: import("@playwright/test").Page, type: string) {
   await page.getByTestId("add-module").click();
+  await page.getByTestId("module-category-all").click();
   await page.getByTestId(`panel-menu-toggle-${PANELS}`).click();
   await expect(page.getByTestId(`panel-types-${PANELS}`)).toBeVisible();
   await page.getByTestId(`open-${PANELS}-${type}`).click();
@@ -64,6 +65,7 @@ test("the library stays open to add several panels, and Add all opens one of eac
   const userData = await newUserData();
   const { app, page } = await launch(userData);
   await page.getByTestId("add-module").click();
+  await page.getByTestId("module-category-all").click();
   await expect(page.getByTestId(`panel-count-${PANELS}`)).toHaveText("3 panels");
   await page.getByTestId(`panel-count-${PANELS}`).click();
   await page.getByTestId(`open-${PANELS}-planner`).click();

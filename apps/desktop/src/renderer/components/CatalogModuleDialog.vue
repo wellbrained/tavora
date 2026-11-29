@@ -24,6 +24,7 @@ import { Toggle } from "@tavora/official-ui/components/ui/toggle";
 import { formatDate, t } from "../i18n";
 import { folderLabel, foldersOf } from "../folder-label";
 import { ArrowUpRight, X } from "@lucide/vue";
+import AddPanelsButtons from "./AddPanelsButtons.vue";
 import CatalogIcon from "./CatalogIcon.vue";
 import CatalogReviews from "./CatalogReviews.vue";
 import ModuleIcon from "./ModuleIcon.vue";
@@ -34,7 +35,10 @@ import ReportModuleDialog from "./messages/ReportModuleDialog.vue";
 import { compareModuleVersions } from "../../shared/module-version";
 
 const props = withDefaults(defineProps<{ module: CatalogModuleView; installed: boolean; status?: ProgressButtonStatus; progress?: number | null; size?: string; error?: string; atReviews?: boolean; local?: InstalledModule }>(), { status: "idle", progress: null });
-const emit = defineEmits<{ close: []; install: []; add: [] }>();
+/** `add`: Add or Add all, with the panel types to open; `addPanel`: one from the list of them. */
+const emit = defineEmits<{ close: []; install: []; add: [panelTypes: string[]]; addPanel: [panelType: string] }>();
+/** The installed module, whose panel types its Add offers. */
+const here = computed(() => (props.installed ? state.value?.modules.find((item) => item.id === props.module.id) : undefined));
 /** The two ways to reach out: Contact the developer (a conversation) and Report to Tavora (the admin queue). */
 const contacting = ref(false);
 const reporting = ref(false);
@@ -156,7 +160,9 @@ async function openHomepage() {
           <DialogDescription v-if="module.description" class="text-muted-foreground mt-1 line-clamp-2 text-sm">{{ module.description }}</DialogDescription>
         </div>
         <div class="flex flex-none items-center gap-2">
-          <Button v-if="installed && status === 'idle'" variant="outline" class="border-primary/50 text-primary hover:bg-primary/10 hover:text-primary" :disabled="!!notHere" :disabled-reason="notHere ?? undefined" data-testid="catalog-info-add" @click="emit('add')">{{ t("common.add") }}</Button>
+          <AddPanelsButtons v-if="here && status === 'idle'" :module="here" popover testid="catalog-info-add" toggle-testid="catalog-info-panels" :blocked="notHere"
+            @add="emit('add', $event)" @add-panel="emit('addPanel', $event)"
+          />
           <ProgressButton v-else :disabled="!!notHere" :disabled-reason="notHere ?? undefined" :status="status" :progress="progress" :busy-label="t('catalog.installing')" :done-label="t('catalog.installed')" :failed-label="t('catalog.installFailed')" data-testid="catalog-info-install" @click="emit('install')">{{ t("catalog.install") }}</ProgressButton>
           <Button variant="ghost" size="icon" :aria-label="t('common.close')" @click="emit('close')"><X class="size-4" /></Button>
         </div>

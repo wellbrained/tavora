@@ -201,6 +201,7 @@ test("a user browses the catalog for a game, sees who publishes a module and ins
 
     // The installed module is listed among the installed ones, from its publisher, tagged as from the catalog.
     await page.getByTestId("add-module").click();
+    await page.getByTestId("module-category-all").click();
     await expect(page.getByTestId("module-wellbrained.tracker")).toBeVisible();
     await expect(page.getByTestId("provenance-wellbrained.tracker")).toHaveText("Community");
   } finally {
@@ -592,6 +593,7 @@ test("catalog module updates wait for the user, install from the Updates view wi
 
     // The module's page says the version installed, and the newest one beside it.
     await page.getByTestId("add-module").click();
+    await page.getByTestId("module-category-all").click();
     await page.getByTestId(`module-name-${id}`).click();
     const info = page.getByTestId(`catalog-info-${id}`);
     await expect(info.getByTestId("catalog-info-version")).toHaveText("1.0.0");

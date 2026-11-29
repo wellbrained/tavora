@@ -7,11 +7,13 @@
 // A card's icon or name opens the module's page with its readme, screenshots, homepage and reviews (CatalogModuleDialog.vue).
 // Each card shows its rating (CatalogRating.vue); the list sorts by name, rating or newest. While the list loads, the
 // same cards are drawn with made-up modules as muted bars (Skeleton), so the list does not jump when it arrives.
+// An installed module's card has the library's Add: with several panel types, Add all and the list of them.
+// `forGame` is the lower half of the library's For this game: only the modules made for this game that are not
+// installed, under their own heading, from the list the library loaded; installed, a card moves up.
 import { computed, onMounted, ref, watch } from "vue";
-import type { CatalogListResult, CatalogModuleView } from "../../shared/host-api";
-import { act, addModule, api, dialog, installProgress, openSettings, state, type AddModuleRequest } from "../host";
+import type { CatalogModuleView } from "../../shared/host-api";
+import { act, addModule, dialog, installProgress, openSettings, state, type AddModuleRequest } from "../host";
 import { Badge } from "@tavora/official-ui/components/ui/badge";
-import { useTask } from "@tavora/official-ui/use-task";
 import { Button } from "@tavora/official-ui/components/ui/button";
 import { ProgressButton } from "@tavora/official-ui/components/ui/progress-button";
 import { useActionStatus } from "../action-status";
@@ -27,14 +29,22 @@ import { CircleCheck, Gamepad2, ShieldCheck, WifiOff } from "@lucide/vue";
 import CatalogIcon from "./CatalogIcon.vue";
 import CatalogModuleDialog from "./CatalogModuleDialog.vue";
 import CatalogRating from "./CatalogRating.vue";
+import AddPanelsButtons from "./AddPanelsButtons.vue";
+import PanelDropdown from "./PanelDropdown.vue";
+import { matchesListing, notInstalled } from "../lib/for-this-game";
+import { madeForWorkspace } from "../lib/game-picker";
+import { useCatalogList, type CatalogList } from "../lib/use-catalog-list";
 import { MIN_RATINGS_SHOWN } from "../../shared/host-api";
 
 /** `open`: a module whose page opens once the list is in, such as one just published. */
-const props = defineProps<{ query: string; open?: string | undefined }>();
+const props = defineProps<{ query: string; open?: string | undefined; forGame?: boolean; list?: CatalogList }>();
+/** The module whose panel list is open: the library closes it on a click beside its card, or Escape. */
+const expanded = defineModel<string | null>("expanded", { default: null });
 /** How many modules are listed for the search, or null while there is no list. */
 const emit = defineEmits<{ count: [number | null] }>();
 
-const result = ref<CatalogListResult | null>(null);
+const own = props.list ? null : useCatalogList();
+const { result, loader, problem, load } = props.list ?? own!;
 /** The installs working or just done, by module id; the host tells how far a download is (`installProgress`). */
 const { statusOf, run, working } = useActionStatus();
 const errors = ref<Record<string, string>>({});
@@ -57,31 +67,22 @@ const sorters: Record<Sort, (a: CatalogModuleView, b: CatalogModuleView) => numb
   newest: (a, b) => (Date.parse(b.publishedAt) || 0) - (Date.parse(a.publishedAt) || 0),
 };
 
-/** The list's load: a retry while one is on its way keeps only the newest answer, and a load that threw ends as `failed`. */
-const loader = useTask({ mode: "latest" });
-async function load() {
-  result.value = null;
-  const next = await loader.run(() => api.browseCatalog());
-  if (!next) return;
-  result.value = next;
-  if (props.open && next.status === "ok") info.value = next.modules.find((module) => module.id === props.open) ?? null;
-}
-/** Why there is no list: the service's own status, or `unreachable` when the request itself failed. */
-const problem = computed(() => (loader.state.value.status === "failed" ? "unreachable" : result.value && result.value.status !== "ok" ? result.value.status : null));
-onMounted(load);
+watch(result, (next) => {
+  if (props.open && next?.status === "ok") info.value = next.modules.find((module) => module.id === props.open) ?? null;
+});
+onMounted(() => void own?.load());
 
-const installed = computed(() => new Set(state.value!.modules.map((module) => module.id)));
+const installed = computed(() => new Map(state.value!.modules.map((module) => [module.id, module])));
 const shown = computed(() => {
   if (result.value?.status !== "ok") return [];
-  const text = props.query.trim().toLocaleLowerCase();
+  const listed = props.forGame ? notInstalled(madeForWorkspace(result.value.modules), state.value!.modules) : result.value.modules;
+  const matching = listed.filter((module) => matchesListing(module, props.query));
   // The list comes sorted by name, which a stable sort keeps among equals.
-  return result.value.modules
-    .filter((module) => !text || [module.name, module.description ?? "", module.id, module.publisher ?? ""].some((value) => value.toLocaleLowerCase().includes(text)))
-    .sort(sorters[sort.value]);
+  return props.forGame ? matching : matching.sort(sorters[sort.value]);
 });
 
 /** The cards: the modules, or while the list loads made-up ones that the Skeleton draws as bars. */
-const cards = computed(() => (result.value ? shown.value : PLACEHOLDER_MODULES));
+const cards = computed(() => (result.value ? shown.value : props.forGame ? PLACEHOLDER_MODULES.slice(0, 2) : PLACEHOLDER_MODULES));
 
 watch(
   () => (result.value?.status === "ok" ? shown.value.length : null),
@@ -118,8 +119,15 @@ async function install(module: CatalogModuleView) {
   });
 }
 
-function add(moduleId: string) {
-  addModule(moduleId, (dialog.value as AddModuleRequest).slot ?? null);
+/** As the library adds: a module with panel types keeps it open, so more of its panels can follow. */
+function add(moduleId: string, panelTypes: string[]) {
+  addModule(moduleId, (dialog.value as AddModuleRequest).slot ?? null, panelTypes, { stay: panelTypes.length > 0 });
+}
+
+/** Add or Add all on the module's page, then the page closes. */
+function addFromInfo(moduleId: string, panelTypes: string[]) {
+  add(moduleId, panelTypes);
+  info.value = null;
 }
 
 function settings() {
@@ -129,7 +137,7 @@ function settings() {
 </script>
 
 <template>
-  <div class="min-h-0 flex-1 thin-scroll overflow-y-auto px-6 pb-8 [scrollbar-gutter:stable] lg:px-10" data-testid="catalog-results" :data-status="loader.state.value.status">
+  <div :class="forGame ? '' : 'min-h-0 flex-1 thin-scroll overflow-y-auto px-6 pb-8 [scrollbar-gutter:stable] lg:px-10'" :data-testid="forGame ? 'catalog-for-game' : 'catalog-results'" :data-status="loader.state.value.status">
     <p v-if="!result && !problem" class="sr-only" role="status" data-testid="catalog-loading">{{ t("catalog.loading") }}</p>
     <EmptyState v-if="problem" class="mt-8" role="status" :title="t(`catalog.problem.${problem}.title`)" :description="t(`catalog.problem.${problem}.text`)" :data-testid="`catalog-${problem}`">
       <template #icon><WifiOff /></template>
@@ -139,7 +147,11 @@ function settings() {
       </template>
     </EmptyState>
     <template v-else>
-      <div class="flex flex-wrap items-center gap-3 pt-6 pb-3">
+      <!-- rules-allow: all-caps the same small label as the library's group headings, as in the approved previews -->
+      <h3 v-if="forGame && (!result || shown.length)" class="text-muted-foreground flex items-center gap-2 pt-6 pb-3 text-xs font-semibold tracking-wider uppercase">
+        {{ t("addModule.forGame.notInstalled") }} <span v-if="result" class="text-muted-foreground/70 font-normal tabular-nums">{{ shown.length }}</span>
+      </h3>
+      <div v-if="!forGame" class="flex flex-wrap items-center gap-3 pt-6 pb-3">
         <p class="text-muted-foreground flex min-w-0 flex-1 items-center gap-2 text-sm"><ShieldCheck class="size-4 flex-none" /> {{ t("catalog.hint") }}</p>
         <Select v-model="sort">
           <SelectTrigger size="sm" class="w-44" :aria-label="t('catalog.sort.label')" data-testid="catalog-sort">
@@ -154,7 +166,7 @@ function settings() {
       </div>
       <Skeleton :loading="!result">
       <ul class="grid grid-cols-[repeat(auto-fill,minmax(300px,1fr))] gap-3">
-        <li v-for="module in cards" :key="module.id" class="bg-background/40 hover:border-primary/40 flex flex-col gap-3 rounded-xl border p-4 transition-colors" :data-testid="`catalog-${module.id}`">
+        <li v-for="module in cards" :key="module.id" :class="cn('bg-background/40 hover:border-primary/40 relative flex flex-col gap-3 rounded-xl border p-4 transition-colors', expanded === module.id && 'border-primary/40 z-(--layer-sticky) rounded-b-none')" :data-testid="`catalog-${module.id}`" :data-panel-menu="module.id">
           <div class="flex min-w-0 gap-3">
             <Button variant="bare" class="flex-none rounded-xl" tabindex="-1" aria-hidden="true" @click="open(module)">
               <CatalogIcon :module-id="module.id" :has="module.icon" />
@@ -178,34 +190,36 @@ function settings() {
             <CatalogRating :rating="module.rating" :name="module.name" @reviews="open(module, true)" />
             <div class="flex items-center gap-2">
               <span class="text-muted-foreground flex min-w-0 flex-1 items-center gap-1.5 text-xs">
-                <span :class="cn('flex min-w-0 items-center gap-1', module.fits && 'text-primary')" :title="whereFits(module) ?? undefined" :data-testid="`catalog-fits-${module.id}`">
+                <span v-if="!forGame" :class="cn('flex min-w-0 items-center gap-1', module.fits && 'text-primary')" :title="whereFits(module) ?? undefined" :data-testid="`catalog-fits-${module.id}`">
                   <component :is="module.fits ? CircleCheck : Gamepad2" class="size-3.5 flex-none" />
                   <span class="truncate">{{ fitLabel(module) }}</span>
                 </span>
                 <template v-if="module.installs >= MIN_INSTALLS_SHOWN">
-                  <span aria-hidden="true">·</span>
+                  <span v-if="!forGame" aria-hidden="true">·</span>
                   <span class="shrink-0 tabular-nums" :data-testid="`catalog-installs-${module.id}`">{{ t("catalog.installs", { count: module.installs }) }}</span>
                 </template>
               </span>
-              <Button v-if="installed.has(module.id) && statusOf(module.id) === 'idle'" size="sm" variant="outline" class="border-primary/50 text-primary hover:bg-primary/10 hover:text-primary" :disabled="!module.fits" :disabled-reason="whereFits(module) ?? undefined"
-                :data-testid="`catalog-add-${module.id}`" :aria-label="t('addModule.addLabel', { name: module.name })" @click="add(module.id)"
-              >{{ t("common.add") }}</Button>
+              <AddPanelsButtons v-if="installed.has(module.id) && statusOf(module.id) === 'idle'" :module="installed.get(module.id)!" size="sm" :blocked="whereFits(module)"
+                :testid="`catalog-add-${module.id}`" :toggle-testid="`catalog-panel-toggle-${module.id}`" :expanded="expanded === module.id" :controls="`panel-menu-${module.id}`"
+                @add="add(module.id, $event)" @toggle="expanded = expanded === module.id ? null : module.id"
+              />
               <ProgressButton v-else size="sm" :disabled="(working && statusOf(module.id) === 'idle') || !module.fits" :disabled-reason="whereFits(module) ?? undefined"
                 :status="statusOf(module.id)" :progress="installProgress[module.id] ?? null" :busy-label="t('catalog.installing')" :done-label="t('catalog.installed')" :failed-label="t('catalog.installFailed')"
                 :data-testid="`catalog-install-${module.id}`" :aria-label="t('catalog.installLabel', { name: module.name })" @click="install(module)"
               >{{ t("catalog.install") }}</ProgressButton>
+            </div>
           </div>
-          </div>
+          <PanelDropdown v-if="expanded === module.id && installed.has(module.id)" :id="`panel-menu-${module.id}`" :module="installed.get(module.id)!" @add="add(module.id, [$event])" />
         </li>
       </ul>
-      <p v-if="result && !shown.length" class="text-muted-foreground py-16 text-center" data-testid="catalog-empty">
+      <p v-if="!forGame && result && !shown.length" class="text-muted-foreground py-16 text-center" data-testid="catalog-empty">
         {{ query.trim() ? t("addModule.none", { query: query.trim() }) : t("catalog.empty") }}
       </p>
       </Skeleton>
     </template>
     <CatalogModuleDialog v-if="info" :module="info" :at-reviews="infoAtReviews" :installed="installed.has(info.id)" :status="statusOf(info.id)" :progress="installProgress[info.id] ?? null" :size="formatSize(info.size)"
       :error="errors[info.id]"
-      @close="info = null" @install="install(info)" @add="add(info.id)"
+      @close="info = null" @install="install(info)" @add="addFromInfo(info.id, $event)" @add-panel="add(info.id, [$event])"
     />
   </div>
 </template>

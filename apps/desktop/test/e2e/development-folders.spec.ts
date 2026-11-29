@@ -138,12 +138,18 @@ test("a module made for one game is listed in Add module only in that game's wor
   try {
     // Path of Exile 2 is shown first: the module is not in its library at all.
     await page.getByTestId("add-module").click();
+    await page.getByTestId("module-category-all").click();
     await expect(page.getByTestId("add-module-dialog")).toBeVisible();
     await expect(page.getByTestId(`module-${ID}`)).toHaveCount(0);
     await page.keyboard.press("Escape");
 
     // In Satisfactory it is listed and opens.
     await openWorkspace(page, "satisfactory");
+    // The library opens on For this game there.
+    await page.getByTestId("add-module").click();
+    await expect(page.getByTestId("module-view-title")).toHaveText("For Satisfactory");
+    await expect(page.getByTestId(`module-${ID}`)).toBeVisible();
+    await page.keyboard.press("Escape");
     await openModule(page, ID);
     await expectModuleText(app, ID, "build", "first build");
   } finally {

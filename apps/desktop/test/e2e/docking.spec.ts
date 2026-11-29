@@ -782,6 +782,7 @@ test("a template lays out empty slots that modules fill, and is kept", async () 
 
   // A slot's own button fills that slot.
   await slots.nth(1).getByTestId("slot-add-module").click();
+  await page.getByTestId("module-category-all").click();
   await page.getByTestId(`open-${VANILLA}`).click();
   await expect(groups(page).nth(1).locator(`[data-panel-tab][data-module-id="${VANILLA}"]`)).toHaveCount(1);
   await expect(slots).toHaveCount(2);

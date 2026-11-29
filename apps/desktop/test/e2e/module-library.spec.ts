@@ -23,9 +23,12 @@ test("80 modules distinguish ten game modules from duplicate panels", async () =
     for (let index = 0; index < 10; index++) await openModule(page, "local.test.library-" + String(index).padStart(3, "0"));
     await openModule(page, "local.test.library-000");
     await page.getByTestId("add-module").click();
+    await page.getByTestId("module-category-all").click();
     const library = page.getByTestId("add-module-dialog");
     await expect.poll(async () => Math.round((await library.boundingBox())!.width)).toBe(1240);
     await expect.poll(async () => Math.round((await library.boundingBox())!.height)).toBe(852);
+    // In a game workspace with modules made for its game the library opens on For this game.
+    await page.getByTestId("module-category-all").click();
     await page.getByTestId("module-search").fill("Library module");
     await expect(page.getByTestId("module-results").locator("li")).toHaveCount(80);
     await expect(page.getByTestId("module-category-inWorkspace")).toHaveText(/In this workspace\s*10/);
@@ -52,6 +55,7 @@ test("80 modules distinguish ten game modules from duplicate panels", async () =
     await page.getByTestId("module-search").press("Enter");
     await expect(library).toHaveCount(0);
     await page.getByTestId("add-module").click();
+    await page.getByTestId("module-category-all").click();
     await setContentSize(app, 600, 500);
     const viewport = await page.evaluate(() => ({ width: innerWidth, height: innerHeight }));
     await expect.poll(async () => Math.round((await library.boundingBox())!.width)).toBe(viewport.width - 48);
@@ -79,6 +83,7 @@ test("a module's icon or name opens its page, built from its own files", async (
   const { app, page } = await launch(userData);
   try {
     await page.getByTestId("add-module").click();
+    await page.getByTestId("module-category-all").click();
     await page.getByTestId("module-search").fill("Paged module");
     await page.getByTestId("module-name-local.test.paged").click();
     const info = page.getByTestId("catalog-info-local.test.paged");

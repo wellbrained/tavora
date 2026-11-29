@@ -75,6 +75,7 @@ test("module names follow the language, from the manifest's translations", async
   const { app, page } = await launch(undefined, [], { locale: "de-DE" });
   await openWorkspace(page, "poe2");
   await page.getByTestId("add-module").click();
+  await page.getByTestId("module-category-all").click();
   await expect(page.getByTestId("add-module-dialog")).toContainText("Notizen");
   await page.getByTestId("open-tavora.notes").click();
   await expect(panels(page, "tavora.notes")).toContainText("Notizen");

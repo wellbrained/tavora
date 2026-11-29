@@ -287,7 +287,7 @@ A zip is checked before anything is extracted:
 
 ### From the catalog
 
-The Catalog view of the module library lists modules from Tavora's catalog and installs them. The catalog is a new way for the app to reach the network, so it follows these rules:
+The Catalog view of the module library lists modules from Tavora's catalog and installs them, and in a game workspace the library asks for the same list as it opens, for the modules made for that game (For this game). The catalog is a new way for the app to reach the network, so it follows these rules:
 
 - **The app asks, never a module or page.** The main process fetches the list and the zip; the host UI gets checked plain values, and modules and Browser pages cannot reach the catalog at all. It is asked only while Online features (Settings > Games) are on, with no cookies or referrer, and with your sign-in only when you rate, reply, report or write to a developer, and, while you are signed in, when you open a module's page (to show your own rating of it). It learns only which zip is downloaded, which module's page you open, that you installed a module from Browse or updated one from the catalog (its id, nothing about you), what you chose to report, and the ratings you post. The list is always the whole catalog, so it doesn't learn which game is open.
 - **The server is not trusted.** Every listing is checked field by field, and its text is shown as plain text, never HTML or Markdown. The name shown after "by" is only the developer name the service gives for the publisher key, in the same plain name form as above.

@@ -100,6 +100,7 @@ for (const parent of ["Settings", "Add module"] as const) {
         await page.getByTestId("settings-nav-modules").click();
       } else {
         await page.getByTestId("add-module").click();
+        await page.getByTestId("module-category-all").click();
       }
       await expect(page.getByTestId(outerId)).toBeVisible();
       await app.evaluate(({ BrowserWindow }, view) => BrowserWindow.getAllWindows()[0]!.webContents.send("host:publish", view), view);
