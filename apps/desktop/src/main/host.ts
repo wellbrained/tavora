@@ -84,12 +84,14 @@ import {
   markOpened,
   openedTimes,
   moveFolder,
+  moduleLinksOf,
   moveWorkspace,
   placeFavorite,
   purgeDate,
   purgeExpired,
   recentWorkspaces,
   removeFavorite,
+  setModuleLinks,
   setSiteListed,
   renameFolder,
   renameWorkspace,
@@ -2322,7 +2324,7 @@ export class Host {
         this.browserSitesChanged();
       }),
       "set-module-links": saved((action) => {
-        this.library.moduleLinks = action.open;
+        setModuleLinks(this.library, action.open);
       }),
       "clear-browser-data": (action) => this.clearBrowserData(action.scope),
 
@@ -3129,7 +3131,7 @@ export class Host {
         openModuleLink(
           { url, workspaceId: workspace.id, shift },
           {
-            setting: this.library.moduleLinks,
+            setting: moduleLinksOf(this.library),
             shownWorkspace: this.workspace?.id ?? null,
             openInTavora: (address) => this.openLinkInTavora(address),
             openInBrowser: (address) => {
@@ -3814,7 +3816,7 @@ export class Host {
         seenVersion: library.seenVersion,
         rail: { ...library.rail },
         browser: { sharedSites: [...library.browser.sharedSites], adblockOff: [...library.browser.adblockOff] },
-        moduleLinks: library.moduleLinks,
+        moduleLinks: moduleLinksOf(library),
       },
       modules: [...this.modules.values()].map((module) => ({
         id: module.manifest.id,

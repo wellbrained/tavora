@@ -7,9 +7,8 @@ export const PANEL_STYLES = ["classic", "framed", "folders"] as const;
 export type PanelStyle = (typeof PANEL_STYLES)[number];
 export const TAB_OVERFLOWS = ["list", "arrows"] as const;
 export type TabOverflow = (typeof TAB_OVERFLOWS)[number];
-export const MODULE_LINKS = ["tavora", "browser"] as const;
 /** Where links from modules open: in Tavora's Browser panel, or in the user's own browser (module-links.ts). */
-export type ModuleLinks = (typeof MODULE_LINKS)[number];
+export type ModuleLinks = "tavora" | "browser";
 import { isWorkspaceId } from "./workspace-id";
 import type { GameStart, RootItem, RootSort, Startup } from "../shared/host-api";
 import { isProfileBanner, type ProfileBanner } from "../shared/profile-banner";
@@ -190,10 +189,11 @@ export interface Library {
   /** Browser panel sites: signed in for all workspaces instead of per workspace, and ad blocking turned off. */
   browser: { sharedSites: string[]; adblockOff: string[] };
   /**
-   * Where links from modules open (Settings > Browser). Not inside `browser`: a Tavora that doesn't know it keeps
-   * unknown fields at the top when it saves, and opens links in Tavora.
+   * Links from modules open in the user's own browser (Settings > Browser); left out for In Tavora, so a library that
+   * never picked it is written as before. Read with moduleLinksOf. Not inside `browser`: a Tavora that doesn't know it
+   * keeps unknown fields at the top when it saves, and opens links in Tavora.
    */
-  moduleLinks: ModuleLinks;
+  moduleLinks?: Exclude<ModuleLinks, "tavora">;
   lastWorkspaceId: string | null;
   /**
    * Settings that belong to this PC and came after 1.0, by name, kept as they were saved. A cloud copy from another PC
@@ -311,7 +311,6 @@ export function emptyLibrary(): Library {
     makesModules: false,
     seenVersion: null,
     browser: { sharedSites: [], adblockOff: [] },
-    moduleLinks: "tavora",
     lastWorkspaceId: null,
     pc: {},
   };
@@ -815,7 +814,7 @@ const WORKSPACE_ENTRY_FIELDS = Object.keys({
 const FOLDER_FIELDS = Object.keys({ id: true, name: true, label: true, workspaces: true } satisfies Record<keyof Folder, true>);
 
 /** Library fields that are left out when they hold their default, so a library that never set them is written as before. */
-const OPTIONAL_FIELDS = ["font", "styleId", "styleThemes"] as const satisfies readonly (keyof Library)[];
+const OPTIONAL_FIELDS = ["font", "styleId", "styleThemes", "moduleLinks"] as const satisfies readonly (keyof Library)[];
 
 /**
  * Turns whatever was saved into a consistent library: broken entries are
@@ -992,7 +991,7 @@ export function sanitizeLibrary(raw: unknown): Library {
   setRail(library, asRecord(saved.rail));
   const browser = asRecord(saved.browser);
   library.browser = { sharedSites: siteList(browser.sharedSites), adblockOff: siteList(browser.adblockOff) };
-  if (MODULE_LINKS.includes(saved.moduleLinks as ModuleLinks)) library.moduleLinks = saved.moduleLinks as ModuleLinks;
+  if (saved.moduleLinks === "browser") library.moduleLinks = "browser";
   if (typeof saved.lastWorkspaceId === "string" && isLive(library, saved.lastWorkspaceId)) library.lastWorkspaceId = saved.lastWorkspaceId;
   library.pc = { ...asRecord(saved.pc) };
   // Fields a library may leave out (font) are known too: a bad saved value is dropped, not passed through.
@@ -1070,6 +1069,14 @@ export function setSiteListed(library: Library, list: "sharedSites" | "adblockOf
     sites.push(site);
   }
   library.browser[list] = sites;
+}
+
+/** Where links from modules open; in Tavora unless the user picked their own browser. */
+export const moduleLinksOf = (library: Pick<Library, "moduleLinks">): ModuleLinks => library.moduleLinks ?? "tavora";
+
+export function setModuleLinks(library: Library, open: ModuleLinks): void {
+  if (open === "tavora") delete library.moduleLinks;
+  else library.moduleLinks = open;
 }
 
 function asRecord(value: unknown): Record<string, unknown> {
