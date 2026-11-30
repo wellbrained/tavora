@@ -2,7 +2,7 @@ import { glob, readFile } from "node:fs/promises";
 import { Ajv } from "ajv";
 import { describe, expect, it } from "vitest";
 import schema from "../schema/tavora.module.schema.json" with { type: "json" };
-import { allowsPersonalWorkspaces, APPDATA_REFUSED_FOLDERS, folderFileMatches, isAppDataGameFolder, isConfirmedFolder, isFolderFilePattern, LAST_TAVORA_WITHOUT_APPDATA_FOLDERS, LOCALLOW_REFUSED_FOLDERS, BLOCKED_LOCAL_PORTS, catalogListingProblem, MAX_VERSION_DIGITS, MAX_LISTED_GAMES, MAX_LISTED_VERSION, folderAccessProblem, folderKey, isFolderFileName, isFolderName, isFolderPath, isTavoraOwnFolder, isWindowsDeviceName, isLocalLowGameFolder, isLocalPort, LAST_TAVORA_WITHOUT_FOLDER_FILES, LAST_TAVORA_WITHOUT_LOCAL_PORTS, LAST_TAVORA_WITHOUT_LOCALLOW_FOLDERS, parseFolderKey, splitFolderPath, localPortOf, CHANGELOG_LIMITS, connectorsAtAdd, continuingPanelType, firstKeyOf, isOfficialSigner, manifestFiles, validateChangelog, isGameId, isModuleId, isOwnerId, isReleaseVersion, LAST_TAVORA_WITHOUT_GAME_OVERLAYS, LAST_TAVORA_WITHOUT_BOARD_NAMES, LAST_TAVORA_WITHOUT_LEADERBOARDS, LAST_TAVORA_WITHOUT_MODULE_IN_GAME, LAST_TAVORA_WITHOUT_PANEL_LAYOUT, LAST_TAVORA_WITHOUT_PERSONAL_WORKSPACES, LAST_TAVORA_WITHOUT_TRANSLATIONS, LAST_TAVORA_WITHOUT_WIDE_LAYOUT, LAST_TAVORA_WITHOUT_WITH_GAME_PANELS, needsNewerTavora, panelTypes, withGamePanelType, translateManifest, validateManifest, type ModuleManifest } from "./index";
+import { isSecretFileName, isSteamCloudGameFolder, LAST_TAVORA_WITHOUT_STEAM_CLOUD_FOLDERS, STEAM_CLOUD_REFUSED_APPS, allowsPersonalWorkspaces, APPDATA_REFUSED_FOLDERS, folderFileMatches, isAppDataGameFolder, isConfirmedFolder, isFolderFilePattern, LAST_TAVORA_WITHOUT_APPDATA_FOLDERS, LOCALLOW_REFUSED_FOLDERS, BLOCKED_LOCAL_PORTS, catalogListingProblem, MAX_VERSION_DIGITS, MAX_LISTED_GAMES, MAX_LISTED_VERSION, folderAccessProblem, folderKey, isFolderFileName, isFolderName, isFolderPath, isTavoraOwnFolder, isWindowsDeviceName, isLocalLowGameFolder, isLocalPort, LAST_TAVORA_WITHOUT_FOLDER_FILES, LAST_TAVORA_WITHOUT_LOCAL_PORTS, LAST_TAVORA_WITHOUT_LOCALLOW_FOLDERS, parseFolderKey, splitFolderPath, localPortOf, CHANGELOG_LIMITS, connectorsAtAdd, continuingPanelType, firstKeyOf, isOfficialSigner, manifestFiles, validateChangelog, isGameId, isModuleId, isOwnerId, isReleaseVersion, LAST_TAVORA_WITHOUT_GAME_OVERLAYS, LAST_TAVORA_WITHOUT_BOARD_NAMES, LAST_TAVORA_WITHOUT_LEADERBOARDS, LAST_TAVORA_WITHOUT_MODULE_IN_GAME, LAST_TAVORA_WITHOUT_PANEL_LAYOUT, LAST_TAVORA_WITHOUT_PERSONAL_WORKSPACES, LAST_TAVORA_WITHOUT_TRANSLATIONS, LAST_TAVORA_WITHOUT_WIDE_LAYOUT, LAST_TAVORA_WITHOUT_WITH_GAME_PANELS, needsNewerTavora, panelTypes, withGamePanelType, translateManifest, validateManifest, type ModuleManifest } from "./index";
 
 const valid = {
   id: "community.example.campaign-companion",
@@ -180,6 +180,34 @@ describe("validateManifest", () => {
     for (const name of [...LOCALLOW_REFUSED_FOLDERS, "Packages", "Programs", "BraveSoftware", "Opera Software", "Vivaldi", "Chromium", "Comms", "Discord", "Slack", "Code", "Spotify", "Steam", "EpicGamesLauncher", "Battle.net", "Ubisoft Game Launcher", "Electron", "npm", "1Password", "Bitwarden", "Keybase", "Signal", "Telegram Desktop", "WhatsApp", "D3DSCache", "CrashDumps"]) {
       expect(isAppDataGameFolder([name, "Game"]), name).toBe(false);
     }
+  });
+
+  it("takes one game's Steam cloud folder by its app id, only from a minTavora that knows it, never Steam's own", () => {
+    expect(LAST_TAVORA_WITHOUT_STEAM_CLOUD_FOLDERS).toBe("1.0.0");
+    expect(STEAM_CLOUD_REFUSED_APPS).toEqual(["7", "760"]);
+    const valheim = { ...valid, permissions: { network: [], folders: [{ path: "Steam cloud/892970", read: ["fch"] }] } };
+    expect(validateManifest({ ...valheim, minTavora: "1.0.1" }).ok).toBe(true);
+    expect(validateManifest({ ...valheim, minTavora: "1.0.0" })).toEqual({
+      ok: false,
+      errors: ["Steam cloud in permissions.folders needs a minTavora newer than 1.0.0, because older Tavoras refuse it"],
+    });
+    expect(splitFolderPath("Steam cloud/892970/worlds")).toEqual({ root: "Steam cloud", names: ["892970", "worlds"] });
+    expect(isConfirmedFolder({ path: "Steam cloud/892970/worlds" })).toBe(true);
+    for (const app of ["7", "760", "0", "0892970", "1234567890", "8929a", "", "-1", "\u0661"]) {
+      expect(isSteamCloudGameFolder([app]), app).toBe(false);
+      expect(folderAccessProblem({ path: `Steam cloud/${app}`, read: ["fch"] }), app).toBe(
+        "path below Steam cloud must start with the game's Steam app id, such as Steam cloud/892970, never 7 or 760, which are Steam's own",
+      );
+      expect(parseFolderKey(`Steam cloud/${app}|fch|`), app).toBeNull();
+    }
+    expect(isSteamCloudGameFolder([])).toBe(false);
+    expect(folderKey({ path: "Steam cloud/892970", read: ["fch"] })).toBe("Steam cloud/892970|fch|");
+    expect(parseFolderKey("Steam cloud/892970|fch|")).toEqual({ path: "Steam cloud/892970", read: ["fch"] });
+  });
+
+  it("knows the names that often hold a secret, with an extension too", () => {
+    for (const name of [".env", ".env.local", "Cookies", "login data-journal", "credentials", "id_rsa", "ssh_host_rsa_key.pub"]) expect(isSecretFileName(name), name).toBe(true);
+    for (const name of ["save.json", "cookies.json", "id.pem", "game.lnk", "ssh_host"]) expect(isSecretFileName(name), name).toBe(false);
   });
 
   it("matches a pattern only with names without an extension, in any case, and never a secret's", () => {
@@ -716,6 +744,15 @@ const cases: [string, unknown, boolean][] = [
   ["AppData/Roaming going up", { ...valid, minTavora: "1.0.1", permissions: { network: [], folders: [{ path: "AppData/Roaming/../Local/Game", read: ["sav"] }] } }, false],
   ["a dot-folder in AppData/Roaming", { ...valid, minTavora: "1.0.1", permissions: { network: [], folders: [{ path: "AppData/Roaming/.minecraft", read: ["dat"] }] } }, false],
   ["a folder that only starts like a refused one", { ...valid, minTavora: "1.0.1", permissions: { network: [], folders: [{ path: "AppData/Local/Steamworld", read: ["sav"] }, { path: "AppData/Roaming/Codename", read: ["sav"] }, { path: "AppData/Roaming/Game/Discord", read: ["sav"] }] } }, true],
+  ["a game's Steam cloud folder", { ...valid, minTavora: "1.0.1", permissions: { network: [], folders: [{ path: "Steam cloud/892970", read: ["fch"], files: ["*"] }] } }, true],
+  ["a folder six deep in a Steam cloud folder", { ...valid, minTavora: "1.0.1", permissions: { network: [], folders: [{ path: "Steam cloud/892970/a/b/c/d/e", read: ["sav"] }] } }, true],
+  ["app ids that only start like refused ones", { ...valid, minTavora: "1.0.1", permissions: { network: [], folders: [{ path: "Steam cloud/70", read: ["sav"] }, { path: "Steam cloud/7601", read: ["sav"] }, { path: "Steam cloud/892970/7", read: ["sav"] }, { path: "Steam cloud/999999999", read: ["sav"] }] } }, true],
+  ...["", "/", "/7", "/760", "/760/screenshots", "/0", "/0892970", "/1234567890", "/Valheim", "/892970a", "/892970/", "/892970/..", "/../892970", "/892970/.git", "/.892970", "/892970/a/b/c/d/e/f", "/892970\\config", "/\u0661", "/*"].map((below): [string, unknown, boolean] => [
+    `the Steam cloud path ${JSON.stringify(below)}`,
+    { ...valid, minTavora: "1.0.1", permissions: { network: [], folders: [{ path: `Steam cloud${below}`, read: ["sav"] }] } },
+    false,
+  ]),
+  ["Steam cloud in lowercase", { ...valid, minTavora: "1.0.1", permissions: { network: [], folders: [{ path: "steam cloud/892970", read: ["sav"] }] } }, false],
   ["a pattern", { ...valid, minTavora: "1.0.1", permissions: { network: [], folders: [{ path: "Documents/Game", files: ["cacheMinimap*"] }] } }, true],
   ["patterns of every kind next to names", { ...valid, minTavora: "1.0.1", permissions: { network: [], folders: [{ path: "Documents/Game", files: ["*", "Farm_*", "*_old", "a*b*c", "*mid*", "x -*", "map.dat", "map"] }] } }, true],
   ["the same pattern in one case twice", { ...valid, minTavora: "1.0.1", permissions: { network: [], folders: [{ path: "Documents/Game", files: ["map*", "map*"] }] } }, false],

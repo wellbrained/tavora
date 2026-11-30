@@ -127,6 +127,20 @@ describe("the consent dialog", () => {
     expect(dialog.value).not.toEqual(request);
   });
 
+  it("says whose cloud saves a Steam app id stands for, when the game is in the library", async () => {
+    const asking = hostState();
+    asking.modules[0]!.permissions.missing.folders = ["Steam cloud/892970|fch|", "Steam cloud/1145350|sav|"];
+    asking.library.workspaces = { valheim: { id: "valheim", name: "Valheim", steamAppId: 892970 } as never };
+    state.value = asking;
+    dialog.value = request;
+    app = createApp({ render: () => h(GrantDialog, { request }) });
+    app.mount(root);
+    await settle();
+    const rows = [...find("grant-folders")!.querySelectorAll("li")].map((row) => [...row.children].map((line) => line.textContent));
+    expect(rows[0]).toEqual([expect.stringMatching(/^Steam Cloud[\\/]892970$/), "Valheim's cloud saves", "Can read: .fch", "To confirm, you choose this folder in the next window."]);
+    expect(rows[1]!.slice(1)).toEqual(["Can read: .sav", "To confirm, you choose this folder in the next window."]);
+  });
+
   it("says nothing about confirming for other folders", async () => {
     const asking = hostState();
     asking.modules[0]!.permissions.missing.folders = ["Documents/Game|sav|"];

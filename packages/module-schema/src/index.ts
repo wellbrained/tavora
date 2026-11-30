@@ -643,9 +643,10 @@ export function isNetworkEntry(value: unknown): value is string {
  * in any case, as Windows compares names (folderFileMatches). A pattern only matches files without an extension; `*`
  * alone is all of them. An entry needs at least one of the three lists. `files` needs a `minTavora` newer than
  * LAST_TAVORA_WITHOUT_FOLDER_FILES, a path in AppData/Local or AppData/Roaming one newer than
- * LAST_TAVORA_WITHOUT_APPDATA_FOLDERS.
+ * LAST_TAVORA_WITHOUT_APPDATA_FOLDERS, one in Steam cloud one newer than LAST_TAVORA_WITHOUT_STEAM_CLOUD_FOLDERS.
  *
- * Whatever the lists say, nothing in a folder that starts with a dot (`.git`) shows, and `path` can't go through one.
+ * Whatever the lists say, nothing in a folder that starts with a dot (`.git`) shows, `path` can't go through one, and no
+ * file whose name often holds a secret (isSecretFileName) shows.
  */
 export interface FolderAccess {
   path: string;
@@ -659,10 +660,18 @@ export interface FolderAccess {
  * most Unity games keep their settings and saves (`AppData/LocalLow/<company>/<game>`, at least LOCALLOW_MIN_DEPTH
  * folders below it), and AppData\Local and AppData\Roaming (`AppData/Roaming/<game>`, at least APPDATA_MIN_DEPTH). Those
  * two hold other programs' sign-ins too, so the folders of APPDATA_REFUSED_FOLDERS are never allowed there, and the user
- * confirms each folder in the system's folder dialog (isConfirmedFolder). Never the user's folder itself or a drive.
+ * confirms each folder in the system's folder dialog (isConfirmedFolder). `Steam cloud/<app id>` is the folder where Steam
+ * keeps one game's cloud saves (`userdata\<account>\<app id>\remote` in Steam's folder): Tavora finds Steam and the
+ * account, which no manifest can name, and the user confirms it too. Never the user's folder itself or a drive.
  */
-export const FOLDER_ROOTS = ["Documents", "Saved Games", "AppData/LocalLow", "AppData/Local", "AppData/Roaming"] as const;
+export const FOLDER_ROOTS = ["Documents", "Saved Games", "AppData/LocalLow", "AppData/Local", "AppData/Roaming", "Steam cloud"] as const;
 export type FolderRoot = (typeof FOLDER_ROOTS)[number];
+/** The root of FOLDER_ROOTS for Steam's cloud saves, the only one that isn't a fixed place on the PC. */
+export const STEAM_CLOUD_ROOT = "Steam cloud";
+/** Steam app ids no module may read the cloud folder of: the Steam client's own settings (7) and screenshots (760). */
+export const STEAM_CLOUD_REFUSED_APPS: readonly string[] = ["7", "760"];
+/** A Steam app id as a path names it: up to nine digits, no leading zero. */
+const STEAM_APP_ID = /^[1-9][0-9]{0,8}$/;
 /** How many folders a path below AppData/LocalLow names at least: the company and the game, never a whole company. */
 export const LOCALLOW_MIN_DEPTH = 2;
 /**
@@ -735,7 +744,7 @@ export function isFolderName(value: string, max = 64): boolean {
 }
 
 /**
- * Files no module may name in `files`, wherever they are: where a browser (also one inside a game, whose folder may not
+ * Files no module may see, wherever they are and whatever it lists: where a browser (also one inside a game, whose folder may not
  * look like a profile) keeps its sign-ins and open pages, saved passwords of other programs, and SSH keys. Their
  * databases' side files (`Cookies-journal`, `-wal`, `-shm`) count too, and so do SSH host keys (SSH_HOST_KEY) and every
  * name that starts with a dot (`.env`, `.git-credentials`). Lowercase; compared without regard to case.
@@ -749,10 +758,19 @@ const SSH_HOST_KEY = /^ssh_host_(?:.+_)?key(?:\.pub)?$/;
 const FOLDER_FILE_NAME = /^[A-Za-z0-9 _.-]{1,64}$/;
 const FOLDER_FILE_PATTERN = /^(?! )[A-Za-z0-9 _*-]{1,64}(?<! )$/;
 
-/** Whether a name may not be in `files`: one starting with a dot, a shortcut, a key file or one of SECRET_FILE_NAMES. */
-function isNeverNamed(name: string): boolean {
+/**
+ * Whether a file's own name often holds a secret: one starting with a dot (`.env.local`), one of SECRET_FILE_NAMES (with
+ * a database's side files) or an SSH host key. No module may see such a file, by extension, name or pattern.
+ */
+export function isSecretFileName(name: string): boolean {
   const lower = name.toLowerCase();
-  if (lower.startsWith(".") || SSH_HOST_KEY.test(lower) || SECRET_FILE_NAMES.includes(lower.replace(/-(?:journal|wal|shm)$/, ""))) return true;
+  return lower.startsWith(".") || SSH_HOST_KEY.test(lower) || SECRET_FILE_NAMES.includes(lower.replace(/-(?:journal|wal|shm)$/, ""));
+}
+
+/** Whether a name may not be in `files`: one that often holds a secret (isSecretFileName), a shortcut or a key file. */
+function isNeverNamed(name: string): boolean {
+  if (isSecretFileName(name)) return true;
+  const lower = name.toLowerCase();
   const dot = lower.lastIndexOf(".");
   const extension = lower.slice(dot + 1);
   return dot !== -1 && (NAME_ONLY_EXTENSIONS.includes(extension) || KEY_EXTENSIONS.includes(extension));
@@ -820,20 +838,34 @@ export function isAppDataGameFolder(names: readonly string[]): boolean {
   return names.length >= APPDATA_MIN_DEPTH && names[0] !== "" && !APPDATA_REFUSED_FOLDERS.includes(names[0]!.toLowerCase());
 }
 
+/** Whether a root is AppData\Local or AppData\Roaming, where the folders below it follow isAppDataGameFolder. */
+export function isAppDataRoot(root: FolderRoot | undefined): boolean {
+  return root === "AppData/Local" || root === "AppData/Roaming";
+}
+
 /**
- * Whether the user confirms this folder in the system's folder dialog before it is granted: one in AppData\Local or
- * AppData\Roaming. Tavora then reads exactly the folder chosen there, never the manifest's place by itself.
+ * Whether the folders below Steam cloud may be a module's: first the game's Steam app id (digits only, never one of
+ * STEAM_CLOUD_REFUSED_APPS), then any folders inside its `remote` folder, which the path leaves out.
+ */
+export function isSteamCloudGameFolder(names: readonly string[]): boolean {
+  return names.length >= 1 && STEAM_APP_ID.test(names[0]!) && !STEAM_CLOUD_REFUSED_APPS.includes(names[0]!);
+}
+
+/**
+ * Whether the user confirms this folder in the system's folder dialog: one in AppData\Local, AppData\Roaming or Steam's
+ * cloud saves. Tavora then reads exactly the folder chosen there, never the manifest's place by itself.
  */
 export function isConfirmedFolder(entry: Pick<FolderAccess, "path">): boolean {
   const root = splitFolderPath(entry.path)?.root;
-  return root === "AppData/Local" || root === "AppData/Roaming";
+  return isAppDataRoot(root) || root === STEAM_CLOUD_ROOT;
 }
 
 /**
  * A `permissions.folders` path: a root of FOLDER_ROOTS, then 1 to MAX_FOLDER_DEPTH folder names, joined by `/`. Below
  * AppData/LocalLow, at least LOCALLOW_MIN_DEPTH names, the first not one of LOCALLOW_REFUSED_FOLDERS; below AppData/Local
- * and AppData/Roaming, at least APPDATA_MIN_DEPTH, the first not one of APPDATA_REFUSED_FOLDERS. No name starts with
- * a dot (`.git`, `.config`): such folders hold other programs' settings and sign-ins.
+ * and AppData/Roaming, at least APPDATA_MIN_DEPTH, the first not one of APPDATA_REFUSED_FOLDERS; below Steam cloud, first
+ * a Steam app id, not one of STEAM_CLOUD_REFUSED_APPS. No name starts with a dot (`.git`, `.config`): such folders hold
+ * other programs' settings and sign-ins.
  */
 export function isFolderPath(value: unknown): value is string {
   if (typeof value !== "string" || value.length > 400) return false;
@@ -841,7 +873,8 @@ export function isFolderPath(value: unknown): value is string {
   if (!split) return false;
   const { root, names } = split;
   if (root === "AppData/LocalLow" && !isLocalLowGameFolder(names)) return false;
-  if (isConfirmedFolder({ path: value }) && !isAppDataGameFolder(names)) return false;
+  if (isAppDataRoot(root) && !isAppDataGameFolder(names)) return false;
+  if (root === STEAM_CLOUD_ROOT && !isSteamCloudGameFolder(names)) return false;
   return names.length >= 1 && names.length <= MAX_FOLDER_DEPTH && names.every((name) => isFolderName(name) && !name.startsWith("."));
 }
 
@@ -867,13 +900,16 @@ export function folderAccessProblem(value: unknown): string | null {
 /** What a folder entry must look like, without the rules the host also enforces on every folder (Tavora's own, key files). */
 function folderShapeProblem(value: unknown): string | null {
   if (!isRecord(value) || Object.keys(value).some((key) => key !== "path" && key !== "read" && key !== "names" && key !== "files")) return "must be { path, read, names, files }";
-  // A path that is fine but for its AppData rule or a dot-folder says so; any other fault gets the general message.
+  // A path that is fine but for its AppData or Steam cloud rule or a dot-folder says so; any other fault gets the general message.
   const low = typeof value.path === "string" && value.path.length <= 400 ? splitFolderPath(value.path) : null;
   if (low?.root === "AppData/LocalLow" && low.names.length <= MAX_FOLDER_DEPTH && low.names.every((name) => isFolderName(name)) && !isLocalLowGameFolder(low.names)) {
     return `path below AppData/LocalLow must name the company and the game folder, such as AppData/LocalLow/Company/Game, and not ${LOCALLOW_REFUSED_FOLDERS.join(", ")}`;
   }
-  if (low && isConfirmedFolder({ path: value.path as string }) && low.names.every((name) => isFolderName(name)) && !isAppDataGameFolder(low.names)) {
+  if (low && isAppDataRoot(low.root) && low.names.every((name) => isFolderName(name)) && !isAppDataGameFolder(low.names)) {
     return `path below ${low.root} must name the game's own folder, such as ${low.root}/Game, never ${low.names[0]}, which belongs to Windows or another program`;
+  }
+  if (low?.root === STEAM_CLOUD_ROOT && !isSteamCloudGameFolder(low.names)) {
+    return `path below ${STEAM_CLOUD_ROOT} must start with the game's Steam app id, such as ${STEAM_CLOUD_ROOT}/892970, never ${STEAM_CLOUD_REFUSED_APPS.join(" or ")}, which are Steam's own`;
   }
   if (low?.names.some((name) => isFolderName(name) && name.startsWith("."))) return "path can't go through a folder that starts with a dot, such as .git";
   if (!isFolderPath(value.path)) return `path must start at ${FOLDER_ROOTS.join(", ")} and name folders below it with /, such as Documents/My Game`;
@@ -968,6 +1004,8 @@ export const LAST_TAVORA_WITHOUT_LOCALLOW_FOLDERS = "0.24.43";
 export const LAST_TAVORA_WITHOUT_FOLDER_FILES = "1.0.0";
 /** The last Tavora that refuses AppData/Local and AppData/Roaming in `permissions.folders`: `files` came with the same one. */
 export const LAST_TAVORA_WITHOUT_APPDATA_FOLDERS = LAST_TAVORA_WITHOUT_FOLDER_FILES;
+/** The last Tavora that refuses Steam cloud in `permissions.folders`: the same one. */
+export const LAST_TAVORA_WITHOUT_STEAM_CLOUD_FOLDERS = LAST_TAVORA_WITHOUT_FOLDER_FILES;
 /** How many rows and columns a `panelLayout` may hold inside each other (the outer one counts), and the most a part's `size` may be. */
 export const MAX_PANEL_LAYOUT_DEPTH = 3;
 export const MAX_PANEL_LAYOUT_SIZE = 10_000;
@@ -1465,11 +1503,17 @@ export function validateManifest(input: unknown): ManifestResult {
         ) {
           errors.push(`files in permissions.folders needs a minTavora newer than ${LAST_TAVORA_WITHOUT_FOLDER_FILES}, because older Tavoras refuse it`);
         } else if (
-          folders.some((entry) => isConfirmedFolder(entry as FolderAccess)) &&
+          folders.some((entry) => isAppDataRoot(splitFolderPath((entry as FolderAccess).path)?.root)) &&
           !officialId(input) &&
           !needsNewerTavora({ minTavora: typeof input.minTavora === "string" ? input.minTavora : "" }, LAST_TAVORA_WITHOUT_APPDATA_FOLDERS)
         ) {
           errors.push(`AppData/Local and AppData/Roaming in permissions.folders need a minTavora newer than ${LAST_TAVORA_WITHOUT_APPDATA_FOLDERS}, because older Tavoras refuse them`);
+        } else if (
+          folders.some((entry) => splitFolderPath((entry as FolderAccess).path)?.root === STEAM_CLOUD_ROOT) &&
+          !officialId(input) &&
+          !needsNewerTavora({ minTavora: typeof input.minTavora === "string" ? input.minTavora : "" }, LAST_TAVORA_WITHOUT_STEAM_CLOUD_FOLDERS)
+        ) {
+          errors.push(`${STEAM_CLOUD_ROOT} in permissions.folders needs a minTavora newer than ${LAST_TAVORA_WITHOUT_STEAM_CLOUD_FOLDERS}, because older Tavoras refuse it`);
         }
       }
     }

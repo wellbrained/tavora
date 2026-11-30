@@ -17,7 +17,7 @@ import { TextLink } from "@tavora/official-ui/components/ui/text-link";
 import { DialogButton, DialogFooter } from "@tavora/official-ui/components/ui/dialog";
 import { act, aiUsage, closeDialog, dialog, discord, nextUpdateAsk, openPanels, openSettings, state, stopUpdateAsks, type GrantRequest } from "../host";
 import { t } from "../i18n";
-import { extensionList } from "../../shared/folder-keys";
+import { extensionList, type FolderView } from "../../shared/folder-keys";
 import { folderLabel, foldersOf } from "../folder-label";
 import ModalDialog from "./ModalDialog.vue";
 import ModuleIcon from "./ModuleIcon.vue";
@@ -60,6 +60,11 @@ const programs = computed(() => hosts.value.filter((host) => host.startsWith("lo
 const connectors = computed(() => asks.value?.connectors ?? []);
 /** Folders on this PC to read (permissions.folders), with what the module may see in each. */
 const folders = computed(() => foldersOf(asks.value?.folders ?? []));
+/** The user's game that a Steam app id stands for, so its number says something; null for one not in the library. */
+function steamGame(folder: FolderView): string | null {
+  if (folder.steamAppId === null) return null;
+  return Object.values(state.value?.library.workspaces ?? {}).find((workspace) => workspace.steamAppId === folder.steamAppId)?.name ?? null;
+}
 /** Running a panel out of sight while the module's game runs. */
 const withGame = computed(() => asks.value?.withGame === true);
 const aiAccounts = computed(() => aiUsage.value?.accounts ?? []);
@@ -257,6 +262,7 @@ async function allow() {
       <ul class="bg-muted flex flex-col gap-2 rounded-md px-3 py-2 text-sm" data-testid="grant-folders">
         <li v-for="folder in folders" :key="folder.key" class="flex flex-col gap-0.5">
           <span class="font-mono break-all">{{ folderLabel(folder) }}</span>
+          <span v-if="steamGame(folder)" class="text-muted-foreground wrap-anywhere" data-testid="grant-folder-game">{{ t("grant.folderSteam", { game: steamGame(folder)! }) }}</span>
           <span v-if="folder.read.length" class="text-muted-foreground">{{ t("grant.folderRead", { types: extensionList(folder.read) }) }}</span>
           <span v-if="folder.files.length" class="text-muted-foreground wrap-anywhere">{{ t("grant.folderFiles", { names: folder.files.join(", ") }) }}</span>
           <span v-if="folder.patterns.length" class="text-muted-foreground wrap-anywhere">{{ t("grant.folderPatterns", { names: folder.patterns.join(", ") }) }}</span>

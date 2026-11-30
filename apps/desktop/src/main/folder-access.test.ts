@@ -1,13 +1,14 @@
 import { execSync } from "node:child_process";
 import { realpathSync } from "node:fs";
-import { link, mkdir, mkdtemp, rename, rm, symlink, writeFile } from "node:fs/promises";
+import { link, mkdir, mkdtemp, rename, rm, symlink, utimes, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { FOLDER_ROOTS, folderKey, KEY_EXTENSIONS, type FolderAccess } from "@tavora/module-schema";
+import { FOLDER_ROOTS, folderKey, isConfirmedFolder, KEY_EXTENSIONS, type FolderAccess } from "@tavora/module-schema";
 import type { FolderChange } from "@tavora/sdk/protocol";
-import { FOLDER_ROOT_NAMES, KEY_EXTENSIONS as HOST_UI_KEY_EXTENSIONS } from "../shared/folder-keys";
+import { FOLDER_ROOT_NAMES, folderView, KEY_EXTENSIONS as HOST_UI_KEY_EXTENSIONS } from "../shared/folder-keys";
 import { ChosenFolders, confirmFolders, findFolder, folderHost, FolderWatch, insidePath, isRefusedFolder, kindOf, listFolder, MAX_FOLDER_LEVELS, readFolderFile, revealTarget, serveFolderFile, type FolderPlaces } from "./folder-access";
+import { remembered } from "./steam-cloud";
 
 const replays: FolderAccess = { path: "Documents/Game", read: ["sc2replay"], names: ["lnk"] };
 
@@ -136,6 +137,7 @@ describe("AppData\\LocalLow", () => {
 
   it("is a root the host UI knows too", () => {
     expect(FOLDER_ROOT_NAMES).toEqual(FOLDER_ROOTS);
+    expect(FOLDER_ROOT_NAMES.filter((name) => folderView(`${name}/1/2|sav|`)!.confirmed)).toEqual(FOLDER_ROOTS.filter((name) => isConfirmedFolder({ path: `${name}/1/2` })));
   });
 
   it("lists the same key file types as the manifest rules", () => {
@@ -394,6 +396,256 @@ describe("AppData\\Local and AppData\\Roaming", () => {
   });
 });
 
+describe("Steam's cloud saves", () => {
+  const valheim: FolderAccess = { path: "Steam cloud/892970", read: ["fch"], files: ["*"] };
+  const worlds: FolderAccess = { path: "Steam cloud/892970/worlds", read: ["fwl"] };
+  const real = (folder: string) => realpathSync.native(folder);
+  let steam: string;
+  let chosen: ChosenFolders;
+  let refused: ReturnType<typeof vi.fn<() => void>>;
+  let starts: (string | undefined)[];
+
+  const at = (account: string, ...names: string[]) => path.join(steam, "userdata", account, ...names);
+  const remote = (account: string, ...names: string[]) => at(account, "892970", "remote", ...names);
+  const picker = (...answers: (string | undefined)[]) => ({
+    places: async () => places,
+    pick: async (start: string | undefined) => {
+      starts.push(start);
+      return answers.shift();
+    },
+    refused,
+  });
+  const host = (entry: FolderAccess, ...answers: (string | undefined)[]) =>
+    folderHost({ folders: () => [entry], allowed: () => new Set([folderKey(entry)]), chosen, scope: "local/local.game", ...picker(...answers) });
+
+  beforeEach(async () => {
+    steam = path.join(root, "Steam");
+    chosen = new ChosenFolders(places.userData, "local", "local.game");
+    refused = vi.fn<() => void>();
+    starts = [];
+    places.steam = steam;
+    await mkdir(remote("111", "worlds"), { recursive: true });
+    await writeFile(remote("111", "hero.fch"), "hero");
+    await writeFile(remote("111", "notes"), "notes");
+    await writeFile(remote("111", "worlds", "w.fwl"), "world");
+    await writeFile(at("111", "892970", "remotecache.vdf"), "cache");
+    // What else is there: the account's settings, Steam's own, screenshots, another game.
+    for (const other of [["config"], ["7", "remote"], ["760", "remote"], ["1145350", "remote"]]) await mkdir(at("111", ...other), { recursive: true });
+    await writeFile(at("111", "config", "localconfig"), "secret");
+    // Folders that are no account.
+    for (const name of ["0", "anonymous", "ac"]) await mkdir(remote(name), { recursive: true });
+  });
+
+  it("finds the game's folder in the one account that has it, and reads it only once the user chose it", async () => {
+    await mkdir(at("222", "1145350", "remote"), { recursive: true });
+    const granted = host(valheim);
+    expect(await granted.state(valheim.path)).toEqual({ found: false, reason: "missing" });
+    await expect(granted.list(valheim.path)).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    await expect(granted.read(valheim.path, "hero.fch")).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    expect(await granted.watch(valheim.path, () => undefined)).toBeNull();
+    const picks = await confirmFolders([valheim, worlds], picker(remote("111"), remote("111", "worlds")));
+    expect(starts).toEqual([real(remote("111")), real(remote("111", "worlds"))]);
+    expect([...picks!]).toEqual([[valheim.path, real(remote("111"))], [worlds.path, real(remote("111", "worlds"))]]);
+    expect(refused).not.toHaveBeenCalled();
+    for (const [folder, place] of picks!) await chosen.set(folder, place);
+    const listing = await granted.list(valheim.path);
+    expect(listing.files.map((file) => file.path).sort()).toEqual(["hero.fch", "notes"]);
+    expect((await granted.read(valheim.path, "hero.fch")).toString()).toBe("hero");
+    expect((await host(worlds).list(worlds.path)).files.map((file) => file.path)).toEqual(["w.fwl"]);
+    // Nothing the module gets says which account it is.
+    expect(JSON.stringify([listing, await granted.state(valheim.path)])).not.toMatch(/111|userdata|Steam/);
+  });
+
+  it("grants nothing when the dialog is closed, without a message", async () => {
+    expect(await confirmFolders([valheim], picker(undefined))).toBeNull();
+    expect(starts).toHaveLength(1);
+    expect(refused).not.toHaveBeenCalled();
+    expect(await findFolder(valheim, chosen, places)).toBeNull();
+  });
+
+  it("takes exactly that folder: nothing above or below it, in another place, or of another app id", async () => {
+    const copy = path.join(root, "D", "892970", "remote");
+    await mkdir(copy, { recursive: true });
+    const wrong = [
+      steam, path.join(steam, "userdata"), at("111"), at("111", "config"), at("111", "892970"), remote("111", "worlds"), at("111", "7", "remote"), at("111", "760", "remote"), at("111", "1145350", "remote"),
+      remote("0"), remote("anonymous"), remote("ac"), copy, game, places.home,
+    ];
+    for (const pick of wrong) {
+      expect(await confirmFolders([valheim], picker(pick)), pick).toBeNull();
+      expect(await host(valheim, pick).choose(valheim.path), pick).toBe(false);
+      // Nor one chosen before, or written into the file.
+      await chosen.set(valheim.path, real(pick));
+      expect(await findFolder(valheim, chosen, places), pick).toBeNull();
+      await chosen.set(valheim.path, null);
+    }
+    expect(refused).toHaveBeenCalledTimes(2 * wrong.length);
+    expect(await confirmFolders([worlds], picker(remote("111")))).toBeNull();
+  });
+
+  it("never takes Steam's own app ids, also for an entry no manifest could hold", async () => {
+    for (const app of ["7", "760"]) {
+      const entry: FolderAccess = { path: `Steam cloud/${app}`, files: ["*"] };
+      await chosen.set(entry.path, real(at("111", app, "remote")));
+      expect(await findFolder(entry, chosen, places), app).toBeNull();
+      expect(await host(entry, at("111", app, "remote")).choose(entry.path), app).toBe(false);
+    }
+  });
+
+  it("opens at the account that used the game last when several have it, and takes either", async () => {
+    await mkdir(remote("222"), { recursive: true });
+    await writeFile(at("222", "892970", "remotecache.vdf"), "cache");
+    const now = Date.now() / 1000;
+    await utimes(at("111", "892970", "remotecache.vdf"), now, now - 1000);
+    await utimes(at("222", "892970", "remotecache.vdf"), now, now);
+    expect((await confirmFolders([valheim], picker(remote("111"))))?.get(valheim.path)).toBe(real(remote("111")));
+    await utimes(at("111", "892970", "remotecache.vdf"), now, now + 1000);
+    expect((await confirmFolders([valheim], picker(remote("222"))))?.get(valheim.path)).toBe(real(remote("222")));
+    expect(starts).toEqual([real(remote("222")), real(remote("111"))]);
+    // The choice stays, whoever plays next, until the user changes it.
+    await chosen.set(valheim.path, real(remote("222")));
+    expect(await findFolder(valheim, chosen, places)).toBe(real(remote("222")));
+    expect(await host(valheim, remote("111")).choose(valheim.path)).toBe(true);
+    expect(starts.at(-1)).toBe(real(remote("222")));
+    expect(await findFolder(valheim, chosen, places)).toBe(real(remote("111")));
+  });
+
+  it("says missing without Steam or the folder: nothing to choose, so no dialog, and an earlier choice is forgotten", async () => {
+    const without: (() => Promise<unknown>)[] = [
+      async () => (places.steam = null),
+      async () => (places.steam = path.join(root, "Gone")),
+      async () => {
+        places.steam = steam;
+        await rm(at("111", "892970"), { recursive: true });
+      },
+    ];
+    for (const change of without) {
+      await change();
+      expect(await confirmFolders([valheim], picker(remote("111")))).toEqual(new Map([[valheim.path, null]]));
+      expect(await host(valheim).state(valheim.path)).toEqual({ found: false, reason: "missing" });
+      await expect(host(valheim).list(valheim.path)).rejects.toMatchObject({ code: "BAD_REQUEST", message: "Can't find this folder. Show Tavora where it is." });
+    }
+    expect(starts).toEqual([]);
+    // Nothing is read once the folder comes, until the user chooses it.
+    await mkdir(remote("111"), { recursive: true });
+    expect(await findFolder(valheim, chosen, places)).toBeNull();
+    expect(await host(valheim, remote("111")).choose(valheim.path)).toBe(true);
+    expect(await host(valheim).state(valheim.path)).toEqual({ found: true });
+    // Steam gone again: the choice counts for nothing.
+    expect(await findFolder(valheim, chosen, { ...places, steam: null })).toBeNull();
+  });
+
+  it("asks for the other folders when Steam's isn't there, and grants nothing when one of them isn't confirmed", async () => {
+    const roaming: FolderAccess = { path: "AppData/Roaming/Game", read: ["sav"] };
+    const folder = path.join(places.roots["AppData/Roaming"], "Game");
+    await mkdir(folder, { recursive: true });
+    places.steam = null;
+    expect(await confirmFolders([valheim, roaming], picker(folder))).toEqual(new Map([[valheim.path, null], [roaming.path, real(folder)]]));
+    expect(await confirmFolders([valheim, roaming], picker(undefined))).toBeNull();
+  });
+
+  it("never follows a link out, at the account, the game, remote or below it, also to another account", async () => {
+    const outside = path.join(root, "Outside");
+    await mkdir(path.join(outside, "892970", "remote", "worlds"), { recursive: true });
+    await mkdir(path.join(outside, "remote", "worlds"), { recursive: true });
+    await mkdir(path.join(outside, "worlds"), { recursive: true });
+    await mkdir(remote("222", "worlds"), { recursive: true });
+    await chosen.set(worlds.path, real(remote("111", "worlds")));
+    expect(await findFolder(worlds, chosen, places)).toBe(real(remote("111", "worlds")));
+    const links: [string, string][] = [
+      [at("111"), outside], [at("111", "892970"), path.join(outside)], [remote("111"), outside], [remote("111", "worlds"), path.join(outside, "worlds")],
+      [remote("111"), at("111", "config")], [at("111"), at("222")], [remote("111"), remote("222")],
+    ];
+    const kept = path.join(root, "Kept");
+    for (const [place, target] of links) {
+      const picked = path.join(steam, "userdata", "111", "892970", "remote", "worlds");
+      await rename(place, kept);
+      await symlink(target.startsWith(place) ? path.join(kept, path.relative(place, target)) : target, place, "junction");
+      expect(await findFolder(worlds, chosen, places), `${place} -> ${target}`).toBeNull();
+      // Offered in the dialog, it is never the link: only the other account's real folder.
+      starts = [];
+      const answer = await confirmFolders([worlds], picker(picked));
+      expect(starts, `${place} -> ${target}`).toEqual([real(remote("222", "worlds"))]);
+      // What a link to the other account's folder picks is that folder itself, which the user may choose.
+      expect(answer?.get(worlds.path) ?? null, `${place} -> ${target}`).toBe(target === at("222") || target === remote("222") ? real(remote("222", "worlds")) : null);
+      await rm(place);
+      await rename(kept, place);
+    }
+    // Below the folder, links are left out as anywhere.
+    await writeFile(path.join(outside, "stolen.fch"), "x");
+    await symlink(outside, remote("111", "linked"), "junction");
+    await chosen.set(valheim.path, real(remote("111")));
+    expect((await host(valheim).list(valheim.path)).files.map((file) => file.path).sort()).toEqual(["hero.fch", "notes"]);
+    await expect(host(valheim).read(valheim.path, "linked/stolen.fch")).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    for (const up of ["../remotecache.vdf", "..\\remotecache.vdf", "../../config/localconfig"]) await expect(host(valheim).read(valheim.path, up)).rejects.toMatchObject({ code: "INVALID_PARAMS" });
+  });
+
+  it("works when Steam's folder or its userdata is a link to another drive", async () => {
+    const moved = path.join(root, "D", "userdata");
+    await mkdir(path.dirname(moved), { recursive: true });
+    await rename(path.join(steam, "userdata"), moved);
+    const linked = path.join(root, "LinkedSteam");
+    await mkdir(linked);
+    await symlink(moved, path.join(linked, "userdata"), "junction");
+    places.steam = linked;
+    const folder = path.join(moved, "111", "892970", "remote");
+    expect((await confirmFolders([valheim], picker(path.join(linked, "userdata", "111", "892970", "remote"))))?.get(valheim.path)).toBe(real(folder));
+    expect(starts).toEqual([real(folder)]);
+  });
+
+  it("is out of reach for every other entry, with the folders holding it, by a link, a pick or an earlier choice", async () => {
+    await symlink(remote("111"), path.join(places.roots.Documents, "Linked"), "junction");
+    expect(await findFolder({ path: "Documents/Linked", read: ["fch"] }, chosen, places)).toBeNull();
+    const roaming: FolderAccess = { path: "AppData/Roaming/remote", read: ["fch"] };
+    for (const entry of [replays, roaming]) {
+      for (const pick of [remote("111"), at("111", "760", "remote"), at("111"), path.join(steam, "userdata"), steam]) {
+        expect(await host(entry, pick).choose(entry.path), pick).toBe(false);
+        await chosen.set(entry.path, real(pick));
+        expect(await findFolder(entry, chosen, places), pick).toBeNull();
+      }
+      await chosen.set(entry.path, null);
+    }
+    // A game installed in Steam's folder stays fine.
+    const installed = path.join(steam, "steamapps", "common", "Game");
+    await mkdir(installed, { recursive: true });
+    expect(await host(replays, installed).choose(replays.path)).toBe(true);
+  });
+
+  it("stays out of AppData, Tavora's data and dot-folders, wherever Steam says it is", async () => {
+    for (const place of [path.join(places.roots["AppData/Local"], "Studio"), path.join(places.home, ".steam"), path.join(places.userData, "Steam"), path.join(root, "Windows")]) {
+      const folder = path.join(place, "userdata", "111", "892970", "remote");
+      await mkdir(folder, { recursive: true });
+      const there = { ...places, steam: place, closed: [...places.closed!, places.roots["AppData/Local"]] };
+      await chosen.set(valheim.path, real(folder));
+      expect(await findFolder(valheim, chosen, there), place).toBeNull();
+      // Nor is it offered: there is nothing to choose.
+      expect(await confirmFolders([valheim], { ...picker(folder), places: async () => there }), place).toEqual(new Map([[valheim.path, null]]));
+    }
+    await mkdir(remote("111", ".git"));
+    await writeFile(remote("111", ".git", "a.fch"), "x");
+    await writeFile(remote("111", "credentials"), "x");
+    await writeFile(remote("111", ".env.fch"), "x");
+    await chosen.set(valheim.path, real(remote("111")));
+    expect((await host(valheim).list(valheim.path)).files.map((file) => file.path).sort()).toEqual(["hero.fch", "notes"]);
+  });
+});
+
+describe("remembered", () => {
+  it("asks again only once the answer is too old", async () => {
+    vi.useFakeTimers();
+    try {
+      let count = 0;
+      const ask = remembered(async () => ++count, 1000);
+      expect(await Promise.all([ask(), ask()])).toEqual([1, 1]);
+      vi.advanceTimersByTime(999);
+      expect(await ask()).toBe(1);
+      vi.advanceTimersByTime(1);
+      expect(await ask()).toBe(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
 describe("browser profiles", () => {
   const leveldb = ["EBWebView", "Default", "Local Storage", "leveldb"];
   const tokens: FolderAccess = { path: "Documents/Game", read: ["ldb", "log", "json"] };
@@ -557,8 +809,8 @@ describe("dot-folders", () => {
 
   it("shows nothing in one, by extension or by name: not listed, read or shown in Explorer", async () => {
     const base = realpathSync.native(game);
-    // A dot further in, or a dot file of a listed type, is no dot-folder.
-    expect((await listFolder(base, json)).files.map((file) => file.path).sort()).toEqual([".settings.json", "Saves/y.json", "v1.0/z.json"]);
+    // A dot further in is no dot-folder. A dot file doesn't show either.
+    expect((await listFolder(base, json)).files.map((file) => file.path).sort()).toEqual(["Saves/y.json", "v1.0/z.json"]);
     for (const file of [...hidden.map((parts) => parts.join("/")), ".git/missing.json", ".nowhere/x.json"]) {
       expect(kindOf(file.split("/"), json), file).toBeNull();
       await expect(readFolderFile(base, json, file, "test"), file).rejects.toMatchObject({ code: "PERMISSION_DENIED" });
@@ -630,6 +882,20 @@ describe("dot-folders", () => {
     } finally {
       watcher.close();
     }
+  });
+});
+
+describe("names that often hold a secret", () => {
+  it("never shows one by its extension either, readable or by name", async () => {
+    const entry: FolderAccess = { path: "Documents/Game", read: ["local", "json"], names: ["pub", "lnk"] };
+    for (const name of [".env.local", ".npmrc.json", ".hidden.lnk", "ssh_host_rsa_key.pub"]) {
+      await writeFile(path.join(game, name), "secret");
+      expect(kindOf([name], entry), name).toBeNull();
+      await expect(readFolderFile(game, entry, name, "x"), name).rejects.toMatchObject({ code: "PERMISSION_DENIED" });
+      await expect(revealTarget(game, entry, name), name).rejects.toMatchObject({ code: "PERMISSION_DENIED" });
+    }
+    await writeFile(path.join(game, "save.json"), "{}");
+    expect((await listFolder(game, entry)).files.map((file) => file.path).sort()).toEqual(["Brain_844@2.lnk", "save.json"]);
   });
 });
 

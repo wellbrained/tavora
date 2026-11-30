@@ -76,8 +76,8 @@ async function setup(tavoraVersion = TAVORA) {
   // What the user does in the folder dialog: by default they choose each folder asked for.
   const folders = {
     asked: [] as string[],
-    kept: [] as Array<{ owner: string; id: string; folders: Record<string, string> }>,
-    answer: async (entries: readonly FolderAccess[]): Promise<ReadonlyMap<string, string> | null> => new Map(entries.map((entry) => [entry.path, `picked ${entry.path}`])),
+    kept: [] as Array<{ owner: string; id: string; folders: Record<string, string | null> }>,
+    answer: async (entries: readonly FolderAccess[]): Promise<ReadonlyMap<string, string | null> | null> => new Map(entries.map((entry) => [entry.path, `picked ${entry.path}`])),
   };
   const publish = (entry: CatalogEntry, zip: Buffer) => {
     catalog.index = [entry];
@@ -267,7 +267,7 @@ describe("ModuleLifecycle", () => {
     expect(grants.get(LOCAL_OWNER, ID)).toMatchObject({ network: ["api.example.com"] });
   });
 
-  describe("folders the user confirms (AppData/Local and Roaming)", () => {
+  describe("folders the user confirms (AppData/Local, Roaming and Steam cloud)", () => {
     const stardew: FolderAccess = { path: "AppData/Roaming/StardewValley", files: ["*"] };
     const pal: FolderAccess = { path: "AppData/Local/Pal", read: ["sav"] };
     const documents: FolderAccess = { path: "Documents/Game", read: ["sav"] };
@@ -297,6 +297,16 @@ describe("ModuleLifecycle", () => {
       expect(await lifecycle.grant(shown, [], [], keys(documents))).toBe(true);
       expect([folders.asked, folders.kept]).toEqual([[], []]);
       expect(grants.get(shown.owner, ID)?.folders).toEqual(keys(documents));
+    });
+
+    it("grants a folder that isn't there to confirm, and keeps that nothing was chosen", async () => {
+      const steam: FolderAccess = { path: "Steam cloud/892970", read: ["fch"] };
+      const { lifecycle, folders, grants, shown } = await installed(documents, steam);
+      folders.answer = async () => new Map([[steam.path, null]]);
+      expect(await lifecycle.grant(shown, [], [], keys(documents, steam))).toBe(true);
+      expect(folders.asked).toEqual([steam.path]);
+      expect(folders.kept).toEqual([{ ...shown, folders: { [steam.path]: null } }]);
+      expect(grants.get(shown.owner, ID)?.folders.sort()).toEqual(keys(documents, steam).sort());
     });
 
     it("grants nothing at all when one isn't confirmed", async () => {

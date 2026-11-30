@@ -14,7 +14,7 @@ export const KEY_EXTENSIONS: readonly string[] = ["pem", "key", "p12", "pfx", "p
  * Where a folder may start (module-schema FOLDER_ROOTS). Written out here: the host UI type-checks packages from their
  * builds, which aren't there yet when CI type-checks. A root may have two parts (AppData/LocalLow).
  */
-export const FOLDER_ROOT_NAMES: readonly string[] = ["Documents", "Saved Games", "AppData/LocalLow", "AppData/Local", "AppData/Roaming"];
+export const FOLDER_ROOT_NAMES: readonly string[] = ["Documents", "Saved Games", "AppData/LocalLow", "AppData/Local", "AppData/Roaming", "Steam cloud"];
 
 export interface FolderView {
   key: string;
@@ -37,6 +37,8 @@ export interface FolderView {
   anyFile: boolean;
   /** Whether the user confirms it in the folder dialog (module-schema isConfirmedFolder). */
   confirmed: boolean;
+  /** The Steam app id a folder in Steam's cloud saves is for, else null. */
+  steamAppId: number | null;
 }
 
 export function folderView(key: string): FolderView | null {
@@ -60,8 +62,18 @@ export function folderView(key: string): FolderView | null {
     files: files.filter((file) => !file.includes("*")),
     patterns: anyFile ? [] : files.filter((file) => file.includes("*")),
     anyFile,
-    confirmed: root === "AppData/Local" || root === "AppData/Roaming",
+    confirmed: root === "AppData/Local" || root === "AppData/Roaming" || root === "Steam cloud",
+    steamAppId: root === "Steam cloud" ? Number(names[0]) : null,
   };
+}
+
+/**
+ * A manifest path as the folder dialog can name it: for Steam's cloud saves, where the game's folder is in Steam's
+ * own, with … for the account (the user picks one). Others stay as they are.
+ */
+export function folderPlace(path: string): string {
+  const [root, app, ...below] = path.split("/");
+  return root === "Steam cloud" ? ["Steam", "userdata", "…", app, "remote", ...below].join("/") : path;
 }
 
 /** Extensions as the user knows them: ".sav, .txt". */

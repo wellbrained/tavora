@@ -1,9 +1,10 @@
 // Folders on this PC a module may read (manifest permissions.folders, the decision log of 2026-11-05). The manifest
-// names a folder below Documents, Saved Games, AppData\LocalLow (a game's own folder there, 2026-11-13) or AppData\Local
-// and Roaming (a game's own folder the user confirmed in the folder dialog, 2026-11-30) and the files it may see, by
-// extension, exact name or pattern; the user grants it like any other permission (grants.ts). The module may
+// names a folder below Documents, Saved Games, AppData\LocalLow (a game's own folder there, 2026-11-13), or AppData\Local
+// and Roaming or Steam's cloud saves (one game's folder, which the user confirms in the folder dialog, 2026-11-30), and
+// the files it may see, by extension, exact name or pattern; the user grants it like any other permission (grants.ts). The module may
 // list it (subfolders too), read the files of its `read` extensions and the ones named in `files`, see the files of its
-// `names` extensions by name, and hear about changes, never in a folder that starts with a dot (.git). It never writes,
+// `names` extensions by name, and hear about changes, never in a folder that starts with a dot (.git) and never a file
+// whose name often holds a secret (isSecretFileName). It never writes,
 // never follows a link out of the folder and never learns where the folder is: it names the folder by its manifest path
 // and every file by its path inside it. When the folder is not where the manifest says, the user can show Tavora where
 // it is, in the system's own folder dialog; that choice stays on this PC (outside backups and cloud copies), per
@@ -13,8 +14,8 @@ import { realpathSync, watch, type FSWatcher } from "node:fs";
 import { lstat, readdir, realpath, stat } from "node:fs/promises";
 import path from "node:path";
 import {
-  folderFileMatches, folderKey, isAppDataGameFolder, isConfirmedFolder, isFolderName, isLocalLowGameFolder, isModuleId, isOwnerId, KEY_EXTENSIONS, splitFolderPath,
-  type FolderAccess, type FolderRoot,
+  folderFileMatches, folderKey, isAppDataGameFolder, isAppDataRoot, isConfirmedFolder, isFolderName, isLocalLowGameFolder, isModuleId, isOwnerId, isSecretFileName,
+  KEY_EXTENSIONS, splitFolderPath, STEAM_CLOUD_ROOT, type FolderAccess, type FolderRoot,
 } from "@tavora/module-schema";
 import type { FolderChange, FolderEntry, FolderListing, FolderState } from "@tavora/sdk/protocol";
 import { readBody } from "./clipboard-http";
@@ -22,6 +23,7 @@ import { HostError } from "./errors";
 import { openChecked } from "./fsutil";
 import { isInside, isInsideOrSame } from "./path-inside";
 import { SAVED_FILES, SavedFile } from "./saved-file";
+import { isSteamCloudPlace, steamCloudPlaces } from "./steam-cloud";
 
 export const FOLDER_ACCESS_DIR = "folder-access";
 /** Most files one listing holds, and most folders below the granted one it goes into. */
@@ -79,10 +81,15 @@ async function inBrowserProfile(base: string, folders: readonly string[]): Promi
   return false;
 }
 
+/** A root that is one folder on this PC. Steam's cloud saves have one per account (steam-cloud.ts). */
+type PlaceRoot = Exclude<FolderRoot, typeof STEAM_CLOUD_ROOT>;
+
 /** Where things are on this PC, for finding and checking folders. */
 export interface FolderPlaces {
   /** The folder each root of FOLDER_ROOTS stands for. */
-  roots: Record<FolderRoot, string>;
+  roots: Record<PlaceRoot, string>;
+  /** Steam's folder, when it is on this PC. Its userdata folder is only for entries in Steam's cloud saves. */
+  steam?: string | null;
   /** The user's own folder. */
   home: string;
   /** Tavora's data folder. */
@@ -140,22 +147,33 @@ function forms(place: string): string[] {
 }
 
 /** Where a root in AppData is: in the user's own folder and where `roots` says, each with its links resolved. */
-function appDataPlaces(root: FolderRoot, full: Partial<Pick<FolderPlaces, "roots">> & Pick<FolderPlaces, "home">): string[] {
+function appDataPlaces(root: PlaceRoot, full: Partial<Pick<FolderPlaces, "roots">> & Pick<FolderPlaces, "home">): string[] {
   const given = full.roots?.[root];
   return [...forms(full.home).map((home) => path.join(home, ...root.split("/"))), ...(given ? [given] : [])].flatMap(forms);
 }
 
-/** Where AppData\Local and AppData\Roaming are, whose folders the user confirms (isConfirmedFolder). */
+/** Where AppData\Local and AppData\Roaming are, whose folders the user confirms (isAppDataRoot). */
 function confirmedPlaces(full: Parameters<typeof appDataPlaces>[1]): string[] {
   return [...appDataPlaces("AppData/Local", full), ...appDataPlaces("AppData/Roaming", full)];
 }
 
+/** Steam's userdata folder, with its links resolved, when Steam is on this PC. */
+function steamUserdata(places: FolderPlaces): string | null {
+  return places.steam ? forms(path.join(places.steam, "userdata")).at(-1)! : null;
+}
+
 /**
- * Whether an entry may not read a real folder: isRefusedFolder, or one in AppData\Local or Roaming for an entry that
- * isn't there itself. So a Documents, Saved Games or LocalLow entry never gets there, by a link or by a pick.
+ * Whether an entry may not read a real folder: isRefusedFolder, one in AppData\Local or Roaming for an entry that isn't
+ * there itself, or one in or holding Steam's userdata, where an entry in Steam's cloud saves gets exactly its own folder
+ * and nothing else. So no other entry ever gets to these places, by a link or by a pick.
  */
 function isRefusedFor(entry: FolderAccess, real: string, places: FolderPlaces): boolean {
-  return isRefusedFolder(real, places) || (!isConfirmedFolder(entry) && confirmedPlaces(places).some((place) => isInsideOrSame(real, place)));
+  if (isRefusedFolder(real, places)) return true;
+  const root = splitFolderPath(entry.path)?.root;
+  if (!isAppDataRoot(root) && confirmedPlaces(places).some((place) => isInsideOrSame(real, place))) return true;
+  const userdata = steamUserdata(places);
+  if (root === STEAM_CLOUD_ROOT) return !userdata || !isSteamCloudPlace(entry, real, userdata);
+  return userdata !== null && (isInsideOrSame(real, userdata) || isInsideOrSame(userdata, real));
 }
 
 /**
@@ -170,8 +188,8 @@ function isRefusedFor(entry: FolderAccess, real: string, places: FolderPlaces): 
  * The one way into AppData is a game's folder as a manifest could name it: in LocalLow at least a company and a game
  * folder (isLocalLowGameFolder), in Local and Roaming at least the game's (isAppDataGameFolder), the first folder never
  * one of the system's, a browser's or another program's. Only the folder really there counts: `folder` is a real path,
- * so a junction into another program's folder ends up there and is refused. Whether an entry may go into Local or
- * Roaming at all is isRefusedFor's to say.
+ * so a junction into another program's folder ends up there and is refused. Whether an entry may go into Local, Roaming
+ * or Steam's userdata at all is isRefusedFor's to say.
  */
 export function isRefusedFolder(folder: string, full: Partial<FolderPlaces> & Pick<FolderPlaces, "home" | "userData">): boolean {
   const resolved = path.resolve(folder);
@@ -209,10 +227,16 @@ export function isRefusedFolder(folder: string, full: Partial<FolderPlaces> & Pi
   return known.some((place) => isInsideOrSame(place, resolved));
 }
 
-/** Where the manifest says the folder is: its root's folder, then the names below it. */
-export function defaultFolder(entry: FolderAccess, places: Pick<FolderPlaces, "roots">): string {
+/**
+ * Where the manifest says the folder is: its root's folder, then the names below it. In Steam's cloud saves, where each
+ * account has its own, the one of the account that used the game last, or null when there is none.
+ */
+async function defaultFolder(entry: FolderAccess, places: FolderPlaces): Promise<string | null> {
   const { root, names } = splitFolderPath(entry.path)!;
-  return path.join(places.roots[root], ...names);
+  if (root !== STEAM_CLOUD_ROOT) return path.join(places.roots[root], ...names);
+  const userdata = steamUserdata(places);
+  const found = userdata ? await steamCloudPlaces(entry, userdata) : [];
+  return found.find((folder) => !isRefusedFor(entry, folder, places)) ?? null;
 }
 
 /**
@@ -254,14 +278,16 @@ function chosen(saved: Record<string, unknown> | null): Record<string, string> {
 
 /**
  * The folder a module reads for an entry, links resolved: the one the user chose, else where the manifest says. Null
- * when it isn't there, isn't a folder or is one the entry may not read. For an entry in AppData\Local or Roaming it is
- * exactly the folder the user chose: never the manifest's place by itself, nor one a link put in its place since.
+ * when it isn't there, isn't a folder or is one the entry may not read. For an entry in AppData\Local, Roaming or Steam's
+ * cloud saves it is exactly the folder the user chose: never the manifest's place by itself, nor one a link put in its
+ * place since.
  */
 export async function findFolder(entry: FolderAccess, chosen: ChosenFolders, places: FolderPlaces): Promise<string | null> {
   const picked = await chosen.get(entry.path);
   if (!picked && isConfirmedFolder(entry)) return null;
-  const place = picked ?? defaultFolder(entry, places);
   try {
+    const place = picked ?? (await defaultFolder(entry, places));
+    if (!place) return null;
     const real = await realpath(place);
     if (isConfirmedFolder(entry) && same(real) !== same(path.resolve(place))) return null;
     if (!(await stat(real)).isDirectory() || isRefusedFor(entry, real, places) || (await isBrowserProfile(real))) return null;
@@ -279,7 +305,7 @@ function isListedName(name: string, entry: FolderAccess): boolean {
 /** Shows the system's folder dialog for a folder of a module. */
 export interface FolderPicker {
   /** Where things are on this PC, looked up when a call needs them. */
-  places(): FolderPlaces;
+  places(): FolderPlaces | Promise<FolderPlaces>;
   /** The system's folder dialog, starting at `start`; the folder picked, or undefined when it was closed. */
   pick(start: string | undefined, entry: FolderAccess): Promise<string | undefined>;
   /** Tells the user a folder they picked can't be used (a drive, their own folder, another program's, Tavora's data). */
@@ -288,42 +314,61 @@ export interface FolderPicker {
 
 /** The manifest's own place of an entry, links resolved, when it is a folder now; else undefined. */
 async function realDefault(entry: FolderAccess, places: FolderPlaces): Promise<string | undefined> {
-  const real = await realpath(defaultFolder(entry, places)).catch(() => undefined);
+  const folder = await defaultFolder(entry, places);
+  const real = folder ? await realpath(folder).catch(() => undefined) : undefined;
   return real && (await stat(real).catch(() => null))?.isDirectory() ? real : undefined;
+}
+
+/** Where the folder dialog starts when an entry's own folder isn't there: its root, or Steam's userdata. */
+function rootFolder(entry: FolderAccess, places: FolderPlaces): string | undefined {
+  const { root } = splitFolderPath(entry.path)!;
+  return root === STEAM_CLOUD_ROOT ? (steamUserdata(places) ?? undefined) : places.roots[root];
 }
 
 /**
  * Asks the user for an entry's folder: the real folder they picked, or null when they closed the dialog or picked one
  * the entry may not read (which they are told). An entry in AppData\Local or Roaming takes only the folder the manifest
  * names, or one of the same name elsewhere. Where the manifest's is a link, the folder really there may have another
- * name, but not in Local or Roaming: there it would be another program's.
+ * name, but not in Local or Roaming: there it would be another program's. An entry in Steam's cloud saves takes only its
+ * game's folder in one of the accounts (isRefusedFor).
  */
 async function pickFolder(entry: FolderAccess, start: string | undefined, picker: FolderPicker): Promise<string | null> {
   const picked = await picker.pick(start, entry);
   if (!picked) return null;
   const real = await realpath(picked).catch(() => null);
   if (!real || !(await stat(real).catch(() => null))?.isDirectory()) return null;
-  const places = picker.places();
+  const places = await picker.places();
   const named = async () => {
     if (path.basename(real).toLowerCase() === splitFolderPath(entry.path)!.names.at(-1)!.toLowerCase()) return true;
     return !confirmedPlaces(places).some((place) => isInsideOrSame(real, place)) && same(real) === same((await realDefault(entry, places)) ?? "");
   };
-  if (isRefusedFor(entry, real, places) || (await isBrowserProfile(real)) || (isConfirmedFolder(entry) && !(await named()))) {
+  if (isRefusedFor(entry, real, places) || (await isBrowserProfile(real)) || (isAppDataRoot(splitFolderPath(entry.path)?.root) && !(await named()))) {
     picker.refused();
     return null;
   }
   return real;
 }
 
+/** The folders the user confirmed, by manifest path. Null: there was none to confirm, so any chosen before is forgotten. */
+export type ConfirmedFolders = ReadonlyMap<string, string | null>;
+
 /**
- * Before a grant is saved, asks the user to confirm each folder in AppData\Local or Roaming among `entries`, starting
- * at the one the manifest names: the folders chosen, by manifest path, or null when one wasn't. Asks nothing for others.
+ * Before a grant is saved, asks the user to confirm each folder in AppData\Local, Roaming or Steam's cloud saves among
+ * `entries`, starting at the one the manifest names: the folders chosen, or null when one wasn't. Asks nothing for
+ * others. When no Steam account has the game's folder (or there is no Steam), there is nothing the user could choose, so
+ * the dialog doesn't open: the rest can still be granted, and nothing is read there until the user chooses the folder
+ * (findFolder, folders.choose).
  */
-export async function confirmFolders(entries: readonly FolderAccess[], picker: FolderPicker): Promise<ReadonlyMap<string, string> | null> {
-  const folders = new Map<string, string>();
+export async function confirmFolders(entries: readonly FolderAccess[], picker: FolderPicker): Promise<ConfirmedFolders | null> {
+  const folders = new Map<string, string | null>();
   for (const entry of entries.filter(isConfirmedFolder)) {
-    const places = picker.places();
-    const real = await pickFolder(entry, (await realDefault(entry, places)) ?? places.roots[splitFolderPath(entry.path)!.root], picker);
+    const places = await picker.places();
+    const start = await realDefault(entry, places);
+    if (!start && splitFolderPath(entry.path)?.root === STEAM_CLOUD_ROOT) {
+      folders.set(entry.path, null);
+      continue;
+    }
+    const real = await pickFolder(entry, start ?? rootFolder(entry, places), picker);
     if (!real) return null;
     folders.set(entry.path, real);
   }
@@ -332,12 +377,14 @@ export async function confirmFolders(entries: readonly FolderAccess[], picker: F
 
 /**
  * What a module may do with a file: read it, see its name, or nothing. `parts` is its path inside the granted folder.
- * Nothing in a folder that starts with a dot (`.git/config`), by name or by extension; isRefusedFolder keeps the granted
- * folder itself out of one. A name in `files` comes before the extension, so it can be read whatever `names` says.
+ * Nothing in a folder that starts with a dot (`.git/config`) and no name that often holds a secret (`.env.local`), by
+ * name or by extension; isRefusedFolder keeps the granted folder itself out of a dot-folder. A name in `files` comes
+ * before the extension, so it can be read whatever `names` says.
  */
 export function kindOf(parts: readonly string[], entry: FolderAccess): "read" | "name" | null {
   if (hasDotFolder(parts.slice(0, -1))) return null;
   const name = parts.at(-1) ?? "";
+  if (isSecretFileName(name)) return null;
   if (isListedName(name, entry)) return "read";
   const extension = path.extname(name).slice(1).toLowerCase();
   if (!extension) return null;
@@ -658,14 +705,14 @@ export function folderHost(options: FolderHostOptions): FolderHost {
     return entry;
   };
   const base = async (entry: FolderAccess) => {
-    const found = await findFolder(entry, options.chosen, options.places());
+    const found = await findFolder(entry, options.chosen, await options.places());
     if (!found) throw new HostError("BAD_REQUEST", "Can't find this folder. Show Tavora where it is.");
     return found;
   };
   return {
     state: async (folder) => {
       const entry = granted(folder);
-      return folderState(entry, entry ? await findFolder(entry, options.chosen, options.places()) : null);
+      return folderState(entry, entry ? await findFolder(entry, options.chosen, await options.places()) : null);
     },
     list: async (folder) => {
       const entry = need(folder);
@@ -695,7 +742,7 @@ export function folderHost(options: FolderHostOptions): FolderHost {
     },
     watch: async (folder, notify) => {
       const entry = need(folder);
-      const found = await findFolder(entry, options.chosen, options.places());
+      const found = await findFolder(entry, options.chosen, await options.places());
       if (!found) return null;
       const watcher = new FolderWatch(entry.path, found, entry, (change) => {
         // A grant taken back, or a folder moved elsewhere, ends the watch at its next change.
@@ -706,11 +753,11 @@ export function folderHost(options: FolderHostOptions): FolderHost {
     },
     choose: async (folder) => {
       const entry = need(folder);
-      const places = options.places();
+      const places = await options.places();
       const found = (await findFolder(entry, options.chosen, places)) ?? (isConfirmedFolder(entry) ? await realDefault(entry, places) : undefined);
       // A grant taken back while the dialog was open takes nothing.
       const pick = async (start: string | undefined) => ((picked) => (granted(entry.path) ? picked : undefined))(await options.pick(start, entry));
-      const real = await pickFolder(entry, found ?? places.roots[splitFolderPath(entry.path)!.root], { ...options, pick });
+      const real = await pickFolder(entry, found ?? rootFolder(entry, places), { ...options, pick });
       if (!real) return false;
       await options.chosen.set(entry.path, real);
       return true;

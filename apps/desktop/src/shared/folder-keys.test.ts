@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { folderView } from "./folder-keys";
+import { folderPlace, folderView } from "./folder-keys";
 
 describe("folderView", () => {
   it("lists readable types and names-only types", () => {
@@ -30,7 +30,15 @@ describe("folderView", () => {
   it("says which folders the user confirms", () => {
     expect(folderView("AppData/Roaming/StardewValley|xml|")).toMatchObject({ root: "AppData/Roaming", names: ["StardewValley"], confirmed: true });
     expect(folderView("AppData/Local/Pal/Saved|sav|")).toMatchObject({ root: "AppData/Local", names: ["Pal", "Saved"], confirmed: true });
+    expect(folderView("Steam cloud/892970/worlds|fwl|")).toMatchObject({ root: "Steam cloud", names: ["892970", "worlds"], confirmed: true, steamAppId: 892970 });
+    expect(folderView("Documents/892970|sav|")?.steamAppId).toBeNull();
     for (const key of ["AppData/LocalLow/A/B|sav|", "Documents/Game|sav|", "Saved Games/Game|sav|"]) expect(folderView(key)?.confirmed, key).toBe(false);
+  });
+
+  it("names where the folder dialog finds a Steam cloud folder, never the account", () => {
+    expect(folderPlace("Steam cloud/892970")).toBe("Steam/userdata/…/892970/remote");
+    expect(folderPlace("Steam cloud/892970/worlds/a")).toBe("Steam/userdata/…/892970/remote/worlds/a");
+    for (const path of ["Documents/Steam cloud/1", "AppData/Roaming/Game"]) expect(folderPlace(path)).toBe(path);
   });
 
   it("splits a two-part root such as AppData/LocalLow from the folders below it", () => {

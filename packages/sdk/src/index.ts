@@ -529,7 +529,8 @@ export interface TavoraSDK {
    * joined by `/`; the module never learns where the folder is. Only the files the manifest lists show: extensions in
    * `read`, and names and patterns in `files`, can be read, extensions in `names` only listed. Needs capability `folders` and
    * Tavora 0.23.113 or newer: check `sdk.supports("folders.list")`, `sdk.supports("folders.files")` for
-   * `files` and `sdk.supports("folders.appdata")` for folders in AppData/Local and AppData/Roaming.
+   * `files`, `sdk.supports("folders.appdata")` for folders in AppData/Local and AppData/Roaming and
+   * `sdk.supports("folders.steamCloud")` for Steam's cloud saves (`"Steam cloud/892970"`).
    */
   folders: {
     /** Whether the folder can be read now: `missing` when it isn't where the manifest says (offer folders.choose). */

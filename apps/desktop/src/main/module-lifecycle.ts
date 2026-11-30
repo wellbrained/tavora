@@ -7,6 +7,7 @@ import path from "node:path";
 import { folderKey, isConfirmedFolder, LOCAL_OWNER, OFFICIAL_OWNER, parseFolderKey, type Connector, type FolderAccess } from "@tavora/module-schema";
 import type { CatalogClient } from "./catalog-client";
 import { CatalogUpdater, asksNothing, type CatalogInstalled } from "./catalog-updates";
+import type { ConfirmedFolders } from "./folder-access";
 import { asksWithGame, type GrantStore } from "./grants";
 import { checkZipData, dropOldCopies, forgetOwner, installZip, installZipData, type InstallOptions, type Installed } from "./installer";
 import { LibraryError } from "./library";
@@ -72,12 +73,12 @@ export interface ModuleLifecycleOptions {
   /** What a module is granted changed (granted, taken back, or removed with the module); things that run on a grant look again. */
   grantsChanged?(): void;
   /**
-   * Asks the user to confirm each folder in AppData\Local or Roaming in the system's folder dialog (folder-access.ts
-   * confirmFolders): the folders chosen, by manifest path, or null when one wasn't.
+   * Asks the user to confirm each folder that needs it (isConfirmedFolder) in the system's folder dialog
+   * (folder-access.ts confirmFolders): the folders chosen, or null when one wasn't.
    */
-  confirmFolders(module: InstalledModule, folders: readonly FolderAccess[]): Promise<ReadonlyMap<string, string> | null>;
+  confirmFolders(module: InstalledModule, folders: readonly FolderAccess[]): Promise<ConfirmedFolders | null>;
   /** Keeps the folders the user confirmed for this owner's module. */
-  keepFolders(module: InstalledModule, folders: ReadonlyMap<string, string>): Promise<void>;
+  keepFolders(module: InstalledModule, folders: ConfirmedFolders): Promise<void>;
   /** Moves a module's folder to the recycle bin. */
   trash(dir: string): Promise<void>;
   /**
@@ -166,8 +167,8 @@ export class ModuleLifecycle {
    * The user said yes to an update that asks for more (exactly the version they were shown): it is
    * checked and installed by every installer rule again, what it asked for is granted, and its panels
    * reload with the new version. The install already started them; only a new grant starts them again,
-   * so they connect with it. Folders it asks for in AppData\Local or Roaming are confirmed first: without that nothing
-   * is installed or granted, and the answer is null.
+   * so they connect with it. Folders it asks for that need it (isConfirmedFolder) are confirmed first: without that
+   * nothing is installed or granted, and the answer is null.
    */
   applyUpdate(moduleId: string, version: string): Promise<string | null> {
     const going = this.applying.get(moduleId);
@@ -235,8 +236,8 @@ export class ModuleLifecycle {
    * copy installed now is that owner's, so a copy that took the id meanwhile (a development folder) gets nothing, and the
    * answer is as for a module that went. Only hosts the module asks for are granted (grants.ts), so a module updated
    * while the dialog was open gets nothing it did not show. Open panels of the module start again, so they connect with
-   * the new grant. Folders in AppData\Local or Roaming are confirmed in the folder dialog first: without that nothing at
-   * all is granted, and the answer is false.
+   * the new grant. Folders that need it (isConfirmedFolder) are confirmed in the folder dialog first: without that
+   * nothing at all is granted, and the answer is false.
    */
   async grant(module: ShownModule, network: string[], connectors: Connector[], folders: string[] = [], withGame = false): Promise<boolean> {
     const asked = (this.shownCopy(module).manifest.permissions.folders ?? []).map(folderKey);
@@ -253,7 +254,7 @@ export class ModuleLifecycle {
   }
 
   /** Has the user confirm the folders among these grant keys that need it (confirmFolders); asks nothing when none does. */
-  private async confirm(module: InstalledModule, keys: readonly string[]): Promise<ReadonlyMap<string, string> | null> {
+  private async confirm(module: InstalledModule, keys: readonly string[]): Promise<ConfirmedFolders | null> {
     const entries = keys.map(parseFolderKey).filter((entry): entry is FolderAccess => entry !== null && isConfirmedFolder(entry));
     return entries.length > 0 ? this.options.confirmFolders(module, entries) : new Map();
   }

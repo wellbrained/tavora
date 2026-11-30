@@ -141,6 +141,7 @@ import { unpackedPath } from "./unpacked";
 import { findInstalledGames, type InstalledGame } from "./launcher-games";
 import { GamesSeen } from "./games-seen";
 import { gameKey } from "./installed-list";
+import { remembered } from "./steam-cloud";
 import { findSteamDir, isSteamAppId, loadAppInfo } from "./steam-icons";
 import { CLOSE_CAP_MS, documentsFolder, exportsFolder, ModuleView, picturesFolder, REVEAL_CAP_MS } from "./module-view";
 import { HostError } from "./errors";
@@ -3450,7 +3451,7 @@ export class Host {
   /** The system's folder dialog for a module's folders; `confirm`: to confirm one it is about to be granted. */
   private folderPicker(module: InstalledModule, confirm = false): FolderPicker {
     return {
-      places: () => this.folderPlaces(),
+      places: async () => ({ ...this.folderPlaces(), steam: await this.steamFolder() }),
       pick: (start, entry) => this.fileDialogs.pickFolder(this.shown(module.manifest).name, entry.path, start, confirm),
       refused: () => {
         this.notice = translate(this.language, "folders.refused");
@@ -3459,12 +3460,15 @@ export class Host {
     };
   }
 
+  /** Steam's folder on this PC for folder calls, asked again after five minutes at most. Only Windows has the cloud root. */
+  private readonly steamFolder = remembered(async () => (process.platform === "win32" ? findSteamDir() : null), 5 * 60_000);
+
   /**
    * Where Documents, Saved Games and AppData's three folders are on this PC, and the folders no module may read from
    * (folder-access.ts). Looked up when a folder call needs them, so a PC whose known folders the system can't say still
    * opens every panel.
    */
-  private folderPlaces(): FolderPlaces {
+  private folderPlaces(): Omit<FolderPlaces, "steam"> {
     const at = (name: Parameters<typeof app.getPath>[0]): string | null => {
       try {
         return app.getPath(name);
