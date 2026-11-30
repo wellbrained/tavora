@@ -2,7 +2,7 @@ import { glob, readFile } from "node:fs/promises";
 import { Ajv } from "ajv";
 import { describe, expect, it } from "vitest";
 import schema from "../schema/tavora.module.schema.json" with { type: "json" };
-import { allowsPersonalWorkspaces, BLOCKED_LOCAL_PORTS, catalogListingProblem, MAX_VERSION_DIGITS, MAX_LISTED_GAMES, MAX_LISTED_VERSION, folderAccessProblem, folderKey, isFolderFileName, isFolderName, isFolderPath, isTavoraOwnFolder, isWindowsDeviceName, isLocalLowGameFolder, isLocalPort, LAST_TAVORA_WITHOUT_FOLDER_FILES, LAST_TAVORA_WITHOUT_LOCAL_PORTS, LAST_TAVORA_WITHOUT_LOCALLOW_FOLDERS, parseFolderKey, splitFolderPath, localPortOf, CHANGELOG_LIMITS, connectorsAtAdd, continuingPanelType, firstKeyOf, isOfficialSigner, manifestFiles, validateChangelog, isGameId, isModuleId, isOwnerId, isReleaseVersion, LAST_TAVORA_WITHOUT_GAME_OVERLAYS, LAST_TAVORA_WITHOUT_BOARD_NAMES, LAST_TAVORA_WITHOUT_LEADERBOARDS, LAST_TAVORA_WITHOUT_MODULE_IN_GAME, LAST_TAVORA_WITHOUT_PANEL_LAYOUT, LAST_TAVORA_WITHOUT_PERSONAL_WORKSPACES, LAST_TAVORA_WITHOUT_TRANSLATIONS, LAST_TAVORA_WITHOUT_WIDE_LAYOUT, LAST_TAVORA_WITHOUT_WITH_GAME_PANELS, needsNewerTavora, panelTypes, withGamePanelType, translateManifest, validateManifest, type ModuleManifest } from "./index";
+import { allowsPersonalWorkspaces, APPDATA_REFUSED_FOLDERS, folderFileMatches, isAppDataGameFolder, isConfirmedFolder, isFolderFilePattern, LAST_TAVORA_WITHOUT_APPDATA_FOLDERS, LOCALLOW_REFUSED_FOLDERS, BLOCKED_LOCAL_PORTS, catalogListingProblem, MAX_VERSION_DIGITS, MAX_LISTED_GAMES, MAX_LISTED_VERSION, folderAccessProblem, folderKey, isFolderFileName, isFolderName, isFolderPath, isTavoraOwnFolder, isWindowsDeviceName, isLocalLowGameFolder, isLocalPort, LAST_TAVORA_WITHOUT_FOLDER_FILES, LAST_TAVORA_WITHOUT_LOCAL_PORTS, LAST_TAVORA_WITHOUT_LOCALLOW_FOLDERS, parseFolderKey, splitFolderPath, localPortOf, CHANGELOG_LIMITS, connectorsAtAdd, continuingPanelType, firstKeyOf, isOfficialSigner, manifestFiles, validateChangelog, isGameId, isModuleId, isOwnerId, isReleaseVersion, LAST_TAVORA_WITHOUT_GAME_OVERLAYS, LAST_TAVORA_WITHOUT_BOARD_NAMES, LAST_TAVORA_WITHOUT_LEADERBOARDS, LAST_TAVORA_WITHOUT_MODULE_IN_GAME, LAST_TAVORA_WITHOUT_PANEL_LAYOUT, LAST_TAVORA_WITHOUT_PERSONAL_WORKSPACES, LAST_TAVORA_WITHOUT_TRANSLATIONS, LAST_TAVORA_WITHOUT_WIDE_LAYOUT, LAST_TAVORA_WITHOUT_WITH_GAME_PANELS, needsNewerTavora, panelTypes, withGamePanelType, translateManifest, validateManifest, type ModuleManifest } from "./index";
 
 const valid = {
   id: "community.example.campaign-companion",
@@ -101,7 +101,8 @@ describe("validateManifest", () => {
   it("splits a folder path at its root, which may have two parts, and keeps AppData/LocalLow to a game's folder", () => {
     expect(splitFolderPath("AppData/LocalLow/SadSocket/9Kings")).toEqual({ root: "AppData/LocalLow", names: ["SadSocket", "9Kings"] });
     expect(splitFolderPath("Saved Games/Game")).toEqual({ root: "Saved Games", names: ["Game"] });
-    expect(splitFolderPath("AppData/Local/X")).toBeNull();
+    expect(splitFolderPath("AppData/Local/X")).toEqual({ root: "AppData/Local", names: ["X"] });
+    expect(splitFolderPath("AppData/LocalX/Y")).toBeNull();
     expect(splitFolderPath("AppData/LocalLow")).toBeNull();
     expect(isLocalLowGameFolder(["SadSocket", "9Kings"])).toBe(true);
     expect(isLocalLowGameFolder(["SadSocket"])).toBe(false);
@@ -149,13 +150,65 @@ describe("validateManifest", () => {
   it("says what is wrong with file names, also the same name in another case", () => {
     const problem = (files: unknown) => folderAccessProblem({ path: "Documents/Game", files });
     expect(problem(["map", "Map"])).toBe("files lists a name twice (case doesn't count)");
-    expect(problem([])).toBe("files must list 1 to 16 file names");
+    expect(problem([])).toBe("files must list 1 to 16 file names or patterns");
+    for (const bad of ["a**", "a*b*c*", "a*.sav"]) expect(problem([bad]), bad).toMatch(/^a pattern in files takes 1 to 2 \*/);
     expect(problem(["a/b"])).toMatch(/^files must list exact file names/);
     expect(problem(["map", "id.pem"])).toMatch(/^files can't name a file starting with a dot, shortcuts or key files \(lnk, url, pem, key, p12, pfx, ppk\), SSH host keys, or cookies, /);
     expect(problem(["map", "Login Data"])).toMatch(/^files can't name/);
-    expect(folderAccessProblem({ path: "Documents/Game" })).toBe("must list extensions in read or names, or file names in files");
+    expect(folderAccessProblem({ path: "Documents/Game" })).toBe("must list extensions in read or names, or file names or patterns in files");
     expect(isFolderFileName("cacheMinimapMask")).toBe(true);
     expect(isFolderFileName(undefined)).toBe(false);
+  });
+
+  it("takes a game's folder in AppData/Local and AppData/Roaming only from a minTavora that knows them, never another program's", () => {
+    expect(LAST_TAVORA_WITHOUT_APPDATA_FOLDERS).toBe("1.0.0");
+    for (const root of ["AppData/Local", "AppData/Roaming"]) {
+      const game = { ...valid, permissions: { network: [], folders: [{ path: `${root}/Game`, read: ["sav"] }] } };
+      expect(validateManifest({ ...game, minTavora: "1.0.1" }).ok).toBe(true);
+      expect(validateManifest({ ...game, minTavora: "1.0.0" })).toEqual({
+        ok: false,
+        errors: ["AppData/Local and AppData/Roaming in permissions.folders need a minTavora newer than 1.0.0, because older Tavoras refuse them"],
+      });
+      expect(folderAccessProblem({ path: `${root}/discord`, read: ["json"] })).toBe(`path below ${root} must name the game's own folder, such as ${root}/Game, never discord, which belongs to Windows or another program`);
+      expect(parseFolderKey(`${root}/Game|sav|`)).toEqual({ path: `${root}/Game`, read: ["sav"] });
+      expect(parseFolderKey(`${root}/Slack|json|`)).toBeNull();
+      expect(isConfirmedFolder({ path: `${root}/Game` })).toBe(true);
+    }
+    for (const path of ["Documents/Game", "Saved Games/Game", "AppData/LocalLow/Studio/Game", "AppData/LocalX/Game"]) expect(isConfirmedFolder({ path }), path).toBe(false);
+    expect(isAppDataGameFolder([""])).toBe(false);
+    expect(isAppDataGameFolder([])).toBe(false);
+    for (const name of [...LOCALLOW_REFUSED_FOLDERS, "Packages", "Programs", "BraveSoftware", "Opera Software", "Vivaldi", "Chromium", "Comms", "Discord", "Slack", "Code", "Spotify", "Steam", "EpicGamesLauncher", "Battle.net", "Ubisoft Game Launcher", "Electron", "npm", "1Password", "Bitwarden", "Keybase", "Signal", "Telegram Desktop", "WhatsApp", "D3DSCache", "CrashDumps"]) {
+      expect(isAppDataGameFolder([name, "Game"]), name).toBe(false);
+    }
+  });
+
+  it("matches a pattern only with names without an extension, in any case, and never a secret's", () => {
+    const matches = (item: string, ...names: string[]) => names.filter((name) => folderFileMatches(item, name));
+    expect(matches("cacheMinimap*", "cacheMinimapMask", "CACHEMINIMAPmeta", "cacheMinimap", "cacheMinima", "xcacheMinimapMask", "cacheMinimapMask.old", "cacheMinimap.")).toEqual(["cacheMinimapMask", "CACHEMINIMAPmeta", "cacheMinimap"]);
+    expect(matches("*", "Farm_123456789", "H\u00f6hle 1", "a", "a.sav", ".hidden", "", " a", "a ", "a/b", "a\\b", "CON", "a:b")).toEqual(["Farm_123456789", "H\u00f6hle 1", "a"]);
+    expect(matches("a*b*c", "abc", "aXbYc", "AbbC", "ac", "abX", "aXc", "acb")).toEqual(["abc", "aXbYc", "AbbC"]);
+    // The parts never share characters.
+    expect(matches("ab*ba", "aba", "abba", "abXba")).toEqual(["abba", "abXba"]);
+    expect(matches("a*ab*b", "aabb", "aab", "ab")).toEqual(["aabb"]);
+    expect(matches("*_old", "Farm_old", "_old", "old")).toEqual(["Farm_old", "_old"]);
+    expect(matches("mas*k", "mas\u212a", "mask")).toEqual(["mask"]);
+    for (const secret of ["Cookies", "cookies-journal", "Login Data", "Web Data", "Local State", "Current Session", "Last Tabs", "credentials", "_netrc", "id_rsa", "ID_ED25519", "ssh_host_rsa_key"]) {
+      expect(matches("*", secret), secret).toEqual([]);
+      expect(matches(`${secret.slice(0, 3)}*`, secret), secret).toEqual([]);
+      expect(matches(secret, secret), secret).toEqual([]);
+    }
+    // Names stay exact, with or without an extension; what isn't a name or pattern matches nothing.
+    expect(matches("player.log", "Player.LOG", "player", "player.log2")).toEqual(["Player.LOG"]);
+    for (const bad of ["**", "a/*", "../x", "*.sav"]) expect(matches(bad, "a", "x", "../x", "a.sav", bad), bad).toEqual([]);
+    expect(isFolderFilePattern("map")).toBe(false);
+  });
+
+  it("asks again for a new pattern, which is part of the key", () => {
+    const entry = { path: "AppData/Roaming/StardewValley", files: ["Farm_*", "*"] };
+    expect(folderKey(entry)).toBe("AppData/Roaming/StardewValley|||*,Farm_*");
+    expect(parseFolderKey(folderKey(entry))).toEqual({ path: entry.path, files: ["*", "Farm_*"] });
+    expect(folderKey({ ...entry, files: ["Farm_*"] })).not.toBe(folderKey(entry));
+    for (const key of ["Documents/Game|||**", "Documents/Game|||*.sav", "Documents/Game|||a*b*c*"]) expect(parseFolderKey(key), key).toBeNull();
   });
 
   it("asks again for a new file name, and keeps the keys of entries without any", () => {
@@ -614,8 +667,8 @@ const cases: [string, unknown, boolean][] = [
   ["a whole company in AppData/LocalLow", { ...valid, minTavora: "0.24.44", permissions: { network: [], folders: [{ path: "AppData/LocalLow/SadSocket", read: ["json"] }] } }, false],
   ["AppData/LocalLow itself", { ...valid, minTavora: "0.24.44", permissions: { network: [], folders: [{ path: "AppData/LocalLow", read: ["json"] }] } }, false],
   ["AppData/LocalLow with a slash only", { ...valid, minTavora: "0.24.44", permissions: { network: [], folders: [{ path: "AppData/LocalLow/", read: ["json"] }] } }, false],
-  ["a folder in AppData/Local", { ...valid, minTavora: "0.24.44", permissions: { network: [], folders: [{ path: "AppData/Local/SadSocket/9Kings", read: ["json"] }] } }, false],
-  ["a folder in AppData/Roaming", { ...valid, minTavora: "0.24.44", permissions: { network: [], folders: [{ path: "AppData/Roaming/SadSocket/9Kings", read: ["json"] }] } }, false],
+  ["a folder in AppData/Local", { ...valid, minTavora: "0.24.44", permissions: { network: [], folders: [{ path: "AppData/Local/Temp/9Kings", read: ["json"] }] } }, false],
+  ["a folder in AppData/Roaming", { ...valid, minTavora: "0.24.44", permissions: { network: [], folders: [{ path: "AppData/Roaming/Mozilla/9Kings", read: ["json"] }] } }, false],
   ["AppData/LocalLow in lowercase", { ...valid, minTavora: "0.24.44", permissions: { network: [], folders: [{ path: "appdata/locallow/SadSocket/9Kings", read: ["json"] }] } }, false],
   ["AppData/Locallow", { ...valid, minTavora: "0.24.44", permissions: { network: [], folders: [{ path: "AppData/Locallow/SadSocket/9Kings", read: ["json"] }] } }, false],
   ["Microsoft in AppData/LocalLow", { ...valid, minTavora: "0.24.44", permissions: { network: [], folders: [{ path: "AppData/LocalLow/Microsoft/X", read: ["json"] }] } }, false],
@@ -647,11 +700,39 @@ const cases: [string, unknown, boolean][] = [
   ["a file name listed twice", { ...valid, minTavora: "1.0.1", permissions: { network: [], folders: [{ path: "Documents/Game", files: ["map", "map"] }] } }, false],
   ["file names that are no list", { ...valid, minTavora: "1.0.1", permissions: { network: [], folders: [{ path: "Documents/Game", files: "map" }] } }, false],
   ["a file name that is no text", { ...valid, minTavora: "1.0.1", permissions: { network: [], folders: [{ path: "Documents/Game", files: [1] }] } }, false],
-  ...["", ".", "..", "map.", "map ", " map", "a/b", "a\\b", "../map", "C:map", "map:stream", "map*", "map?", "a|b", "a,b", "mäp", "map\n", "map\u0000", "map\u212a", "CON", "nul.dat", "com1", "Lpt0 .x", "id.pem", "id.KEY", ".pem", "a.b.ppk", "cert.p12", "cert.Pfx", "Game.lnk", "Game.URL", "Cookies", "COOKIES", "cookies-journal", "Login Data", "login data for account-WAL", "Web Data", "Local State", "Extension Cookies-shm", "id_rsa", "ID_ED25519", "id_ecdsa_sk", ".cache", ".env", ".git-credentials", ".netrc", ".npmrc", ".a", "_netrc", "_NETRC", "credentials", "Credentials", "Account Web Data", "account web data-journal", "Safe Browsing Cookies", "Current Session", "ssh_host_rsa_key", "SSH_HOST_ED25519_KEY", "ssh_host_rsa_key.pub", "ssh_host_ecdsa_key.PUB", "ssh_host_key"].map((name): [string, unknown, boolean] => [
+  ...["", ".", "..", "map.", "map ", " map", "a/b", "a\\b", "../map", "C:map", "map:stream", "map?", "a|b", "a,b", "mäp", "map\n", "map\u0000", "map\u212a", "CON", "nul.dat", "com1", "Lpt0 .x", "id.pem", "id.KEY", ".pem", "a.b.ppk", "cert.p12", "cert.Pfx", "Game.lnk", "Game.URL", "Cookies", "COOKIES", "cookies-journal", "Login Data", "login data for account-WAL", "Web Data", "Local State", "Extension Cookies-shm", "id_rsa", "ID_ED25519", "id_ecdsa_sk", ".cache", ".env", ".git-credentials", ".netrc", ".npmrc", ".a", "_netrc", "_NETRC", "credentials", "Credentials", "Account Web Data", "account web data-journal", "Safe Browsing Cookies", "Current Session", "ssh_host_rsa_key", "SSH_HOST_ED25519_KEY", "ssh_host_rsa_key.pub", "ssh_host_ecdsa_key.PUB", "ssh_host_key"].map((name): [string, unknown, boolean] => [
     `the file name ${JSON.stringify(name)}`,
     { ...valid, minTavora: "1.0.1", permissions: { network: [], folders: [{ path: "Documents/Game", files: [name] }] } },
     false,
   ]),
+  ["a game's folder in AppData/Local", { ...valid, minTavora: "1.0.1", permissions: { network: [], folders: [{ path: "AppData/Local/Pal", read: ["sav"] }] } }, true],
+  ["a game's folder in AppData/Roaming", { ...valid, minTavora: "1.0.1", permissions: { network: [], folders: [{ path: "AppData/Roaming/StardewValley", files: ["*"] }] } }, true],
+  ["a folder six deep in AppData/Roaming", { ...valid, minTavora: "1.0.1", permissions: { network: [], folders: [{ path: "AppData/Roaming/a/b/c/d/e/f", read: ["sav"] }] } }, true],
+  ["a folder seven deep in AppData/Local", { ...valid, minTavora: "1.0.1", permissions: { network: [], folders: [{ path: "AppData/Local/a/b/c/d/e/f/g", read: ["sav"] }] } }, false],
+  ["AppData/Local itself", { ...valid, minTavora: "1.0.1", permissions: { network: [], folders: [{ path: "AppData/Local", read: ["sav"] }] } }, false],
+  ["AppData/Roaming with a slash only", { ...valid, minTavora: "1.0.1", permissions: { network: [], folders: [{ path: "AppData/Roaming/", read: ["sav"] }] } }, false],
+  ["AppData itself", { ...valid, minTavora: "1.0.1", permissions: { network: [], folders: [{ path: "AppData/Other/Game", read: ["sav"] }] } }, false],
+  ["AppData/Roaming in lowercase", { ...valid, minTavora: "1.0.1", permissions: { network: [], folders: [{ path: "appdata/roaming/Game", read: ["sav"] }] } }, false],
+  ["AppData/Roaming going up", { ...valid, minTavora: "1.0.1", permissions: { network: [], folders: [{ path: "AppData/Roaming/../Local/Game", read: ["sav"] }] } }, false],
+  ["a dot-folder in AppData/Roaming", { ...valid, minTavora: "1.0.1", permissions: { network: [], folders: [{ path: "AppData/Roaming/.minecraft", read: ["dat"] }] } }, false],
+  ["a folder that only starts like a refused one", { ...valid, minTavora: "1.0.1", permissions: { network: [], folders: [{ path: "AppData/Local/Steamworld", read: ["sav"] }, { path: "AppData/Roaming/Codename", read: ["sav"] }, { path: "AppData/Roaming/Game/Discord", read: ["sav"] }] } }, true],
+  ["a pattern", { ...valid, minTavora: "1.0.1", permissions: { network: [], folders: [{ path: "Documents/Game", files: ["cacheMinimap*"] }] } }, true],
+  ["patterns of every kind next to names", { ...valid, minTavora: "1.0.1", permissions: { network: [], folders: [{ path: "Documents/Game", files: ["*", "Farm_*", "*_old", "a*b*c", "*mid*", "x -*", "map.dat", "map"] }] } }, true],
+  ["the same pattern in one case twice", { ...valid, minTavora: "1.0.1", permissions: { network: [], folders: [{ path: "Documents/Game", files: ["map*", "map*"] }] } }, false],
+  ["a pattern of 64 characters", { ...valid, minTavora: "1.0.1", permissions: { network: [], folders: [{ path: "Documents/Game", files: [`${"m".repeat(63)}*`] }] } }, true],
+  ["a pattern of 65 characters", { ...valid, minTavora: "1.0.1", permissions: { network: [], folders: [{ path: "Documents/Game", files: [`${"m".repeat(64)}*`] }] } }, false],
+  ...["**", "a**", "a*b*c*", "***", "*.sav", "a.*", ".*", "a/*", "a\\*", "* ", " *", "mäp*", "a?*", "a|*", "a,*", "*\n", "*\u212a"].map((name): [string, unknown, boolean] => [
+    `the pattern ${JSON.stringify(name)}`,
+    { ...valid, minTavora: "1.0.1", permissions: { network: [], folders: [{ path: "Documents/Game", files: [name] }] } },
+    false,
+  ]),
+  ...["AppData/Local", "AppData/Roaming"].flatMap((root) =>
+    APPDATA_REFUSED_FOLDERS.flatMap((name) => [name, name.toUpperCase()]).map((name): [string, unknown, boolean] => [
+      `${root}/${name}`,
+      { ...valid, minTavora: "1.0.1", permissions: { network: [], folders: [{ path: `${root}/${name}/Game`, read: ["json"] }] } },
+      false,
+    ]),
+  ),
   ["AppData/LocalLow going up below the company", { ...valid, minTavora: "0.24.44", permissions: { network: [], folders: [{ path: "AppData/LocalLow/Studio/..", read: ["json"] }] } }, false],
   ["unknown panel field", { ...valid, panels: [{ id: "planner", name: "Planner", title: "x" }] }, false],
 ];

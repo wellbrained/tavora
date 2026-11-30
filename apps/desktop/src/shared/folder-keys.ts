@@ -1,5 +1,5 @@
 // A folder of permissions.folders as the host UI shows it, from its grant key (module-schema folderKey: the path, the
-// extensions it may read, those it may only see by name and, when there are any, the exact names of files it may read,
+// extensions it may read, those it may only see by name and, when there are any, the names and patterns of files it may read,
 // joined by "|"). The main process checks every key it
 // gets; this only splits one for showing.
 
@@ -14,14 +14,14 @@ export const KEY_EXTENSIONS: readonly string[] = ["pem", "key", "p12", "pfx", "p
  * Where a folder may start (module-schema FOLDER_ROOTS). Written out here: the host UI type-checks packages from their
  * builds, which aren't there yet when CI type-checks. A root may have two parts (AppData/LocalLow).
  */
-export const FOLDER_ROOT_NAMES: readonly string[] = ["Documents", "Saved Games", "AppData/LocalLow"];
+export const FOLDER_ROOT_NAMES: readonly string[] = ["Documents", "Saved Games", "AppData/LocalLow", "AppData/Local", "AppData/Roaming"];
 
 export interface FolderView {
   key: string;
   /** The path from the manifest, such as Documents/My Game. */
   path: string;
   /**
-   * The root (Documents, Saved Games or AppData/LocalLow) and the folders below it. An empty root when the path starts
+   * The root (one of FOLDER_ROOT_NAMES) and the folders below it. An empty root when the path starts
    * at none this Tavora knows: then `names` is empty and the UI shows `path` as it is, so a folder is never left out.
    */
   root: string;
@@ -31,6 +31,12 @@ export interface FolderView {
   nameOnly: string[];
   /** Exact names of files it may read too. */
   files: string[];
+  /** Patterns with `*` for files without an extension it may read too; none when `anyFile` is true, which covers them. */
+  patterns: string[];
+  /** Whether it may read every file without an extension (the pattern `*` alone). */
+  anyFile: boolean;
+  /** Whether the user confirms it in the folder dialog (module-schema isConfirmedFolder). */
+  confirmed: boolean;
 }
 
 export function folderView(key: string): FolderView | null {
@@ -40,9 +46,22 @@ export function folderView(key: string): FolderView | null {
   const root = FOLDER_ROOT_NAMES.find((item) => path.startsWith(`${item}/`)) ?? "";
   const names = root ? path.slice(root.length + 1).split("/") : [];
   const list = (text: string) => (text ? text.split(",") : []);
+  const files = list(parts[3] ?? "");
+  const anyFile = files.includes("*");
   const asked = list(parts[1]!);
   const isKey = (extension: string) => KEY_EXTENSIONS.includes(extension);
-  return { key, path, root, names, read: asked.filter((extension) => !isKey(extension)), nameOnly: [...list(parts[2]!), ...asked.filter(isKey)], files: list(parts[3] ?? "") };
+  return {
+    key,
+    path,
+    root,
+    names,
+    read: asked.filter((extension) => !isKey(extension)),
+    nameOnly: [...list(parts[2]!), ...asked.filter(isKey)],
+    files: files.filter((file) => !file.includes("*")),
+    patterns: anyFile ? [] : files.filter((file) => file.includes("*")),
+    anyFile,
+    confirmed: root === "AppData/Local" || root === "AppData/Roaming",
+  };
 }
 
 /** Extensions as the user knows them: ".sav, .txt". */

@@ -527,8 +527,9 @@ export interface TavoraSDK {
    * Folders on this PC the manifest asks to read (`permissions.folders`), such as a game's replays, once the user allowed
    * them. Each call names the folder by its manifest path (`"Documents/My Game"`) and every file by its path inside it,
    * joined by `/`; the module never learns where the folder is. Only the files the manifest lists show: extensions in
-   * `read` and exact names in `files` can be read, extensions in `names` only listed. Needs capability `folders` and
-   * Tavora 0.23.113 or newer: check `sdk.supports("folders.list")`, and `sdk.supports("folders.files")` for `files`.
+   * `read`, and names and patterns in `files`, can be read, extensions in `names` only listed. Needs capability `folders` and
+   * Tavora 0.23.113 or newer: check `sdk.supports("folders.list")`, `sdk.supports("folders.files")` for
+   * `files` and `sdk.supports("folders.appdata")` for folders in AppData/Local and AppData/Roaming.
    */
   folders: {
     /** Whether the folder can be read now: `missing` when it isn't where the manifest says (offer folders.choose). */

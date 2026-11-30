@@ -21,13 +21,25 @@ describe("folderView", () => {
     expect(folderView("Documents/Game|sav||a|b")).toBeNull();
   });
 
+  it("tells names, patterns and every file without a type apart", () => {
+    expect(folderView("Documents/Game|sav||Farm_*,map,map.dat")).toMatchObject({ read: ["sav"], files: ["map", "map.dat"], patterns: ["Farm_*"], anyFile: false });
+    // `*` alone covers the other patterns, but not exact names, which may have an extension.
+    expect(folderView("Documents/Game|||*,Farm_*,map.dat")).toMatchObject({ files: ["map.dat"], patterns: [], anyFile: true });
+  });
+
+  it("says which folders the user confirms", () => {
+    expect(folderView("AppData/Roaming/StardewValley|xml|")).toMatchObject({ root: "AppData/Roaming", names: ["StardewValley"], confirmed: true });
+    expect(folderView("AppData/Local/Pal/Saved|sav|")).toMatchObject({ root: "AppData/Local", names: ["Pal", "Saved"], confirmed: true });
+    for (const key of ["AppData/LocalLow/A/B|sav|", "Documents/Game|sav|", "Saved Games/Game|sav|"]) expect(folderView(key)?.confirmed, key).toBe(false);
+  });
+
   it("splits a two-part root such as AppData/LocalLow from the folders below it", () => {
     const view = folderView("AppData/LocalLow/SadSocket/9Kings|json|");
     expect(view?.root).toBe("AppData/LocalLow");
     expect(view?.names).toEqual(["SadSocket", "9Kings"]);
     expect(folderView("Saved Games/Game/Saves|sav|")?.names).toEqual(["Game", "Saves"]);
     // A root this Tavora doesn't know still shows, as its manifest path.
-    expect(folderView("AppData/Roaming/Discord|json|")).toMatchObject({ path: "AppData/Roaming/Discord", root: "", names: [] });
+    expect(folderView("AppData/Other/Game|json|")).toMatchObject({ path: "AppData/Other/Game", root: "", names: [] });
   });
 
   it("shows no read types when only key files are asked for", () => {

@@ -1,4 +1,4 @@
-import { ChosenFolders, folderHost, type FolderHost, type FolderPlaces } from './folder-access';
+import { ChosenFolders, confirmFolders, folderHost, type FolderHost, type FolderPicker, type FolderPlaces } from './folder-access';
 import { showInBackground, windowLook, type WindowStart } from "./background-window";
 import { randomUUID } from "node:crypto";
 import { appendFileSync, existsSync } from "node:fs";
@@ -827,6 +827,11 @@ export class Host {
         this.gameOverlays.forgetModule(moduleId, owner);
         this.previews.closeModule(moduleId, owner);
         this.tooltips?.forgetModule(moduleId);
+      },
+      confirmFolders: (module, folders) => confirmFolders(folders, this.folderPicker(module, true)),
+      keepFolders: async (module, folders) => {
+        const chosen = this.chosenFolders(module);
+        for (const [folder, place] of folders) await chosen.set(folder, place);
       },
       // Test runs keep the window hidden and have no recycle bin to rely on.
       trash: (dir) => (options.hidden ? rm(dir, { recursive: true, force: true }) : shell.trashItem(dir)),
@@ -2243,7 +2248,10 @@ export class Host {
       "open-legal-page": (action) => this.openLegalPage(action.page),
       "reload-modules": async () => void (await this.modulePanels.reload()),
       "remove-module": (action) => this.lifecycle.remove(action.moduleId),
-      "grant-module": (action) => this.lifecycle.grant({ owner: action.owner, id: action.moduleId }, action.network, action.connectors, action.folders ?? [], action.withGame === true),
+      "grant-module": async (action) =>
+        (await this.lifecycle.grant({ owner: action.owner, id: action.moduleId }, action.network, action.connectors, action.folders ?? [], action.withGame === true))
+          ? { ok: true }
+          : { ok: true, cancelled: true },
       "set-module-with-game": (action) => this.lifecycle.setWithGame({ owner: action.owner, id: action.moduleId }, action.on),
       "choose-module-folder": async (action) => {
         // Only for the owner Settings showed; another owner's copy under the id answers as a module that went.
@@ -2282,7 +2290,7 @@ export class Host {
       "unrate-catalog-module": (action) => this.moduleCatalog.unrate(action.moduleId),
       "reply-catalog-review": (action) => this.moduleCatalog.reply(action.reviewId, action.text),
       "report-catalog-review": (action) => this.moduleCatalog.reportReview(action.reviewId),
-      "apply-module-update": (action) => this.lifecycle.applyUpdate(action.moduleId, action.version),
+      "apply-module-update": async (action) => (await this.lifecycle.applyUpdate(action.moduleId, action.version)) ?? { ok: true, cancelled: true },
       "delete-module-data": (action) => this.moduleLeftovers.delete(action.owner, action.moduleId),
       "move-local-data": (action) => this.moduleLeftovers.moveLocal(action.moduleId),
       "seen-module-notes": (action) => this.notesSeen.seen(action.moduleId),
@@ -3427,20 +3435,32 @@ export class Host {
     const host = folderHost({
       folders: () => current()?.manifest.permissions.folders,
       allowed,
-      chosen: new ChosenFolders(app.getPath("userData"), module.owner, module.manifest.id),
-      places: () => this.folderPlaces(),
-      pick: (start, entry) => this.fileDialogs.pickFolder(this.shown(module.manifest).name, entry.path, start),
-      refused: () => {
-        this.notice = translate(this.language, "folders.refused");
-        this.pushState();
-      },
+      chosen: this.chosenFolders(module),
+      ...this.folderPicker(module),
       scope: `${module.owner}/${module.manifest.id}`,
     });
     return { ...host, granted: () => allowed().size > 0 };
   }
 
+  /** The folders the user chose for this owner's module, kept on this PC. */
+  private chosenFolders(module: InstalledModule): ChosenFolders {
+    return new ChosenFolders(app.getPath("userData"), module.owner, module.manifest.id);
+  }
+
+  /** The system's folder dialog for a module's folders; `confirm`: to confirm one it is about to be granted. */
+  private folderPicker(module: InstalledModule, confirm = false): FolderPicker {
+    return {
+      places: () => this.folderPlaces(),
+      pick: (start, entry) => this.fileDialogs.pickFolder(this.shown(module.manifest).name, entry.path, start, confirm),
+      refused: () => {
+        this.notice = translate(this.language, "folders.refused");
+        this.pushState();
+      },
+    };
+  }
+
   /**
-   * Where Documents, Saved Games and AppData\LocalLow are on this PC, and the folders no module may read from
+   * Where Documents, Saved Games and AppData's three folders are on this PC, and the folders no module may read from
    * (folder-access.ts). Looked up when a folder call needs them, so a PC whose known folders the system can't say still
    * opens every panel.
    */
@@ -3470,8 +3490,15 @@ export class Host {
     };
     const own = [tavora(documentsFolder), tavora(picturesFolder), tavora(exportsFolder), this.files.root(), this.copySync.view().folder];
     return {
-      // LocalLow has no getPath: it is the known folder LocalAppDataLow, which Windows keeps in the user's AppData.
-      roots: { Documents: documents, "Saved Games": path.join(home, "Saved Games"), "AppData/LocalLow": path.join(home, "AppData", "LocalLow") },
+      roots: {
+        Documents: documents,
+        "Saved Games": path.join(home, "Saved Games"),
+        // LocalLow has no getPath: it is the known folder LocalAppDataLow, which Windows keeps in the user's AppData.
+        "AppData/LocalLow": path.join(home, "AppData", "LocalLow"),
+        // Where Windows says they are. Elsewhere these names mean nothing: never that system's own app data.
+        "AppData/Local": (process.platform === "win32" && !testDocuments && env("LOCALAPPDATA")) || path.join(home, "AppData", "Local"),
+        "AppData/Roaming": (process.platform === "win32" && at("appData")) || path.join(home, "AppData", "Roaming"),
+      },
       home,
       userData: app.getPath("userData"),
       known: known.filter((place): place is string => place !== null),

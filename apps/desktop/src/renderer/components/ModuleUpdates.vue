@@ -45,7 +45,7 @@ async function install(id: string): Promise<boolean> {
   return run(id, async () => {
     const result = await act({ type: "apply-module-update", moduleId: id, version: update.version }, { quiet: true });
     if (!result.ok) errors[id] = result.error;
-    return result.ok;
+    return result.ok && !result.cancelled;
   });
 }
 

@@ -1,10 +1,11 @@
 ## 0.4.18
 
-A folder in `permissions.folders` can list exact file names (`files`), for game files without an extension. It comes with the next Tavora (`FOLDER_FILES_TAVORA` in `protocol.ts`; the number is given when it merges), so `MIN_TAVORA` stays (Tavora 0.21.43).
+A folder in `permissions.folders` can list exact file names and patterns with `*` (`files`), for game files without an extension, and can be a game's own folder in `AppData/Local` or `AppData/Roaming`. Both come with the next Tavora (`FOLDER_FILES_TAVORA` in `protocol.ts`; the number is given when it merges), so `MIN_TAVORA` stays (Tavora 0.21.43).
 
 - `folders.list` shows those files with `readable: true`, and `folders.read`, `folders.watch` and `folders.showInFolder` take them like files of a `read` extension. When something with one of these names goes, `folders.watch` asks for a new listing (`rescan`), as it may have been a folder. No call changed.
 - Nothing in a folder that starts with a dot (`.git`) is listed, read, shown or reported anymore, by extension or by name; `folders.read` and `folders.showInFolder` answer PERMISSION_DENIED.
-- `sdk.supports("folders.files")` tells whether the Tavora takes `files`. A manifest with it needs a `minTavora` newer than 1.0.0 (module-schema 0.2.8).
+- A folder in `AppData/Local` or `AppData/Roaming` is there once the user chose it in the folder dialog, which Allow opens; until then `folders.state` says `missing`.
+- `sdk.supports("folders.files")` tells whether the Tavora takes `files`, `sdk.supports("folders.appdata")` (`FOLDER_APPDATA_TAVORA`) whether it takes those folders. A manifest with either needs a `minTavora` newer than 1.0.0 (module-schema 0.2.8).
 
 ## 0.4.17
 

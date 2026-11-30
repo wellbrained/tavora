@@ -140,6 +140,7 @@ async function allow() {
   // The question this answer is for: once it is saved, the dialog may show another one (see close).
   const request = props.request;
   busy.value = true;
+  error.value = null;
   if (request.onRequest) {
     // Only this connector; the module's panels go on running and get it at once.
     await act({ type: "connector-answer", id: request.onRequest.id, allow: true }, { quiet: true }).finally(() => (busy.value = false));
@@ -153,6 +154,8 @@ async function allow() {
       if (props.request === request) error.value = result.error;
       return;
     }
+    // A folder wasn't confirmed in the system's dialog: nothing changed, so the question stays.
+    if (result.cancelled) return;
     if (dialog.value !== request) return;
     if (request.backToUpdates) nextUpdateAsk();
     else closeDialog(request);
@@ -167,6 +170,8 @@ async function allow() {
     if (props.request === request) error.value = result.error;
     return;
   }
+  // A folder wasn't confirmed in the system's dialog: nothing was granted, so the question stays.
+  if (result.cancelled) return;
   // In a panel, the host starts the panels that waited for this answer.
   if (props.inPanel) return;
   close(request);
@@ -254,10 +259,13 @@ async function allow() {
           <span class="font-mono break-all">{{ folderLabel(folder) }}</span>
           <span v-if="folder.read.length" class="text-muted-foreground">{{ t("grant.folderRead", { types: extensionList(folder.read) }) }}</span>
           <span v-if="folder.files.length" class="text-muted-foreground wrap-anywhere">{{ t("grant.folderFiles", { names: folder.files.join(", ") }) }}</span>
+          <span v-if="folder.patterns.length" class="text-muted-foreground wrap-anywhere">{{ t("grant.folderPatterns", { names: folder.patterns.join(", ") }) }}</span>
+          <span v-if="folder.anyFile" class="text-muted-foreground">{{ t("grant.folderAnyFile") }}</span>
           <span v-if="folder.nameOnly.length" class="text-muted-foreground">{{ t("grant.folderNames", { types: extensionList(folder.nameOnly) }) }}</span>
         </li>
       </ul>
       <p class="text-muted-foreground text-sm">{{ t("grant.foldersNote") }}</p>
+      <p v-if="folders.some((folder) => folder.confirmed)" class="text-sm" data-testid="grant-folder-confirm">{{ t("grant.folderConfirm") }}</p>
     </section>
     <section v-if="withGame" class="flex flex-col gap-2" :aria-label="module.gameName ? t('grant.withGame', { game: module.gameName }) : t('grant.withGameAny')" data-testid="grant-with-game">
       <h3 class="flex items-center gap-2 font-medium"><Gamepad2 class="size-4" /> {{ module.gameName ? t("grant.withGame", { game: module.gameName }) : t("grant.withGameAny") }}</h3>

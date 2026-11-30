@@ -932,7 +932,7 @@ export const MAX_READ_ONLY_FILE_BYTES = 50 * 1024 * 1024;
 /**
  * A file in a folder this module may read (permissions.folders): its path inside the folder joined by `/` (such as
  * `Saves/slot 1.sav`), its size in bytes, when it last changed (ms since 1970), and whether the module may read it
- * (an extension of `read` or a name in `files`) or only see it (an extension of `names`).
+ * (an extension of `read`, or a name or pattern in `files`) or only see it (an extension of `names`).
  */
 export interface FolderEntry { path: string; size: number; modifiedAt: number; readable: boolean }
 /** What folders.list found. `truncated`: the folder holds more than one listing may (20,000 files or 5,000 folders). */
@@ -2430,10 +2430,13 @@ export const MENU_DISABLED_REASON_TAVORA = "0.25.68";
  */
 export const TOOLTIP_FORMATTING_TAVORA = "0.25.72";
 /**
- * The first Tavora that takes `files` (exact file names) in a manifest's `permissions.folders`: the one place that number
- * is written for `sdk.supports("folders.files")`. Set it to the version the pull request merges as, right before merging.
+ * The first Tavora that takes `files` (file names and patterns with `*`) in a manifest's `permissions.folders`, and paths
+ * in AppData/Local and AppData/Roaming there: the one place that number is written for `sdk.supports("folders.files")`
+ * and `sdk.supports("folders.appdata")`. Set it to the version the pull request merges as, right before merging.
  */
 export const FOLDER_FILES_TAVORA = "1.0.1";
+/** The first Tavora with AppData/Local and AppData/Roaming in `permissions.folders`: the same one. */
+export const FOLDER_APPDATA_TAVORA = FOLDER_FILES_TAVORA;
 /**
  * The first Tavora that tells a panel whether it is over the game (`panel.isOverGame` and the `panel.overGame` event):
  * the one place that number is written. Set it to the version the pull request merges as, right before merging, then
@@ -2602,10 +2605,11 @@ const SDK_CALLS = { "panel.openDialog": "panel.setDialog", "panel.closeDialog": 
 
 /**
  * Params of an existing call that only a newer Tavora knows. An older one rejects the unknown key (INVALID_PARAMS) for the
- * whole call, so the SDK leaves the key out there. They never raise `MIN_TAVORA`. `folders.files` is a manifest field
- * (`files` in `permissions.folders`), which the SDK never sends.
+ * whole call, so the SDK leaves the key out there. They never raise `MIN_TAVORA`. `folders.files` and
+ * `folders.appdata` are about the manifest's `permissions.folders` (`files`, and paths in AppData/Local and
+ * AppData/Roaming), which the SDK never sends.
  */
-export const FIELD_SINCE = { "ui.tooltip.pinnable": "0.23.91", "ui.tooltip.skin": ITEM_CARD_TAVORA, "ui.tooltip.per": ITEM_CARD_PER_TAVORA, "ui.tooltip.boxBorder": ITEM_CARD_BOX_BORDER_TAVORA, "ui.tooltip.propertyIcon": ITEM_CARD_ICON_TAVORA, "ui.tooltip.anchorBox": TOOLTIP_ANCHOR_BOX_TAVORA, "ui.tooltip.unit": UNIT_CARD_TAVORA, "ui.tooltip.columns": ITEM_CARD_COLUMNS_TAVORA, "ui.tooltip.artTags": ITEM_CARD_ART_TAGS_TAVORA, "ui.showMenu.disabledReason": MENU_DISABLED_REASON_TAVORA, "ui.tooltip.formatting": TOOLTIP_FORMATTING_TAVORA, "folders.files": FOLDER_FILES_TAVORA } as const;
+export const FIELD_SINCE = { "ui.tooltip.pinnable": "0.23.91", "ui.tooltip.skin": ITEM_CARD_TAVORA, "ui.tooltip.per": ITEM_CARD_PER_TAVORA, "ui.tooltip.boxBorder": ITEM_CARD_BOX_BORDER_TAVORA, "ui.tooltip.propertyIcon": ITEM_CARD_ICON_TAVORA, "ui.tooltip.anchorBox": TOOLTIP_ANCHOR_BOX_TAVORA, "ui.tooltip.unit": UNIT_CARD_TAVORA, "ui.tooltip.columns": ITEM_CARD_COLUMNS_TAVORA, "ui.tooltip.artTags": ITEM_CARD_ART_TAGS_TAVORA, "ui.showMenu.disabledReason": MENU_DISABLED_REASON_TAVORA, "ui.tooltip.formatting": TOOLTIP_FORMATTING_TAVORA, "folders.files": FOLDER_FILES_TAVORA, "folders.appdata": FOLDER_APPDATA_TAVORA } as const;
 
 /** A protocol call, a param or manifest field only newer Tavoras know (`ui.tooltip.pinnable`, `folders.files`), or one of the SDK calls named differently on the wire (`panel.openDialog`). */
 export type SupportedCall = CallName | keyof typeof SDK_CALLS | keyof typeof FIELD_SINCE;

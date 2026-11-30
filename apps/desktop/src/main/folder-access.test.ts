@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { FOLDER_ROOTS, folderKey, KEY_EXTENSIONS, type FolderAccess } from "@tavora/module-schema";
 import type { FolderChange } from "@tavora/sdk/protocol";
 import { FOLDER_ROOT_NAMES, KEY_EXTENSIONS as HOST_UI_KEY_EXTENSIONS } from "../shared/folder-keys";
-import { ChosenFolders, findFolder, folderHost, FolderWatch, insidePath, isRefusedFolder, kindOf, listFolder, MAX_FOLDER_LEVELS, readFolderFile, revealTarget, serveFolderFile, type FolderPlaces } from "./folder-access";
+import { ChosenFolders, confirmFolders, findFolder, folderHost, FolderWatch, insidePath, isRefusedFolder, kindOf, listFolder, MAX_FOLDER_LEVELS, readFolderFile, revealTarget, serveFolderFile, type FolderPlaces } from "./folder-access";
 
 const replays: FolderAccess = { path: "Documents/Game", read: ["sc2replay"], names: ["lnk"] };
 
@@ -19,7 +19,7 @@ beforeEach(async () => {
   root = await mkdtemp(path.join(os.tmpdir(), "tavora-folders-"));
   const home = path.join(root, "Users", "me");
   places = {
-    roots: { Documents: path.join(home, "Documents"), "Saved Games": path.join(home, "Saved Games"), "AppData/LocalLow": path.join(home, "AppData", "LocalLow") },
+    roots: { Documents: path.join(home, "Documents"), "Saved Games": path.join(home, "Saved Games"), "AppData/LocalLow": path.join(home, "AppData", "LocalLow"), "AppData/Local": path.join(home, "AppData", "Local"), "AppData/Roaming": path.join(home, "AppData", "Roaming") },
     home,
     userData: path.join(home, "AppData", "Roaming", "Tavora"),
     known: [path.join(home, "Desktop"), path.join(home, "Downloads"), path.join(home, "OneDrive")],
@@ -151,8 +151,6 @@ describe("AppData\\LocalLow", () => {
       expect(isRefusedFolder(lowOf(vendor, "Anything"), places)).toBe(true);
     }
     expect(isRefusedFolder(path.join(places.home, "AppData"), places)).toBe(true);
-    expect(isRefusedFolder(path.join(places.home, "AppData", "Local", "SadSocket", "9Kings"), places)).toBe(true);
-    expect(isRefusedFolder(path.join(places.home, "AppData", "Roaming", "SadSocket", "9Kings"), places)).toBe(true);
     expect(isRefusedFolder(path.join(places.home, "AppData", "LocalLowish", "SadSocket", "9Kings"), places)).toBe(true);
   });
 
@@ -236,6 +234,166 @@ describe("AppData\\LocalLow", () => {
   });
 });
 
+describe("AppData\\Local and AppData\\Roaming", () => {
+  const stardew: FolderAccess = { path: "AppData/Roaming/StardewValley", read: ["xml"], files: ["*"] };
+  const pal: FolderAccess = { path: "AppData/Local/Pal/Saved", read: ["sav"] };
+  const local = (...names: string[]) => path.join(places.roots["AppData/Local"], ...names);
+  const roaming = (...names: string[]) => path.join(places.roots["AppData/Roaming"], ...names);
+  const real = (folder: string) => realpathSync.native(folder);
+  let chosen: ChosenFolders;
+  let refused: ReturnType<typeof vi.fn<() => void>>;
+  let starts: (string | undefined)[];
+
+  beforeEach(async () => {
+    chosen = new ChosenFolders(places.userData, "local", "local.game");
+    refused = vi.fn<() => void>();
+    starts = [];
+    // As in host.ts: the closed places hold Local and Roaming themselves.
+    places.closed = [...places.closed!, places.roots["AppData/Local"], places.roots["AppData/Roaming"]];
+    await mkdir(roaming("StardewValley", "Saves", "Farm_123"), { recursive: true });
+    await writeFile(roaming("StardewValley", "Saves", "Farm_123", "Farm_123"), "save");
+    await writeFile(roaming("StardewValley", "prefs.xml"), "<x/>");
+    await mkdir(local("Pal", "Saved"), { recursive: true });
+    await writeFile(local("Pal", "Saved", "world.sav"), "world");
+  });
+
+  const picker = (...answers: (string | undefined)[]) => ({
+    places: () => places,
+    pick: async (start: string | undefined) => {
+      starts.push(start);
+      return answers.shift();
+    },
+    refused,
+  });
+  const host = (entry: FolderAccess, ...answers: (string | undefined)[]) =>
+    folderHost({ folders: () => [entry], allowed: () => new Set([folderKey(entry)]), chosen, scope: "local/local.game", ...picker(...answers) });
+
+  it("lets a game's own folder be one, and nothing else in AppData", async () => {
+    for (const fine of [local("Pal"), local("Pal", "Saved"), roaming("StardewValley"), roaming("StardewValley", "Saves")]) expect(isRefusedFolder(fine, places), fine).toBe(false);
+    const shut = [
+      path.join(places.home, "AppData"), path.join(places.home, "AppData", "Other", "Game"), local(), roaming(), places.userData, path.join(places.userData, "modules"),
+      roaming("StardewValley", ".git"), roaming(".minecraft"), local(".cache", "Game"),
+      ...["Microsoft", "PACKAGES", "programs", "Temp", "Google", "Discord", "discord", "Steam", "Code", "1Password", "@tavora"].flatMap((name) => [local(name), roaming(name, "Game")]),
+    ];
+    for (const folder of shut) expect(isRefusedFolder(folder, places), folder).toBe(true);
+    // Without knowing the roots, where they are in the user's folder counts.
+    const { roots: _roots, ...bare } = places;
+    expect(isRefusedFolder(roaming("Discord"), bare)).toBe(true);
+    expect(isRefusedFolder(local(), bare)).toBe(true);
+    expect(isRefusedFolder(path.dirname(places.userData), { ...places, userData: roaming("Maker", "Tavora") })).toBe(true);
+    expect(isRefusedFolder(roaming("Maker"), { ...places, userData: roaming("Maker", "Tavora") })).toBe(true);
+  });
+
+  it("keeps a closed place shut that isn't one of them, also an app data folder elsewhere", () => {
+    const elsewhere = path.join(root, "Other", "Roaming");
+    expect(isRefusedFolder(path.join(elsewhere, "Game"), { ...places, closed: [elsewhere] })).toBe(true);
+    // Moved there, with Windows saying so: the same rules as in the usual place.
+    const moved = { ...places, roots: { ...places.roots, "AppData/Roaming": elsewhere }, closed: [elsewhere] };
+    expect(isRefusedFolder(path.join(elsewhere, "Game"), moved)).toBe(false);
+    expect(isRefusedFolder(path.join(elsewhere, "Discord"), moved)).toBe(true);
+    expect(isRefusedFolder(elsewhere, moved)).toBe(true);
+  });
+
+  it("reads nothing until the user chose the folder, also with a grant", async () => {
+    expect(await findFolder(stardew, chosen, places)).toBeNull();
+    const granted = host(stardew);
+    expect(await granted.state(stardew.path)).toEqual({ found: false, reason: "missing" });
+    await expect(granted.list(stardew.path)).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    await expect(granted.read(stardew.path, "prefs.xml")).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    expect(await granted.watch(stardew.path, () => undefined)).toBeNull();
+  });
+
+  it("confirms each one in the folder dialog, opened at the folder the manifest names, and reads exactly that one", async () => {
+    const picks = await confirmFolders([replays, stardew, pal], picker(roaming("StardewValley"), local("Pal", "Saved")));
+    expect([...picks!]).toEqual([[stardew.path, real(roaming("StardewValley"))], [pal.path, real(local("Pal", "Saved"))]]);
+    expect(starts).toEqual([real(roaming("StardewValley")), real(local("Pal", "Saved"))]);
+    expect(refused).not.toHaveBeenCalled();
+    for (const [folder, place] of picks!) await chosen.set(folder, place);
+    const granted = host(stardew);
+    expect((await granted.list(stardew.path)).files.map((file) => file.path).sort()).toEqual(["Saves/Farm_123/Farm_123", "prefs.xml"]);
+    expect((await granted.read(stardew.path, "Saves/Farm_123/Farm_123")).toString()).toBe("save");
+    // Only for this publisher and module.
+    for (const other of [new ChosenFolders(places.userData, "0123456789abcdef0123456789abcdef", "local.game"), new ChosenFolders(places.userData, "local", "local.other")]) {
+      expect(await findFolder(stardew, other, places)).toBeNull();
+    }
+  });
+
+  it("gets nothing when the dialog is closed, without a message, and asks for no further folder", async () => {
+    expect(await confirmFolders([stardew, pal], picker(undefined))).toBeNull();
+    expect(starts).toHaveLength(1);
+    expect(await confirmFolders([stardew, pal], picker(roaming("StardewValley"), undefined))).toBeNull();
+    expect(refused).not.toHaveBeenCalled();
+    expect(await confirmFolders([replays], picker())).toEqual(new Map());
+  });
+
+  it("takes only that folder or one of its name elsewhere, and says when it can't", async () => {
+    const copy = path.join(root, "D", "Games", "stardewvalley");
+    await mkdir(copy, { recursive: true });
+    expect((await confirmFolders([stardew], picker(copy)))?.get(stardew.path)).toBe(real(copy));
+    expect(refused).not.toHaveBeenCalled();
+    await mkdir(roaming("Discord", "StardewValley"), { recursive: true });
+    await mkdir(roaming("OtherGame"), { recursive: true });
+    const wrong = [roaming(), roaming("OtherGame"), roaming("StardewValley", "Saves"), roaming("Discord", "StardewValley"), local("Pal"), game, places.home];
+    for (const pick of wrong) expect(await confirmFolders([stardew], picker(pick)), pick).toBeNull();
+    expect(refused).toHaveBeenCalledTimes(wrong.length);
+    // The module's own folders.choose follows the same rule.
+    expect(await host(stardew, roaming("OtherGame")).choose(stardew.path)).toBe(false);
+    expect(await findFolder(stardew, chosen, places)).toBeNull();
+    expect(await host(stardew, roaming("StardewValley")).choose(stardew.path)).toBe(true);
+    expect(starts.at(-1)).toBe(real(roaming("StardewValley")));
+    expect(await findFolder(stardew, chosen, places)).toBe(real(roaming("StardewValley")));
+  });
+
+  it("opens the dialog at Roaming when the game's folder isn't there", async () => {
+    await rm(roaming("StardewValley"), { recursive: true });
+    expect(await confirmFolders([stardew], picker(undefined))).toBeNull();
+    expect(starts).toEqual([places.roots["AppData/Roaming"]]);
+  });
+
+  it("takes a game's folder that is a link, as the folder really there, but never a link into another program's", async () => {
+    const moved = path.join(root, "D", "Saves");
+    await mkdir(moved, { recursive: true });
+    await rm(roaming("StardewValley"), { recursive: true });
+    await symlink(moved, roaming("StardewValley"), "junction");
+    expect((await confirmFolders([stardew], picker(roaming("StardewValley"))))?.get(stardew.path)).toBe(real(moved));
+    for (const target of [local("Google", "Chrome"), roaming("Discord"), path.join(places.home, ".ssh"), path.join(places.userData, "modules")]) {
+      await mkdir(target, { recursive: true });
+      await rm(roaming("StardewValley"), { recursive: true });
+      await symlink(target, roaming("StardewValley"), "junction");
+      expect(await confirmFolders([stardew], picker(roaming("StardewValley"))), target).toBeNull();
+    }
+    expect(refused).toHaveBeenCalledTimes(4);
+  });
+
+  it("stops reading when a link takes the chosen folder's place, also to another game's folder", async () => {
+    await chosen.set(stardew.path, real(roaming("StardewValley")));
+    expect(await findFolder(stardew, chosen, places)).toBe(real(roaming("StardewValley")));
+    await mkdir(roaming("OtherGame"));
+    await rm(roaming("StardewValley"), { recursive: true });
+    await symlink(roaming("OtherGame"), roaming("StardewValley"), "junction");
+    expect(await findFolder(stardew, chosen, places)).toBeNull();
+  });
+
+  it("stays out of reach for every other entry, by a link, a pick or an earlier choice", async () => {
+    await symlink(roaming("StardewValley"), path.join(places.roots.Documents, "Linked"), "junction");
+    await mkdir(path.join(places.roots["AppData/LocalLow"], "Studio"), { recursive: true });
+    await symlink(local("Pal"), path.join(places.roots["AppData/LocalLow"], "Studio", "Game"), "junction");
+    for (const entry of [{ path: "Documents/Linked", read: ["xml"] }, { path: "AppData/LocalLow/Studio/Game", read: ["sav"] }]) expect(await findFolder(entry, chosen, places), entry.path).toBeNull();
+    expect(await host(replays, roaming("StardewValley")).choose(replays.path)).toBe(false);
+    expect(refused).toHaveBeenCalledOnce();
+    await chosen.set(replays.path, real(roaming("StardewValley")));
+    expect(await findFolder(replays, chosen, places)).toBeNull();
+  });
+
+  it("refuses one that is a browser profile", async () => {
+    await writeFile(roaming("StardewValley", "Local State"), "{}");
+    expect(await confirmFolders([stardew], picker(roaming("StardewValley")))).toBeNull();
+    expect(refused).toHaveBeenCalledOnce();
+    await chosen.set(stardew.path, real(roaming("StardewValley")));
+    expect(await findFolder(stardew, chosen, places)).toBeNull();
+  });
+});
+
 describe("browser profiles", () => {
   const leveldb = ["EBWebView", "Default", "Local Storage", "leveldb"];
   const tokens: FolderAccess = { path: "Documents/Game", read: ["ldb", "log", "json"] };
@@ -311,6 +469,75 @@ describe("browser profiles", () => {
       await new Promise((resolve) => setTimeout(resolve, 600));
       const told = changes.flatMap((change) => [...change.changed.map((file) => file.path), ...change.removed]);
       expect(told.some((item) => item.includes("EBWebView"))).toBe(false);
+    } finally {
+      watcher.close();
+    }
+  });
+});
+
+describe("files by pattern", () => {
+  const valheim: FolderAccess = { path: "Documents/Game", names: ["old"], files: ["cacheMinimap*", "player.log"] };
+  const any: FolderAccess = { path: "Documents/Game", files: ["*"] };
+  const secrets = ["Cookies", "Login Data", "credentials", "_netrc", "id_rsa", "id_ed25519", "ssh_host_rsa_key", ".env", ".netrc"];
+
+  beforeEach(async () => {
+    for (const dir of [["worlds", "Midgard"], [".git"], ["cef"], ["EBWebView"]]) await mkdir(path.join(game, ...dir), { recursive: true });
+    for (const name of ["cacheMinimapBiome", "cacheMinimapHEIGHT", "cacheminimap", "cacheMinimapMask.old", "otherCache"]) await writeFile(path.join(game, "worlds", "Midgard", name), name);
+    for (const file of [".git/config", ".git/cacheMinimapX", "EBWebView/cacheMinimapY", "player.log", "H\u00f6hle", ...secrets.map((name) => `cef/${name}`)]) await writeFile(path.join(game, ...file.split("/")), "x");
+  });
+
+  it("lists and reads what a pattern matches: only files without an extension, at any depth", async () => {
+    const files = (await listFolder(game, valheim)).files.map(({ path, readable }) => `${path} ${readable}`).sort();
+    expect(files).toEqual(["player.log true", "worlds/Midgard/cacheMinimapBiome true", "worlds/Midgard/cacheMinimapHEIGHT true", "worlds/Midgard/cacheMinimapMask.old false", "worlds/Midgard/cacheminimap true"].sort());
+    expect((await readFolderFile(game, valheim, "worlds/Midgard/cacheMinimapBiome", "test")).toString()).toBe("cacheMinimapBiome");
+    expect(await revealTarget(realpathSync.native(game), valheim, "worlds/Midgard/cacheMinimapBiome")).toMatchObject({ kind: "file" });
+    for (const file of ["worlds/Midgard/otherCache", "worlds/Midgard/cacheMinimapMask.old", ".git/cacheMinimapX"]) {
+      await expect(readFolderFile(game, valheim, file, "test"), file).rejects.toMatchObject({ code: "PERMISSION_DENIED" });
+    }
+    await expect(readFolderFile(game, valheim, "EBWebView/cacheMinimapY", "test")).rejects.toMatchObject({ code: "BAD_REQUEST" });
+  });
+
+  it("takes every file without an extension with * alone, but never a secret, a dot file, a dot-folder or a profile", async () => {
+    const files = (await listFolder(game, any)).files.map((file) => file.path).sort();
+    expect(files).toEqual(["H\u00f6hle", "worlds/Midgard/cacheMinimapBiome", "worlds/Midgard/cacheMinimapHEIGHT", "worlds/Midgard/cacheminimap", "worlds/Midgard/otherCache"].sort());
+    for (const file of [".git/config", "player.log", ...secrets.map((name) => `cef/${name}`)]) {
+      await expect(readFolderFile(game, any, file, "test"), file).rejects.toMatchObject({ code: "PERMISSION_DENIED" });
+      await expect(revealTarget(game, any, file), file).rejects.toMatchObject({ code: "PERMISSION_DENIED" });
+    }
+    await expect(readFolderFile(game, any, "worlds/../H\u00f6hle", "test")).rejects.toMatchObject({ code: "INVALID_PARAMS" });
+  });
+
+  it("never leads out through a link, a hard link or a Windows short name", async (context) => {
+    const outside = path.join(root, "outside");
+    await mkdir(outside);
+    await writeFile(path.join(outside, "secretfile"), "outside");
+    await symlink(outside, path.join(game, "Linked"), "junction");
+    expect((await listFolder(game, any)).files.some((file) => file.path.includes("secretfile"))).toBe(false);
+    await expect(readFolderFile(game, any, "Linked/secretfile", "test")).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    // `CREDEN~1` has no dot and is no secret's name, but stands for one.
+    await expect(readFolderFile(game, any, "cef/CREDEN~1", "test")).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    try {
+      await link(path.join(outside, "secretfile"), path.join(game, "hardlinked"));
+    } catch {
+      context.skip("this drive has no hard links");
+    }
+    await expect(readFolderFile(game, any, "hardlinked", "test")).rejects.toMatchObject({ code: "BAD_REQUEST" });
+  });
+
+  it("tells about changes to what it matches, and asks for a new listing when one or a folder goes", { timeout: 20_000 }, async () => {
+    const changes: FolderChange[] = [];
+    const watcher = new FolderWatch("Documents/Game", realpathSync.native(game), any, (change) => changes.push(change));
+    if (!watcher.watching) return;
+    try {
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      for (const file of ["cef/Cookies", "cef/credentials", ".git/config"]) await writeFile(path.join(game, ...file.split("/")), "changed");
+      await writeFile(path.join(game, "worlds", "Midgard", "otherCache"), "changed");
+      await vi.waitFor(() => expect(changes.flatMap((change) => change.changed.map((file) => file.path))).toContain("worlds/Midgard/otherCache"), { timeout: 5000 });
+      expect(JSON.stringify(changes)).not.toMatch(/Cookies|credentials|\.git/);
+      changes.length = 0;
+      await rename(path.join(game, "worlds", "Midgard"), path.join(root, "moved-out"));
+      await vi.waitFor(() => expect(changes.some((change) => change.rescan)).toBe(true), { timeout: 5000 });
+      expect(changes.flatMap((change) => change.removed)).toEqual([]);
     } finally {
       watcher.close();
     }

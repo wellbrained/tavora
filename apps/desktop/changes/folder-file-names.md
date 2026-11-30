@@ -1,5 +1,6 @@
-# Modules can ask for single files
+# Modules can read more games' saves
 
-- A module can now ask to read files with exact names in a game's folder, like a map file without a file type.
-- You see those names before you allow it.
+- Modules can ask for a game's own folder in AppData\Local or AppData\Roaming. You choose that folder yourself to allow it.
+- They can also ask for files without a file type, by name or by part of it. You see what they ask for before you allow it.
 - Modules never see folders that start with a dot, like .git, in a folder you allowed.
+- Sign-ins, keys and other programs' folders stay off limits.

@@ -1,6 +1,7 @@
 // Folders on this PC a module may read (manifest permissions.folders, the decision log of 2026-11-05). The manifest
-// names a folder below Documents, Saved Games or AppData\LocalLow (a game's own folder there, 2026-11-13) and the files
-// it may see, by extension or by exact name; the user grants it like any other permission (grants.ts). The module may
+// names a folder below Documents, Saved Games, AppData\LocalLow (a game's own folder there, 2026-11-13) or AppData\Local
+// and Roaming (a game's own folder the user confirmed in the folder dialog, 2026-11-30) and the files it may see, by
+// extension, exact name or pattern; the user grants it like any other permission (grants.ts). The module may
 // list it (subfolders too), read the files of its `read` extensions and the ones named in `files`, see the files of its
 // `names` extensions by name, and hear about changes, never in a folder that starts with a dot (.git). It never writes,
 // never follows a link out of the folder and never learns where the folder is: it names the folder by its manifest path
@@ -11,7 +12,10 @@
 import { realpathSync, watch, type FSWatcher } from "node:fs";
 import { lstat, readdir, realpath, stat } from "node:fs/promises";
 import path from "node:path";
-import { folderKey, isFolderFileName, isFolderName, isLocalLowGameFolder, isModuleId, isOwnerId, KEY_EXTENSIONS, splitFolderPath, type FolderAccess, type FolderRoot } from "@tavora/module-schema";
+import {
+  folderFileMatches, folderKey, isAppDataGameFolder, isConfirmedFolder, isFolderName, isLocalLowGameFolder, isModuleId, isOwnerId, KEY_EXTENSIONS, splitFolderPath,
+  type FolderAccess, type FolderRoot,
+} from "@tavora/module-schema";
 import type { FolderChange, FolderEntry, FolderListing, FolderState } from "@tavora/sdk/protocol";
 import { readBody } from "./clipboard-http";
 import { HostError } from "./errors";
@@ -83,7 +87,10 @@ export interface FolderPlaces {
   home: string;
   /** Tavora's data folder. */
   userData: string;
-  /** Folders nothing inside may be read from: AppData (Roaming and Local), ProgramData, Windows. */
+  /**
+   * Folders nothing inside may be read from: ProgramData, Windows and AppData's Roaming and Local. Where one of those
+   * two is the place its root stands for, a game's folder in it may be (isRefusedFolder).
+   */
   closed?: string[];
   /**
    * The user's own known folders (Desktop, Downloads, Pictures, OneDrive...): a folder inside one is fine, the folder
@@ -132,6 +139,25 @@ function forms(place: string): string[] {
   return found;
 }
 
+/** Where a root in AppData is: in the user's own folder and where `roots` says, each with its links resolved. */
+function appDataPlaces(root: FolderRoot, full: Partial<Pick<FolderPlaces, "roots">> & Pick<FolderPlaces, "home">): string[] {
+  const given = full.roots?.[root];
+  return [...forms(full.home).map((home) => path.join(home, ...root.split("/"))), ...(given ? [given] : [])].flatMap(forms);
+}
+
+/** Where AppData\Local and AppData\Roaming are, whose folders the user confirms (isConfirmedFolder). */
+function confirmedPlaces(full: Parameters<typeof appDataPlaces>[1]): string[] {
+  return [...appDataPlaces("AppData/Local", full), ...appDataPlaces("AppData/Roaming", full)];
+}
+
+/**
+ * Whether an entry may not read a real folder: isRefusedFolder, or one in AppData\Local or Roaming for an entry that
+ * isn't there itself. So a Documents, Saved Games or LocalLow entry never gets there, by a link or by a pick.
+ */
+function isRefusedFor(entry: FolderAccess, real: string, places: FolderPlaces): boolean {
+  return isRefusedFolder(real, places) || (!isConfirmedFolder(entry) && confirmedPlaces(places).some((place) => isInsideOrSame(real, place)));
+}
+
 /**
  * A folder no module may read, whatever the user picks: a network or device path, a drive, the user's own folder or
  * one holding it, another user's folder, a dot-folder of the user's (.ssh, .aws...), anything in AppData, ProgramData
@@ -141,10 +167,11 @@ function forms(place: string): string[] {
  * (Documents\My Game\.git); the same goes for one outside the known folders. Every place counts as given and with its
  * links resolved.
  *
- * The one way into AppData is a game's folder in AppData\LocalLow, as a manifest could name it (isLocalLowGameFolder):
- * at least a company and a game folder below it, the company not one of the system's or a browser's. Only the folder
- * really there counts, never LocalLow reached through a link: `folder` is a real path, so a junction from LocalLow into
- * Local or Roaming ends up there and is refused like them.
+ * The one way into AppData is a game's folder as a manifest could name it: in LocalLow at least a company and a game
+ * folder (isLocalLowGameFolder), in Local and Roaming at least the game's (isAppDataGameFolder), the first folder never
+ * one of the system's, a browser's or another program's. Only the folder really there counts: `folder` is a real path,
+ * so a junction into another program's folder ends up there and is refused. Whether an entry may go into Local or
+ * Roaming at all is isRefusedFor's to say.
  */
 export function isRefusedFolder(folder: string, full: Partial<FolderPlaces> & Pick<FolderPlaces, "home" | "userData">): boolean {
   const resolved = path.resolve(folder);
@@ -152,10 +179,11 @@ export function isRefusedFolder(folder: string, full: Partial<FolderPlaces> & Pi
   const root = same(path.parse(resolved).root);
   if (root === same(resolved) || root === same(resolved + path.sep)) return true;
   const homes = forms(full.home);
-  // Below LocalLow (also where it really is, when it is a link), only a game's folder.
-  for (const low of homes.flatMap((home) => forms(path.join(home, "AppData", "LocalLow")))) {
-    if (isInsideOrSame(resolved, low) && !isLocalLowGameFolder(path.relative(low, resolved).split(path.sep))) return true;
-  }
+  // Below LocalLow, Local and Roaming (also where they really are, when they are links), only a game's folder.
+  const low = appDataPlaces("AppData/LocalLow", full);
+  const confirmed = confirmedPlaces(full);
+  if (low.some((place) => isInsideOrSame(resolved, place) && !isLocalLowGameFolder(path.relative(place, resolved).split(path.sep)))) return true;
+  if (confirmed.some((place) => isInsideOrSame(resolved, place) && !isAppDataGameFolder(path.relative(place, resolved).split(path.sep)))) return true;
   for (const home of homes) {
     if (isInsideOrSame(home, resolved)) return true;
     // Another user's folder: inside the folder that holds the user's own (such as Users), but not inside the user's own.
@@ -166,9 +194,11 @@ export function isRefusedFolder(folder: string, full: Partial<FolderPlaces> & Pi
       const first = path.relative(home, resolved).split(path.sep)[0] ?? "";
       if (first.startsWith(".")) return true;
     }
-    if (isInsideOrSame(resolved, path.join(home, "AppData")) && !isInsideOrSame(resolved, path.join(home, "AppData", "LocalLow"))) return true;
+    if (isInsideOrSame(resolved, path.join(home, "AppData")) && ![...low, ...confirmed].some((place) => isInsideOrSame(resolved, place))) return true;
   }
-  for (const closed of (full.closed ?? []).flatMap(forms)) if (isInsideOrSame(resolved, closed)) return true;
+  // Local and Roaming themselves are among the closed places; what is in them was checked above.
+  const checked = new Set(confirmed.map((place) => same(path.resolve(place))));
+  for (const closed of (full.closed ?? []).flatMap(forms)) if (!checked.has(same(path.resolve(closed))) && isInsideOrSame(resolved, closed)) return true;
   // A drive as one of Tavora's own folders would shut every folder on it: drives are refused on their own above.
   const own = (full.own ?? []).filter((place) => same(path.parse(path.resolve(place)).root) !== same(path.resolve(place)));
   for (const data of [full.userData, ...own].flatMap(forms)) if (isInsideOrSame(resolved, data) || isInsideOrSame(data, resolved)) return true;
@@ -224,27 +254,76 @@ function chosen(saved: Record<string, unknown> | null): Record<string, string> {
 
 /**
  * The folder a module reads for an entry, links resolved: the one the user chose, else where the manifest says. Null
- * when it isn't there, isn't a folder or is one no module may read.
+ * when it isn't there, isn't a folder or is one the entry may not read. For an entry in AppData\Local or Roaming it is
+ * exactly the folder the user chose: never the manifest's place by itself, nor one a link put in its place since.
  */
 export async function findFolder(entry: FolderAccess, chosen: ChosenFolders, places: FolderPlaces): Promise<string | null> {
-  const place = (await chosen.get(entry.path)) ?? defaultFolder(entry, places);
+  const picked = await chosen.get(entry.path);
+  if (!picked && isConfirmedFolder(entry)) return null;
+  const place = picked ?? defaultFolder(entry, places);
   try {
     const real = await realpath(place);
-    if (!(await stat(real)).isDirectory() || isRefusedFolder(real, places) || (await isBrowserProfile(real))) return null;
+    if (isConfirmedFolder(entry) && same(real) !== same(path.resolve(place))) return null;
+    if (!(await stat(real)).isDirectory() || isRefusedFor(entry, real, places) || (await isBrowserProfile(real))) return null;
     return real;
   } catch {
     return null;
   }
 }
 
-/**
- * Whether `files` lists this name (never a path), in any case. isFolderFileName is asked of the file's own name too: it
- * keeps out what can hold a secret (dot files, shortcuts, key files, a browser's sign-ins, SSH keys), and letters that
- * only turn into A to Z in lowercase (the Kelvin sign).
- */
+/** Whether `files` lists this name (never a path), by name or by pattern; never one that can hold a secret. */
 function isListedName(name: string, entry: FolderAccess): boolean {
-  const lower = name.toLowerCase();
-  return entry.files?.some((file) => file.toLowerCase() === lower) === true && isFolderFileName(name);
+  return entry.files?.some((item) => folderFileMatches(item, name)) === true;
+}
+
+/** Shows the system's folder dialog for a folder of a module. */
+export interface FolderPicker {
+  /** Where things are on this PC, looked up when a call needs them. */
+  places(): FolderPlaces;
+  /** The system's folder dialog, starting at `start`; the folder picked, or undefined when it was closed. */
+  pick(start: string | undefined, entry: FolderAccess): Promise<string | undefined>;
+  /** Tells the user a folder they picked can't be used (a drive, their own folder, another program's, Tavora's data). */
+  refused(): void;
+}
+
+/** The manifest's own place of an entry, links resolved, when it is a folder now; else undefined. */
+async function realDefault(entry: FolderAccess, places: FolderPlaces): Promise<string | undefined> {
+  const real = await realpath(defaultFolder(entry, places)).catch(() => undefined);
+  return real && (await stat(real).catch(() => null))?.isDirectory() ? real : undefined;
+}
+
+/**
+ * Asks the user for an entry's folder: the real folder they picked, or null when they closed the dialog or picked one
+ * the entry may not read (which they are told). An entry in AppData\Local or Roaming takes only the folder the manifest
+ * names, or one of the same name elsewhere.
+ */
+async function pickFolder(entry: FolderAccess, start: string | undefined, picker: FolderPicker): Promise<string | null> {
+  const picked = await picker.pick(start, entry);
+  if (!picked) return null;
+  const real = await realpath(picked).catch(() => null);
+  if (!real || !(await stat(real).catch(() => null))?.isDirectory()) return null;
+  const places = picker.places();
+  const named = async () => path.basename(real).toLowerCase() === splitFolderPath(entry.path)!.names.at(-1)!.toLowerCase() || same(real) === same((await realDefault(entry, places)) ?? "");
+  if (isRefusedFor(entry, real, places) || (await isBrowserProfile(real)) || (isConfirmedFolder(entry) && !(await named()))) {
+    picker.refused();
+    return null;
+  }
+  return real;
+}
+
+/**
+ * Before a grant is saved, asks the user to confirm each folder in AppData\Local or Roaming among `entries`, starting
+ * at the one the manifest names: the folders chosen, by manifest path, or null when one wasn't. Asks nothing for others.
+ */
+export async function confirmFolders(entries: readonly FolderAccess[], picker: FolderPicker): Promise<ReadonlyMap<string, string> | null> {
+  const folders = new Map<string, string>();
+  for (const entry of entries.filter(isConfirmedFolder)) {
+    const places = picker.places();
+    const real = await pickFolder(entry, (await realDefault(entry, places)) ?? places.roots[splitFolderPath(entry.path)!.root], picker);
+    if (!real) return null;
+    folders.set(entry.path, real);
+  }
+  return folders;
 }
 
 /**
@@ -557,18 +636,12 @@ export interface FolderHost {
   choose(folder: unknown): Promise<boolean>;
 }
 
-export interface FolderHostOptions {
+export interface FolderHostOptions extends FolderPicker {
   /** The module's permissions.folders, as installed now. */
   folders(): readonly FolderAccess[] | undefined;
   /** The folderKeys the user granted and the module still asks for (grants.ts), asked on every call. */
   allowed(): ReadonlySet<string>;
   chosen: ChosenFolders;
-  /** Where things are on this PC, looked up when a call needs them. */
-  places(): FolderPlaces;
-  /** The system's folder dialog, starting at `start`; the folder picked, or undefined when it was closed. */
-  pick(start: string | undefined, entry: FolderAccess): Promise<string | undefined>;
-  /** Tells the user a folder they picked can't be used (a drive, their own folder, AppData, Tavora's data). */
-  refused(): void;
   /** Names the module, for the read limit. */
   scope: string;
 }
@@ -629,15 +702,12 @@ export function folderHost(options: FolderHostOptions): FolderHost {
     },
     choose: async (folder) => {
       const entry = need(folder);
-      const start = (await findFolder(entry, options.chosen, options.places())) ?? options.places().roots[splitFolderPath(entry.path)!.root];
-      const picked = await options.pick(start, entry);
-      if (!picked || !granted(entry.path)) return false;
-      const real = await realpath(picked).catch(() => null);
-      if (!real || !(await stat(real).catch(() => null))?.isDirectory()) return false;
-      if (isRefusedFolder(real, options.places()) || (await isBrowserProfile(real))) {
-        options.refused();
-        return false;
-      }
+      const places = options.places();
+      const found = (await findFolder(entry, options.chosen, places)) ?? (isConfirmedFolder(entry) ? await realDefault(entry, places) : undefined);
+      // A grant taken back while the dialog was open takes nothing.
+      const pick = async (start: string | undefined) => ((picked) => (granted(entry.path) ? picked : undefined))(await options.pick(start, entry));
+      const real = await pickFolder(entry, found ?? places.roots[splitFolderPath(entry.path)!.root], { ...options, pick });
+      if (!real) return false;
       await options.chosen.set(entry.path, real);
       return true;
     },

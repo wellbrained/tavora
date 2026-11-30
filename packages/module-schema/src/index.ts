@@ -638,9 +638,12 @@ export function isNetworkEntry(value: unknown): value is string {
  * may only be names). Extensions are lowercase, without the dot. Needs the user's grant and a `minTavora` newer than
  * LAST_TAVORA_WITHOUT_FOLDERS.
  *
- * `files` lists exact file names (isFolderFileName) it may list and read too, for files without an extension, such as
- * `cacheMinimapMask`: at any depth inside the folder, in any case, as Windows compares names. An entry needs at least
- * one of the three lists. `files` needs a `minTavora` newer than LAST_TAVORA_WITHOUT_FOLDER_FILES.
+ * `files` lists files it may list and read too, for files without an extension, by exact name (`cacheMinimapMask`,
+ * isFolderFileName) or by a pattern with `*` (`cacheMinimap*`, isFolderFilePattern), at any depth inside the folder and
+ * in any case, as Windows compares names (folderFileMatches). A pattern only matches files without an extension; `*`
+ * alone is all of them. An entry needs at least one of the three lists. `files` needs a `minTavora` newer than
+ * LAST_TAVORA_WITHOUT_FOLDER_FILES, a path in AppData/Local or AppData/Roaming one newer than
+ * LAST_TAVORA_WITHOUT_APPDATA_FOLDERS.
  *
  * Whatever the lists say, nothing in a folder that starts with a dot (`.git`) shows, and `path` can't go through one.
  */
@@ -652,12 +655,13 @@ export interface FolderAccess {
 }
 
 /**
- * Where a folder in permissions.folders may start: the user's Documents and Saved Games folders, and AppData\LocalLow,
- * where most Unity games keep their settings and saves (`AppData/LocalLow/<company>/<game>`, at least LOCALLOW_MIN_DEPTH
- * folders below it). Never the rest of AppData (Local and Roaming), which holds other programs' sign-ins, and never the
- * user's folder itself or a drive.
+ * Where a folder in permissions.folders may start: the user's Documents and Saved Games folders, AppData\LocalLow, where
+ * most Unity games keep their settings and saves (`AppData/LocalLow/<company>/<game>`, at least LOCALLOW_MIN_DEPTH
+ * folders below it), and AppData\Local and AppData\Roaming (`AppData/Roaming/<game>`, at least APPDATA_MIN_DEPTH). Those
+ * two hold other programs' sign-ins too, so the folders of APPDATA_REFUSED_FOLDERS are never allowed there, and the user
+ * confirms each folder in the system's folder dialog (isConfirmedFolder). Never the user's folder itself or a drive.
  */
-export const FOLDER_ROOTS = ["Documents", "Saved Games", "AppData/LocalLow"] as const;
+export const FOLDER_ROOTS = ["Documents", "Saved Games", "AppData/LocalLow", "AppData/Local", "AppData/Roaming"] as const;
 export type FolderRoot = (typeof FOLDER_ROOTS)[number];
 /** How many folders a path below AppData/LocalLow names at least: the company and the game, never a whole company. */
 export const LOCALLOW_MIN_DEPTH = 2;
@@ -667,11 +671,36 @@ export const LOCALLOW_MIN_DEPTH = 2;
  * regard to case.
  */
 export const LOCALLOW_REFUSED_FOLDERS: readonly string[] = ["microsoft", "sun", "oracle", "adobe", "google", "mozilla", "intel", "nvidia", "amd", "apple", "apple computer", "temp", "webviewdata"];
+/** How many folders a path below AppData/Local or AppData/Roaming names at least: the game's own. */
+export const APPDATA_MIN_DEPTH = 1;
+/**
+ * Folders right below AppData\Local and AppData\Roaming that no module may read, whatever its manifest says: the ones
+ * of LOCALLOW_REFUSED_FOLDERS and other programs' that keep sign-ins, keys or messages. A list can't name every such
+ * program, so the user also confirms each folder there. Lowercase; compared without regard to case.
+ */
+export const APPDATA_REFUSED_FOLDERS: readonly string[] = [
+  ...LOCALLOW_REFUSED_FOLDERS,
+  // Windows and installers
+  "packages", "programs", "comms", "d3dscache", "crashdumps",
+  // Tavora's own data and updates
+  "tavora", "@tavora", "@tavoradesktop-updater", "tavora-updater",
+  // browsers and mail
+  "bravesoftware", "opera software", "vivaldi", "chromium", "electron", "librewolf", "waterfox", "thunderbird", "yandex",
+  // chat
+  "discord", "discordcanary", "discordptb", "slack", "signal", "telegram desktop", "whatsapp", "zoom", "element", "keybase",
+  // passwords, keys and wallets
+  "1password", "bitwarden", "keepass", "keepassxc", "lastpass", "dashlane", "gnupg", "bitcoin", "ethereum", "electrum", "exodus", "ledger live",
+  // developer and transfer tools
+  "code", "code - insiders", "vscodium", "cursor", "jetbrains", "npm", "npm-cache", "nuget", "pip", "composer", "github cli", "gcloud", "docker", "docker desktop", "postman", "subversion", "filezilla", "winscp", "teamviewer", "anydesk",
+  // launchers, music and streaming
+  "steam", "epicgameslauncher", "battle.net", "ubisoft game launcher", "riot games", "electronic arts", "spotify", "obs-studio",
+];
 /** Most folders one module may ask for, most extensions per list, and most folders below the root a path may name. */
 export const MAX_FOLDERS = 4;
 export const MAX_FOLDER_EXTENSIONS = 16;
-/** Most exact file names one folder entry may list (`files`). */
+/** Most names and patterns one folder entry may list (`files`), and most `*` in one pattern. */
 export const MAX_FOLDER_FILE_NAMES = 16;
+export const MAX_FOLDER_FILE_WILDCARDS = 2;
 export const MAX_FOLDER_DEPTH = 6;
 /** Extensions a module may only see by name: a shortcut's content holds where things are on the PC. */
 export const NAME_ONLY_EXTENSIONS: readonly string[] = ["lnk", "url"];
@@ -712,12 +741,13 @@ export function isFolderName(value: string, max = 64): boolean {
  * name that starts with a dot (`.env`, `.git-credentials`). Lowercase; compared without regard to case.
  */
 export const SECRET_FILE_NAMES: readonly string[] = [
-  "cookies", "extension cookies", "safe browsing cookies", "login data", "login data for account", "web data", "account web data", "local state", "current session",
+  "cookies", "extension cookies", "safe browsing cookies", "login data", "login data for account", "web data", "account web data", "local state", "current session", "current tabs", "last session", "last tabs",
   "credentials", "_netrc", "id_rsa", "id_dsa", "id_ecdsa", "id_ecdsa_sk", "id_ed25519", "id_ed25519_sk",
 ];
 /** An SSH host key, such as `ssh_host_rsa_key` or `ssh_host_key`, and its public half. */
 const SSH_HOST_KEY = /^ssh_host_(?:.+_)?key(?:\.pub)?$/;
 const FOLDER_FILE_NAME = /^[A-Za-z0-9 _.-]{1,64}$/;
+const FOLDER_FILE_PATTERN = /^(?! )[A-Za-z0-9 _*-]{1,64}(?<! )$/;
 
 /** Whether a name may not be in `files`: one starting with a dot, a shortcut, a key file or one of SECRET_FILE_NAMES. */
 function isNeverNamed(name: string): boolean {
@@ -738,6 +768,34 @@ export function isFolderFileName(value: unknown): value is string {
 }
 
 /**
+ * A pattern a folder entry's `files` may list: like isFolderFileName, with one or two `*` (MAX_FOLDER_FILE_WILDCARDS),
+ * not next to each other, each for any run of characters (also none). It has no dot, as it only matches files without an
+ * extension. What it may not match (a secret's name) is up to folderFileMatches.
+ */
+export function isFolderFilePattern(value: unknown): value is string {
+  if (typeof value !== "string" || !FOLDER_FILE_PATTERN.test(value)) return false;
+  const stars = value.split("*").length - 1;
+  return stars >= 1 && stars <= MAX_FOLDER_FILE_WILDCARDS && !value.includes("**");
+}
+
+/** Lowercase A to Z only, so no other letter (the Kelvin sign) turns into one of them. */
+const asciiLower = (text: string) => text.replace(/[A-Z]+/g, (letters) => letters.toLowerCase());
+
+/**
+ * Whether an entry of `files` matches a file's own name (never a path), in any case. A pattern only matches a name
+ * without a dot. Never a name that could hold a secret (isFolderFileName says which), whatever the entry says.
+ */
+export function folderFileMatches(item: string, name: string): boolean {
+  if (!isFolderFilePattern(item)) return isFolderFileName(name) && asciiLower(item) === asciiLower(name);
+  if (name.includes(".") || !isFolderName(name, 255) || isNeverNamed(name)) return false;
+  const lower = asciiLower(name);
+  const parts = asciiLower(item).split("*");
+  const [first, last] = [parts[0]!, parts.at(-1)!];
+  if (lower.length < first.length + last.length || !lower.startsWith(first) || !lower.endsWith(last)) return false;
+  return parts.length < 3 || lower.slice(first.length, lower.length - last.length).includes(parts[1]!);
+}
+
+/**
  * A `permissions.folders` path split into its root of FOLDER_ROOTS (matched exactly, case too) and the folder names
  * below it, or null when it starts at none of them. Only splits; isFolderPath checks the names.
  */
@@ -755,8 +813,26 @@ export function isLocalLowGameFolder(names: readonly string[]): boolean {
 }
 
 /**
+ * Whether the folders below AppData\Local or AppData\Roaming may be a module's: at least APPDATA_MIN_DEPTH of them, and
+ * the first not one of APPDATA_REFUSED_FOLDERS (in any case).
+ */
+export function isAppDataGameFolder(names: readonly string[]): boolean {
+  return names.length >= APPDATA_MIN_DEPTH && names[0] !== "" && !APPDATA_REFUSED_FOLDERS.includes(names[0]!.toLowerCase());
+}
+
+/**
+ * Whether the user confirms this folder in the system's folder dialog before it is granted: one in AppData\Local or
+ * AppData\Roaming. Tavora then reads exactly the folder chosen there, never the manifest's place by itself.
+ */
+export function isConfirmedFolder(entry: Pick<FolderAccess, "path">): boolean {
+  const root = splitFolderPath(entry.path)?.root;
+  return root === "AppData/Local" || root === "AppData/Roaming";
+}
+
+/**
  * A `permissions.folders` path: a root of FOLDER_ROOTS, then 1 to MAX_FOLDER_DEPTH folder names, joined by `/`. Below
- * AppData/LocalLow, at least LOCALLOW_MIN_DEPTH names, the first not one of LOCALLOW_REFUSED_FOLDERS. No name starts with
+ * AppData/LocalLow, at least LOCALLOW_MIN_DEPTH names, the first not one of LOCALLOW_REFUSED_FOLDERS; below AppData/Local
+ * and AppData/Roaming, at least APPDATA_MIN_DEPTH, the first not one of APPDATA_REFUSED_FOLDERS. No name starts with
  * a dot (`.git`, `.config`): such folders hold other programs' settings and sign-ins.
  */
 export function isFolderPath(value: unknown): value is string {
@@ -765,6 +841,7 @@ export function isFolderPath(value: unknown): value is string {
   if (!split) return false;
   const { root, names } = split;
   if (root === "AppData/LocalLow" && !isLocalLowGameFolder(names)) return false;
+  if (isConfirmedFolder({ path: value }) && !isAppDataGameFolder(names)) return false;
   return names.length >= 1 && names.length <= MAX_FOLDER_DEPTH && names.every((name) => isFolderName(name) && !name.startsWith("."));
 }
 
@@ -790,10 +867,13 @@ export function folderAccessProblem(value: unknown): string | null {
 /** What a folder entry must look like, without the rules the host also enforces on every folder (Tavora's own, key files). */
 function folderShapeProblem(value: unknown): string | null {
   if (!isRecord(value) || Object.keys(value).some((key) => key !== "path" && key !== "read" && key !== "names" && key !== "files")) return "must be { path, read, names, files }";
-  // A path that is fine but for the company and game rule of AppData/LocalLow says so; any other fault gets the general message.
+  // A path that is fine but for its AppData rule or a dot-folder says so; any other fault gets the general message.
   const low = typeof value.path === "string" && value.path.length <= 400 ? splitFolderPath(value.path) : null;
   if (low?.root === "AppData/LocalLow" && low.names.length <= MAX_FOLDER_DEPTH && low.names.every((name) => isFolderName(name)) && !isLocalLowGameFolder(low.names)) {
     return `path below AppData/LocalLow must name the company and the game folder, such as AppData/LocalLow/Company/Game, and not ${LOCALLOW_REFUSED_FOLDERS.join(", ")}`;
+  }
+  if (low && isConfirmedFolder({ path: value.path as string }) && low.names.every((name) => isFolderName(name)) && !isAppDataGameFolder(low.names)) {
+    return `path below ${low.root} must name the game's own folder, such as ${low.root}/Game, never ${low.names[0]}, which belongs to Windows or another program`;
   }
   if (low?.names.some((name) => isFolderName(name) && name.startsWith("."))) return "path can't go through a folder that starts with a dot, such as .git";
   if (!isFolderPath(value.path)) return `path must start at ${FOLDER_ROOTS.join(", ")} and name folders below it with /, such as Documents/My Game`;
@@ -807,18 +887,21 @@ function folderShapeProblem(value: unknown): string | null {
   }
   const { files } = value;
   if (files !== undefined) {
-    if (!Array.isArray(files) || files.length === 0 || files.length > MAX_FOLDER_FILE_NAMES) return `files must list 1 to ${MAX_FOLDER_FILE_NAMES} file names`;
+    if (!Array.isArray(files) || files.length === 0 || files.length > MAX_FOLDER_FILE_NAMES) return `files must list 1 to ${MAX_FOLDER_FILE_NAMES} file names or patterns`;
     if (files.some((item) => typeof item === "string" && isNeverNamed(item))) {
       return `files can't name a file starting with a dot, shortcuts or key files (${[...NAME_ONLY_EXTENSIONS, ...KEY_EXTENSIONS].join(", ")}), SSH host keys, or ${SECRET_FILE_NAMES.join(", ")}`;
     }
-    if (!files.every(isFolderFileName)) {
-      return "files must list exact file names Windows allows, 1 to 64 letters (A to Z), digits, spaces, _, . or - each, without a path";
+    if (files.some((item) => typeof item === "string" && item.includes("*") && !isFolderFilePattern(item))) {
+      return `a pattern in files takes 1 to ${MAX_FOLDER_FILE_WILDCARDS} *, not next to each other, with 1 to 64 letters (A to Z), digits, spaces, _ or - in all; it only matches files without an extension, so it has no dot`;
+    }
+    if (!files.every((item) => isFolderFileName(item) || isFolderFilePattern(item))) {
+      return "files must list exact file names Windows allows, 1 to 64 letters (A to Z), digits, spaces, _, . or - each, without a path, or patterns with *";
     }
     if (new Set(files.map((item) => item.toLowerCase())).size !== files.length) return "files lists a name twice (case doesn't count)";
   }
   const read = (value.read as string[] | undefined) ?? [];
   const names = (value.names as string[] | undefined) ?? [];
-  if (read.length + names.length === 0 && files === undefined) return "must list extensions in read or names, or file names in files";
+  if (read.length + names.length === 0 && files === undefined) return "must list extensions in read or names, or file names or patterns in files";
   if (read.some((item) => names.includes(item))) return "lists an extension in both read and names";
   if (read.some((item) => NAME_ONLY_EXTENSIONS.includes(item))) return `may list ${NAME_ONLY_EXTENSIONS.join(" and ")} only in names`;
   return null;
@@ -830,7 +913,7 @@ export function isFolderAccess(value: unknown): value is FolderAccess {
 
 /**
  * What the user grants for a folder entry: its path and its lists, sorted. A changed path, extension or file name is a
- * new key, so it asks again. The file names are a fourth part only when there are any, so the key of an entry without
+ * new key, so it asks again. The file names and patterns are a fourth part only when there are any, so the key of an entry without
  * them, and every grant made for one, stays as it was.
  */
 export function folderKey(entry: FolderAccess): string {
@@ -883,6 +966,8 @@ export const LAST_TAVORA_WITHOUT_FOLDERS = "0.23.112";
 export const LAST_TAVORA_WITHOUT_LOCALLOW_FOLDERS = "0.24.43";
 /** The last Tavora that refuses `files` in `permissions.folders`; a manifest with it needs a newer `minTavora`. */
 export const LAST_TAVORA_WITHOUT_FOLDER_FILES = "1.0.0";
+/** The last Tavora that refuses AppData/Local and AppData/Roaming in `permissions.folders`: `files` came with the same one. */
+export const LAST_TAVORA_WITHOUT_APPDATA_FOLDERS = LAST_TAVORA_WITHOUT_FOLDER_FILES;
 /** How many rows and columns a `panelLayout` may hold inside each other (the outer one counts), and the most a part's `size` may be. */
 export const MAX_PANEL_LAYOUT_DEPTH = 3;
 export const MAX_PANEL_LAYOUT_SIZE = 10_000;
@@ -1379,6 +1464,12 @@ export function validateManifest(input: unknown): ManifestResult {
           !needsNewerTavora({ minTavora: typeof input.minTavora === "string" ? input.minTavora : "" }, LAST_TAVORA_WITHOUT_FOLDER_FILES)
         ) {
           errors.push(`files in permissions.folders needs a minTavora newer than ${LAST_TAVORA_WITHOUT_FOLDER_FILES}, because older Tavoras refuse it`);
+        } else if (
+          folders.some((entry) => isConfirmedFolder(entry as FolderAccess)) &&
+          !officialId(input) &&
+          !needsNewerTavora({ minTavora: typeof input.minTavora === "string" ? input.minTavora : "" }, LAST_TAVORA_WITHOUT_APPDATA_FOLDERS)
+        ) {
+          errors.push(`AppData/Local and AppData/Roaming in permissions.folders need a minTavora newer than ${LAST_TAVORA_WITHOUT_APPDATA_FOLDERS}, because older Tavoras refuse them`);
         }
       }
     }
