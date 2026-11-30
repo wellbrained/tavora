@@ -1,21 +1,29 @@
 // Folders on this PC a module may read (manifest permissions.folders, the decision log of 2026-11-05). The manifest
-// names a folder below Documents, Saved Games or AppData\LocalLow (a game's own folder there, 2026-11-13) and the file
-// extensions it may see; the user grants it like any other permission (grants.ts). The module may list it (subfolders
-// too), read the files of its `read` extensions, see the files of its `names` extensions by name, and hear about
-// changes. It never writes, never follows a link out of the folder and never learns where the folder is: it names the
-// folder by its manifest path and every file by its path inside it. When the folder is not where the manifest says, the user can show Tavora where it is, in the system's own
-// folder dialog; that choice stays on this PC (outside backups and cloud copies), per publisher and module.
+// names a folder below Documents, Saved Games, AppData\LocalLow (a game's own folder there, 2026-11-13), or AppData\Local
+// and Roaming or Steam's cloud saves (one game's folder, which the user confirms in the folder dialog, 2026-11-30), and
+// the files it may see, by extension, exact name or pattern; the user grants it like any other permission (grants.ts). The module may
+// list it (subfolders too), read the files of its `read` extensions and the ones named in `files`, see the files of its
+// `names` extensions by name, and hear about changes, never in a folder that starts with a dot (.git) and never a file
+// whose name often holds a secret (isSecretFileName). It never writes,
+// never follows a link out of the folder and never learns where the folder is: it names the folder by its manifest path
+// and every file by its path inside it. When the folder is not where the manifest says, the user can show Tavora where
+// it is, in the system's own folder dialog; that choice stays on this PC (outside backups and cloud copies), per
+// publisher and module.
 
 import { realpathSync, watch, type FSWatcher } from "node:fs";
 import { lstat, readdir, realpath, stat } from "node:fs/promises";
 import path from "node:path";
-import { folderKey, isFolderName, isLocalLowGameFolder, isModuleId, isOwnerId, KEY_EXTENSIONS, splitFolderPath, type FolderAccess, type FolderRoot } from "@tavora/module-schema";
+import {
+  folderFileMatches, folderKey, isAppDataGameFolder, isAppDataRoot, isConfirmedFolder, isFolderName, isLocalLowGameFolder, isModuleId, isOwnerId, isSecretFileName,
+  KEY_EXTENSIONS, splitFolderPath, STEAM_CLOUD_ROOT, type FolderAccess, type FolderRoot,
+} from "@tavora/module-schema";
 import type { FolderChange, FolderEntry, FolderListing, FolderState } from "@tavora/sdk/protocol";
 import { readBody } from "./clipboard-http";
 import { HostError } from "./errors";
 import { openChecked } from "./fsutil";
 import { isInside, isInsideOrSame } from "./path-inside";
 import { SAVED_FILES, SavedFile } from "./saved-file";
+import { isSteamCloudPlace, steamCloudPlaces } from "./steam-cloud";
 
 export const FOLDER_ACCESS_DIR = "folder-access";
 /** Most files one listing holds, and most folders below the granted one it goes into. */
@@ -37,6 +45,8 @@ const SHORT_NAME = /^[^.~]{1,6}~[0-9]+(?:\.[^.]{0,3})?$/;
  */
 export const BROWSER_PROFILE_FOLDERS: readonly string[] = ["ebwebview", "local storage", "session storage", "indexeddb", "user data", "network", "cookies"];
 const PROFILE_MARKER = "Local State";
+/** Whether one of these folders starts with a dot (.git, .aws): they hold other programs' settings and sign-ins. */
+const hasDotFolder = (folders: readonly string[]) => folders.some((folder) => folder.startsWith("."));
 const isProfileName = (name: string) => BROWSER_PROFILE_FOLDERS.includes(name.toLowerCase());
 
 /** Whether a folder directly holds PROFILE_MARKER (anything but a folder by that name). */
@@ -71,15 +81,28 @@ async function inBrowserProfile(base: string, folders: readonly string[]): Promi
   return false;
 }
 
+/** A root that is one folder on this PC. Steam's cloud saves have one per account (steam-cloud.ts). */
+type PlaceRoot = Exclude<FolderRoot, typeof STEAM_CLOUD_ROOT>;
+
 /** Where things are on this PC, for finding and checking folders. */
 export interface FolderPlaces {
   /** The folder each root of FOLDER_ROOTS stands for. */
-  roots: Record<FolderRoot, string>;
+  roots: Record<PlaceRoot, string>;
+  /** Steam's folder, when it is on this PC. Its userdata folder is only for entries in Steam's cloud saves. */
+  steam?: string | null;
+  /**
+   * Every Steam folder found since Tavora started (steamFolderFinder), `steam` among them: the userdata of each stays
+   * shut for every other entry, also after a lookup found another one or none.
+   */
+  steamSeen?: readonly string[];
   /** The user's own folder. */
   home: string;
   /** Tavora's data folder. */
   userData: string;
-  /** Folders nothing inside may be read from: AppData (Roaming and Local), ProgramData, Windows. */
+  /**
+   * Folders nothing inside may be read from: ProgramData, Windows and AppData's Roaming and Local. Where one of those
+   * two is the place its root stands for, a game's folder in it may be (isRefusedFolder).
+   */
   closed?: string[];
   /**
    * The user's own known folders (Desktop, Downloads, Pictures, OneDrive...): a folder inside one is fine, the folder
@@ -128,17 +151,58 @@ function forms(place: string): string[] {
   return found;
 }
 
+/** Where a root in AppData is: in the user's own folder and where `roots` says, each with its links resolved. */
+function appDataPlaces(root: PlaceRoot, full: Partial<Pick<FolderPlaces, "roots">> & Pick<FolderPlaces, "home">): string[] {
+  const given = full.roots?.[root];
+  return [...forms(full.home).map((home) => path.join(home, ...root.split("/"))), ...(given ? [given] : [])].flatMap(forms);
+}
+
+/** Where AppData\Local and AppData\Roaming are, whose folders the user confirms (isAppDataRoot). */
+function confirmedPlaces(full: Parameters<typeof appDataPlaces>[1]): string[] {
+  return [...appDataPlaces("AppData/Local", full), ...appDataPlaces("AppData/Roaming", full)];
+}
+
+/** Steam's userdata folder, with its links resolved, when Steam is on this PC. */
+function steamUserdata(places: FolderPlaces): string | null {
+  return places.steam ? forms(path.join(places.steam, "userdata")).at(-1)! : null;
+}
+
+/**
+ * Whether an entry may not read a real folder: isRefusedFolder, one in AppData\Local or Roaming that isn't exactly where
+ * the entry's path says, or one in or holding Steam's userdata, where an entry in Steam's cloud saves gets exactly its
+ * own folder and nothing else. So no other entry ever gets to these places, by a link or by a pick.
+ */
+function isRefusedFor(entry: FolderAccess, real: string, places: FolderPlaces): boolean {
+  if (isRefusedFolder(real, places)) return true;
+  const { root, names } = splitFolderPath(entry.path) ?? { root: undefined, names: [] };
+  if (confirmedPlaces(places).some((place) => isInsideOrSame(real, place))) {
+    const own = root && root !== STEAM_CLOUD_ROOT && isAppDataRoot(root) ? appDataPlaces(root, places) : [];
+    if (!own.some((place) => same(path.join(place, ...names)) === same(real))) return true;
+  }
+  const userdata = steamUserdata(places);
+  if (root === STEAM_CLOUD_ROOT) return !userdata || !isSteamCloudPlace(entry, real, userdata);
+  return allSteamUserdata(places).some((folder) => isInsideOrSame(real, folder) || isInsideOrSame(folder, real));
+}
+
+/** The userdata folder of Steam now and of every Steam folder found before (FolderPlaces.steamSeen), links resolved. */
+function allSteamUserdata(places: FolderPlaces): string[] {
+  return [places.steam, ...(places.steamSeen ?? [])].flatMap((steam) => (steam ? forms(path.join(steam, "userdata")) : []));
+}
+
 /**
  * A folder no module may read, whatever the user picks: a network or device path, a drive, the user's own folder or
  * one holding it, another user's folder, a dot-folder of the user's (.ssh, .aws...), anything in AppData, ProgramData
  * or Windows, Tavora's data folder and its own folders such as Documents\Tavora (anything in them or holding them),
  * and the known folders themselves (Documents, Saved Games, Desktop, Downloads...) or one holding them. A folder inside
- * a known folder, such as Documents\My Game, is fine. Every place counts as given and with its links resolved.
+ * a known folder, such as Documents\My Game, is fine, unless a folder on the way there starts with a dot
+ * (Documents\My Game\.git); the same goes for one outside the known folders. Every place counts as given and with its
+ * links resolved.
  *
- * The one way into AppData is a game's folder in AppData\LocalLow, as a manifest could name it (isLocalLowGameFolder):
- * at least a company and a game folder below it, the company not one of the system's or a browser's. Only the folder
- * really there counts, never LocalLow reached through a link: `folder` is a real path, so a junction from LocalLow into
- * Local or Roaming ends up there and is refused like them.
+ * The one way into AppData is a game's folder as a manifest could name it: in LocalLow at least a company and a game
+ * folder (isLocalLowGameFolder), in Local and Roaming at least the game's (isAppDataGameFolder), the first folder never
+ * one of the system's, a browser's or another program's. Only the folder really there counts: `folder` is a real path,
+ * so a junction into another program's folder ends up there and is refused. Whether an entry may go into Local, Roaming
+ * or Steam's userdata at all is isRefusedFor's to say.
  */
 export function isRefusedFolder(folder: string, full: Partial<FolderPlaces> & Pick<FolderPlaces, "home" | "userData">): boolean {
   const resolved = path.resolve(folder);
@@ -146,10 +210,11 @@ export function isRefusedFolder(folder: string, full: Partial<FolderPlaces> & Pi
   const root = same(path.parse(resolved).root);
   if (root === same(resolved) || root === same(resolved + path.sep)) return true;
   const homes = forms(full.home);
-  // Below LocalLow (also where it really is, when it is a link), only a game's folder.
-  for (const low of homes.flatMap((home) => forms(path.join(home, "AppData", "LocalLow")))) {
-    if (isInsideOrSame(resolved, low) && !isLocalLowGameFolder(path.relative(low, resolved).split(path.sep))) return true;
-  }
+  // Below LocalLow, Local and Roaming (also where they really are, when they are links), only a game's folder.
+  const low = appDataPlaces("AppData/LocalLow", full);
+  const confirmed = confirmedPlaces(full);
+  if (low.some((place) => isInsideOrSame(resolved, place) && !isLocalLowGameFolder(path.relative(place, resolved).split(path.sep)))) return true;
+  if (confirmed.some((place) => isInsideOrSame(resolved, place) && !isAppDataGameFolder(path.relative(place, resolved).split(path.sep)))) return true;
   for (const home of homes) {
     if (isInsideOrSame(home, resolved)) return true;
     // Another user's folder: inside the folder that holds the user's own (such as Users), but not inside the user's own.
@@ -160,20 +225,31 @@ export function isRefusedFolder(folder: string, full: Partial<FolderPlaces> & Pi
       const first = path.relative(home, resolved).split(path.sep)[0] ?? "";
       if (first.startsWith(".")) return true;
     }
-    if (isInsideOrSame(resolved, path.join(home, "AppData")) && !isInsideOrSame(resolved, path.join(home, "AppData", "LocalLow"))) return true;
+    if (isInsideOrSame(resolved, path.join(home, "AppData")) && ![...low, ...confirmed].some((place) => isInsideOrSame(resolved, place))) return true;
   }
-  for (const closed of (full.closed ?? []).flatMap(forms)) if (isInsideOrSame(resolved, closed)) return true;
+  // Local and Roaming themselves are among the closed places; what is in them was checked above.
+  const checked = new Set(confirmed.map((place) => same(path.resolve(place))));
+  for (const closed of (full.closed ?? []).flatMap(forms)) if (!checked.has(same(path.resolve(closed))) && isInsideOrSame(resolved, closed)) return true;
   // A drive as one of Tavora's own folders would shut every folder on it: drives are refused on their own above.
   const own = (full.own ?? []).filter((place) => same(path.parse(path.resolve(place)).root) !== same(path.resolve(place)));
   for (const data of [full.userData, ...own].flatMap(forms)) if (isInsideOrSame(resolved, data) || isInsideOrSame(data, resolved)) return true;
   const known = [...(full.known ?? []), ...Object.values(full.roots ?? {})].flatMap(forms);
+  // Counted below the deepest of the user's own places it is in, so a Documents moved into a dot-folder stays fine.
+  const top = [...homes, ...known].filter((place) => isInsideOrSame(resolved, place)).reduce((a, b) => (b.length > a.length ? b : a), path.parse(resolved).root);
+  if (hasDotFolder(path.relative(top, resolved).split(path.sep))) return true;
   return known.some((place) => isInsideOrSame(place, resolved));
 }
 
-/** Where the manifest says the folder is: its root's folder, then the names below it. */
-export function defaultFolder(entry: FolderAccess, places: Pick<FolderPlaces, "roots">): string {
+/**
+ * Where the manifest says the folder is: its root's folder, then the names below it. In Steam's cloud saves, where each
+ * account has its own, the one of the account that used the game last, or null when there is none.
+ */
+async function defaultFolder(entry: FolderAccess, places: FolderPlaces): Promise<string | null> {
   const { root, names } = splitFolderPath(entry.path)!;
-  return path.join(places.roots[root], ...names);
+  if (root !== STEAM_CLOUD_ROOT) return path.join(places.roots[root], ...names);
+  const userdata = steamUserdata(places);
+  const found = userdata ? await steamCloudPlaces(entry, userdata) : [];
+  return found.find((folder) => !isRefusedFor(entry, folder, places)) ?? null;
 }
 
 /**
@@ -215,21 +291,114 @@ function chosen(saved: Record<string, unknown> | null): Record<string, string> {
 
 /**
  * The folder a module reads for an entry, links resolved: the one the user chose, else where the manifest says. Null
- * when it isn't there, isn't a folder or is one no module may read.
+ * when it isn't there, isn't a folder or is one the entry may not read. For an entry in AppData\Local, Roaming or Steam's
+ * cloud saves it is exactly the folder the user chose: never the manifest's place by itself, nor one a link put in its
+ * place since.
  */
 export async function findFolder(entry: FolderAccess, chosen: ChosenFolders, places: FolderPlaces): Promise<string | null> {
-  const place = (await chosen.get(entry.path)) ?? defaultFolder(entry, places);
+  const picked = await chosen.get(entry.path);
+  if (!picked && isConfirmedFolder(entry)) return null;
   try {
+    const place = picked ?? (await defaultFolder(entry, places));
+    if (!place) return null;
     const real = await realpath(place);
-    if (!(await stat(real)).isDirectory() || isRefusedFolder(real, places) || (await isBrowserProfile(real))) return null;
+    if (isConfirmedFolder(entry) && same(real) !== same(path.resolve(place))) return null;
+    if (!(await stat(real)).isDirectory() || isRefusedFor(entry, real, places) || (await isBrowserProfile(real))) return null;
     return real;
   } catch {
     return null;
   }
 }
 
-/** What a module may do with a file of this name: read it, see its name, or nothing. */
-export function kindOf(name: string, entry: FolderAccess): "read" | "name" | null {
+/** Whether `files` lists this name (never a path), by name or by pattern; never one that can hold a secret. */
+function isListedName(name: string, entry: FolderAccess): boolean {
+  return entry.files?.some((item) => folderFileMatches(item, name)) === true;
+}
+
+/** Shows the system's folder dialog for a folder of a module. */
+export interface FolderPicker {
+  /** Where things are on this PC, looked up when a call needs them. */
+  places(): FolderPlaces | Promise<FolderPlaces>;
+  /** The system's folder dialog, starting at `start`; the folder picked, or undefined when it was closed. */
+  pick(start: string | undefined, entry: FolderAccess): Promise<string | undefined>;
+  /** Tells the user a folder they picked can't be used (a drive, their own folder, another program's, Tavora's data). */
+  refused(): void;
+}
+
+/** The manifest's own place of an entry, links resolved, when it is a folder now; else undefined. */
+async function realDefault(entry: FolderAccess, places: FolderPlaces): Promise<string | undefined> {
+  const folder = await defaultFolder(entry, places);
+  const real = folder ? await realpath(folder).catch(() => undefined) : undefined;
+  return real && (await stat(real).catch(() => null))?.isDirectory() ? real : undefined;
+}
+
+/** Where the folder dialog starts when an entry's own folder isn't there: its root, or Steam's userdata. */
+function rootFolder(entry: FolderAccess, places: FolderPlaces): string | undefined {
+  const { root } = splitFolderPath(entry.path)!;
+  return root === STEAM_CLOUD_ROOT ? (steamUserdata(places) ?? undefined) : places.roots[root];
+}
+
+/**
+ * Asks the user for an entry's folder: the real folder they picked, or null when they closed the dialog or picked one
+ * the entry may not read (which they are told). An entry in AppData\Local or Roaming takes only the folder the manifest
+ * names; when that is a link or behind one, the folder really there, but never another one in Local or Roaming, which
+ * would be another program's (isRefusedFor). An entry in Steam's cloud saves takes only its game's folder in one of the
+ * accounts (isRefusedFor too).
+ */
+async function pickFolder(entry: FolderAccess, start: string | undefined, picker: FolderPicker): Promise<string | null> {
+  const picked = await picker.pick(start, entry);
+  if (!picked) return null;
+  const real = await realpath(picked).catch(() => null);
+  if (!real || !(await stat(real).catch(() => null))?.isDirectory()) return null;
+  const places = await picker.places();
+  const named = async () => same(real) === same((await realDefault(entry, places)) ?? "");
+  if (isRefusedFor(entry, real, places) || (await isBrowserProfile(real)) || (isAppDataRoot(splitFolderPath(entry.path)?.root) && !(await named()))) {
+    picker.refused();
+    return null;
+  }
+  return real;
+}
+
+/** The folders the user confirmed, by manifest path. Null: there was none to confirm, so any chosen before is forgotten. */
+export type ConfirmedFolders = ReadonlyMap<string, string | null>;
+
+/**
+ * Before a grant is saved, asks the user to confirm each folder in AppData\Local, Roaming or Steam's cloud saves among
+ * `entries`, starting at the one the manifest names: the folders chosen, or null when one wasn't. Asks nothing for
+ * others. When the folder isn't there (a game not played yet, no Steam), there is nothing the user could choose, so the
+ * dialog doesn't open: the rest can still be granted, and nothing is read there until the user chooses the folder
+ * (findFolder, folders.choose).
+ */
+export async function confirmFolders(entries: readonly FolderAccess[], picker: FolderPicker): Promise<ConfirmedFolders | null> {
+  const folders = new Map<string, string | null>();
+  for (const entry of entries.filter(isConfirmedFolder)) {
+    const places = await picker.places();
+    const start = await realDefault(entry, places);
+    // A folder there that the entry may never read (a link into another program's folder, one that looks like a
+    // browser profile, as Electron games' do) counts as not there: picking it could only be refused, which would hold
+    // up the rest of the grant.
+    if (!start || isRefusedFor(entry, start, places) || (await isBrowserProfile(start))) {
+      folders.set(entry.path, null);
+      continue;
+    }
+    const real = await pickFolder(entry, start, picker);
+    if (!real) return null;
+    folders.set(entry.path, real);
+  }
+  return folders;
+}
+
+/**
+ * What a module may do with a file: read it, see its name, or nothing. `parts` is its path inside the granted folder.
+ * Nothing in a folder that starts with a dot (`.git/config`) and no name that often holds a secret (`.env.local`), by
+ * name or by extension; isRefusedFolder keeps the granted folder itself out of a dot-folder. A name in `files` comes
+ * before the extension, so it can be read whatever `names` says.
+ */
+export function kindOf(parts: readonly string[], entry: FolderAccess): "read" | "name" | null {
+  if (hasDotFolder(parts.slice(0, -1))) return null;
+  const name = parts.at(-1) ?? "";
+  if (isSecretFileName(name)) return null;
+  if (isListedName(name, entry)) return "read";
   const extension = path.extname(name).slice(1).toLowerCase();
   if (!extension) return null;
   if (entry.read?.includes(extension)) return KEY_EXTENSIONS.includes(extension) ? "name" : "read";
@@ -269,11 +438,12 @@ export async function listFolder(base: string, entry: FolderAccess): Promise<Fol
         isFile = info.isFile();
       }
       if (isDirectory) {
-        if (rel.length < MAX_FOLDER_LEVELS && !isProfileName(item.name)) queue.push({ dir: path.join(dir, item.name), rel: [...rel, item.name] });
+        if (rel.length < MAX_FOLDER_LEVELS && !isProfileName(item.name) && !hasDotFolder([item.name])) queue.push({ dir: path.join(dir, item.name), rel: [...rel, item.name] });
         continue;
       }
       if (!isFile) continue;
-      const kind = kindOf(item.name, entry);
+      const inside = [...rel, item.name];
+      const kind = kindOf(inside, entry);
       if (!kind) continue;
       if (files.length >= MAX_FOLDER_FILES) {
         truncated = true;
@@ -281,7 +451,7 @@ export async function listFolder(base: string, entry: FolderAccess): Promise<Fol
       }
       const info = await lstat(path.join(dir, item.name)).catch(() => null);
       if (!info?.isFile()) continue;
-      files.push({ path: [...rel, item.name].join("/"), size: info.size, modifiedAt: Math.floor(info.mtimeMs), readable: kind === "read" });
+      files.push({ path: inside.join("/"), size: info.size, modifiedAt: Math.floor(info.mtimeMs), readable: kind === "read" });
     }
     if (truncated) break;
   }
@@ -322,7 +492,7 @@ export interface RevealTarget {
 }
 
 /**
- * Where folders.showInFolder shows a file: the same path and kind rules as a listing (an extension of `read` or `names`,
+ * Where folders.showInFolder shows a file: the same path and kind rules as a listing (a file kindOf knows,
  * the real place exactly the path asked for, so no `..`, drive, short name, link or junction leads out), and a file that
  * is gone shows the folder it was in, when that is exactly the path it should be and inside the folder. When there is
  * nothing to show (not even that folder) the answer is null, not an error, so the module can't tell by the answer which
@@ -331,11 +501,11 @@ export interface RevealTarget {
 export async function revealTarget(base: string, entry: FolderAccess, relative: unknown): Promise<RevealTarget | null> {
   const parts = insidePath(relative);
   if (!parts) throw new HostError("INVALID_PARAMS", "Not a file in this folder.");
-  if (!kindOf(parts.at(-1)!, entry)) throw new HostError("PERMISSION_DENIED", "This module may not see this kind of file.");
+  if (!kindOf(parts, entry)) throw new HostError("PERMISSION_DENIED", "This module may not see this kind of file.");
   // In a browser profile there is nothing to show, not even its folder.
   if (await inBrowserProfile(base, parts.slice(0, -1))) return null;
   const real = await exactly(base, parts);
-  if (real && kindOf(path.basename(real), entry)) {
+  if (real && kindOf(path.relative(base, real).split(path.sep), entry)) {
     const info = await lstat(real).catch(() => null);
     if (info?.isFile()) return { path: real, kind: "file" };
   }
@@ -351,14 +521,14 @@ const reading = new Map<string, number>();
 const listings = new Map<string, Promise<FolderListing>>();
 
 /**
- * Reads one file a module may read in a folder: an extension of `read`, inside the folder once links are resolved, a
- * file, at most MAX_FOLDER_READ_BYTES, unchanged while it was read. `scope` names the module, so one module can't hold
- * up the others: two reads at a time each.
+ * Reads one file a module may read in a folder: an extension of `read` or a name in `files`, inside the folder once
+ * links are resolved, a file, at most MAX_FOLDER_READ_BYTES, unchanged while it was read. `scope` names the module, so
+ * one module can't hold up the others: two reads at a time each.
  */
 export async function readFolderFile(base: string, entry: FolderAccess, relative: unknown, scope: string): Promise<Buffer> {
   const parts = insidePath(relative);
   if (!parts) throw new HostError("INVALID_PARAMS", "Not a file in this folder.");
-  if (kindOf(parts.at(-1)!, entry) !== "read") throw new HostError("PERMISSION_DENIED", "This module may not read this kind of file.");
+  if (kindOf(parts, entry) !== "read") throw new HostError("PERMISSION_DENIED", "This module may not read this kind of file.");
   const active = reading.get(scope) ?? 0;
   if (active >= 2) throw new HostError("QUOTA_EXCEEDED", "Files are already being read. Try again.");
   reading.set(scope, active + 1);
@@ -366,7 +536,7 @@ export async function readFolderFile(base: string, entry: FolderAccess, relative
     // Missing, not exactly this file (a short name, a link) or in a browser profile: the same answer, so nothing can be
     // learned from it.
     const real = (await inBrowserProfile(base, parts.slice(0, -1))) ? null : await exactly(base, parts);
-    if (!real || kindOf(path.basename(real), entry) !== "read") throw new HostError("BAD_REQUEST", "Can't find this file. It may have moved.");
+    if (!real || kindOf(path.relative(base, real).split(path.sep), entry) !== "read") throw new HostError("BAD_REQUEST", "Can't find this file. It may have moved.");
     // Only the file just checked, not one swapped in since.
     const handle = await openChecked(real, async () => (await exactly(base, parts)) === real);
     if (handle === "moved") throw new HostError("BAD_REQUEST", "Can't find this file. It may have moved.");
@@ -409,7 +579,8 @@ export function folderState(entry: FolderAccess | null, base: string | null): Fo
  */
 export class FolderWatch {
   private watcher: FSWatcher | undefined;
-  private pending = new Set<string>();
+  /** The paths seen since the last notice, each with whether it came, went or was renamed (not only changed). */
+  private pending = new Map<string, boolean>();
   private rescan = false;
   private timer: ReturnType<typeof setTimeout> | undefined;
   private closed = false;
@@ -438,10 +609,12 @@ export class FolderWatch {
     if (name === null) this.rescan = true;
     else {
       const parts = name.split(/[\\/]/).filter(Boolean);
-      if (parts.length === 0) return;
-      if (kindOf(parts.at(-1)!, this.entry)) {
-        if (parts.length <= MAX_FOLDER_LEVELS + 1) this.pending.add(parts.join("/"));
-      } else if (event === "rename" && !path.extname(parts.at(-1)!) && parts.length <= MAX_FOLDER_LEVELS) {
+      // Nothing in a dot-folder is told, not even that something changed there, nor a folder by such a name itself.
+      if (parts.length === 0 || hasDotFolder(parts.slice(0, -1))) return;
+      if (kindOf(parts, this.entry)) {
+        const inside = parts.join("/");
+        if (parts.length <= MAX_FOLDER_LEVELS + 1) this.pending.set(inside, event === "rename" || this.pending.get(inside) === true);
+      } else if (event === "rename" && !path.extname(parts.at(-1)!) && !hasDotFolder(parts.slice(-1)) && parts.length <= MAX_FOLDER_LEVELS) {
         // A folder added, removed, renamed or moved in may hold files of its own: only a listing finds them. A folder
         // that merely "changed" is the system saying a file in it did, which comes as a notice of its own.
         this.rescan = true;
@@ -453,7 +626,7 @@ export class FolderWatch {
 
   private async flush(): Promise<void> {
     this.timer = undefined;
-    const names = [...this.pending];
+    const seen = [...this.pending];
     const rescan = this.rescan;
     this.pending.clear();
     this.rescan = false;
@@ -465,22 +638,27 @@ export class FolderWatch {
     const changed: FolderEntry[] = [];
     const removed: string[] = [];
     let unsure = false;
-    for (const name of names) {
+    for (const [name, renamed] of seen) {
       const parts = insidePath(name);
       if (!parts || (await inBrowserProfile(this.base, parts.slice(0, -1)))) continue;
       const full = path.join(this.base, ...parts);
       const info = await lstat(full).catch(() => null);
       if (!info) {
         // The system can name a file by its short name (PASSWO~1.TXT), which says nothing of what it really was: a
-        // listing finds out instead of passing that name on.
-        if (parts.some((part) => SHORT_NAME.test(part))) unsure = true;
+        // listing finds out instead of passing that name on. What had a name in `files` may have been a folder with
+        // files of its own, which nothing else tells about when it was moved out: a listing finds out too.
+        if (parts.some((part) => SHORT_NAME.test(part)) || isListedName(parts.at(-1)!, this.entry)) unsure = true;
         else removed.push(name);
         continue;
       }
-      if (!info.isFile()) continue;
+      if (!info.isFile()) {
+        // A new folder with the name of a file the module may see can hold files of its own, like any other (saw).
+        if (renamed && info.isDirectory() && !hasDotFolder(parts.slice(-1))) unsure = true;
+        continue;
+      }
       // Exactly the file named, of a kind the module may see: never a short name or a link to another one.
       const real = await exactly(this.base, parts);
-      const kind = real ? kindOf(path.basename(real), this.entry) : null;
+      const kind = real ? kindOf(path.relative(this.base, real).split(path.sep), this.entry) : null;
       if (!real || !kind) {
         // A short name of a file that is there may stand for one the module may see: a listing tells.
         if (parts.some((part) => SHORT_NAME.test(part))) unsure = true;
@@ -522,18 +700,12 @@ export interface FolderHost {
   choose(folder: unknown): Promise<boolean>;
 }
 
-export interface FolderHostOptions {
+export interface FolderHostOptions extends FolderPicker {
   /** The module's permissions.folders, as installed now. */
   folders(): readonly FolderAccess[] | undefined;
   /** The folderKeys the user granted and the module still asks for (grants.ts), asked on every call. */
   allowed(): ReadonlySet<string>;
   chosen: ChosenFolders;
-  /** Where things are on this PC, looked up when a call needs them. */
-  places(): FolderPlaces;
-  /** The system's folder dialog, starting at `start`; the folder picked, or undefined when it was closed. */
-  pick(start: string | undefined, entry: FolderAccess): Promise<string | undefined>;
-  /** Tells the user a folder they picked can't be used (a drive, their own folder, AppData, Tavora's data). */
-  refused(): void;
   /** Names the module, for the read limit. */
   scope: string;
 }
@@ -546,23 +718,24 @@ export function folderHost(options: FolderHostOptions): FolderHost {
     return entry;
   };
   const base = async (entry: FolderAccess) => {
-    const found = await findFolder(entry, options.chosen, options.places());
+    const found = await findFolder(entry, options.chosen, await options.places());
     if (!found) throw new HostError("BAD_REQUEST", "Can't find this folder. Show Tavora where it is.");
     return found;
   };
   return {
     state: async (folder) => {
       const entry = granted(folder);
-      return folderState(entry, entry ? await findFolder(entry, options.chosen, options.places()) : null);
+      return folderState(entry, entry ? await findFolder(entry, options.chosen, await options.places()) : null);
     },
     list: async (folder) => {
       const entry = need(folder);
+      const found = await base(entry);
       // One listing of a folder at a time per module: calls made meanwhile get the same answer, so a page can't keep
-      // the system's file threads busy.
-      const key = `${options.scope}|${folderKey(entry)}`;
+      // the system's file threads busy. Not one of the folder there was before the user chose another.
+      const key = `${options.scope}|${folderKey(entry)}|${found}`;
       const running = listings.get(key);
       if (running) return running;
-      const listing = base(entry).then((found) => listFolder(found, entry));
+      const listing = listFolder(found, entry);
       listings.set(key, listing);
       try {
         return await listing;
@@ -583,26 +756,31 @@ export function folderHost(options: FolderHostOptions): FolderHost {
     },
     watch: async (folder, notify) => {
       const entry = need(folder);
-      const found = await findFolder(entry, options.chosen, options.places());
+      const found = await findFolder(entry, options.chosen, await options.places());
       if (!found) return null;
-      const watcher = new FolderWatch(entry.path, found, entry, (change) => {
-        // A grant taken back, or a folder moved elsewhere, ends the watch at its next change.
-        if (granted(entry.path)) notify(change);
+      // A grant taken back, or another folder chosen (or none there anymore), ends the watch at its next change, which
+      // isn't told. One after another, so notices keep their order.
+      let last = Promise.resolve();
+      const tell = async (change: FolderChange) => {
+        const now = granted(entry.path) ? await findFolder(entry, options.chosen, await options.places()) : null;
+        if (!watcher.watching) return;
+        // The same folder in another case (Game renamed to game) is still the one watched, as Windows sees it.
+        if (now !== null && same(now) === same(found) && granted(entry.path)) notify(change);
         else watcher.close();
+      };
+      const watcher = new FolderWatch(entry.path, found, entry, (change) => {
+        last = last.then(() => tell(change)).catch(() => watcher.close());
       });
       return watcher.watching ? watcher : null;
     },
     choose: async (folder) => {
       const entry = need(folder);
-      const start = (await findFolder(entry, options.chosen, options.places())) ?? options.places().roots[splitFolderPath(entry.path)!.root];
-      const picked = await options.pick(start, entry);
-      if (!picked || !granted(entry.path)) return false;
-      const real = await realpath(picked).catch(() => null);
-      if (!real || !(await stat(real).catch(() => null))?.isDirectory()) return false;
-      if (isRefusedFolder(real, options.places()) || (await isBrowserProfile(real))) {
-        options.refused();
-        return false;
-      }
+      const places = await options.places();
+      const found = (await findFolder(entry, options.chosen, places)) ?? (isConfirmedFolder(entry) ? await realDefault(entry, places) : undefined);
+      // A grant taken back while the dialog was open takes nothing.
+      const pick = async (start: string | undefined) => ((picked) => (granted(entry.path) ? picked : undefined))(await options.pick(start, entry));
+      const real = await pickFolder(entry, found ?? rootFolder(entry, places), { ...options, pick });
+      if (!real) return false;
       await options.chosen.set(entry.path, real);
       return true;
     },

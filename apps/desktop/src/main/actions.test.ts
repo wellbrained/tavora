@@ -148,6 +148,7 @@ const ACCEPTED: [{ type: string; [field: string]: unknown }][] = [
   [{ type: "grant-module", owner: "local", moduleId: "local.me.mine", network: [], connectors: ["ai-usage"] }],
   [{ type: "grant-module", owner: "local", moduleId: "local.me.mine", network: [], connectors: ["discord", "ai-usage"] }],
   [{ type: "grant-module", owner: "local", moduleId: "local.me.mine", network: [], connectors: [], folders: ["Documents/My Game|sav|lnk"] }],
+  [{ type: "grant-module", owner: "local", moduleId: "local.me.mine", network: [], connectors: [], folders: ["Documents/My Game|sav||map cache"] }],
   [{ type: "grant-module", owner: "local", moduleId: "local.me.mine", network: [], connectors: [], withGame: true }],
   [{ type: "set-module-with-game", owner: "local", moduleId: "local.me.mine", on: false }],
   [{ type: "choose-module-folder", owner: "local", moduleId: "local.me.mine", folder: "Documents/My Game" }],

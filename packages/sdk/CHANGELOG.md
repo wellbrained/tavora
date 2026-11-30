@@ -1,3 +1,13 @@
+## 0.4.18
+
+A folder in `permissions.folders` can list exact file names and patterns with `*` (`files`), for game files without an extension, and can be a game's own folder in `AppData/Local` or `AppData/Roaming`, or its cloud saves in Steam (`Steam cloud/892970`). They come with the next Tavora (`FOLDER_FILES_TAVORA` in `protocol.ts`; the number is given when it merges), so `MIN_TAVORA` stays (Tavora 0.21.43).
+
+- `folders.list` shows those files with `readable: true`, and `folders.read`, `folders.watch` and `folders.showInFolder` take them like files of a `read` extension. When something with one of these names goes, `folders.watch` asks for a new listing (`rescan`), as it may have been a folder. No call changed.
+- Nothing in a folder that starts with a dot (`.git`) is listed, read, shown or reported anymore, by extension or by name, nor is a file whose name starts with a dot or often holds a secret (`credentials`, `id_rsa`...); `folders.read` and `folders.showInFolder` answer PERMISSION_DENIED.
+- A `folders.watch` ends when the user chooses another folder, so it never tells about the old one: watch again after `folders.choose`.
+- A folder in `AppData/Local`, `AppData/Roaming` or `Steam cloud` is there once the user chose it in the folder dialog, which Allow opens; until then `folders.state` says `missing`. When the folder isn't there (or Steam isn't), Allow opens no dialog for that one; `folders.choose` asks for it later. A module never learns which Steam account it is.
+- `sdk.supports("folders.files")` tells whether the Tavora takes `files`, `sdk.supports("folders.appdata")` (`FOLDER_APPDATA_TAVORA`) whether it takes those folders, `sdk.supports("folders.steamCloud")` (`FOLDER_STEAM_CLOUD_TAVORA`) whether it takes Steam's cloud saves. A manifest with any of them needs a `minTavora` newer than 1.0.0 (module-schema 0.2.8).
+
 ## 0.4.17
 
 Formatting in the shared tooltip, drawn as the kit's panel parts, so a card looks the same in a panel and above the workspace. It comes with the next Tavora (`TOOLTIP_FORMATTING_TAVORA` in `protocol.ts`; the number is given when it merges), so `MIN_TAVORA` stays (Tavora 0.21.43).

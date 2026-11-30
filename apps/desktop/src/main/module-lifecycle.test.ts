@@ -3,7 +3,7 @@ import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { LOCAL_OWNER } from "@tavora/module-schema";
+import { folderKey, LOCAL_OWNER, type FolderAccess } from "@tavora/module-schema";
 import { fingerprint, signFiles, writeZip, type ZipFile } from "@tavora/pack";
 import { describe, expect, it } from "vitest";
 import type { CatalogEntry } from "./catalog-client";
@@ -16,11 +16,11 @@ import { BROWSER_MODULE_ID, type InstalledModule } from "./registry";
 const TAVORA = "0.19.0";
 const ID = "wellbrained.tracker";
 
-function zipOf(version: string, key: KeyObject | null, network: string[] = []): Buffer {
+function zipOf(version: string, key: KeyObject | null, network: string[] = [], folders?: FolderAccess[]): Buffer {
   const files: ZipFile[] = [
     {
       name: "tavora.module.json",
-      data: Buffer.from(JSON.stringify({ id: ID, name: "Tracker", version, apiVersion: "1", entry: "dist/index.html", games: [], viewport: { minWidth: 100, minHeight: 100 }, permissions: { network } })),
+      data: Buffer.from(JSON.stringify({ id: ID, name: "Tracker", version, apiVersion: "1", entry: "dist/index.html", games: [], viewport: { minWidth: 100, minHeight: 100 }, ...(folders ? { minTavora: "1.0.1" } : {}), permissions: { network, ...(folders ? { folders } : {}) } })),
     },
     { name: "dist/index.html", data: Buffer.from(`<p>${version}</p>`) },
   ];
@@ -58,7 +58,7 @@ function listing(version: string, zip: Buffer, owner: string): CatalogEntry {
  * A lifecycle over a real modules folder, owner records and grants, with the host's side faked: what
  * happened to panels, the bin and the module list is written to `steps`, in order.
  */
-async function setup() {
+async function setup(tavoraVersion = TAVORA) {
   const userData = await realpath(await mkdtemp(path.join(tmpdir(), "tavora-lifecycle-")));
   const userModules = path.join(userData, "modules");
   await mkdir(userModules);
@@ -73,13 +73,19 @@ async function setup() {
   const progress: Array<number | null> = [];
   // afterLook: runs when a look for modules ends, as a development folder taking the id then would.
   const state = { online: true, binFails: false, onClose: (_moduleId: string) => {}, grantChanges: 0, movedByReload: new Set<string>(), autoUpdate: true, afterLook: () => {} };
+  // What the user does in the folder dialog: by default they choose each folder asked for.
+  const folders = {
+    asked: [] as string[],
+    kept: [] as Array<{ owner: string; id: string; folders: Record<string, string | null> }>,
+    answer: async (entries: readonly FolderAccess[]): Promise<ReadonlyMap<string, string | null> | null> => new Map(entries.map((entry) => [entry.path, `picked ${entry.path}`])),
+  };
   const publish = (entry: CatalogEntry, zip: Buffer) => {
     catalog.index = [entry];
     catalog.zips.set(entry.zip.sha256, zip);
   };
   const lifecycle = new ModuleLifecycle({
     userData,
-    tavoraVersion: TAVORA,
+    tavoraVersion,
     modules: () => modules,
     blocked: () => blocked,
     catalogIds: () => catalogIds,
@@ -116,6 +122,14 @@ async function setup() {
         state.onClose(moduleId);
       },
     },
+    confirmFolders: async (_module, entries) => {
+      folders.asked.push(...entries.map((entry) => entry.path));
+      return folders.answer(entries);
+    },
+    keepFolders: async (module, picked) => {
+      steps.push("keep folders");
+      folders.kept.push({ owner: module.owner, id: module.manifest.id, folders: Object.fromEntries(picked) });
+    },
     trash: async (dir) => {
       if (state.binFails) throw new Error("busy");
       steps.push(`trash ${path.basename(dir)}`);
@@ -124,7 +138,7 @@ async function setup() {
     reload: async () => {
       steps.push("look for modules");
       // The host's own look (installed-modules.ts), without the Browser.
-      const loaded = await loadInstalledModules({ userData, userModules, sources: { local: [userModules] }, tavoraVersion: TAVORA, safety: { blocked: () => null } });
+      const loaded = await loadInstalledModules({ userData, userModules, sources: { local: [userModules] }, tavoraVersion, safety: { blocked: () => null } });
       loaded.modules.delete(BROWSER_MODULE_ID);
       modules = loaded.modules;
       blocked = loaded.blocked;
@@ -142,7 +156,7 @@ async function setup() {
     await writeFile(file, zip);
     return file;
   };
-  return { progress, counted, userData, userModules, grants, steps, lifecycle, publish, state, zipFile, modules: () => modules, blocked: () => blocked };
+  return { folders, progress, counted, userData, userModules, grants, steps, lifecycle, publish, state, zipFile, modules: () => modules, blocked: () => blocked };
 }
 
 describe("ModuleLifecycle", () => {
@@ -251,6 +265,128 @@ describe("ModuleLifecycle", () => {
     // The copy the dialog showed is granted as before.
     await lifecycle.grant({ owner: LOCAL_OWNER, id: ID }, ["api.example.com"], []);
     expect(grants.get(LOCAL_OWNER, ID)).toMatchObject({ network: ["api.example.com"] });
+  });
+
+  describe("folders the user confirms (AppData/Local, Roaming and Steam cloud)", () => {
+    const stardew: FolderAccess = { path: "AppData/Roaming/StardewValley", files: ["*"] };
+    const pal: FolderAccess = { path: "AppData/Local/Pal", read: ["sav"] };
+    const documents: FolderAccess = { path: "Documents/Game", read: ["sav"] };
+    const keys = (...entries: FolderAccess[]) => entries.map(folderKey);
+
+    async function installed(...entries: FolderAccess[]) {
+      const made = await setup("1.0.1");
+      const key = generateKeyPairSync("ed25519").privateKey;
+      const shown = { owner: fingerprint(key), id: ID };
+      await made.lifecycle.installFile(await made.zipFile(zipOf("1.0.0", key, ["api.example.com"], entries)));
+      made.steps.length = 0;
+      made.state.grantChanges = 0;
+      return { ...made, key, shown };
+    }
+
+    it("asks for each of them, keeps the folders chosen and only then grants; others aren't asked for", async () => {
+      const { lifecycle, folders, grants, steps, shown } = await installed(documents, stardew, pal);
+      expect(await lifecycle.grant(shown, ["api.example.com"], [], keys(documents, stardew, pal))).toBe(true);
+      expect(folders.asked).toEqual([stardew.path, pal.path]);
+      expect(folders.kept).toEqual([{ ...shown, folders: { [stardew.path]: `picked ${stardew.path}`, [pal.path]: `picked ${pal.path}` } }]);
+      expect(grants.get(shown.owner, ID)?.folders.sort()).toEqual(keys(documents, stardew, pal).sort());
+      expect(steps).toEqual(["keep folders", `reload panels ${ID}`]);
+    });
+
+    it("asks nothing when there is none", async () => {
+      const { lifecycle, folders, grants, shown } = await installed(documents);
+      expect(await lifecycle.grant(shown, [], [], keys(documents))).toBe(true);
+      expect([folders.asked, folders.kept]).toEqual([[], []]);
+      expect(grants.get(shown.owner, ID)?.folders).toEqual(keys(documents));
+    });
+
+    it("grants a folder that isn't there to confirm, and keeps that nothing was chosen", async () => {
+      const steam: FolderAccess = { path: "Steam cloud/892970", read: ["fch"] };
+      const { lifecycle, folders, grants, shown } = await installed(documents, steam);
+      folders.answer = async () => new Map([[steam.path, null]]);
+      expect(await lifecycle.grant(shown, [], [], keys(documents, steam))).toBe(true);
+      expect(folders.asked).toEqual([steam.path]);
+      expect(folders.kept).toEqual([{ ...shown, folders: { [steam.path]: null } }]);
+      expect(grants.get(shown.owner, ID)?.folders.sort()).toEqual(keys(documents, steam).sort());
+    });
+
+    it("grants nothing at all when one isn't confirmed", async () => {
+      const { lifecycle, folders, grants, steps, state, shown } = await installed(documents, stardew);
+      folders.answer = async () => null;
+      expect(await lifecycle.grant(shown, ["api.example.com"], [], keys(documents, stardew))).toBe(false);
+      expect(grants.get(shown.owner, ID)).toBeUndefined();
+      expect([folders.kept, steps, state.grantChanges]).toEqual([[], [], 0]);
+    });
+
+    it("never asks for or grants one the module doesn't ask for, also when it starts to while the dialog is open", async () => {
+      const { lifecycle, folders, grants, modules, shown } = await installed(stardew);
+      folders.answer = async (entries) => {
+        // An update goes in meanwhile that asks for the other one too.
+        const now = modules().get(ID)!;
+        modules().set(ID, { ...now, manifest: { ...now.manifest, permissions: { network: [], folders: [stardew, pal] } } });
+        return new Map(entries.map((entry) => [entry.path, "picked"]));
+      };
+      await lifecycle.grant(shown, [], [], keys(stardew, pal));
+      expect(folders.asked).toEqual([stardew.path]);
+      expect(grants.get(shown.owner, ID)?.folders).toEqual(keys(stardew));
+    });
+
+    it("grants and keeps nothing when another owner's copy took the id while the dialog was open", async () => {
+      const { lifecycle, folders, grants, modules, shown } = await installed(stardew);
+      folders.answer = async (entries) => {
+        modules().set(ID, { ...modules().get(ID)!, owner: LOCAL_OWNER });
+        return new Map(entries.map((entry) => [entry.path, "picked"]));
+      };
+      await expect(lifecycle.grant(shown, [], [], keys(stardew))).rejects.toMatchObject({ key: "error.moduleMissing" });
+      expect([folders.kept, grants.get(shown.owner, ID), grants.get(LOCAL_OWNER, ID)]).toEqual([[], undefined, undefined]);
+    });
+
+    async function waiting() {
+      const made = await setup("1.0.1");
+      const key = generateKeyPairSync("ed25519").privateKey;
+      const owner = fingerprint(key);
+      made.publish(listing("1.0.0", zipOf("1.0.0", key), owner), zipOf("1.0.0", key));
+      await made.lifecycle.installFromCatalog(ID);
+      const update = zipOf("2.0.0", key, ["api.example.com"], [stardew, documents]);
+      made.publish(listing("2.0.0", update, owner), update);
+      expect((await made.lifecycle.updates.check()).waiting).toHaveLength(1);
+      made.steps.length = 0;
+      return { ...made, owner };
+    }
+
+    it("doesn't install an update whose folder isn't confirmed, and keeps it waiting", async () => {
+      const { lifecycle, folders, grants, steps, modules, owner } = await waiting();
+      folders.answer = async () => null;
+      expect(await lifecycle.applyUpdate(ID, "2.0.0")).toBeNull();
+      expect(modules().get(ID)?.manifest.version).toBe("1.0.0");
+      expect([grants.get(owner, ID), folders.kept, steps]).toEqual([undefined, [], []]);
+      expect(lifecycle.updates.pending(ID)?.version).toBe("2.0.0");
+    });
+
+    it("installs an update once its folder is confirmed, then keeps the folder and grants it", async () => {
+      const { lifecycle, folders, grants, steps, modules, owner } = await waiting();
+      expect(await lifecycle.applyUpdate(ID, "2.0.0")).toBe(ID);
+      expect(folders.asked).toEqual([stardew.path]);
+      expect(folders.kept).toEqual([{ owner, id: ID, folders: { [stardew.path]: `picked ${stardew.path}` } }]);
+      expect(modules().get(ID)?.manifest.version).toBe("2.0.0");
+      expect(grants.get(owner, ID)?.folders.sort()).toEqual(keys(stardew, documents).sort());
+      expect(steps.indexOf("keep folders")).toBeLessThan(steps.lastIndexOf(`reload panels ${ID}`));
+    });
+
+    it("drops the answer when the update or the module went while the dialog was open", async () => {
+      const gone = await waiting();
+      gone.folders.answer = async (entries) => {
+        gone.lifecycle.updates.forget(ID);
+        return new Map(entries.map((entry) => [entry.path, "picked"]));
+      };
+      await expect(gone.lifecycle.applyUpdate(ID, "2.0.0")).rejects.toMatchObject({ key: "error.updateGone" });
+      const taken = await waiting();
+      taken.folders.answer = async (entries) => {
+        taken.modules().set(ID, { ...taken.modules().get(ID)!, owner: LOCAL_OWNER });
+        return new Map(entries.map((entry) => [entry.path, "picked"]));
+      };
+      await expect(taken.lifecycle.applyUpdate(ID, "2.0.0")).rejects.toMatchObject({ key: "error.updateGone" });
+      for (const { grants, folders, owner } of [gone, taken]) expect([grants.get(owner, ID), grants.get(LOCAL_OWNER, ID), folders.kept]).toEqual([undefined, undefined, []]);
+    });
   });
 
   it("closes a module's panels before taking back its grant", async () => {

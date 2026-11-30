@@ -101,6 +101,57 @@ describe("the consent dialog", () => {
     expect(bridge.act.mock.calls[0]![0]).toEqual({ type: "grant-module", owner: OWNER, moduleId: KINGS, network: [], connectors: [], folders: [], withGame: true });
   });
 
+  it("shows names, patterns and every file without a type, and stays open without a message when a folder isn't confirmed", async () => {
+    const folders = ["AppData/Roaming/StardewValley|xml||*,map.dat", "Documents/Game|||Farm_*,map"];
+    const asking = hostState();
+    asking.modules[0]!.permissions.missing.folders = folders;
+    state.value = asking;
+    dialog.value = request;
+    bridge.act.mockResolvedValue({ ok: true, cancelled: true });
+    app = createApp({ render: () => h(GrantDialog, { request }) });
+    app.mount(root);
+    await settle();
+    const rows = [...find("grant-folders")!.querySelectorAll("li")].map((row) => [...row.children].map((line) => line.textContent));
+    expect(rows[0]!.slice(1)).toEqual(["Can read: .xml", "Can read files named: map.dat", "Can read all files without a file type", "If this folder is on your PC, you choose it next to confirm."]);
+    expect(rows[1]!.slice(1)).toEqual(["Can read files named: map", "Can read files without a file type named: Farm_* (* is any text)"]);
+    expect(find("grant-folder-confirm")).not.toBeNull();
+    find("grant-allow")!.click();
+    await settle();
+    expect(bridge.act.mock.calls[0]![0]).toMatchObject({ type: "grant-module", folders });
+    expect(dialog.value).toEqual(request);
+    expect(root.querySelector("[role=alert]")).toBeNull();
+    // Confirmed this time: it closes.
+    bridge.act.mockResolvedValue({ ok: true });
+    find("grant-allow")!.click();
+    await settle();
+    expect(dialog.value).not.toEqual(request);
+  });
+
+  it("says whose cloud saves a Steam app id stands for, when the game is in the library", async () => {
+    const asking = hostState();
+    asking.modules[0]!.permissions.missing.folders = ["Steam cloud/892970|fch|", "Steam cloud/1145350|sav|"];
+    asking.library.workspaces = { valheim: { id: "valheim", name: "Valheim", steamAppId: 892970 } as never };
+    state.value = asking;
+    dialog.value = request;
+    app = createApp({ render: () => h(GrantDialog, { request }) });
+    app.mount(root);
+    await settle();
+    const rows = [...find("grant-folders")!.querySelectorAll("li")].map((row) => [...row.children].map((line) => line.textContent));
+    expect(rows[0]).toEqual([expect.stringMatching(/^Steam Cloud[\\/]892970$/), "Valheim's cloud saves", "Can read: .fch", "If this folder is on your PC, you choose it next to confirm."]);
+    expect(rows[1]!.slice(1)).toEqual(["Can read: .sav", "If this folder is on your PC, you choose it next to confirm."]);
+  });
+
+  it("says nothing about confirming for other folders", async () => {
+    const asking = hostState();
+    asking.modules[0]!.permissions.missing.folders = ["Documents/Game|sav|"];
+    state.value = asking;
+    dialog.value = request;
+    app = createApp({ render: () => h(GrantDialog, { request }) });
+    app.mount(root);
+    await settle();
+    expect(find("grant-folder-confirm")).toBeNull();
+  });
+
   it("says its game without a name when the module isn't for one game in the library", async () => {
     state.value = hostState({ missing: true });
     dialog.value = request;

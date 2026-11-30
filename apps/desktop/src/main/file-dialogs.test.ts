@@ -334,5 +334,15 @@ describe("a module's pickers (files.pickReadOnly, folders.choose)", () => {
       { title, properties: ["openDirectory"] },
     ]);
     expect(await pickers("en", null).dialogs.pickFolder("Planner", "Documents/My Game", undefined)).toBeUndefined();
+    // To confirm a folder the module is about to get, the title says so.
+    const confirming = pickers("de", ["/home/me/Game"]);
+    await confirming.dialogs.pickFolder("Planner", "AppData/Roaming/Game", "/home/me/Game", true);
+    const folder = ["AppData", "Roaming", "Game"].join(path.sep);
+    expect(confirming.asked).toEqual([{ defaultPath: "/home/me/Game", title: translate("de", "dialog.confirmFolder", { name: "Planner", folder }), properties: ["openDirectory"] }]);
+    // Steam's cloud saves: where they are in Steam's folder, as the dialog shows them, without an account.
+    const steam = pickers("en", ["/steam/userdata/123/892970/remote"]);
+    await steam.dialogs.pickFolder("Planner", "Steam cloud/892970", undefined, true);
+    const place = ["Steam", "userdata", "…", "892970", "remote"].join(path.sep);
+    expect(steam.asked).toEqual([{ title: translate("en", "dialog.confirmFolder", { name: "Planner", folder: place }), properties: ["openDirectory"] }]);
   });
 });

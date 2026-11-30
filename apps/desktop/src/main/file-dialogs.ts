@@ -4,6 +4,7 @@ import { sweepTempsNextTo, writeFileAtomic } from "./fsutil";
 import path from "node:path";
 import type { OpenDialogOptions, OpenDialogReturnValue, SaveDialogOptions, SaveDialogReturnValue } from "electron";
 import type { FileKind } from "@tavora/sdk/protocol";
+import { folderPlace } from "../shared/folder-keys";
 import { isGerman, translate, type Language } from "../shared/i18n";
 import { HostError } from "./errors";
 import { readJsonText } from "./json-file-http";
@@ -187,12 +188,13 @@ export class FileDialogs {
 
   /**
    * The folder dialog for one of a module's folders (folders.choose; `folder` as permissions.folders names it, such as
-   * Documents/My Game), starting in `start`: the chosen folder, or undefined when the user closed it.
+   * Documents/My Game), starting in `start`: the chosen folder, or undefined when the user closed it. `confirm`: the
+   * module gets it only when the user chooses it here (isConfirmedFolder).
    */
-  async pickFolder(name: string, folder: string, start: string | undefined): Promise<string | undefined> {
+  async pickFolder(name: string, folder: string, start: string | undefined, confirm = false): Promise<string | undefined> {
     const picked = await this.options.dialogs.open({
       ...(start ? { defaultPath: start } : {}),
-      title: translate(this.options.language(), "dialog.chooseFolder", { name, folder: folder.split("/").join(path.sep) }),
+      title: translate(this.options.language(), confirm ? "dialog.confirmFolder" : "dialog.chooseFolder", { name, folder: folderPlace(folder).split("/").join(path.sep) }),
       properties: ["openDirectory"],
     });
     return picked.canceled ? undefined : picked.filePaths[0];
