@@ -28,6 +28,18 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    version: "1.0.2",
+    date: "2026-11-30",
+    title: "Support Tavora",
+    notes: [
+      "Like Tavora? Settings > Updates & About now has a link to support it on Ko-fi.",
+    ],
+    prs: [
+      { number: 1085, title: "Settings: a Support group with a link to Tavora's Ko-fi page" },
+    ],
+    tags: ["settings"],
+  },
+  {
     version: "1.0.1",
     date: "2026-11-30",
     title: "Modules can read more games' saves",
