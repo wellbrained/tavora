@@ -56,13 +56,22 @@ export async function steamCloudPlaces(entry: Pick<FolderAccess, "path">, userda
 const FOUND_MS = 5 * 60_000;
 const NOT_FOUND_MS = 60_000;
 
+/** Steam's folder now, and every one found since Tavora started (the one now too). */
+export interface SteamFolders {
+  current: string | null;
+  seen: readonly string[];
+}
+
 /**
  * Looks up Steam's folder with `find`, not on every call. When a later lookup finds none (the registry didn't answer),
- * the one found before still counts, so Steam's userdata stays shut for other entries (folder-access.ts).
+ * the one found before still counts. Every folder found since Tavora started stays in `seen`, also when a lookup finds
+ * another (an old copy in Program Files, or Steam moved), so the userdata of each stays shut for other entries
+ * (folder-access.ts).
  */
-export function steamFolderFinder(find: () => Promise<string | null>): () => Promise<string | null> {
+export function steamFolderFinder(find: () => Promise<string | null>): () => Promise<SteamFolders> {
   let known: string | null = null;
-  let asking: Promise<string | null> | undefined;
+  const seen = new Map<string, string>();
+  let asking: Promise<SteamFolders> | undefined;
   let until = 0;
   return () => {
     if (asking && Date.now() < until) return asking;
@@ -70,9 +79,11 @@ export function steamFolderFinder(find: () => Promise<string | null>): () => Pro
     asking = find()
       .catch(() => null)
       .then((found) => {
-        if (found) known = found;
-        else until = Math.min(until, Date.now() + NOT_FOUND_MS);
-        return known;
+        if (found) {
+          known = found;
+          seen.set(same(path.resolve(found)), found);
+        } else until = Math.min(until, Date.now() + NOT_FOUND_MS);
+        return { current: known, seen: [...seen.values()] };
       });
     return asking;
   };

@@ -752,6 +752,8 @@ export function isFolderName(value: string, max = 64): boolean {
 export const SECRET_FILE_NAMES: readonly string[] = [
   "cookies", "extension cookies", "safe browsing cookies", "login data", "login data for account", "web data", "account web data", "local state", "current session", "current tabs", "last session", "last tabs",
   "credentials", "_netrc", "id_rsa", "id_dsa", "id_ecdsa", "id_ecdsa_sk", "id_ed25519", "id_ed25519_sk",
+  // Firefox and the browsers built on it (Pale Moon, Waterfox, LibreWolf...)
+  "cookies.sqlite", "logins.json", "logins-backup.json", "key4.db", "key3.db", "signedinuser.json", "sessionstore.jsonlz4", "recovery.jsonlz4", "recovery.baklz4",
 ];
 /** An SSH host key, such as `ssh_host_rsa_key` or `ssh_host_key`, and its public half. */
 const SSH_HOST_KEY = /^ssh_host_(?:.+_)?key(?:\.pub)?$/;

@@ -3451,7 +3451,10 @@ export class Host {
   /** The system's folder dialog for a module's folders; `confirm`: to confirm one it is about to be granted. */
   private folderPicker(module: InstalledModule, confirm = false): FolderPicker {
     return {
-      places: async () => ({ ...this.folderPlaces(), steam: await this.steamFolder() }),
+      places: async () => {
+        const steam = await this.steamFolder();
+        return { ...this.folderPlaces(), steam: steam.current, steamSeen: steam.seen };
+      },
       pick: (start, entry) => this.fileDialogs.pickFolder(this.shown(module.manifest).name, entry.path, start, confirm),
       refused: () => {
         this.notice = translate(this.language, "folders.refused");

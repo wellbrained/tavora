@@ -351,12 +351,16 @@ describe("AppData\\Local and AppData\\Roaming", () => {
     await chosen.set(pal.path, real(local("Vault", "Saved")));
     expect(await findFolder(pal, chosen, places)).toBeNull();
     await chosen.set(pal.path, null);
-    // The dialog would open at Vault's folder: choosing it there is refused too.
+    // Behind a link to Vault's folder, the game's folder counts as not there: no dialog, nothing to read, and the rest
+    // of the grant isn't held up. Choosing it later is refused.
     await rm(local("Pal"), { recursive: true });
     await symlink(local("Vault"), local("Pal"), "junction");
-    expect(await confirmFolders([pal], picker(local("Pal", "Saved")))).toBeNull();
+    const before = starts.length;
+    expect(await confirmFolders([pal], picker(local("Pal", "Saved")))).toEqual(new Map([[pal.path, null]]));
+    expect(starts).toHaveLength(before);
     expect(await host(pal, local("Pal", "Saved")).choose(pal.path)).toBe(false);
-    expect(refused).toHaveBeenCalledTimes(3);
+    expect(await findFolder(pal, chosen, places)).toBeNull();
+    expect(refused).toHaveBeenCalledTimes(2);
     // A game's folder moved to another drive by a link above it is fine.
     await mkdir(path.join(root, "D", "Pal", "Saved"), { recursive: true });
     await rm(local("Pal"), { recursive: true });
@@ -388,9 +392,22 @@ describe("AppData\\Local and AppData\\Roaming", () => {
       await mkdir(target, { recursive: true });
       await rm(roaming("StardewValley"), { recursive: true });
       await symlink(target, roaming("StardewValley"), "junction");
-      expect(await confirmFolders([stardew], picker(roaming("StardewValley"))), target).toBeNull();
+      // Not the game's folder: it counts as not there, so nothing is asked and nothing can be read there.
+      expect(await confirmFolders([stardew], picker(roaming("StardewValley"))), target).toEqual(new Map([[stardew.path, null]]));
+      expect(await findFolder(stardew, chosen, places), target).toBeNull();
     }
-    expect(refused).toHaveBeenCalledTimes(5);
+    expect(starts).toHaveLength(1);
+    expect(refused).not.toHaveBeenCalled();
+  });
+
+  it("asks nothing for a game's folder that looks like a browser profile, and still grants the rest", async () => {
+    // Electron and NW.js games keep a Local State file in their folder, as browsers do.
+    await writeFile(roaming("StardewValley", "Local State"), "{}");
+    expect(await confirmFolders([stardew, pal], picker(local("Pal", "Saved")))).toEqual(new Map([[stardew.path, null], [pal.path, real(local("Pal", "Saved"))]]));
+    expect(starts).toEqual([real(local("Pal", "Saved"))]);
+    expect(refused).not.toHaveBeenCalled();
+    expect(await host(stardew).state(stardew.path)).toEqual({ found: false, reason: "missing" });
+    await expect(host(stardew).read(stardew.path, "prefs.xml")).rejects.toMatchObject({ code: "BAD_REQUEST" });
   });
 
   it("stops reading when a link takes the chosen folder's place, also to another game's folder", async () => {
@@ -413,9 +430,9 @@ describe("AppData\\Local and AppData\\Roaming", () => {
     expect(await findFolder(replays, chosen, places)).toBeNull();
   });
 
-  it("refuses one that is a browser profile", async () => {
+  it("refuses one that is a browser profile when it is chosen later, or was before", async () => {
     await writeFile(roaming("StardewValley", "Local State"), "{}");
-    expect(await confirmFolders([stardew], picker(roaming("StardewValley")))).toBeNull();
+    expect(await host(stardew, roaming("StardewValley")).choose(stardew.path)).toBe(false);
     expect(refused).toHaveBeenCalledOnce();
     await chosen.set(stardew.path, real(roaming("StardewValley")));
     expect(await findFolder(stardew, chosen, places)).toBeNull();
@@ -667,6 +684,22 @@ describe("Steam's cloud saves", () => {
     expect(await host(replays, installed).choose(replays.path)).toBe(true);
   });
 
+  it("keeps the userdata of a Steam folder found before shut when a lookup finds another, as an old copy or Steam moved", async () => {
+    // Steam's real folder was found first; then a lookup (the registry busy) found an old copy in Program Files.
+    const old = path.join(root, "Program Files (x86)", "Steam");
+    await mkdir(path.join(old, "userdata"), { recursive: true });
+    const moved = { ...places, steam: old, steamSeen: [steam, old] };
+    const other = (...answers: (string | undefined)[]) =>
+      folderHost({ folders: () => [replays], allowed: () => new Set([folderKey(replays)]), chosen, scope: "local/local.game", ...picker(...answers), places: async () => moved });
+    for (const pick of [at("111", "config"), remote("111"), path.join(steam, "userdata"), steam]) {
+      expect(await other(pick).choose(replays.path), pick).toBe(false);
+      await chosen.set(replays.path, real(pick));
+      expect(await findFolder(replays, chosen, moved), pick).toBeNull();
+    }
+    // Without the folders seen before, the real one's userdata would be open to it.
+    expect(await findFolder(replays, chosen, { ...moved, steamSeen: [old] })).toBe(real(steam));
+  });
+
   it("stays out of AppData, Tavora's data and dot-folders, wherever Steam says it is", async () => {
     for (const place of [path.join(places.roots["AppData/Local"], "Studio"), path.join(places.home, ".steam"), path.join(places.userData, "Steam"), path.join(root, "Windows")]) {
       const folder = path.join(place, "userdata", "111", "892970", "remote");
@@ -697,19 +730,21 @@ describe("finding Steam's folder", () => {
         return answer;
       });
       const ask = steamFolderFinder(find);
-      expect(await Promise.all([ask(), ask()])).toEqual([null, null]);
+      const now = async () => (await ask()).current;
+      expect(await Promise.all([now(), now()])).toEqual([null, null]);
       expect(find).toHaveBeenCalledTimes(1);
       vi.advanceTimersByTime(60_000);
-      expect(await ask()).toBe("C:\\Steam");
+      expect(await now()).toBe("C:\\Steam");
       vi.advanceTimersByTime(5 * 60_000 - 1);
-      expect(await ask()).toBe("C:\\Steam");
+      expect(await now()).toBe("C:\\Steam");
       expect(find).toHaveBeenCalledTimes(2);
       vi.advanceTimersByTime(1);
-      expect(await ask()).toBe("C:\\Steam");
+      expect(await now()).toBe("C:\\Steam");
       vi.advanceTimersByTime(60_000);
-      expect(await ask()).toBe("C:\\Steam");
+      expect(await now()).toBe("C:\\Steam");
       vi.advanceTimersByTime(60_000);
-      expect(await ask()).toBe("D:\\Steam");
+      // Another one found: the one before still counts as seen, so its userdata stays shut.
+      expect(await ask()).toEqual({ current: "D:\\Steam", seen: ["C:\\Steam", "D:\\Steam"] });
       expect(find).toHaveBeenCalledTimes(5);
     } finally {
       vi.useRealTimers();
@@ -792,6 +827,34 @@ describe("browser profiles", () => {
       await new Promise((resolve) => setTimeout(resolve, 600));
       const told = changes.flatMap((change) => [...change.changed.map((file) => file.path), ...change.removed]);
       expect(told.some((item) => item.includes("EBWebView"))).toBe(false);
+    } finally {
+      watcher.close();
+    }
+  });
+
+  // Only Windows sees Game and game as one folder.
+  it.runIf(process.platform === "win32")("keeps watching the folder once only its case changed", { timeout: 15_000 }, async () => {
+    const granted = folderHost({
+      folders: () => [tokens],
+      allowed: () => new Set([folderKey(tokens)]),
+      chosen: chosen(),
+      places: () => places,
+      pick: async () => undefined,
+      refused: vi.fn(),
+      scope: "local/local.game",
+    });
+    const changes: FolderChange[] = [];
+    const watcher = (await granted.watch(tokens.path, (change) => changes.push(change)))!;
+    try {
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      await writeFile(path.join(game, "first.json"), "{}");
+      await vi.waitFor(() => expect(changes.flatMap((change) => change.changed).map((file) => file.path)).toContain("first.json"), { timeout: 5000 });
+      const lower = path.join(path.dirname(game), "game");
+      await rename(game, lower);
+      expect(await findFolder(tokens, chosen(), places)).toBe(realpathSync.native(lower));
+      await writeFile(path.join(lower, "second.json"), "{}");
+      await vi.waitFor(() => expect(changes.flatMap((change) => change.changed).map((file) => file.path)).toContain("second.json"), { timeout: 5000 });
+      expect(watcher.watching).toBe(true);
     } finally {
       watcher.close();
     }

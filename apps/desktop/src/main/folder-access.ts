@@ -90,6 +90,11 @@ export interface FolderPlaces {
   roots: Record<PlaceRoot, string>;
   /** Steam's folder, when it is on this PC. Its userdata folder is only for entries in Steam's cloud saves. */
   steam?: string | null;
+  /**
+   * Every Steam folder found since Tavora started (steamFolderFinder), `steam` among them: the userdata of each stays
+   * shut for every other entry, also after a lookup found another one or none.
+   */
+  steamSeen?: readonly string[];
   /** The user's own folder. */
   home: string;
   /** Tavora's data folder. */
@@ -176,7 +181,12 @@ function isRefusedFor(entry: FolderAccess, real: string, places: FolderPlaces): 
   }
   const userdata = steamUserdata(places);
   if (root === STEAM_CLOUD_ROOT) return !userdata || !isSteamCloudPlace(entry, real, userdata);
-  return userdata !== null && (isInsideOrSame(real, userdata) || isInsideOrSame(userdata, real));
+  return allSteamUserdata(places).some((folder) => isInsideOrSame(real, folder) || isInsideOrSame(folder, real));
+}
+
+/** The userdata folder of Steam now and of every Steam folder found before (FolderPlaces.steamSeen), links resolved. */
+function allSteamUserdata(places: FolderPlaces): string[] {
+  return [places.steam, ...(places.steamSeen ?? [])].flatMap((steam) => (steam ? forms(path.join(steam, "userdata")) : []));
 }
 
 /**
@@ -364,7 +374,10 @@ export async function confirmFolders(entries: readonly FolderAccess[], picker: F
   for (const entry of entries.filter(isConfirmedFolder)) {
     const places = await picker.places();
     const start = await realDefault(entry, places);
-    if (!start) {
+    // A folder there that the entry may never read (a link into another program's folder, one that looks like a
+    // browser profile, as Electron games' do) counts as not there: picking it could only be refused, which would hold
+    // up the rest of the grant.
+    if (!start || isRefusedFor(entry, start, places) || (await isBrowserProfile(start))) {
       folders.set(entry.path, null);
       continue;
     }
@@ -751,7 +764,8 @@ export function folderHost(options: FolderHostOptions): FolderHost {
       const tell = async (change: FolderChange) => {
         const now = granted(entry.path) ? await findFolder(entry, options.chosen, await options.places()) : null;
         if (!watcher.watching) return;
-        if (now === found && granted(entry.path)) notify(change);
+        // The same folder in another case (Game renamed to game) is still the one watched, as Windows sees it.
+        if (now !== null && same(now) === same(found) && granted(entry.path)) notify(change);
         else watcher.close();
       };
       const watcher = new FolderWatch(entry.path, found, entry, (change) => {
