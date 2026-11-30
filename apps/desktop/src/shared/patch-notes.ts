@@ -28,6 +28,21 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    version: "1.0.1",
+    date: "2026-11-30",
+    title: "Modules can read more games' saves",
+    notes: [
+      "Modules can ask for a game's own folder in AppData\\Local or AppData\\Roaming, or its saves in Steam Cloud. You choose that folder yourself to allow it.",
+      "They can also ask for files without a file type, by name or by part of it. You see what they ask for before you allow it.",
+      "Modules never see files or folders that start with a dot, like .git, in a folder you allowed.",
+      "Sign-ins, keys and other programs' folders stay off limits.",
+    ],
+    prs: [
+      { number: 1083, title: "Folder permissions: files by name, AppData game folders and Steam cloud saves" },
+    ],
+    tags: ["calculator", "clock-counter", "games", "modules", "notes", "pdf-viewer", "privacy", "publishing", "sdk", "system-monitor", "todos", "ui-kit", "website", "whiteboard"],
+  },
+  {
     version: "1.0.0",
     date: "2026-11-29",
     title: "Welcome to Tavora 1.0!",

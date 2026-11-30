@@ -639,12 +639,5 @@
       "Overlay text keeps its size: drag a corner of its frame to scale it, or give it a fixed box where long text scrolls.",
       "A fixed box can shrink long text or cut it off instead, and you pick the scroll speed, a pause and soft edges under Look."
     ]
-  },
-  {
-    "version": "0.1.25",
-    "date": "2026-11-03",
-    "notes": [
-      "Each row has one ··· menu with Settings, Move up, Move down and Delete; dragging rows works again."
-    ]
   }
 ]
