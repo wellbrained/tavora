@@ -35,6 +35,23 @@ describe("GrantStore", () => {
     expect(again.allowed(subject(["api.example.com", "cdn.example.com"]))).toEqual({ network: ["api.example.com", "cdn.example.com"], connectors: [], folders: [] });
   });
 
+  it("keeps a folder's file names in its grant, and asks again when they change", async () => {
+    const { dir, grants } = await store();
+    const reading = (files?: string[]): GrantSubject => ({
+      owner: KEY,
+      manifest: { id: "community.someone.tracker", version: "1.0.0", permissions: { network: [], folders: [{ path: "Documents/Game", read: ["sav"], ...(files ? { files } : {}) }] } },
+    });
+    await grants.grant(reading());
+    expect(grants.allowed(reading(["mapcache"])).folders).toEqual([]);
+    expect(grants.missing(reading(["mapcache"])).folders).toEqual(["Documents/Game|sav||mapcache"]);
+    await grants.grant(reading(["mapcache"]));
+    const again = await GrantStore.load(dir);
+    expect(again.allowed(reading(["mapcache"])).folders).toEqual(["Documents/Game|sav||mapcache"]);
+    expect(again.missing(reading(["mapcache", "other"])).folders).toEqual(["Documents/Game|sav||mapcache,other"]);
+    // The grant from before the names still counts for a version without them.
+    expect(again.allowed(reading()).folders).toEqual(["Documents/Game|sav|"]);
+  });
+
   it("takes a grant back in memory when it can't be saved", async () => {
     const { dir, grants } = await store();
     await grants.grant(subject(["api.example.com"]));

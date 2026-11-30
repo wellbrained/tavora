@@ -1295,6 +1295,7 @@ export const de: Record<keyof typeof en, string> = {
   "grant.ask.folder": "Darf {name} einen Ordner auf diesem PC lesen?",
   "grant.folders": "Ordner auf diesem PC lesen",
   "grant.folderRead": "Darf lesen: {types}",
+  "grant.folderFiles": "Darf Dateien mit diesen Namen lesen: {names}",
   "grant.folderNames": "Sieht nur die Namen von: {types}",
   "grant.foldersNote": "Es kann diese Dateien auflisten und lesen und erfährt, wenn neue dazukommen, kann aber nichts ändern, hinzufügen oder löschen. Wo der Ordner auf deinem PC liegt, erfährt es nie.",
   "grant.withGame": "Mitlaufen, während {game} läuft",

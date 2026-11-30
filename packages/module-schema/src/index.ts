@@ -637,11 +637,16 @@ export function isNetworkEntry(value: unknown): value is string {
  * `read` it may list and read, `names` it may only list (a shortcut holds the full path of the PC, so `lnk` and `url`
  * may only be names). Extensions are lowercase, without the dot. Needs the user's grant and a `minTavora` newer than
  * LAST_TAVORA_WITHOUT_FOLDERS.
+ *
+ * `files` lists exact file names (isFolderFileName) it may list and read too, for files without an extension, such as
+ * `cacheMinimapMask`: at any depth inside the folder, in any case, as Windows compares names. An entry needs at least
+ * one of the three lists. `files` needs a `minTavora` newer than LAST_TAVORA_WITHOUT_FOLDER_FILES.
  */
 export interface FolderAccess {
   path: string;
   read?: string[];
   names?: string[];
+  files?: string[];
 }
 
 /**
@@ -663,6 +668,8 @@ export const LOCALLOW_REFUSED_FOLDERS: readonly string[] = ["microsoft", "sun", 
 /** Most folders one module may ask for, most extensions per list, and most folders below the root a path may name. */
 export const MAX_FOLDERS = 4;
 export const MAX_FOLDER_EXTENSIONS = 16;
+/** Most exact file names one folder entry may list (`files`). */
+export const MAX_FOLDER_FILE_NAMES = 16;
 export const MAX_FOLDER_DEPTH = 6;
 /** Extensions a module may only see by name: a shortcut's content holds where things are on the PC. */
 export const NAME_ONLY_EXTENSIONS: readonly string[] = ["lnk", "url"];
@@ -694,6 +701,24 @@ export function isFolderName(value: string, max = 64): boolean {
     !/^\s|\s$|\.$/.test(value) &&
     !isWindowsDeviceName(value)
   );
+}
+
+const FOLDER_FILE_NAME = /^[A-Za-z0-9 _.-]{1,64}$/;
+
+/** Whether a name ends like a file no module may read: a shortcut or a key file (`.pem` alone counts too). */
+function isNeverRead(name: string): boolean {
+  const dot = name.lastIndexOf(".");
+  const extension = name.slice(dot + 1).toLowerCase();
+  return dot !== -1 && (NAME_ONLY_EXTENSIONS.includes(extension) || KEY_EXTENSIONS.includes(extension));
+}
+
+/**
+ * One exact file name a folder entry's `files` may list: 1 to 64 letters (A to Z), digits, spaces, `_`, `.` or `-`, a
+ * name isFolderName takes (never a path), and not a shortcut or key file (NAME_ONLY_EXTENSIONS, KEY_EXTENSIONS), which
+ * no module may read.
+ */
+export function isFolderFileName(value: unknown): value is string {
+  return typeof value === "string" && FOLDER_FILE_NAME.test(value) && isFolderName(value) && !isNeverRead(value);
 }
 
 /**
@@ -747,7 +772,7 @@ export function folderAccessProblem(value: unknown): string | null {
 
 /** What a folder entry must look like, without the rules the host also enforces on every folder (Tavora's own, key files). */
 function folderShapeProblem(value: unknown): string | null {
-  if (!isRecord(value) || Object.keys(value).some((key) => key !== "path" && key !== "read" && key !== "names")) return "must be { path, read, names }";
+  if (!isRecord(value) || Object.keys(value).some((key) => key !== "path" && key !== "read" && key !== "names" && key !== "files")) return "must be { path, read, names, files }";
   // A path that is fine but for the company and game rule of AppData/LocalLow says so; any other fault gets the general message.
   const low = typeof value.path === "string" && value.path.length <= 400 ? splitFolderPath(value.path) : null;
   if (low?.root === "AppData/LocalLow" && low.names.length <= MAX_FOLDER_DEPTH && low.names.every((name) => isFolderName(name)) && !isLocalLowGameFolder(low.names)) {
@@ -762,9 +787,18 @@ function folderShapeProblem(value: unknown): string | null {
     }
     if (new Set(list).size !== list.length) return `${key} lists an extension twice`;
   }
+  const { files } = value;
+  if (files !== undefined) {
+    if (!Array.isArray(files) || files.length === 0 || files.length > MAX_FOLDER_FILE_NAMES) return `files must list 1 to ${MAX_FOLDER_FILE_NAMES} file names`;
+    if (files.some((item) => typeof item === "string" && isNeverRead(item))) return `files can't name shortcuts or key files (${[...NAME_ONLY_EXTENSIONS, ...KEY_EXTENSIONS].join(", ")})`;
+    if (!files.every(isFolderFileName)) {
+      return "files must list exact file names Windows allows, 1 to 64 letters (A to Z), digits, spaces, _, . or - each, without a path";
+    }
+    if (new Set(files.map((item) => item.toLowerCase())).size !== files.length) return "files lists a name twice (case doesn't count)";
+  }
   const read = (value.read as string[] | undefined) ?? [];
   const names = (value.names as string[] | undefined) ?? [];
-  if (read.length + names.length === 0) return "must list extensions in read or names";
+  if (read.length + names.length === 0 && files === undefined) return "must list extensions in read or names, or file names in files";
   if (read.some((item) => names.includes(item))) return "lists an extension in both read and names";
   if (read.some((item) => NAME_ONLY_EXTENSIONS.includes(item))) return `may list ${NAME_ONLY_EXTENSIONS.join(" and ")} only in names`;
   return null;
@@ -775,22 +809,25 @@ export function isFolderAccess(value: unknown): value is FolderAccess {
 }
 
 /**
- * What the user grants for a folder entry: its path and both lists, sorted. A changed path or a new extension is a new
- * key, so it asks again.
+ * What the user grants for a folder entry: its path and its lists, sorted. A changed path, extension or file name is a
+ * new key, so it asks again. The file names are a fourth part only when there are any, so the key of an entry without
+ * them, and every grant made for one, stays as it was.
  */
 export function folderKey(entry: FolderAccess): string {
   const list = (items: string[] | undefined) => [...(items ?? [])].sort().join(",");
-  return `${entry.path}|${list(entry.read)}|${list(entry.names)}`;
+  const key = `${entry.path}|${list(entry.read)}|${list(entry.names)}`;
+  return entry.files?.length ? `${key}|${list(entry.files)}` : key;
 }
 
 /** The entry a folderKey stands for, or null when it is not one. */
 export function parseFolderKey(key: unknown): FolderAccess | null {
   if (typeof key !== "string") return null;
   const parts = key.split("|");
-  if (parts.length !== 3) return null;
+  if (parts.length !== 3 && parts.length !== 4) return null;
   const entry: FolderAccess = { path: parts[0]! };
   if (parts[1]) entry.read = parts[1].split(",");
   if (parts[2]) entry.names = parts[2].split(",");
+  if (parts[3]) entry.files = parts[3].split(",");
   // Shape only: a grant or catalog entry made before the manifest refused Tavora's folder or key files in read still parses
   // (the host refuses the folder and serves key files by name only).
   return folderShapeProblem(entry) === null && folderKey(entry) === key ? entry : null;
@@ -824,6 +861,8 @@ export const LAST_TAVORA_WITHOUT_LOCAL_PORTS = "0.23.111";
 export const LAST_TAVORA_WITHOUT_FOLDERS = "0.23.112";
 /** The last Tavora that refuses AppData/LocalLow in `permissions.folders`; a manifest with it needs a newer `minTavora`. */
 export const LAST_TAVORA_WITHOUT_LOCALLOW_FOLDERS = "0.24.43";
+/** The last Tavora that refuses `files` in `permissions.folders`; a manifest with it needs a newer `minTavora`. */
+export const LAST_TAVORA_WITHOUT_FOLDER_FILES = "1.0.0";
 /** How many rows and columns a `panelLayout` may hold inside each other (the outer one counts), and the most a part's `size` may be. */
 export const MAX_PANEL_LAYOUT_DEPTH = 3;
 export const MAX_PANEL_LAYOUT_SIZE = 10_000;
@@ -1314,6 +1353,12 @@ export function validateManifest(input: unknown): ManifestResult {
           !needsNewerTavora({ minTavora: typeof input.minTavora === "string" ? input.minTavora : "" }, LAST_TAVORA_WITHOUT_LOCALLOW_FOLDERS)
         ) {
           errors.push(`AppData/LocalLow in permissions.folders needs a minTavora newer than ${LAST_TAVORA_WITHOUT_LOCALLOW_FOLDERS}, because older Tavoras refuse it`);
+        } else if (
+          folders.some((entry) => (entry as FolderAccess).files !== undefined) &&
+          !officialId(input) &&
+          !needsNewerTavora({ minTavora: typeof input.minTavora === "string" ? input.minTavora : "" }, LAST_TAVORA_WITHOUT_FOLDER_FILES)
+        ) {
+          errors.push(`files in permissions.folders needs a minTavora newer than ${LAST_TAVORA_WITHOUT_FOLDER_FILES}, because older Tavoras refuse it`);
         }
       }
     }

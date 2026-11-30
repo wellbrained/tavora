@@ -1293,6 +1293,7 @@ export const en = {
   "grant.ask.folder": "Let {name} read a folder on this PC?",
   "grant.folders": "Read a folder on this PC",
   "grant.folderRead": "Can read: {types}",
+  "grant.folderFiles": "Can read files named: {names}",
   "grant.folderNames": "Sees only the names of: {types}",
   "grant.foldersNote": "It can list and read those files and is told when new ones appear, but can't change, add or delete anything. It never learns where the folder is on your PC.",
   "grant.withGame": "Run while {game} runs",

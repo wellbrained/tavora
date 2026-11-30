@@ -65,6 +65,8 @@ describe("supports", () => {
     expect(latest.supports("ui.tooltip.artTags")).toBe(true);
     expect(old.supports("ui.tooltip.formatting")).toBe(false);
     expect(latest.supports("ui.tooltip.formatting")).toBe(true);
+    expect(createMemoryHost({ version: "1.0.0" }).sdk.supports("folders.files")).toBe(false);
+    expect(latest.supports("folders.files")).toBe(true);
     await expect(old.storage.compareAndSet("k", null, 1)).rejects.toMatchObject({ code: "UNKNOWN_METHOD" });
   });
 });

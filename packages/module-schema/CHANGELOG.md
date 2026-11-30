@@ -2,6 +2,12 @@
 
 What changed in `@tavora/module-schema`, newest first.
 
+## 0.2.8
+
+- An entry of `permissions.folders` may list `files`: exact names of files the module may read, for game files without an extension, such as `{ "path": "AppData/LocalLow/Company/Game", "read": ["sav"], "files": ["cacheMinimapMask"] }`. 1 to `MAX_FOLDER_FILE_NAMES` (16) names, each checked by the new `isFolderFileName`: 1 to 64 of `A` to `Z` in either case, digits, spaces, `_`, `.` and `-`, and what `isFolderName` refuses is refused here too. A name counts anywhere in the folder and in any case, so the same name in another case is refused as listed twice. Shortcuts (`lnk`, `url`) and key files (`KEY_EXTENSIONS`) can't be named. An entry may have only `files`, without `read` or `names`.
+- A manifest with `files` needs a `minTavora` newer than `LAST_TAVORA_WITHOUT_FOLDER_FILES` (1.0.0), except Tavora's own modules. The JSON Schema checks the names, but not for the same name in another case.
+- `folderKey` adds the names as a fourth part when there are any, so a new name asks the user again, and `parseFolderKey` reads both forms. Keys without `files` stay the same.
+
 ## 0.2.7
 
 - `catalogListingProblem` refuses a version with a number of more than `MAX_VERSION_DIGITS` (15) digits: Tavora compared longer ones as equal to their neighbours, so the module could never update past it. `validateManifest` still takes them, so an installed module keeps running.

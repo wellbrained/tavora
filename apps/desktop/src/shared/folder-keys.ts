@@ -1,5 +1,6 @@
-// A folder of permissions.folders as the host UI shows it, from its grant key (module-schema folderKey: the path, then
-// the extensions it may read and those it may only see by name, joined by "|"). The main process checks every key it
+// A folder of permissions.folders as the host UI shows it, from its grant key (module-schema folderKey: the path, the
+// extensions it may read, those it may only see by name and, when there are any, the exact names of files it may read,
+// joined by "|"). The main process checks every key it
 // gets; this only splits one for showing.
 
 /**
@@ -28,18 +29,20 @@ export interface FolderView {
   /** Extensions it may read, and those it may only see by name (key files asked for in read go here: they are never read). */
   read: string[];
   nameOnly: string[];
+  /** Exact names of files it may read too. */
+  files: string[];
 }
 
 export function folderView(key: string): FolderView | null {
   const parts = key.split("|");
-  if (parts.length !== 3 || !parts[0]) return null;
+  if ((parts.length !== 3 && parts.length !== 4) || !parts[0]) return null;
   const path = parts[0];
   const root = FOLDER_ROOT_NAMES.find((item) => path.startsWith(`${item}/`)) ?? "";
   const names = root ? path.slice(root.length + 1).split("/") : [];
   const list = (text: string) => (text ? text.split(",") : []);
   const asked = list(parts[1]!);
   const isKey = (extension: string) => KEY_EXTENSIONS.includes(extension);
-  return { key, path, root, names, read: asked.filter((extension) => !isKey(extension)), nameOnly: [...list(parts[2]!), ...asked.filter(isKey)] };
+  return { key, path, root, names, read: asked.filter((extension) => !isKey(extension)), nameOnly: [...list(parts[2]!), ...asked.filter(isKey)], files: list(parts[3] ?? "") };
 }
 
 /** Extensions as the user knows them: ".sav, .txt". */

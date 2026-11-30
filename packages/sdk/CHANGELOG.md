@@ -1,3 +1,10 @@
+## 0.4.18
+
+A folder in `permissions.folders` can list exact file names (`files`), for game files without an extension. It comes with the next Tavora (`FOLDER_FILES_TAVORA` in `protocol.ts`; the number is given when it merges), so `MIN_TAVORA` stays (Tavora 0.21.43).
+
+- `folders.list` shows those files with `readable: true`, and `folders.read`, `folders.watch` and `folders.showInFolder` take them like files of a `read` extension. No call changed.
+- `sdk.supports("folders.files")` tells whether the Tavora takes `files`. A manifest with it needs a `minTavora` newer than 1.0.0 (module-schema 0.2.8).
+
 ## 0.4.17
 
 Formatting in the shared tooltip, drawn as the kit's panel parts, so a card looks the same in a panel and above the workspace. It comes with the next Tavora (`TOOLTIP_FORMATTING_TAVORA` in `protocol.ts`; the number is given when it merges), so `MIN_TAVORA` stays (Tavora 0.21.43).

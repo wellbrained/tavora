@@ -253,6 +253,7 @@ async function allow() {
         <li v-for="folder in folders" :key="folder.key" class="flex flex-col gap-0.5">
           <span class="font-mono break-all">{{ folderLabel(folder) }}</span>
           <span v-if="folder.read.length" class="text-muted-foreground">{{ t("grant.folderRead", { types: extensionList(folder.read) }) }}</span>
+          <span v-if="folder.files.length" class="text-muted-foreground wrap-anywhere">{{ t("grant.folderFiles", { names: folder.files.join(", ") }) }}</span>
           <span v-if="folder.nameOnly.length" class="text-muted-foreground">{{ t("grant.folderNames", { types: extensionList(folder.nameOnly) }) }}</span>
         </li>
       </ul>

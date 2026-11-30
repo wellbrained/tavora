@@ -14,6 +14,13 @@ describe("folderView", () => {
     expect(view?.nameOnly).toEqual(["pem", "key", "p12", "pfx", "ppk"]);
   });
 
+  it("lists the file names it may read, and none for a key without them", () => {
+    expect(folderView("Documents/Game|sav|lnk|cacheMap,map 1")).toMatchObject({ read: ["sav"], nameOnly: ["lnk"], files: ["cacheMap", "map 1"] });
+    expect(folderView("Documents/Game|||cacheMap")).toMatchObject({ read: [], nameOnly: [], files: ["cacheMap"] });
+    expect(folderView("Documents/Game|sav|")?.files).toEqual([]);
+    expect(folderView("Documents/Game|sav||a|b")).toBeNull();
+  });
+
   it("splits a two-part root such as AppData/LocalLow from the folders below it", () => {
     const view = folderView("AppData/LocalLow/SadSocket/9Kings|json|");
     expect(view?.root).toBe("AppData/LocalLow");

@@ -1,15 +1,15 @@
 // Folders on this PC a module may read (manifest permissions.folders, the decision log of 2026-11-05). The manifest
-// names a folder below Documents, Saved Games or AppData\LocalLow (a game's own folder there, 2026-11-13) and the file
-// extensions it may see; the user grants it like any other permission (grants.ts). The module may list it (subfolders
-// too), read the files of its `read` extensions, see the files of its `names` extensions by name, and hear about
-// changes. It never writes, never follows a link out of the folder and never learns where the folder is: it names the
-// folder by its manifest path and every file by its path inside it. When the folder is not where the manifest says, the user can show Tavora where it is, in the system's own
+// names a folder below Documents, Saved Games or AppData\LocalLow (a game's own folder there, 2026-11-13) and the files
+// it may see, by extension or by exact name; the user grants it like any other permission (grants.ts). The module may
+// list it (subfolders too), read the files of its `read` extensions and the ones named in `files`, see the files of its
+// `names` extensions by name, and hear about changes. It never writes, never follows a link out of the folder and
+// never learns where the folder is: it names the folder by its manifest path and every file by its path inside it. When the folder is not where the manifest says, the user can show Tavora where it is, in the system's own
 // folder dialog; that choice stays on this PC (outside backups and cloud copies), per publisher and module.
 
 import { realpathSync, watch, type FSWatcher } from "node:fs";
 import { lstat, readdir, realpath, stat } from "node:fs/promises";
 import path from "node:path";
-import { folderKey, isFolderName, isLocalLowGameFolder, isModuleId, isOwnerId, KEY_EXTENSIONS, splitFolderPath, type FolderAccess, type FolderRoot } from "@tavora/module-schema";
+import { folderKey, isFolderFileName, isFolderName, isLocalLowGameFolder, isModuleId, isOwnerId, KEY_EXTENSIONS, splitFolderPath, type FolderAccess, type FolderRoot } from "@tavora/module-schema";
 import type { FolderChange, FolderEntry, FolderListing, FolderState } from "@tavora/sdk/protocol";
 import { readBody } from "./clipboard-http";
 import { HostError } from "./errors";
@@ -228,8 +228,14 @@ export async function findFolder(entry: FolderAccess, chosen: ChosenFolders, pla
   }
 }
 
-/** What a module may do with a file of this name: read it, see its name, or nothing. */
+/**
+ * What a module may do with a file of this name (never a path): read it, see its name, or nothing. A name in `files`
+ * comes first, so it can be read whatever `names` says of its extension. isFolderFileName is asked of the file's own
+ * name too: it keeps out shortcuts, key files and other letters that turn into A to Z in lowercase (the Kelvin sign).
+ */
 export function kindOf(name: string, entry: FolderAccess): "read" | "name" | null {
+  const lower = name.toLowerCase();
+  if (entry.files?.some((file) => file.toLowerCase() === lower) && isFolderFileName(name)) return "read";
   const extension = path.extname(name).slice(1).toLowerCase();
   if (!extension) return null;
   if (entry.read?.includes(extension)) return KEY_EXTENSIONS.includes(extension) ? "name" : "read";
@@ -322,7 +328,7 @@ export interface RevealTarget {
 }
 
 /**
- * Where folders.showInFolder shows a file: the same path and kind rules as a listing (an extension of `read` or `names`,
+ * Where folders.showInFolder shows a file: the same path and kind rules as a listing (a file kindOf knows,
  * the real place exactly the path asked for, so no `..`, drive, short name, link or junction leads out), and a file that
  * is gone shows the folder it was in, when that is exactly the path it should be and inside the folder. When there is
  * nothing to show (not even that folder) the answer is null, not an error, so the module can't tell by the answer which
@@ -351,8 +357,8 @@ const reading = new Map<string, number>();
 const listings = new Map<string, Promise<FolderListing>>();
 
 /**
- * Reads one file a module may read in a folder: an extension of `read`, inside the folder once links are resolved, a
- * file, at most MAX_FOLDER_READ_BYTES, unchanged while it was read. `scope` names the module, so one module can't hold
+ * Reads one file a module may read in a folder: an extension of `read` or a name in `files`, inside the folder once
+ * links are resolved, a file, at most MAX_FOLDER_READ_BYTES, unchanged while it was read. `scope` names the module, so one module can't hold
  * up the others: two reads at a time each.
  */
 export async function readFolderFile(base: string, entry: FolderAccess, relative: unknown, scope: string): Promise<Buffer> {
@@ -409,7 +415,8 @@ export function folderState(entry: FolderAccess | null, base: string | null): Fo
  */
 export class FolderWatch {
   private watcher: FSWatcher | undefined;
-  private pending = new Set<string>();
+  /** The paths seen since the last notice, each with whether it came, went or was renamed (not only changed). */
+  private pending = new Map<string, boolean>();
   private rescan = false;
   private timer: ReturnType<typeof setTimeout> | undefined;
   private closed = false;
@@ -440,7 +447,8 @@ export class FolderWatch {
       const parts = name.split(/[\\/]/).filter(Boolean);
       if (parts.length === 0) return;
       if (kindOf(parts.at(-1)!, this.entry)) {
-        if (parts.length <= MAX_FOLDER_LEVELS + 1) this.pending.add(parts.join("/"));
+        const inside = parts.join("/");
+        if (parts.length <= MAX_FOLDER_LEVELS + 1) this.pending.set(inside, event === "rename" || this.pending.get(inside) === true);
       } else if (event === "rename" && !path.extname(parts.at(-1)!) && parts.length <= MAX_FOLDER_LEVELS) {
         // A folder added, removed, renamed or moved in may hold files of its own: only a listing finds them. A folder
         // that merely "changed" is the system saying a file in it did, which comes as a notice of its own.
@@ -453,7 +461,7 @@ export class FolderWatch {
 
   private async flush(): Promise<void> {
     this.timer = undefined;
-    const names = [...this.pending];
+    const seen = [...this.pending];
     const rescan = this.rescan;
     this.pending.clear();
     this.rescan = false;
@@ -465,7 +473,7 @@ export class FolderWatch {
     const changed: FolderEntry[] = [];
     const removed: string[] = [];
     let unsure = false;
-    for (const name of names) {
+    for (const [name, renamed] of seen) {
       const parts = insidePath(name);
       if (!parts || (await inBrowserProfile(this.base, parts.slice(0, -1)))) continue;
       const full = path.join(this.base, ...parts);
@@ -477,7 +485,11 @@ export class FolderWatch {
         else removed.push(name);
         continue;
       }
-      if (!info.isFile()) continue;
+      if (!info.isFile()) {
+        // A new folder with the name of a file the module may see can hold files of its own, like any other (saw).
+        if (renamed && info.isDirectory()) unsure = true;
+        continue;
+      }
       // Exactly the file named, of a kind the module may see: never a short name or a link to another one.
       const real = await exactly(this.base, parts);
       const kind = real ? kindOf(path.basename(real), this.entry) : null;

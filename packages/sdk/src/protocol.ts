@@ -932,7 +932,7 @@ export const MAX_READ_ONLY_FILE_BYTES = 50 * 1024 * 1024;
 /**
  * A file in a folder this module may read (permissions.folders): its path inside the folder joined by `/` (such as
  * `Saves/slot 1.sav`), its size in bytes, when it last changed (ms since 1970), and whether the module may read it
- * (an extension of `read`) or only see it (one of `names`).
+ * (an extension of `read` or a name in `files`) or only see it (an extension of `names`).
  */
 export interface FolderEntry { path: string; size: number; modifiedAt: number; readable: boolean }
 /** What folders.list found. `truncated`: the folder holds more than one listing may (20,000 files or 5,000 folders). */
@@ -963,8 +963,8 @@ export interface Methods {
   "folders.choose": { params: { folder: string }; result: boolean };
   /**
    * Shows a file of a folder in Explorer with the file selected (or, when it is gone, the folder it was in; nothing when
-   * that is gone too), like files.showInFolder does for a picked file. `path` is inside the folder, joined by `/`, and of
-   * an extension the manifest lists (`read` or `names`). Only right after a click. Resolves with null whether or not
+   * that is gone too), like files.showInFolder does for a picked file. `path` is inside the folder, joined by `/`, of a
+   * file the manifest lists (by `read`, `names` or `files`). Only right after a click. Resolves with null whether or not
    * anything was shown, and tells the module nothing back. Tavora 0.23.116 and newer.
    */
   "folders.showInFolder": { params: { folder: string; path: string }; result: null };
@@ -2430,6 +2430,11 @@ export const MENU_DISABLED_REASON_TAVORA = "0.25.68";
  */
 export const TOOLTIP_FORMATTING_TAVORA = "0.25.72";
 /**
+ * The first Tavora that takes `files` (exact file names) in a manifest's `permissions.folders`: the one place that number
+ * is written for `sdk.supports("folders.files")`. Set it to the version the pull request merges as, right before merging.
+ */
+export const FOLDER_FILES_TAVORA = "1.0.1";
+/**
  * The first Tavora that tells a panel whether it is over the game (`panel.isOverGame` and the `panel.overGame` event):
  * the one place that number is written. Set it to the version the pull request merges as, right before merging, then
  * run `pnpm --filter @tavora/docs protocol`. Too low, and a module asks an older Tavora, which answers UNKNOWN_METHOD.
@@ -2597,11 +2602,12 @@ const SDK_CALLS = { "panel.openDialog": "panel.setDialog", "panel.closeDialog": 
 
 /**
  * Params of an existing call that only a newer Tavora knows. An older one rejects the unknown key (INVALID_PARAMS) for the
- * whole call, so the SDK leaves the key out there. They never raise `MIN_TAVORA`.
+ * whole call, so the SDK leaves the key out there. They never raise `MIN_TAVORA`. `folders.files` is a manifest field
+ * (`files` in `permissions.folders`), which the SDK never sends.
  */
-export const FIELD_SINCE = { "ui.tooltip.pinnable": "0.23.91", "ui.tooltip.skin": ITEM_CARD_TAVORA, "ui.tooltip.per": ITEM_CARD_PER_TAVORA, "ui.tooltip.boxBorder": ITEM_CARD_BOX_BORDER_TAVORA, "ui.tooltip.propertyIcon": ITEM_CARD_ICON_TAVORA, "ui.tooltip.anchorBox": TOOLTIP_ANCHOR_BOX_TAVORA, "ui.tooltip.unit": UNIT_CARD_TAVORA, "ui.tooltip.columns": ITEM_CARD_COLUMNS_TAVORA, "ui.tooltip.artTags": ITEM_CARD_ART_TAGS_TAVORA, "ui.showMenu.disabledReason": MENU_DISABLED_REASON_TAVORA, "ui.tooltip.formatting": TOOLTIP_FORMATTING_TAVORA } as const;
+export const FIELD_SINCE = { "ui.tooltip.pinnable": "0.23.91", "ui.tooltip.skin": ITEM_CARD_TAVORA, "ui.tooltip.per": ITEM_CARD_PER_TAVORA, "ui.tooltip.boxBorder": ITEM_CARD_BOX_BORDER_TAVORA, "ui.tooltip.propertyIcon": ITEM_CARD_ICON_TAVORA, "ui.tooltip.anchorBox": TOOLTIP_ANCHOR_BOX_TAVORA, "ui.tooltip.unit": UNIT_CARD_TAVORA, "ui.tooltip.columns": ITEM_CARD_COLUMNS_TAVORA, "ui.tooltip.artTags": ITEM_CARD_ART_TAGS_TAVORA, "ui.showMenu.disabledReason": MENU_DISABLED_REASON_TAVORA, "ui.tooltip.formatting": TOOLTIP_FORMATTING_TAVORA, "folders.files": FOLDER_FILES_TAVORA } as const;
 
-/** A protocol call, a param only newer Tavoras know (`ui.tooltip.pinnable`), or one of the SDK calls named differently on the wire (`panel.openDialog`). */
+/** A protocol call, a param or manifest field only newer Tavoras know (`ui.tooltip.pinnable`, `folders.files`), or one of the SDK calls named differently on the wire (`panel.openDialog`). */
 export type SupportedCall = CallName | keyof typeof SDK_CALLS | keyof typeof FIELD_SINCE;
 
 /** Whether a Tavora of this version answers the call. */

@@ -1,13 +1,13 @@
 import { execSync } from "node:child_process";
 import { realpathSync } from "node:fs";
-import { link, mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
+import { link, mkdir, mkdtemp, rename, rm, symlink, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { FOLDER_ROOTS, folderKey, KEY_EXTENSIONS, type FolderAccess } from "@tavora/module-schema";
 import type { FolderChange } from "@tavora/sdk/protocol";
 import { FOLDER_ROOT_NAMES, KEY_EXTENSIONS as HOST_UI_KEY_EXTENSIONS } from "../shared/folder-keys";
-import { ChosenFolders, findFolder, folderHost, FolderWatch, insidePath, isRefusedFolder, listFolder, MAX_FOLDER_LEVELS, readFolderFile, revealTarget, serveFolderFile, type FolderPlaces } from "./folder-access";
+import { ChosenFolders, findFolder, folderHost, FolderWatch, insidePath, isRefusedFolder, kindOf, listFolder, MAX_FOLDER_LEVELS, readFolderFile, revealTarget, serveFolderFile, type FolderPlaces } from "./folder-access";
 
 const replays: FolderAccess = { path: "Documents/Game", read: ["sc2replay"], names: ["lnk"] };
 
@@ -328,6 +328,148 @@ describe("key files", () => {
   });
 });
 
+describe("files by exact name", () => {
+  const named: FolderAccess = { path: "Documents/Game", read: ["fch"], names: ["log"], files: ["cacheMinimapMask", "player.log"] };
+  const world = ["worlds_local", "Midgard"];
+  const mask = [...world, "cacheMinimapMask"].join("/");
+
+  beforeEach(async () => {
+    await mkdir(path.join(game, ...world), { recursive: true });
+    await writeFile(path.join(game, ...world, "cacheMinimapMask"), "mask");
+    await writeFile(path.join(game, ...world, "cacheMinimapMask2"), "other");
+    await writeFile(path.join(game, ...world, "cacheMinimapMask.old"), "old");
+    await writeFile(path.join(game, ...world, "cacheMinimapBiome"), "not named");
+    await writeFile(path.join(game, "player.log"), "log");
+    await writeFile(path.join(game, "other.log"), "log");
+  });
+
+  it("goes by the whole name in any case, before the extension", () => {
+    for (const name of ["cacheMinimapMask", "CACHEMINIMAPMASK", "player.log", "Player.LOG"]) expect(kindOf(name, named), name).toBe("read");
+    expect(kindOf("other.log", named)).toBe("name");
+    expect(kindOf("a.fch", named)).toBe("read");
+    for (const name of ["cacheMinimapMas", "cacheMinimapMask2", "cacheMinimapMask.old", "cacheMinimapMask.", "cacheMinimapMask ", "cacheMinimapMas\u212a", "cacheMinimapMask:stream", "player", "log", ""]) {
+      expect(kindOf(name, named), JSON.stringify(name)).toBeNull();
+    }
+  });
+
+  it("never takes a path for a name", () => {
+    for (const name of ["a/cacheMinimapMask", "a\\cacheMinimapMask", "../cacheMinimapMask", "cacheMinimapMask/", "cacheMinimapMask/x"]) expect(kindOf(name, named), name).toBeNull();
+    // Not even for an entry no manifest could hold.
+    const paths: FolderAccess = { path: "Documents/Game", files: ["../secret", "a/b", "a\\b", ".."] };
+    for (const name of paths.files!) expect(kindOf(name, paths), name).toBeNull();
+  });
+
+  it("never reads a key file or shortcut by its name, even for an entry no manifest could hold", async () => {
+    const keys: FolderAccess = { path: "Documents/Game", names: ["lnk"], files: ["id.pem", "ID.KEY", ".ppk", "Brain_844.lnk"] };
+    for (const name of ["id.pem", "id.key", ".ppk"]) expect(kindOf(name, keys), name).toBeNull();
+    expect(kindOf("Brain_844.lnk", keys)).toBe("name");
+    await writeFile(path.join(game, "id.pem"), "-----BEGIN PRIVATE KEY-----");
+    await expect(readFolderFile(game, keys, "id.pem", "test")).rejects.toMatchObject({ code: "PERMISSION_DENIED" });
+  });
+
+  it("lists them as readable at any depth, and reads them", async () => {
+    await writeFile(path.join(game, "CACHEMINIMAPMASK"), "top");
+    const files = (await listFolder(game, named)).files.map(({ path, readable }) => ({ path, readable }));
+    expect(files.sort((a, b) => a.path.localeCompare(b.path))).toEqual(
+      [
+        { path: "CACHEMINIMAPMASK", readable: true },
+        { path: "other.log", readable: false },
+        { path: "player.log", readable: true },
+        { path: mask, readable: true },
+      ].sort((a, b) => a.path.localeCompare(b.path)),
+    );
+    expect((await readFolderFile(game, named, mask, "test")).toString()).toBe("mask");
+    expect((await readFolderFile(game, named, "player.log", "test")).toString()).toBe("log");
+    await expect(readFolderFile(game, named, "other.log", "test")).rejects.toMatchObject({ code: "PERMISSION_DENIED" });
+    await expect(readFolderFile(game, named, [...world, "cacheMinimapBiome"].join("/"), "test")).rejects.toMatchObject({ code: "PERMISSION_DENIED" });
+    expect(await revealTarget(realpathSync.native(game), named, mask)).toEqual({ path: realpathSync.native(path.join(game, ...world, "cacheMinimapMask")), kind: "file" });
+  });
+
+  it("only goes as deep as any listing, and only for files", async () => {
+    const deep = path.join(game, ...Array.from({ length: MAX_FOLDER_LEVELS }, (_, i) => `d${i}`));
+    await mkdir(path.join(deep, "too"), { recursive: true });
+    await writeFile(path.join(deep, "cacheMinimapMask"), "x");
+    await writeFile(path.join(deep, "too", "cacheMinimapMask"), "x");
+    // A folder with the name is a folder like any other.
+    await mkdir(path.join(game, "cacheMinimapMask"));
+    await writeFile(path.join(game, "cacheMinimapMask", "inside.fch"), "x");
+    const paths = (await listFolder(game, named)).files.map((file) => file.path);
+    expect(paths.filter((item) => item.startsWith("d0/"))).toEqual([expect.stringMatching(/d7\/cacheMinimapMask$/)]);
+    expect(paths).not.toContain("cacheMinimapMask");
+    expect(paths).toContain("cacheMinimapMask/inside.fch");
+    await expect(readFolderFile(game, named, "cacheMinimapMask", "test")).rejects.toMatchObject({ code: expect.stringMatching(/^(BAD_REQUEST|INVALID_PARAMS)$/) as string });
+  });
+
+  it("never leads out of the folder or tells where it is", async (context) => {
+    const outside = path.join(root, "outside");
+    await mkdir(outside);
+    await writeFile(path.join(outside, "cacheMinimapMask"), "outside");
+    await symlink(outside, path.join(game, "Linked"), "junction");
+    expect(JSON.stringify(await listFolder(game, named))).not.toContain("Linked");
+    const failed = await readFolderFile(game, named, "Linked/cacheMinimapMask", "test").catch((error: unknown) => error as Error);
+    expect(failed).toMatchObject({ code: "BAD_REQUEST" });
+    expect(String((failed as Error).message)).not.toContain(root);
+    for (const bad of ["../outside/cacheMinimapMask", "..\\outside\\cacheMinimapMask", "C:/cacheMinimapMask", "/cacheMinimapMask", "cacheMinimapMask:stream", "cacheMinimapMask.", "cacheMinimapMask "]) {
+      await expect(readFolderFile(game, named, bad, "test"), bad).rejects.toMatchObject({ code: "INVALID_PARAMS" });
+    }
+    // A file link by that name, to a file outside or to one inside the module may not see.
+    await mkdir(path.join(game, "links"));
+    try {
+      await symlink(path.join(outside, "cacheMinimapMask"), path.join(game, "links", "cacheMinimapMask"), "file");
+      await symlink(path.join(game, "Variables.txt"), path.join(game, "links", "player.log"), "file");
+    } catch {
+      context.skip("this account can't make a link to a file");
+    }
+    expect((await listFolder(game, named)).files.some((file) => file.path.startsWith("links/"))).toBe(false);
+    for (const file of ["links/cacheMinimapMask", "links/player.log"]) await expect(readFolderFile(game, named, file, "test")).rejects.toMatchObject({ code: "BAD_REQUEST" });
+  });
+
+  it("doesn't read one that is a hard link", async (context) => {
+    const outside = path.join(root, "outside-mask");
+    await writeFile(outside, "outside");
+    await mkdir(path.join(game, "hard"));
+    try {
+      await link(outside, path.join(game, "hard", "cacheMinimapMask"));
+    } catch {
+      context.skip("this drive has no hard links");
+    }
+    await expect(readFolderFile(game, named, "hard/cacheMinimapMask", "test")).rejects.toMatchObject({ code: "BAD_REQUEST" });
+  });
+
+  it("shows none in a browser profile, not even one of its own files by name", async () => {
+    const cookies: FolderAccess = { path: "Documents/Game", files: ["Cookies", "Login Data", "Local State"] };
+    await mkdir(path.join(game, "Web", "Default"), { recursive: true });
+    await writeFile(path.join(game, "Web", "Local State"), "{}");
+    await writeFile(path.join(game, "Web", "Default", "Cookies"), "secret");
+    await mkdir(path.join(game, "EBWebView"));
+    await writeFile(path.join(game, "EBWebView", "Login Data"), "secret");
+    expect((await listFolder(game, cookies)).files).toEqual([]);
+    for (const file of ["Web/Local State", "Web/Default/Cookies", "EBWebView/Login Data"]) {
+      await expect(readFolderFile(game, cookies, file, "test"), file).rejects.toMatchObject({ code: "BAD_REQUEST" });
+      expect(await revealTarget(game, cookies, file), file).toBeNull();
+    }
+  });
+
+  it("needs a grant for exactly these names", async () => {
+    const host = (allowed: FolderAccess) =>
+      folderHost({
+        folders: () => [named],
+        allowed: () => new Set([folderKey(allowed)]),
+        chosen: new ChosenFolders(places.userData, "local", "local.game"),
+        places: () => places,
+        pick: async () => undefined,
+        refused: vi.fn(),
+        scope: "local/local.game",
+      });
+    expect((await host(named).read("Documents/Game", mask)).toString()).toBe("mask");
+    const { files: _files, ...before } = named;
+    for (const other of [before, { ...named, files: ["player.log"] }, { ...named, files: [...named.files!, "another"] }]) {
+      await expect(host(other).read("Documents/Game", mask)).rejects.toMatchObject({ code: "PERMISSION_DENIED" });
+      await expect(host(other).list("Documents/Game")).rejects.toMatchObject({ code: "PERMISSION_DENIED" });
+    }
+  });
+});
+
 describe("listing", () => {
   it("lists only the extensions the manifest names, subfolders too, case aside", async () => {
     const { files, truncated } = await listFolder(game, replays);
@@ -630,5 +772,47 @@ describe("watching", () => {
     } finally {
       watcher.close();
     }
+  });
+
+  describe("files by exact name", () => {
+    const named: FolderAccess = { path: "Documents/Game", read: ["fch"], files: ["cacheMinimapMask"] };
+    const watched = async (act: (changes: FolderChange[]) => Promise<void>) => {
+      const changes: FolderChange[] = [];
+      const watcher = new FolderWatch("Documents/Game", realpathSync.native(game), named, (change) => changes.push(change));
+      if (!watcher.watching) return;
+      try {
+        await new Promise((resolve) => setTimeout(resolve, 100));
+        await act(changes);
+      } finally {
+        watcher.close();
+      }
+    };
+
+    it("tells about one added, saved over and removed, without asking for a new listing", { timeout: 20_000 }, () =>
+      watched(async (changes) => {
+        const file = path.join(game, "Accounts", "cacheMinimapMask");
+        const seen = { path: "Accounts/cacheMinimapMask", readable: true };
+        await writeFile(file, "one");
+        await vi.waitFor(() => expect(changes.flatMap((change) => change.changed)).toContainEqual(expect.objectContaining({ ...seen, size: 3 })), { timeout: 5000 });
+        // As a game saves: another file, renamed over it.
+        await writeFile(`${file}.new`, "three");
+        await rename(`${file}.new`, file);
+        await vi.waitFor(() => expect(changes.flatMap((change) => change.changed)).toContainEqual(expect.objectContaining({ ...seen, size: 5 })), { timeout: 5000 });
+        await rm(file);
+        await vi.waitFor(() => expect(changes.flatMap((change) => change.removed)).toContain("Accounts/cacheMinimapMask"), { timeout: 5000 });
+        expect(changes.some((change) => change.rescan)).toBe(false);
+        expect(JSON.stringify(changes)).not.toContain(".new");
+      }),
+    );
+
+    it("asks for a new listing when a folder with the name comes", { timeout: 10_000 }, () =>
+      watched(async (changes) => {
+        const outside = path.join(root, "moved");
+        await mkdir(outside);
+        await writeFile(path.join(outside, "a.fch"), "x");
+        await rename(outside, path.join(game, "cacheMinimapMask"));
+        await vi.waitFor(() => expect(changes.some((change) => change.rescan)).toBe(true), { timeout: 5000 });
+      }),
+    );
   });
 });

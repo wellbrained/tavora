@@ -2,7 +2,7 @@ import { glob, readFile } from "node:fs/promises";
 import { Ajv } from "ajv";
 import { describe, expect, it } from "vitest";
 import schema from "../schema/tavora.module.schema.json" with { type: "json" };
-import { allowsPersonalWorkspaces, BLOCKED_LOCAL_PORTS, catalogListingProblem, MAX_VERSION_DIGITS, MAX_LISTED_GAMES, MAX_LISTED_VERSION, folderAccessProblem, folderKey, isFolderName, isFolderPath, isTavoraOwnFolder, isWindowsDeviceName, isLocalLowGameFolder, isLocalPort, LAST_TAVORA_WITHOUT_LOCAL_PORTS, LAST_TAVORA_WITHOUT_LOCALLOW_FOLDERS, parseFolderKey, splitFolderPath, localPortOf, CHANGELOG_LIMITS, connectorsAtAdd, continuingPanelType, firstKeyOf, isOfficialSigner, manifestFiles, validateChangelog, isGameId, isModuleId, isOwnerId, isReleaseVersion, LAST_TAVORA_WITHOUT_GAME_OVERLAYS, LAST_TAVORA_WITHOUT_BOARD_NAMES, LAST_TAVORA_WITHOUT_LEADERBOARDS, LAST_TAVORA_WITHOUT_MODULE_IN_GAME, LAST_TAVORA_WITHOUT_PANEL_LAYOUT, LAST_TAVORA_WITHOUT_PERSONAL_WORKSPACES, LAST_TAVORA_WITHOUT_TRANSLATIONS, LAST_TAVORA_WITHOUT_WIDE_LAYOUT, LAST_TAVORA_WITHOUT_WITH_GAME_PANELS, needsNewerTavora, panelTypes, withGamePanelType, translateManifest, validateManifest, type ModuleManifest } from "./index";
+import { allowsPersonalWorkspaces, BLOCKED_LOCAL_PORTS, catalogListingProblem, MAX_VERSION_DIGITS, MAX_LISTED_GAMES, MAX_LISTED_VERSION, folderAccessProblem, folderKey, isFolderFileName, isFolderName, isFolderPath, isTavoraOwnFolder, isWindowsDeviceName, isLocalLowGameFolder, isLocalPort, LAST_TAVORA_WITHOUT_FOLDER_FILES, LAST_TAVORA_WITHOUT_LOCAL_PORTS, LAST_TAVORA_WITHOUT_LOCALLOW_FOLDERS, parseFolderKey, splitFolderPath, localPortOf, CHANGELOG_LIMITS, connectorsAtAdd, continuingPanelType, firstKeyOf, isOfficialSigner, manifestFiles, validateChangelog, isGameId, isModuleId, isOwnerId, isReleaseVersion, LAST_TAVORA_WITHOUT_GAME_OVERLAYS, LAST_TAVORA_WITHOUT_BOARD_NAMES, LAST_TAVORA_WITHOUT_LEADERBOARDS, LAST_TAVORA_WITHOUT_MODULE_IN_GAME, LAST_TAVORA_WITHOUT_PANEL_LAYOUT, LAST_TAVORA_WITHOUT_PERSONAL_WORKSPACES, LAST_TAVORA_WITHOUT_TRANSLATIONS, LAST_TAVORA_WITHOUT_WIDE_LAYOUT, LAST_TAVORA_WITHOUT_WITH_GAME_PANELS, needsNewerTavora, panelTypes, withGamePanelType, translateManifest, validateManifest, type ModuleManifest } from "./index";
 
 const valid = {
   id: "community.example.campaign-companion",
@@ -126,6 +126,43 @@ describe("validateManifest", () => {
     });
     expect(parseFolderKey("Documents/Tavora|json|")).not.toBeNull();
     expect(parseFolderKey("Documents/Game|pem|")).not.toBeNull();
+  });
+
+  it("takes file names in permissions.folders only from a minTavora that knows them", () => {
+    const named = { ...valid, permissions: { network: [], folders: [{ path: "Documents/Game", files: ["mapcache"] }] } };
+    expect(LAST_TAVORA_WITHOUT_FOLDER_FILES).toBe("1.0.0");
+    expect(validateManifest({ ...named, minTavora: "1.0.1" }).ok).toBe(true);
+    expect(validateManifest({ ...named, minTavora: LAST_TAVORA_WITHOUT_FOLDER_FILES })).toEqual({
+      ok: false,
+      errors: ["files in permissions.folders needs a minTavora newer than 1.0.0, because older Tavoras refuse it"],
+    });
+    expect(validateManifest({ ...named, minTavora: undefined }).ok).toBe(false);
+    expect(validateManifest({ ...named, id: "tavora.notes", minTavora: undefined }).ok).toBe(true);
+  });
+
+  it("says what is wrong with file names, also the same name in another case", () => {
+    const problem = (files: unknown) => folderAccessProblem({ path: "Documents/Game", files });
+    expect(problem(["map", "Map"])).toBe("files lists a name twice (case doesn't count)");
+    expect(problem([])).toBe("files must list 1 to 16 file names");
+    expect(problem(["a/b"])).toMatch(/^files must list exact file names/);
+    expect(problem(["map", "id.pem"])).toBe("files can't name shortcuts or key files (lnk, url, pem, key, p12, pfx, ppk)");
+    expect(folderAccessProblem({ path: "Documents/Game" })).toBe("must list extensions in read or names, or file names in files");
+    expect(isFolderFileName("cacheMinimapMask")).toBe(true);
+    expect(isFolderFileName(undefined)).toBe(false);
+  });
+
+  it("asks again for a new file name, and keeps the keys of entries without any", () => {
+    const entry = { path: "Documents/Game", read: ["sav"], names: ["lnk"] };
+    expect(folderKey(entry)).toBe("Documents/Game|sav|lnk");
+    expect(folderKey({ ...entry, files: [] })).toBe("Documents/Game|sav|lnk");
+    expect(folderKey({ ...entry, files: ["b", "a 1"] })).toBe("Documents/Game|sav|lnk|a 1,b");
+    expect(folderKey({ ...entry, files: ["a"] })).not.toBe(folderKey({ ...entry, files: ["a", "b"] }));
+    expect(parseFolderKey("Documents/Game|sav|lnk")).toEqual(entry);
+    expect(parseFolderKey("Documents/Game|sav|lnk|a 1,b")).toEqual({ ...entry, files: ["a 1", "b"] });
+    expect(parseFolderKey("Documents/Game|||a")).toEqual({ path: "Documents/Game", files: ["a"] });
+    for (const key of ["Documents/Game|sav||", "Documents/Game|||", "Documents/Game|sav||b,a", "Documents/Game|sav||a,A", "Documents/Game|sav||../a", "Documents/Game|sav||id.pem", "Documents/Game|sav||a|b"]) {
+      expect(parseFolderKey(key), key).toBeNull();
+    }
   });
 
   it("names the company and game rule only when that is what a LocalLow path breaks", () => {
@@ -584,6 +621,22 @@ const cases: [string, unknown, boolean][] = [
   ["a WebView2 profile in AppData/LocalLow", { ...valid, minTavora: "0.24.44", permissions: { network: [], folders: [{ path: "AppData/LocalLow/webviewdata/2", read: ["ldb", "log"] }] } }, false],
   ["Apple Computer in AppData/LocalLow", { ...valid, minTavora: "0.24.44", permissions: { network: [], folders: [{ path: "AppData/LocalLow/Apple Computer/Safari", read: ["ldb", "log"] }] } }, false],
   ["AMD in AppData/LocalLow", { ...valid, minTavora: "0.24.44", permissions: { network: [], folders: [{ path: "AppData/LocalLow/amd/DxCache", read: ["ldb", "log"] }] } }, false],
+  ["file names next to extensions", { ...valid, minTavora: "1.0.1", permissions: { network: [], folders: [{ path: "AppData/LocalLow/IronGate/Valheim", read: ["fch", "fwl2", "fwl"], files: ["cacheMinimapBiome", "cacheMinimapHeight", "cacheMinimapMask", "cacheMinimapMeta"] }] } }, true],
+  ["a folder with only file names", { ...valid, minTavora: "1.0.1", permissions: { network: [], folders: [{ path: "Documents/Game", files: ["mapcache"] }] } }, true],
+  ["file names with every allowed character", { ...valid, minTavora: "1.0.1", permissions: { network: [], folders: [{ path: "Documents/Game", files: ["Map 1_a-b.dat", "x", ".cache", "a..b", "CONSOLE", "com10", "nul_1", "key", "pem", "my.keys"] }] } }, true],
+  ["no file names", { ...valid, minTavora: "1.0.1", permissions: { network: [], folders: [{ path: "Documents/Game", read: ["txt"], files: [] }] } }, false],
+  ["sixteen file names", { ...valid, minTavora: "1.0.1", permissions: { network: [], folders: [{ path: "Documents/Game", files: Array.from({ length: 16 }, (_, index) => `map${index}`) }] } }, true],
+  ["seventeen file names", { ...valid, minTavora: "1.0.1", permissions: { network: [], folders: [{ path: "Documents/Game", files: Array.from({ length: 17 }, (_, index) => `map${index}`) }] } }, false],
+  ["a file name of 64 characters", { ...valid, minTavora: "1.0.1", permissions: { network: [], folders: [{ path: "Documents/Game", files: ["m".repeat(64)] }] } }, true],
+  ["a file name of 65 characters", { ...valid, minTavora: "1.0.1", permissions: { network: [], folders: [{ path: "Documents/Game", files: ["m".repeat(65)] }] } }, false],
+  ["a file name listed twice", { ...valid, minTavora: "1.0.1", permissions: { network: [], folders: [{ path: "Documents/Game", files: ["map", "map"] }] } }, false],
+  ["file names that are no list", { ...valid, minTavora: "1.0.1", permissions: { network: [], folders: [{ path: "Documents/Game", files: "map" }] } }, false],
+  ["a file name that is no text", { ...valid, minTavora: "1.0.1", permissions: { network: [], folders: [{ path: "Documents/Game", files: [1] }] } }, false],
+  ...["", ".", "..", "map.", "map ", " map", "a/b", "a\\b", "../map", "C:map", "map:stream", "map*", "map?", "a|b", "a,b", "mäp", "map\n", "map\u0000", "map\u212a", "CON", "nul.dat", "com1", "Lpt0 .x", "id.pem", "id.KEY", ".pem", "a.b.ppk", "cert.p12", "cert.Pfx", "Game.lnk", "Game.URL"].map((name): [string, unknown, boolean] => [
+    `the file name ${JSON.stringify(name)}`,
+    { ...valid, minTavora: "1.0.1", permissions: { network: [], folders: [{ path: "Documents/Game", files: [name] }] } },
+    false,
+  ]),
   ["AppData/LocalLow going up below the company", { ...valid, minTavora: "0.24.44", permissions: { network: [], folders: [{ path: "AppData/LocalLow/Studio/..", read: ["json"] }] } }, false],
   ["unknown panel field", { ...valid, panels: [{ id: "planner", name: "Planner", title: "x" }] }, false],
 ];

@@ -198,7 +198,7 @@ export { AUDIO_TYPES, BLOB_ID, BLOB_TYPES, DEFAULT_THEME_FONT, OVERLAY_FONT_PATH
 const MENU_TIMEOUT_MS = 60 * 60_000;
 
 /** Version of this SDK package, sent to the host during the handshake. */
-export const SDK_VERSION = "0.4.17";
+export const SDK_VERSION = "0.4.18";
 
 /**
  * The oldest Tavora that has everything this SDK version offers, worked out from the table of calls
@@ -526,16 +526,16 @@ export interface TavoraSDK {
   /**
    * Folders on this PC the manifest asks to read (`permissions.folders`), such as a game's replays, once the user allowed
    * them. Each call names the folder by its manifest path (`"Documents/My Game"`) and every file by its path inside it,
-   * joined by `/`; the module never learns where the folder is. Only the extensions the manifest lists show: `read`
-   * ones can be read, `names` ones only listed. Needs capability `folders` and Tavora 0.23.113 or newer: check
-   * `sdk.supports("folders.list")`.
+   * joined by `/`; the module never learns where the folder is. Only the files the manifest lists show: extensions in
+   * `read` and exact names in `files` can be read, extensions in `names` only listed. Needs capability `folders` and
+   * Tavora 0.23.113 or newer: check `sdk.supports("folders.list")`, and `sdk.supports("folders.files")` for `files`.
    */
   folders: {
     /** Whether the folder can be read now: `missing` when it isn't where the manifest says (offer folders.choose). */
     state(folder: string): Promise<FolderState>;
     /** The files the module may see, subfolders too (8 deep), at most 20,000 (`truncated` past that). */
     list(folder: string): Promise<FolderListing>;
-    /** Reads one file of a `read` extension, at most 50 MB. */
+    /** Reads one file of a `read` extension or named in `files`, at most 50 MB. */
     read(folder: string, path: string): Promise<Uint8Array>;
     /** Tells `fn` about files added, changed or removed while the panel is open; returns a function that stops it. */
     watch(folder: string, fn: (change: FolderChange) => void): Promise<() => void>;
@@ -547,7 +547,7 @@ export interface TavoraSDK {
     /**
      * Shows a file of the folder in Explorer with the file selected, like `files.showInFolder` does for a file the user
      * picked; when the file is gone, the folder it was in is selected instead, and when that is gone too nothing is shown.
-     * `path` is inside the folder, joined by `/`, of an extension the manifest lists (`read` or `names`). Call it from the
+     * `path` is inside the folder, joined by `/`, of a file the manifest lists (`read`, `names` or `files`). Call it from the
      * click or key press that asked for it (PERMISSION_DENIED otherwise); one press opens one window. It resolves with
      * nothing either way, so the module learns nothing back, and never where the folder is. Needs Tavora 0.23.116 or newer: check `sdk.supports("folders.showInFolder")`.
      */

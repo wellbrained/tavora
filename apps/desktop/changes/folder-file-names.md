@@ -1,0 +1,4 @@
+# Modules can ask for single files
+
+- A module can now ask to read files with exact names in a game's folder, like a map file without a file type.
+- You see those names before you allow it.
