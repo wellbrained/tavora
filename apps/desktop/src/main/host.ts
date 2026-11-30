@@ -46,7 +46,7 @@ import { ModuleBoards } from "./module-boards";
 import { buildReport, errorLog, timings } from "./diagnostics";
 import { popularGames } from "./catalog";
 import { readLicences } from "./licences";
-import { legalPageUrl } from "../shared/legal-links";
+import { legalPageUrl, SUPPORT_URL } from "../shared/legal-links";
 import { gridTemplate, layoutTemplate } from "../shared/layout-templates";
 import { parseAction, runAction, type ActionHandlers } from "./actions";
 import { contentTypeFor, HOST_CSP, HOST_SCHEME, resolveAsset } from "./assets";
@@ -1473,6 +1473,10 @@ export class Host {
     if (!this.options.hidden) void shell.openExternal(legalPageUrl(page, this.language)).catch((error: unknown) => console.error("[tavora]", error));
   }
 
+  private openSupportPage(): void {
+    if (!this.options.hidden) void shell.openExternal(SUPPORT_URL).catch((error: unknown) => console.error("[tavora]", error));
+  }
+
   /** The third-party licences that ship with the app (scripts/licences.mjs writes them next to the main bundle at build time); null when missing. */
   private licences(): LicenceList | null {
     return (this.licenceList ??= readLicences(path.join(__dirname, "../licences/licences.json")));
@@ -2241,6 +2245,7 @@ export class Host {
       "open-development-project": (action) => this.developmentFolders.openProject(action.project),
       "open-developer-link": (action) => this.openDeveloperLink(action.link),
       "open-legal-page": (action) => this.openLegalPage(action.page),
+      "open-support-page": () => this.openSupportPage(),
       "reload-modules": async () => void (await this.modulePanels.reload()),
       "remove-module": (action) => this.lifecycle.remove(action.moduleId),
       "grant-module": (action) => this.lifecycle.grant({ owner: action.owner, id: action.moduleId }, action.network, action.connectors, action.folders ?? [], action.withGame === true),
