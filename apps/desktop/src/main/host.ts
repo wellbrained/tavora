@@ -46,7 +46,7 @@ import { ModuleBoards } from "./module-boards";
 import { buildReport, errorLog, timings } from "./diagnostics";
 import { popularGames } from "./catalog";
 import { readLicences } from "./licences";
-import { legalPageUrl, SUPPORT_URL } from "../shared/legal-links";
+import { COMMUNITY_LINKS, legalPageUrl, SUPPORT_URL, type CommunityLink } from "../shared/legal-links";
 import { gridTemplate, layoutTemplate } from "../shared/layout-templates";
 import { parseAction, runAction, type ActionHandlers } from "./actions";
 import { contentTypeFor, HOST_CSP, HOST_SCHEME, resolveAsset } from "./assets";
@@ -1483,6 +1483,12 @@ export class Host {
     if (!this.options.hidden) void shell.openExternal(SUPPORT_URL).catch((error: unknown) => console.error("[tavora]", error));
   }
 
+  /** Opens Tavora's Discord in the browser or a new email to Tavora in the mail app. The renderer names which, never an address. */
+  private openCommunity(via: CommunityLink): void {
+    const url = Object.hasOwn(COMMUNITY_LINKS, via) ? COMMUNITY_LINKS[via] : undefined;
+    if (url && !this.options.hidden) void shell.openExternal(url).catch((error: unknown) => console.error("[tavora]", error));
+  }
+
   /** The third-party licences that ship with the app (scripts/licences.mjs writes them next to the main bundle at build time); null when missing. */
   private licences(): LicenceList | null {
     return (this.licenceList ??= readLicences(path.join(__dirname, "../licences/licences.json")));
@@ -2252,6 +2258,7 @@ export class Host {
       "open-developer-link": (action) => this.openDeveloperLink(action.link),
       "open-legal-page": (action) => this.openLegalPage(action.page),
       "open-support-page": () => this.openSupportPage(),
+      "open-community": (action) => this.openCommunity(action.via),
       "reload-modules": async () => void (await this.modulePanels.reload()),
       "remove-module": (action) => this.lifecycle.remove(action.moduleId),
       "grant-module": async (action) =>

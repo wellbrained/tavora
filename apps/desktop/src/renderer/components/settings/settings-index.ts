@@ -107,6 +107,8 @@ export const SETTING_SECTIONS: readonly (readonly [id: string, section: Settings
   ["check-updates", "about"],
   ["backups", "about"],
   ["diagnostics", "about"],
+  ["community-discord", "about"],
+  ["community-email", "about"],
   ["support", "about"],
   ["licences", "about"],
   ["privacy", "about"],
@@ -155,7 +157,10 @@ export const SETTING_SECTIONS: readonly (readonly [id: string, section: Settings
  * until the user has seen the page (new-settings.ts). Add a setting here when it ships; old entries can go once
  * nobody runs a version from before them.
  */
-export const NEW_SETTINGS: readonly (readonly [id: string, since: string])[] = [];
+export const NEW_SETTINGS: readonly (readonly [id: string, since: string])[] = [
+  ["community-discord", "1.0.3"],
+  ["community-email", "1.0.3"],
+];
 
 export interface SettingEntry {
   id: string;

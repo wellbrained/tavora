@@ -1,13 +1,15 @@
 <script setup lang="ts">
-// Settings > Updates & About: this version (its patch notes are a page of their own), updates, backups and the
-// diagnostic info.
-import { ArrowUpRight, Copy, FileText, Heart, Info, Scale, ScrollText, ShieldCheck } from "@lucide/vue";
+// Settings > Updates & About: this version (its patch notes are a page of their own), updates, backups, the
+// diagnostic info, and where to ask for a module or share an idea (Discord, email).
+import { ArrowUpRight, Copy, FileText, Heart, Info, Mail, Scale, ScrollText, ShieldCheck } from "@lucide/vue";
 import { computed, ref } from "vue";
 import { Button } from "@tavora/official-ui/components/ui/button";
 import { Progress } from "@tavora/official-ui/components/ui/progress";
 import { Switch } from "@tavora/official-ui/components/ui/switch";
 import { act, state, submitAction } from "../../host";
 import { formatDate, t } from "../../i18n";
+import { CONTACT_EMAIL } from "../../../shared/legal-links";
+import DiscordLogo from "../DiscordLogo.vue";
 import SettingGroup from "./SettingGroup.vue";
 import SettingRow from "./SettingRow.vue";
 
@@ -87,6 +89,14 @@ async function copyDiagnostics() {
   <SettingGroup :title="t('settings.heading.help')">
     <SettingRow :label="t('settings.diagnostics.label')" :description="t('settings.diagnostics.description')" :details="t('settings.diagnostics.details')" setting="diagnostics" :highlighted="highlight === 'diagnostics'">
       <Button variant="secondary" data-testid="copy-diagnostics" @click="copyDiagnostics"><Copy />{{ copied ? t("settings.diagnostics.copied") : t("settings.diagnostics.copy") }}</Button>
+    </SettingRow>
+  </SettingGroup>
+  <SettingGroup :title="t('settings.heading.ideas')">
+    <SettingRow :label="t('settings.community-discord.label')" :description="t('settings.community-discord.description')" setting="community-discord" :highlighted="highlight === 'community-discord'" :icon="DiscordLogo">
+      <Button variant="secondary" data-testid="open-discord" @click="act({ type: 'open-community', via: 'discord' })">{{ t("settings.community-discord.open") }}<ArrowUpRight data-icon="end" /></Button>
+    </SettingRow>
+    <SettingRow :label="t('settings.community-email.label')" :description="t('settings.community-email.description', { email: CONTACT_EMAIL })" setting="community-email" :highlighted="highlight === 'community-email'" :icon="Mail">
+      <Button variant="secondary" data-testid="open-email" @click="act({ type: 'open-community', via: 'email' })">{{ t("settings.community-email.open") }}<ArrowUpRight data-icon="end" /></Button>
     </SettingRow>
   </SettingGroup>
   <SettingGroup :title="t('settings.heading.support')">

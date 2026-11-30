@@ -387,7 +387,7 @@ test("a game without modules can ask for one from its empty page, with one anony
     await emptyTheWorkspace(page);
     await expect(page.getByTestId("start-modules").locator('[data-testid^="made-for-add-"]')).toHaveCount(0);
     const ask = page.getByTestId("ask-module");
-    await expect(ask).toHaveText("Ask for a module for Valheim");
+    await expect(ask).toHaveText("Ask for a module");
     // The address does not exist yet (404): it says so and stays clickable.
     await ask.click();
     await expect(page.getByTestId("ask-module-error")).toHaveText("Couldn't send. Try again later.");

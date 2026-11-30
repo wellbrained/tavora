@@ -2,14 +2,17 @@
 // The modules a workspace's empty page offers, one click each: in a game workspace the catalog's modules made for the
 // game first (an installed one opens, another installs, then opens), then Browser, Notes and To-Dos, at most
 // MAX_TILES; the last tile opens the library ("+3 more for <game>" when the game has more than fit). A game the catalog
-// has none for offers Ask for a module, one anonymous vote. Offline, or with online features off, only the built-in ones show.
+// has none for gets a box under the tiles, as wide as their row: Ask for a module (one anonymous vote) and Tavora's
+// Discord. Offline, or with online features off, only the built-in ones show.
+import { ArrowUpRight, Lightbulb, MessageSquarePlus } from "@lucide/vue";
 import { computed, ref, watch } from "vue";
 import type { CatalogModuleView, WorkspaceView } from "../../../shared/host-api";
 import { askKey, type AskedGame } from "../../../shared/module-request";
 import { ActionTile } from "@tavora/official-ui/components/ui/action-tile";
+import { Button } from "@tavora/official-ui/components/ui/button";
+import { EmptyState } from "@tavora/official-ui/components/ui/empty-state";
 import { Notice } from "@tavora/official-ui/components/ui/notice";
 import { Skeleton } from "@tavora/official-ui/components/ui/skeleton";
-import { TextLink } from "@tavora/official-ui/components/ui/text-link";
 import { useTask } from "@tavora/official-ui/use-task";
 import { useActionStatus } from "../../action-status";
 import { act, addModule, api, dialog, installProgress, openPanels, state } from "../../host";
@@ -17,6 +20,7 @@ import { t } from "../../i18n";
 import { madeForWorkspace } from "../../lib/game-picker";
 import { rememberCatalog } from "../../lib/use-catalog-list";
 import CatalogIcon from "../CatalogIcon.vue";
+import DiscordLogo from "../DiscordLogo.vue";
 import ModuleIcon from "../ModuleIcon.vue";
 
 const props = defineProps<{ workspace: WorkspaceView }>();
@@ -98,7 +102,9 @@ async function ask() {
 <template>
   <section class="flex w-full flex-col items-center gap-2" :aria-labelledby="`start-modules-${workspace.id}`" data-testid="start-modules">
     <p :id="`start-modules-${workspace.id}`" class="text-sm font-semibold">{{ t("workspace.addModule") }}</p>
-    <div class="flex max-w-124 flex-wrap justify-center gap-2">
+    <!-- As wide as the tiles' row: the box below takes that width and adds none of its own (contain). -->
+    <div class="flex w-fit max-w-124 flex-col items-stretch gap-2">
+    <div class="flex flex-wrap justify-center gap-2">
       <!-- While the catalog is asked: one made-up tile where the game's own will be. -->
       <Skeleton v-if="loader.busy.value" :loading="true" data-testid="made-for-loading">
         <ActionTile label="A module" featured><template #icon><span class="bg-muted block size-9 rounded-md" /></template></ActionTile>
@@ -140,15 +146,26 @@ async function ask() {
         @click="openLibrary"
       />
     </div>
-    <Notice v-for="module in failed" :key="module.id" variant="destructive" class="w-full max-w-124" :data-testid="`made-for-error-${module.id}`">{{ errors[module.id] }}</Notice>
-    <template v-if="isGame && made && !made.length">
-      <p v-if="asked" class="text-muted-foreground text-xs" role="status" data-testid="ask-module-thanks">{{ t("workspace.askThanks") }}</p>
-      <template v-else>
-        <TextLink class="text-muted-foreground text-xs" :disabled="asker.busy.value" data-testid="ask-module" @click="ask">{{
-          t("workspace.askModule", { game: workspace.name })
-        }}</TextLink>
-        <Notice v-if="asker.error.value" variant="destructive" class="w-full max-w-124" data-testid="ask-module-error">{{ asker.error.value }}</Notice>
+    <EmptyState
+      v-if="isGame && made && !made.length"
+      :title="t('workspace.noneForGame', { game: workspace.name })"
+      :description="asked ? undefined : t('workspace.askText')"
+      class="bg-card/40 py-6 [contain:inline-size]"
+      data-testid="ask-module-box"
+    >
+      <template #icon><Lightbulb /></template>
+      <template #action>
+        <div class="flex flex-col items-center gap-3">
+          <p v-if="asked" class="text-muted-foreground -mt-2 text-sm" role="status" data-testid="ask-module-thanks">{{ t("workspace.askThanks") }}</p>
+          <div class="flex flex-wrap justify-center gap-2">
+            <Button v-if="!asked" variant="secondary" :disabled="asker.busy.value" data-testid="ask-module" @click="ask"><MessageSquarePlus />{{ t("workspace.askModule") }}</Button>
+            <Button variant="ghost" data-testid="ask-module-discord" @click="act({ type: 'open-community', via: 'discord' })"><DiscordLogo />{{ t("askModule.discordShort") }}<ArrowUpRight data-icon="end" /></Button>
+          </div>
+          <Notice v-if="asker.error.value" variant="destructive" class="w-full text-left" data-testid="ask-module-error">{{ asker.error.value }}</Notice>
+        </div>
       </template>
-    </template>
+    </EmptyState>
+    </div>
+    <Notice v-for="module in failed" :key="module.id" variant="destructive" class="w-full max-w-124" :data-testid="`made-for-error-${module.id}`">{{ errors[module.id] }}</Notice>
   </section>
 </template>
