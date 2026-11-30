@@ -3,7 +3,8 @@
    copy of the rules. The hex fallbacks are for a page that has no theme yet; a connected module always has one. The
    sizes are the panel card's own (title 15, text 13, small 12): the shared tooltip's larger ones are
    --tavora-tooltip-*-size on :root (typography.ts), so these have their own names. The card is a clear step brighter than
-   the panels, with a fine light edge, so it stands out without leaving the theme. */
+   the panels, with a fine light edge, so it stands out without leaving the theme. Its corners are the app's
+   (Settings > Appearance > Corner radius, else the style's or the theme's); a one-line hint's are 1 px less. */
 .tavora-tooltip{
   --tavora-tooltip-text:var(--popover-foreground,var(--foreground,#f2ece0));
   --tavora-tooltip-surface:color-mix(in srgb,var(--foreground,#f2ece0) 11%,var(--popover,#201c19));
@@ -16,13 +17,11 @@
   --tavora-tooltip-band:color-mix(in srgb,var(--foreground,#f2ece0) 5%,transparent);
   --tavora-tooltip-badge-line:color-mix(in srgb,var(--foreground,#f2ece0) 22%,var(--popover,#201c19));
   --tavora-tooltip-shadow:inset 0 1px 0 color-mix(in srgb,var(--foreground,#f2ece0) 10%,transparent),0 12px 32px #000c,0 2px 8px #0008;
-  --tavora-tooltip-radius:8px;--tavora-tooltip-compact-radius:7px;
+  --tavora-tooltip-radius:var(--radius,8px);--tavora-tooltip-compact-radius:max(0px,calc(var(--tavora-tooltip-radius) - 1px));
   --tavora-tooltip-pad-y:10px;--tavora-tooltip-pad-x:12px;
   --tavora-panel-tooltip-title-size:15px;--tavora-panel-tooltip-text-size:13px;--tavora-panel-tooltip-small-size:12px;
   position:fixed;z-index:1000;pointer-events:none;box-sizing:border-box;padding:var(--tavora-tooltip-pad-y) var(--tavora-tooltip-pad-x);border:1px solid var(--tavora-tooltip-line);border-radius:var(--tavora-tooltip-radius);background:var(--tavora-tooltip-surface);color:var(--tavora-tooltip-text);box-shadow:var(--tavora-tooltip-shadow);font-family:var(--tavora-font-sans,system-ui,sans-serif);font-size:var(--tavora-panel-tooltip-text-size);line-height:1.4;overflow-wrap:anywhere}
 .tavora-tooltip .tavora-tooltip-title{font-size:var(--tavora-panel-tooltip-title-size);font-weight:600;line-height:1.35;margin:0}
-/* In any style but Classic, the corners follow the style's radius (Hardware's square keys, Liquid Glass's round ones). */
-:root[data-style]:not([data-style="tavora.classic"]) .tavora-tooltip{--tavora-tooltip-radius:var(--radius);--tavora-tooltip-compact-radius:var(--radius)}
 /* The card's own text; not a card's inside it (ItemTooltip's item card brings its own). :where adds no weight. */
 .tavora-tooltip p:where(:not([data-slot=item-card] *)){font-size:var(--tavora-panel-tooltip-text-size);line-height:1.45;margin:3px 0 0;color:var(--tavora-tooltip-muted)}
 .tavora-tooltip p:first-child,.tavora-tooltip-head p{margin-top:0}

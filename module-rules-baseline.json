@@ -769,9 +769,6 @@
         "transition: transform var(--duration-move, 300ms) var(--tavora-toast-spring), opacity 0.3s var(--tavora-toast-ease);": 1,
         "transition: width var(--duration-move, 300ms) var(--tavora-toast-spring), height var(--duration-move, 300ms) var(--tavora-toast-spring);": 1
       },
-      "radius": {
-        "border-radius: 20px;": 1
-      },
       "shadow": {
         "inset 0 0 0 1px color-mix(in srgb, var(--foreground) 18%, transparent),": 1
       }

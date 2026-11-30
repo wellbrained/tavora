@@ -56,7 +56,8 @@
      the pill takes its content's measured size, which a border would cut into. */
   --tavora-toast-surface: color-mix(in srgb, var(--foreground) 12%, var(--popover));
   --tavora-toast-text: var(--popover-foreground);
-  border-radius: 20px;
+  /* The app's corner radius (Settings > Appearance), 2.5 times: Tavora's 8 px is a 20 px pill, 0 is square like the panels. */
+  border-radius: calc(var(--radius) * 2.5);
   background: var(--tavora-toast-surface);
   color: var(--tavora-toast-text);
   box-shadow:
