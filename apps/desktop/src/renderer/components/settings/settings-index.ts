@@ -107,6 +107,7 @@ export const SETTING_SECTIONS: readonly (readonly [id: string, section: Settings
   ["check-updates", "about"],
   ["backups", "about"],
   ["diagnostics", "about"],
+  ["support", "about"],
   ["licences", "about"],
   ["privacy", "about"],
   ["terms", "about"],

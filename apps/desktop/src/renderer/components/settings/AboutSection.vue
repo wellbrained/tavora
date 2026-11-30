@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // Settings > Updates & About: this version (its patch notes are a page of their own), updates, backups and the
 // diagnostic info.
-import { ArrowUpRight, Copy, FileText, Info, Scale, ScrollText, ShieldCheck } from "@lucide/vue";
+import { ArrowUpRight, Copy, FileText, Heart, Info, Scale, ScrollText, ShieldCheck } from "@lucide/vue";
 import { computed, ref } from "vue";
 import { Button } from "@tavora/official-ui/components/ui/button";
 import { Progress } from "@tavora/official-ui/components/ui/progress";
@@ -87,6 +87,11 @@ async function copyDiagnostics() {
   <SettingGroup :title="t('settings.heading.help')">
     <SettingRow :label="t('settings.diagnostics.label')" :description="t('settings.diagnostics.description')" :details="t('settings.diagnostics.details')" setting="diagnostics" :highlighted="highlight === 'diagnostics'">
       <Button variant="secondary" data-testid="copy-diagnostics" @click="copyDiagnostics"><Copy />{{ copied ? t("settings.diagnostics.copied") : t("settings.diagnostics.copy") }}</Button>
+    </SettingRow>
+  </SettingGroup>
+  <SettingGroup :title="t('settings.heading.support')">
+    <SettingRow :label="t('settings.support.label')" :description="t('settings.support.description')" setting="support" :highlighted="highlight === 'support'" :icon="Heart">
+      <Button variant="secondary" data-testid="open-support" @click="act({ type: 'open-support-page' })">{{ t("settings.support.open") }}<ArrowUpRight data-icon="end" /></Button>
     </SettingRow>
   </SettingGroup>
   <SettingGroup :title="t('settings.heading.legal')">

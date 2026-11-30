@@ -391,6 +391,8 @@ export function hostActionTable(c: HostChecks) {
     "open-developer-link": { link: oneOf(...DEVELOPER_LINKS) },
     /** Opens Tavora's privacy, terms or imprint page on its website, in the app's language. */
     "open-legal-page": { page: oneOf(...LEGAL_PAGES) },
+    /** Opens Tavora's Ko-fi page, where people can support it. */
+    "open-support-page": {},
     /** Looks for modules again, after the user changed their modules folder. */
     "reload-modules": {},
     /** Moves a module from the user's modules folder to the recycle bin, after removing its panels in every workspace; its data stays. */
