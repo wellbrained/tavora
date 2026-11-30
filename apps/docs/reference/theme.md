@@ -69,7 +69,7 @@ The names are shadcn-vue's semantic tokens plus a few of Tavora's own. Modules g
 
 `primary-fill` is the colour of solid surfaces that carry text, such as the Primary button and badges, `primary-fill-hover` is that surface under the pointer, and `primary-fill-foreground` is the text on it. All three are optional and a theme that leaves them out gets `primary`, `primary-hover` and `primary-foreground`, so it looks the same as before. Use them when a bright `primary` is right for links, highlights and the active-tab line, but too bright for a button with light text. Set `primary-fill` and `primary-fill-hover` together (Tavora refuses one without the other), keep the hover as dark as the fill so the text stays readable, and Tavora fills the three in before modules see them. `primary` keeps everything that is not a text surface: links, focus and selection accents, switches, checkboxes, progress and the lines under the active tab.
 
-`toast` is the background of the notification pills and `toast-foreground` the text on them. Both are optional: a theme that leaves them out gets a flipped pill, `foreground` as the background and `background` as the text, and Tavora fills the two tokens in before modules see them.
+`toast` and `toast-foreground` are optional and no longer change how notifications look: the notification pills now take their colours from `popover`, `popover-foreground` and `foreground`, like tooltips. Older themes that set them still load, and a theme that leaves them out gets `foreground` and `background`; Tavora fills the two tokens in before modules see them.
 
 ## Contrast rules
 

@@ -1,5 +1,12 @@
 [
   {
+    "version": "0.1.104",
+    "date": "2026-12-01",
+    "notes": [
+      "New look for notifications and tooltips."
+    ]
+  },
+  {
     "version": "0.1.103",
     "date": "2026-12-01",
     "notes": [

@@ -94,12 +94,10 @@
 :root[data-look-surface="glass"] :is([data-slot="popover-content"], [data-slot="select-content"]) {
   box-shadow: var(--elevation-2);
 }
-/* A toast is an inverted pill (--toast, --toast-foreground). On glass it is drawn in the popover's colour, so its text,
-   buttons and icon glyphs take the popover's text colour too; otherwise dark text sits on a dark pane (light on light). */
+/* On glass a toast is drawn in the popover's colour (toast.css), so its icon glyphs cut out of that colour too. */
 :root[data-look-surface="glass"] [data-slot="toast"] {
-  --toast: var(--popover);
-  --toast-foreground: var(--popover-foreground);
-  color: var(--popover-foreground);
+  --tavora-toast-surface: var(--popover);
+  --tavora-toast-text: var(--popover-foreground);
 }
 /* Cards inside a panel stay solid in glass: a module can't see behind its own view (ADR 0004). */
 /* A floating surface a module draws itself (tavora-floating, elevation.css) takes the same raised or glass body as the
