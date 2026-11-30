@@ -4,7 +4,7 @@
 
 Tavora is a local-first gaming companion for your second monitor. Keep notes, to-dos, drawings, guides and other tools together in a dockable workspace for each game. Switch games, and Tavora restores that game's panels and saved work.
 
-[Website](https://mytavora.app/) · [Developer docs](https://docs.mytavora.app/) · [Report a bug](https://github.com/wellbrained/tavora/issues)
+[Website](https://mytavora.app/) · [Developer docs](https://docs.mytavora.app/) · [Discord](https://discord.mytavora.app/) · [Report a bug](https://github.com/wellbrained/tavora/issues) · [Support Tavora on Ko-fi](https://ko-fi.com/wellbrained)
 
 ![Tavora showing a Satisfactory workspace with a game library, rich-text Notes and grouped To-Dos with sub-tasks](docs/screenshots/workspace.png)
 
