@@ -230,14 +230,24 @@ export async function findFolder(entry: FolderAccess, chosen: ChosenFolders, pla
 }
 
 /**
- * What a module may do with a file of this name (never a path): read it, see its name, or nothing. A name in `files`
- * comes first, so it can be read whatever `names` says of its extension. isFolderFileName is asked of the file's own
- * name too: it keeps out shortcuts, key files, a browser's sign-ins and SSH keys, and letters that only turn into A to Z
- * in lowercase (the Kelvin sign).
+ * Whether `files` lists this name (never a path), in any case. isFolderFileName is asked of the file's own name too: it
+ * keeps out what can hold a secret (dot files, shortcuts, key files, a browser's sign-ins, SSH keys), and letters that
+ * only turn into A to Z in lowercase (the Kelvin sign).
  */
-export function kindOf(name: string, entry: FolderAccess): "read" | "name" | null {
+function isListedName(name: string, entry: FolderAccess): boolean {
   const lower = name.toLowerCase();
-  if (entry.files?.some((file) => file.toLowerCase() === lower) && isFolderFileName(name)) return "read";
+  return entry.files?.some((file) => file.toLowerCase() === lower) === true && isFolderFileName(name);
+}
+
+/**
+ * What a module may do with a file: read it, see its name, or nothing. `parts` is its path inside the granted folder
+ * `base`. A name in `files` comes first, so it can be read whatever `names` says of its extension, but it doesn't count
+ * when a folder on the whole way there, `base` included, starts with a dot: such folders hold other programs' settings
+ * and sign-ins under everyday names (`.git/config`). There only the extension counts.
+ */
+export function kindOf(base: string, parts: readonly string[], entry: FolderAccess): "read" | "name" | null {
+  const name = parts.at(-1) ?? "";
+  if (isListedName(name, entry) && ![...base.split(/[\\/]/), ...parts.slice(0, -1)].some((folder) => folder.startsWith("."))) return "read";
   const extension = path.extname(name).slice(1).toLowerCase();
   if (!extension) return null;
   if (entry.read?.includes(extension)) return KEY_EXTENSIONS.includes(extension) ? "name" : "read";
@@ -281,7 +291,8 @@ export async function listFolder(base: string, entry: FolderAccess): Promise<Fol
         continue;
       }
       if (!isFile) continue;
-      const kind = kindOf(item.name, entry);
+      const inside = [...rel, item.name];
+      const kind = kindOf(base, inside, entry);
       if (!kind) continue;
       if (files.length >= MAX_FOLDER_FILES) {
         truncated = true;
@@ -289,7 +300,7 @@ export async function listFolder(base: string, entry: FolderAccess): Promise<Fol
       }
       const info = await lstat(path.join(dir, item.name)).catch(() => null);
       if (!info?.isFile()) continue;
-      files.push({ path: [...rel, item.name].join("/"), size: info.size, modifiedAt: Math.floor(info.mtimeMs), readable: kind === "read" });
+      files.push({ path: inside.join("/"), size: info.size, modifiedAt: Math.floor(info.mtimeMs), readable: kind === "read" });
     }
     if (truncated) break;
   }
@@ -339,11 +350,11 @@ export interface RevealTarget {
 export async function revealTarget(base: string, entry: FolderAccess, relative: unknown): Promise<RevealTarget | null> {
   const parts = insidePath(relative);
   if (!parts) throw new HostError("INVALID_PARAMS", "Not a file in this folder.");
-  if (!kindOf(parts.at(-1)!, entry)) throw new HostError("PERMISSION_DENIED", "This module may not see this kind of file.");
+  if (!kindOf(base, parts, entry)) throw new HostError("PERMISSION_DENIED", "This module may not see this kind of file.");
   // In a browser profile there is nothing to show, not even its folder.
   if (await inBrowserProfile(base, parts.slice(0, -1))) return null;
   const real = await exactly(base, parts);
-  if (real && kindOf(path.basename(real), entry)) {
+  if (real && kindOf(base, path.relative(base, real).split(path.sep), entry)) {
     const info = await lstat(real).catch(() => null);
     if (info?.isFile()) return { path: real, kind: "file" };
   }
@@ -366,7 +377,7 @@ const listings = new Map<string, Promise<FolderListing>>();
 export async function readFolderFile(base: string, entry: FolderAccess, relative: unknown, scope: string): Promise<Buffer> {
   const parts = insidePath(relative);
   if (!parts) throw new HostError("INVALID_PARAMS", "Not a file in this folder.");
-  if (kindOf(parts.at(-1)!, entry) !== "read") throw new HostError("PERMISSION_DENIED", "This module may not read this kind of file.");
+  if (kindOf(base, parts, entry) !== "read") throw new HostError("PERMISSION_DENIED", "This module may not read this kind of file.");
   const active = reading.get(scope) ?? 0;
   if (active >= 2) throw new HostError("QUOTA_EXCEEDED", "Files are already being read. Try again.");
   reading.set(scope, active + 1);
@@ -374,7 +385,7 @@ export async function readFolderFile(base: string, entry: FolderAccess, relative
     // Missing, not exactly this file (a short name, a link) or in a browser profile: the same answer, so nothing can be
     // learned from it.
     const real = (await inBrowserProfile(base, parts.slice(0, -1))) ? null : await exactly(base, parts);
-    if (!real || kindOf(path.basename(real), entry) !== "read") throw new HostError("BAD_REQUEST", "Can't find this file. It may have moved.");
+    if (!real || kindOf(base, path.relative(base, real).split(path.sep), entry) !== "read") throw new HostError("BAD_REQUEST", "Can't find this file. It may have moved.");
     // Only the file just checked, not one swapped in since.
     const handle = await openChecked(real, async () => (await exactly(base, parts)) === real);
     if (handle === "moved") throw new HostError("BAD_REQUEST", "Can't find this file. It may have moved.");
@@ -448,7 +459,7 @@ export class FolderWatch {
     else {
       const parts = name.split(/[\\/]/).filter(Boolean);
       if (parts.length === 0) return;
-      if (kindOf(parts.at(-1)!, this.entry)) {
+      if (kindOf(this.base, parts, this.entry)) {
         const inside = parts.join("/");
         if (parts.length <= MAX_FOLDER_LEVELS + 1) this.pending.set(inside, event === "rename" || this.pending.get(inside) === true);
       } else if (event === "rename" && !path.extname(parts.at(-1)!) && parts.length <= MAX_FOLDER_LEVELS) {
@@ -482,8 +493,9 @@ export class FolderWatch {
       const info = await lstat(full).catch(() => null);
       if (!info) {
         // The system can name a file by its short name (PASSWO~1.TXT), which says nothing of what it really was: a
-        // listing finds out instead of passing that name on.
-        if (parts.some((part) => SHORT_NAME.test(part))) unsure = true;
+        // listing finds out instead of passing that name on. What had a name in `files` may have been a folder with
+        // files of its own, which nothing else tells about when it was moved out: a listing finds out too.
+        if (parts.some((part) => SHORT_NAME.test(part)) || isListedName(parts.at(-1)!, this.entry)) unsure = true;
         else removed.push(name);
         continue;
       }
@@ -494,7 +506,7 @@ export class FolderWatch {
       }
       // Exactly the file named, of a kind the module may see: never a short name or a link to another one.
       const real = await exactly(this.base, parts);
-      const kind = real ? kindOf(path.basename(real), this.entry) : null;
+      const kind = real ? kindOf(this.base, path.relative(this.base, real).split(path.sep), this.entry) : null;
       if (!real || !kind) {
         // A short name of a file that is there may stand for one the module may see: a listing tells.
         if (parts.some((part) => SHORT_NAME.test(part))) unsure = true;

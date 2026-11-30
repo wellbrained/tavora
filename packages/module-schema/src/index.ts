@@ -639,8 +639,9 @@ export function isNetworkEntry(value: unknown): value is string {
  * LAST_TAVORA_WITHOUT_FOLDERS.
  *
  * `files` lists exact file names (isFolderFileName) it may list and read too, for files without an extension, such as
- * `cacheMinimapMask`: at any depth inside the folder, in any case, as Windows compares names. An entry needs at least
- * one of the three lists. `files` needs a `minTavora` newer than LAST_TAVORA_WITHOUT_FOLDER_FILES.
+ * `cacheMinimapMask`: at any depth inside the folder, in any case, as Windows compares names, but never in a folder
+ * starting with a dot (`.git`), nor when `path` goes through one. An entry needs at least one of the three lists.
+ * `files` needs a `minTavora` newer than LAST_TAVORA_WITHOUT_FOLDER_FILES.
  */
 export interface FolderAccess {
   path: string;
@@ -704,17 +705,23 @@ export function isFolderName(value: string, max = 64): boolean {
 }
 
 /**
- * Files without an extension that no module may read, wherever they are: where a browser (also one inside a game, whose
- * folder may not look like a profile) keeps its sign-ins, and SSH keys. Their databases' side files (`Cookies-journal`,
- * `-wal`, `-shm`) count too. Lowercase; compared without regard to case.
+ * Files no module may name in `files`, wherever they are: where a browser (also one inside a game, whose folder may not
+ * look like a profile) keeps its sign-ins and open pages, saved passwords of other programs, and SSH keys. Their
+ * databases' side files (`Cookies-journal`, `-wal`, `-shm`) count too, and so do SSH host keys (SSH_HOST_KEY) and every
+ * name that starts with a dot (`.env`, `.git-credentials`). Lowercase; compared without regard to case.
  */
-export const SECRET_FILE_NAMES: readonly string[] = ["cookies", "extension cookies", "login data", "login data for account", "web data", "local state", "id_rsa", "id_dsa", "id_ecdsa", "id_ecdsa_sk", "id_ed25519", "id_ed25519_sk"];
+export const SECRET_FILE_NAMES: readonly string[] = [
+  "cookies", "extension cookies", "safe browsing cookies", "login data", "login data for account", "web data", "account web data", "local state", "current session",
+  "credentials", "_netrc", "id_rsa", "id_dsa", "id_ecdsa", "id_ecdsa_sk", "id_ed25519", "id_ed25519_sk",
+];
+/** An SSH host key, such as `ssh_host_rsa_key` or `ssh_host_key`, and its public half. */
+const SSH_HOST_KEY = /^ssh_host_(?:.+_)?key(?:\.pub)?$/;
 const FOLDER_FILE_NAME = /^[A-Za-z0-9 _.-]{1,64}$/;
 
-/** Whether a name is of a file no module may read: a shortcut, a key file (`.pem` alone counts too) or a SECRET_FILE_NAMES one. */
-function isNeverRead(name: string): boolean {
+/** Whether a name may not be in `files`: one starting with a dot, a shortcut, a key file or one of SECRET_FILE_NAMES. */
+function isNeverNamed(name: string): boolean {
   const lower = name.toLowerCase();
-  if (SECRET_FILE_NAMES.includes(lower.replace(/-(?:journal|wal|shm)$/, ""))) return true;
+  if (lower.startsWith(".") || SSH_HOST_KEY.test(lower) || SECRET_FILE_NAMES.includes(lower.replace(/-(?:journal|wal|shm)$/, ""))) return true;
   const dot = lower.lastIndexOf(".");
   const extension = lower.slice(dot + 1);
   return dot !== -1 && (NAME_ONLY_EXTENSIONS.includes(extension) || KEY_EXTENSIONS.includes(extension));
@@ -722,11 +729,11 @@ function isNeverRead(name: string): boolean {
 
 /**
  * One exact file name a folder entry's `files` may list: 1 to 64 letters (A to Z), digits, spaces, `_`, `.` or `-`, a
- * name isFolderName takes (never a path), and not one no module may read: a shortcut or key file (NAME_ONLY_EXTENSIONS,
- * KEY_EXTENSIONS) or one of SECRET_FILE_NAMES.
+ * name isFolderName takes (never a path), and none that could hold a secret: no name starting with a dot, no shortcut or
+ * key file (NAME_ONLY_EXTENSIONS, KEY_EXTENSIONS) and none of SECRET_FILE_NAMES.
  */
 export function isFolderFileName(value: unknown): value is string {
-  return typeof value === "string" && FOLDER_FILE_NAME.test(value) && isFolderName(value) && !isNeverRead(value);
+  return typeof value === "string" && FOLDER_FILE_NAME.test(value) && isFolderName(value) && !isNeverNamed(value);
 }
 
 /**
@@ -798,13 +805,14 @@ function folderShapeProblem(value: unknown): string | null {
   const { files } = value;
   if (files !== undefined) {
     if (!Array.isArray(files) || files.length === 0 || files.length > MAX_FOLDER_FILE_NAMES) return `files must list 1 to ${MAX_FOLDER_FILE_NAMES} file names`;
-    if (files.some((item) => typeof item === "string" && isNeverRead(item))) {
-      return `files can't name shortcuts or key files (${[...NAME_ONLY_EXTENSIONS, ...KEY_EXTENSIONS].join(", ")}), or ${SECRET_FILE_NAMES.join(", ")}`;
+    if (files.some((item) => typeof item === "string" && isNeverNamed(item))) {
+      return `files can't name a file starting with a dot, shortcuts or key files (${[...NAME_ONLY_EXTENSIONS, ...KEY_EXTENSIONS].join(", ")}), SSH host keys, or ${SECRET_FILE_NAMES.join(", ")}`;
     }
     if (!files.every(isFolderFileName)) {
       return "files must list exact file names Windows allows, 1 to 64 letters (A to Z), digits, spaces, _, . or - each, without a path";
     }
     if (new Set(files.map((item) => item.toLowerCase())).size !== files.length) return "files lists a name twice (case doesn't count)";
+    if (value.path.includes("/.")) return "files can't go with a path through a folder starting with a dot, where no file counts by its name";
   }
   const read = (value.read as string[] | undefined) ?? [];
   const names = (value.names as string[] | undefined) ?? [];
