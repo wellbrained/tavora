@@ -14,12 +14,12 @@ function rulesFor(css: string, ...parts: string[]): string {
 }
 
 describe("glass toasts", () => {
-  // A toast is an inverted pill (--toast, --toast-foreground). Glass draws it in the popover's colour, so its text,
-  // buttons and icon glyphs must take the popover's text colour too, or dark text sits on a dark pane (and light on light).
+  // A toast draws its pane and text from --tavora-toast-surface and --tavora-toast-text (toast.css). Glass draws it in the
+  // popover's colour, so its text, buttons and icon glyphs must take the popover's text colour too, or the text can't be read.
   it("swap the toast's colours for the popover's", () => {
     const body = rulesFor(looks, '[data-look-surface="glass"]', '[data-slot="toast"]')
-    expect(body).toMatch(/--toast:\s*var\(--popover\)/)
-    expect(body).toMatch(/--toast-foreground:\s*var\(--popover-foreground\)/)
+    expect(body).toMatch(/--tavora-toast-surface:\s*var\(--popover\)/)
+    expect(body).toMatch(/--tavora-toast-text:\s*var\(--popover-foreground\)/)
   })
 })
 
