@@ -4,6 +4,8 @@ import { describe, expect, it, vi } from "vitest";
 const network = vi.hoisted(() => ({ fetch: [] as { signal?: AbortSignal }[], readPage: [] as AbortSignal[] }));
 vi.mock("./network", () => ({ moduleFetch: async (_params: unknown, policy: { signal?: AbortSignal }) => (network.fetch.push(policy), { status: 200 }) }));
 vi.mock("./page-import", () => ({ moduleReadPage: async (_params: unknown, _policy: unknown, _module: string, cancelled: AbortSignal) => (network.readPage.push(cancelled), { status: 200 }) }));
+import type { PickNearFolder } from "@tavora/sdk/protocol";
+import { HostError } from "./errors";
 import type { GatePage } from "./panel-gate";
 import { PanelSession, type PanelConnectors } from "./panel-session";
 import type { ReadOnlyFiles } from "./read-only-files";
@@ -13,7 +15,7 @@ const module = { owner: "official", root: "/nowhere", manifest: { id: "tavora.pl
 const page: GatePage = { emit: () => undefined };
 
 /** A session of a panel that was just clicked in, whose linked files and open dialog note what they were asked. */
-function session(options: { picked?: string[]; near?: string; last?: string; failOn?: string; locate?: Promise<string> } = {}) {
+function session(options: { picked?: string[]; near?: string; last?: string; failOn?: string; locate?: Promise<string>; folders?: { near(near: PickNearFolder): () => Promise<string | undefined> } } = {}) {
   const notes: string[] = [];
   const port = new AbortController();
   let live: GatePage | undefined = page;
@@ -33,7 +35,7 @@ function session(options: { picked?: string[]; near?: string; last?: string; fai
     module: () => module,
     workspace: { id: "w1", displayName: "Planner", kind: "personal" } as never,
     hostVersion: "0.0.0",
-    connectors: { networkHosts: () => new Set(), connectors: () => new Set(), discord: { release: () => undefined }, clipboard: { writeText: (text: string) => void notes.push(`copy ${text}`) } } as unknown as PanelConnectors,
+    connectors: { networkHosts: () => new Set(), connectors: () => new Set(), discord: { release: () => undefined }, clipboard: { writeText: (text: string) => void notes.push(`copy ${text}`) }, ...(options.folders ? { folders: { ...options.folders, granted: () => false } } : {}) } as unknown as PanelConnectors,
     pickReadOnly: async (request) => (notes.push(`dialog ${JSON.stringify(request)}`), options.picked ?? []),
     pickGame: () => "tavora-test-game",
     readOnlyFiles: () => files as unknown as ReadOnlyFiles,
@@ -63,6 +65,38 @@ describe("PanelSession: linking files (files.pickReadOnly)", () => {
     const none = session({ picked: [] });
     await none.context.readOnlyFiles!.pick(["sav"], false, { file: "b".repeat(32), up: 0 });
     expect(none.notes).toEqual([`near ${"b".repeat(32)} 0`, "last", 'dialog {"extensions":["sav"],"multiple":false}']);
+  });
+
+  it("opens in one of the manifest's folders, looked up only once the click was taken, else in the usual place", async () => {
+    const asked: string[] = [];
+    const folders = (start?: string) => ({
+      near: ({ folder, path }: PickNearFolder) => {
+        if (folder !== "Documents/Game") throw new HostError("BAD_REQUEST", "not listed");
+        asked.push(`listed ${path}`);
+        return async () => (asked.push("looked up"), start);
+      },
+    });
+    const there = session({ folders: folders("/docs/game/saves") });
+    await there.context.readOnlyFiles!.pick(["sav"], false, { folder: "Documents/Game", path: "saves" });
+    expect(there.notes).toEqual(['dialog {"extensions":["sav"],"multiple":false,"start":"/docs/game/saves"}']);
+    expect(asked).toEqual(["listed saves", "looked up"]);
+
+    // Without a press nothing is looked up, so the time the refusal takes says nothing about the folder.
+    asked.length = 0;
+    await expect(there.context.readOnlyFiles!.pick(["sav"], false, { folder: "Documents/Game" })).rejects.toMatchObject({ code: "PERMISSION_DENIED" });
+    expect(asked).toEqual(["listed undefined"]);
+
+    const missing = session({ last: "/last", folders: folders() });
+    expect(await missing.context.readOnlyFiles!.pick(["sav"], false, { folder: "Documents/Game" })).toEqual([]);
+    expect(missing.notes).toEqual(["last", 'dialog {"extensions":["sav"],"multiple":false,"start":"/last"}']);
+
+    // One the manifest doesn't list is refused, and the press is still there for the next call.
+    for (const refusing of [session({ folders: folders("/x") }), session()]) {
+      await expect(refusing.context.readOnlyFiles!.pick(["sav"], false, { folder: "Documents/Other" })).rejects.toMatchObject({ code: "BAD_REQUEST" });
+      expect(refusing.notes).toEqual([]);
+      await refusing.context.readOnlyFiles!.pick(["sav"], false);
+      expect(refusing.notes).toContain('dialog {"extensions":["sav"],"multiple":false}');
+    }
   });
 
   it("links every chosen file, or none when one fails, and none once the page that asked has gone", async () => {

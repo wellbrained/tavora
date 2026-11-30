@@ -9,6 +9,7 @@ import type { FolderChange } from "@tavora/sdk/protocol";
 import { FOLDER_ROOT_NAMES, folderView, KEY_EXTENSIONS as HOST_UI_KEY_EXTENSIONS } from "../shared/folder-keys";
 import { ChosenFolders, confirmFolders, findFolder, folderHost, FolderWatch, insidePath, isRefusedFolder, kindOf, listFolder, MAX_FOLDER_LEVELS, readFolderFile, revealTarget, serveFolderFile, type FolderPlaces } from "./folder-access";
 import { steamFolderFinder } from "./steam-cloud";
+import type { SteamDir } from "./steam-icons";
 
 const replays: FolderAccess = { path: "Documents/Game", read: ["sc2replay"], names: ["lnk"] };
 
@@ -700,6 +701,37 @@ describe("Steam's cloud saves", () => {
     expect(await findFolder(replays, chosen, { ...moved, steamSeen: [old] })).toBe(real(steam));
   });
 
+  it("is where a file picker can start, without a grant: the chosen account's, else the one that used the game last", async () => {
+    const near = (entry: FolderAccess, inside?: string) =>
+      folderHost({ folders: () => [valheim, worlds], allowed: () => new Set(), chosen, scope: "local/local.game", ...picker() }).near({ folder: entry.path, ...(inside ? { path: inside } : {}) })();
+    expect(await near(valheim)).toBe(real(remote("111")));
+    expect(await near(valheim, "worlds")).toBe(real(remote("111", "worlds")));
+    expect(await near(worlds)).toBe(real(remote("111", "worlds")));
+    await mkdir(remote("222"), { recursive: true });
+    await writeFile(at("222", "892970", "remotecache.vdf"), "cache");
+    const now = Math.floor(Date.now() / 1000);
+    const synced = (account: string, when: number) => utimes(at(account, "892970", "remotecache.vdf"), when, when);
+    await synced("111", now - 10);
+    await synced("222", now);
+    expect(await near(valheim)).toBe(real(remote("222")));
+    // Both at the same time: nothing says which one.
+    await synced("111", now);
+    expect(await near(valheim)).toBeUndefined();
+    // Only one of them has this folder.
+    expect(await near(worlds)).toBe(real(remote("111", "worlds")));
+    await chosen.set(valheim.path, real(remote("111")));
+    expect(await near(valheim)).toBe(real(remote("111")));
+    // The chosen one gone, it isn't another account's.
+    await rename(remote("111"), at("111", "892970", "gone"));
+    expect(await near(valheim)).toBeUndefined();
+    await chosen.set(valheim.path, null);
+    expect(await near(valheim)).toBe(real(remote("222")));
+    places.steam = null;
+    expect(await near(valheim)).toBeUndefined();
+    expect(starts).toEqual([]);
+    expect(refused).not.toHaveBeenCalled();
+  });
+
   it("stays out of AppData, Tavora's data and dot-folders, wherever Steam says it is", async () => {
     for (const place of [path.join(places.roots["AppData/Local"], "Studio"), path.join(places.home, ".steam"), path.join(places.userData, "Steam"), path.join(root, "Windows")]) {
       const folder = path.join(place, "userdata", "111", "892970", "remote");
@@ -727,7 +759,7 @@ describe("finding Steam's folder", () => {
       const find = vi.fn(async () => {
         const answer = answers.shift()!;
         if (answer instanceof Error) throw answer;
-        return answer;
+        return answer === null ? null : { dir: answer, guessed: false };
       });
       const ask = steamFolderFinder(find);
       const now = async () => (await ask()).current;
@@ -746,6 +778,49 @@ describe("finding Steam's folder", () => {
       // Another one found: the one before still counts as seen, so its userdata stays shut.
       expect(await ask()).toEqual({ current: "D:\\Steam", seen: ["C:\\Steam", "D:\\Steam"] });
       expect(find).toHaveBeenCalledTimes(5);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("asks again after a minute when it only guessed, and never takes a guess over what the registry named", async () => {
+    vi.useFakeTimers();
+    try {
+      const guess = { dir: "C:\\Old\\Steam", guessed: true };
+      const real = { dir: "D:\\Steam", guessed: false };
+      const answers: SteamDir[] = [guess, real, guess, real];
+      const find = vi.fn(async () => answers.shift()!);
+      const ask = steamFolderFinder(find);
+      // The registry was busy: an old copy in Program Files counts only for a minute, then Steam's real folder is seen.
+      expect(await ask()).toEqual({ current: guess.dir, seen: [guess.dir] });
+      vi.advanceTimersByTime(60_000 - 1);
+      expect(await ask()).toEqual({ current: guess.dir, seen: [guess.dir] });
+      expect(find).toHaveBeenCalledTimes(1);
+      vi.advanceTimersByTime(1);
+      expect(await ask()).toEqual({ current: real.dir, seen: [guess.dir, real.dir] });
+      vi.advanceTimersByTime(5 * 60_000 - 1);
+      await ask();
+      expect(find).toHaveBeenCalledTimes(2);
+      // Busy again later: the real one stays, and is asked for again after a minute.
+      vi.advanceTimersByTime(1);
+      expect(await ask()).toEqual({ current: real.dir, seen: [guess.dir, real.dir] });
+      expect(find).toHaveBeenCalledTimes(3);
+      vi.advanceTimersByTime(60_000);
+      expect((await ask()).current).toBe(real.dir);
+      expect(find).toHaveBeenCalledTimes(4);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("takes another guess while there is nothing better", async () => {
+    vi.useFakeTimers();
+    try {
+      const answers: SteamDir[] = [{ dir: "C:\\A\\Steam", guessed: true }, { dir: "C:\\B\\Steam", guessed: true }];
+      const ask = steamFolderFinder(async () => answers.shift()!);
+      await ask();
+      vi.advanceTimersByTime(60_000);
+      expect(await ask()).toEqual({ current: "C:\\B\\Steam", seen: ["C:\\A\\Steam", "C:\\B\\Steam"] });
     } finally {
       vi.useRealTimers();
     }
@@ -1349,6 +1424,89 @@ describe("the module's folders", () => {
     expect(await findFolder(replays, new ChosenFolders(places.userData, "local", "local.game"), places)).toBe(game);
   });
 
+  describe("where a file picker starts (files.pickReadOnly's near.folder)", () => {
+    const roaming: FolderAccess = { path: "AppData/Roaming/Game", read: ["sav"] };
+    const start = (entry: FolderAccess, inside?: string) =>
+      folderHost({
+        folders: () => [replays, roaming],
+        // Never granted: it only chooses where the dialog opens.
+        allowed: () => new Set(),
+        chosen: new ChosenFolders(places.userData, "local", "local.game"),
+        places: () => places,
+        pick: async () => expect.fail("no folder dialog"),
+        refused: () => expect.fail("no message"),
+        scope: "local/local.game",
+      }).near({ folder: entry.path, ...(inside === undefined ? {} : { path: inside }) });
+    const choose = (entry: FolderAccess, place: string) => new ChosenFolders(places.userData, "local", "local.game").set(entry.path, realpathSync.native(place));
+
+    it("is where the manifest says or the user chose, without a grant, and folders inside it", async () => {
+      expect(await start(replays)()).toBe(realpathSync.native(game));
+      expect(await start(replays, "Accounts/1/Replays")()).toBe(realpathSync.native(path.join(game, "Accounts", "1", "Replays")));
+      // One the user would confirm too, as its dialog would open there.
+      const folder = path.join(places.roots["AppData/Roaming"], "Game");
+      expect(await start(roaming)()).toBeUndefined();
+      await mkdir(folder, { recursive: true });
+      expect(await start(roaming)()).toBe(realpathSync.native(folder));
+      const moved = path.join(root, "D", "Game");
+      await mkdir(path.join(moved, "Saves"), { recursive: true });
+      await choose(replays, moved);
+      expect(await start(replays, "Saves")()).toBe(realpathSync.native(path.join(moved, "Saves")));
+      expect(await start(replays, "Accounts")()).toBeUndefined();
+    });
+
+    it("says nothing when it isn't there: not the folder, one inside it, or the one chosen", async () => {
+      expect(await start(replays, "Other")()).toBeUndefined();
+      expect(await start(replays, "Accounts/1/Replays/Ladder.SC2Replay")()).toBeUndefined();
+      const moved = path.join(root, "D", "Game");
+      await mkdir(moved, { recursive: true });
+      await choose(replays, moved);
+      await rm(moved, { recursive: true });
+      expect(await start(replays)()).toBeUndefined();
+      await rm(game, { recursive: true });
+      expect(await start(replays)()).toBeUndefined();
+    });
+
+    it("never is a folder the entry may not read, a browser profile or behind a link inside it", async () => {
+      const outside = path.join(root, "Outside");
+      await mkdir(path.join(outside, "in"), { recursive: true });
+      await symlink(outside, path.join(game, "linked"), "junction");
+      expect(await start(replays, "linked")()).toBeUndefined();
+      expect(await start(replays, "linked/in")()).toBeUndefined();
+      await mkdir(path.join(game, "cache", "Local Storage"), { recursive: true });
+      expect(await start(replays, "cache")()).toBe(realpathSync.native(path.join(game, "cache")));
+      expect(await start(replays, "cache/Local Storage")()).toBeUndefined();
+      await writeFile(path.join(game, "cache", "Local State"), "{}");
+      expect(await start(replays, "cache")()).toBeUndefined();
+      for (const place of [places.home, places.roots.Documents]) {
+        await choose(replays, place);
+        expect(await start(replays)(), place).toBeUndefined();
+      }
+      // A link into another program's folder, where the manifest names the game's.
+      const discord = path.join(places.roots["AppData/Roaming"], "discord");
+      await mkdir(discord, { recursive: true });
+      await symlink(discord, path.join(places.roots["AppData/Roaming"], "Game"), "junction");
+      expect(await start(roaming)()).toBeUndefined();
+    });
+
+    it("refuses a folder the manifest doesn't list, and a path that isn't inside it, without looking at the PC", async () => {
+      const looked = vi.fn(() => places);
+      const host = folderHost({ folders: () => [replays], allowed: () => new Set(), chosen: new ChosenFolders(places.userData, "local", "local.game"), places: looked, pick: async () => undefined, refused: () => undefined, scope: "x" });
+      for (const folder of ["Documents/Other", "documents/game", "Documents/Game/Accounts", "Documents", "", game]) {
+        expect(() => host.near({ folder }), folder).toThrow(expect.objectContaining({ code: "BAD_REQUEST" }));
+      }
+      for (const inside of ["", "..", "../Other", "Accounts/..", "Accounts//1", "/Accounts", "Accounts/", "Accounts\\1", ".git", "Accounts/.git", "C:", "C:/Windows", "//server/share"]) {
+        expect(() => host.near({ folder: replays.path, path: inside }), inside).toThrow(expect.objectContaining({ code: "INVALID_PARAMS" }));
+      }
+      host.near({ folder: replays.path });
+      expect(looked).not.toHaveBeenCalled();
+      // Nor does it fail when the places can't be told.
+      looked.mockImplementation(() => {
+        throw new Error("busy");
+      });
+      expect(await host.near({ folder: replays.path })()).toBeUndefined();
+    });
+  });
+
   it("serves a read over HTTP only as POST with a folder and path", async () => {
     const granted = host([folderKey(replays)]);
     const post = (body: string) => new Request("tavora-module://local.game/_folders/read", { method: "POST", body });
@@ -1502,6 +1660,38 @@ describe("showing a file in its folder", () => {
 });
 
 describe("watching", () => {
+  it("ends when another folder takes the watched one's place, and tells nothing more", { timeout: 15_000 }, async () => {
+    const changes: FolderChange[] = [];
+    const other = path.join(root, "Other");
+    await mkdir(other);
+    let calls = 0;
+    const host = folderHost({
+      folders: () => [replays],
+      allowed: () => new Set([folderKey(replays)]),
+      chosen: new ChosenFolders(places.userData, "local", "local.game"),
+      places: async () => {
+        // The second time is when the change is about to be told: the swap happens right then, on every system.
+        if (++calls === 2) {
+          await rename(game, path.join(root, "Before"));
+          await rename(other, game);
+        }
+        return places;
+      },
+      pick: async () => undefined,
+      refused: () => undefined,
+      scope: "local/local.game",
+    });
+    const watcher = (await host.watch(replays.path, (change) => changes.push(change)))!;
+    try {
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      await writeFile(path.join(game, "New.SC2Replay"), "new");
+      await vi.waitFor(() => expect(watcher.watching).toBe(false), { timeout: 5000 });
+      expect(changes).toEqual([]);
+    } finally {
+      watcher.close();
+    }
+  });
+
   it("tells about new files the module may see, and nothing else", { timeout: 10_000 }, async () => {
     const changes: FolderChange[] = [];
     const watcher = new FolderWatch("Documents/Game", game, replays, (change) => changes.push(change));

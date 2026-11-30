@@ -17,10 +17,10 @@ import {
   folderFileMatches, folderKey, isAppDataGameFolder, isAppDataRoot, isConfirmedFolder, isFolderName, isLocalLowGameFolder, isModuleId, isOwnerId, isSecretFileName,
   KEY_EXTENSIONS, splitFolderPath, STEAM_CLOUD_ROOT, type FolderAccess, type FolderRoot,
 } from "@tavora/module-schema";
-import type { FolderChange, FolderEntry, FolderListing, FolderState } from "@tavora/sdk/protocol";
+import type { FolderChange, FolderEntry, FolderListing, FolderState, PickNearFolder } from "@tavora/sdk/protocol";
 import { readBody } from "./clipboard-http";
 import { HostError } from "./errors";
-import { openChecked } from "./fsutil";
+import { openChecked, sameFileId, type FileId } from "./fsutil";
 import { isInside, isInsideOrSame } from "./path-inside";
 import { SAVED_FILES, SavedFile } from "./saved-file";
 import { isSteamCloudPlace, steamCloudPlaces } from "./steam-cloud";
@@ -242,14 +242,16 @@ export function isRefusedFolder(folder: string, full: Partial<FolderPlaces> & Pi
 
 /**
  * Where the manifest says the folder is: its root's folder, then the names below it. In Steam's cloud saves, where each
- * account has its own, the one of the account that used the game last, or null when there is none.
+ * account has its own, the one of the account that used the game last, or null when there is none. `sure`: also null
+ * when two accounts used it last at the same time.
  */
-async function defaultFolder(entry: FolderAccess, places: FolderPlaces): Promise<string | null> {
+async function defaultFolder(entry: FolderAccess, places: FolderPlaces, sure = false): Promise<string | null> {
   const { root, names } = splitFolderPath(entry.path)!;
   if (root !== STEAM_CLOUD_ROOT) return path.join(places.roots[root], ...names);
   const userdata = steamUserdata(places);
   const found = userdata ? await steamCloudPlaces(entry, userdata) : [];
-  return found.find((folder) => !isRefusedFor(entry, folder, places)) ?? null;
+  const [last, next] = found.filter(({ folder }) => !isRefusedFor(entry, folder, places));
+  return last && !(sure && next?.syncedAt === last.syncedAt) ? last.folder : null;
 }
 
 /**
@@ -326,10 +328,31 @@ export interface FolderPicker {
 }
 
 /** The manifest's own place of an entry, links resolved, when it is a folder now; else undefined. */
-async function realDefault(entry: FolderAccess, places: FolderPlaces): Promise<string | undefined> {
-  const folder = await defaultFolder(entry, places);
+async function realDefault(entry: FolderAccess, places: FolderPlaces, sure = false): Promise<string | undefined> {
+  const folder = await defaultFolder(entry, places, sure);
   const real = folder ? await realpath(folder).catch(() => undefined) : undefined;
   return real && (await stat(real).catch(() => null))?.isDirectory() ? real : undefined;
+}
+
+/** realDefault, when the entry may read it: never one isRefusedFor refuses or a browser profile. */
+async function usableDefault(entry: FolderAccess, places: FolderPlaces, sure = false): Promise<string | undefined> {
+  const real = await realDefault(entry, places, sure);
+  return real && !isRefusedFor(entry, real, places) && !(await isBrowserProfile(real)) ? real : undefined;
+}
+
+/**
+ * Where the file picker starts for an entry (files.pickReadOnly's `near.folder`), or `inside` it: the folder the module
+ * would read (findFolder), also without a grant; for one in AppData\Local, Roaming or Steam's cloud saves that the user
+ * hasn't chosen yet, the one the manifest names, as the dialog to choose it would start there. Undefined when that
+ * isn't there or may not be read, when two Steam accounts used the game last at the same time, and when a folder of
+ * `inside` is missing, a link or a browser profile. It is only ever handed to the system's dialog.
+ */
+async function pickerStart(entry: FolderAccess, inside: string[], chosen: ChosenFolders, places: FolderPlaces): Promise<string | undefined> {
+  const found = await findFolder(entry, chosen, places);
+  const base = found ?? (isConfirmedFolder(entry) && !(await chosen.get(entry.path)) ? await usableDefault(entry, places, true) : undefined);
+  if (!base || inside.length === 0) return base;
+  const real = await exactly(base, inside);
+  return real && (await stat(real)).isDirectory() && !(await isBrowserProfile(real)) ? real : undefined;
 }
 
 /** Where the folder dialog starts when an entry's own folder isn't there: its root, or Steam's userdata. */
@@ -373,11 +396,11 @@ export async function confirmFolders(entries: readonly FolderAccess[], picker: F
   const folders = new Map<string, string | null>();
   for (const entry of entries.filter(isConfirmedFolder)) {
     const places = await picker.places();
-    const start = await realDefault(entry, places);
     // A folder there that the entry may never read (a link into another program's folder, one that looks like a
     // browser profile, as Electron games' do) counts as not there: picking it could only be refused, which would hold
     // up the rest of the grant.
-    if (!start || isRefusedFor(entry, start, places) || (await isBrowserProfile(start))) {
+    const start = await usableDefault(entry, places);
+    if (!start) {
       folders.set(entry.path, null);
       continue;
     }
@@ -687,6 +710,19 @@ export function grantedFolder(folders: readonly FolderAccess[] | undefined, allo
   return entry && allowed.has(folderKey(entry)) ? entry : null;
 }
 
+/** A folder's id (FileId), or null when it isn't there. */
+const folderId = (folder: string): Promise<FileId | null> => stat(folder, { bigint: true }).catch(() => null);
+
+/**
+ * Whether the folder a module reads now is still the one watched since it had `id`, whatever the case of its name: the
+ * watch's own path must lead there too, as it reads the changes there. On a drive without ids, the path tells.
+ */
+async function stillWatched(now: string, watched: string, id: FileId): Promise<boolean> {
+  if (id.ino === 0n) return now === watched;
+  const ids = await Promise.all([folderId(now), folderId(watched)]);
+  return ids.every((other) => other !== null && sameFileId(other, id));
+}
+
 /** The folders of one module as Tavora serves them to its pages, the grant asked again on every call. */
 export interface FolderHost {
   state(folder: unknown): Promise<FolderState>;
@@ -698,6 +734,12 @@ export interface FolderHost {
   watch(folder: unknown, notify: (change: FolderChange) => void): Promise<FolderWatch | null>;
   /** Shows the system's folder dialog for a granted folder; true when the user chose one Tavora accepts. */
   choose(folder: unknown): Promise<boolean>;
+  /**
+   * For files.pickReadOnly's `near.folder`, granted or not: refuses a folder the manifest doesn't list without looking
+   * at the PC. What it returns looks up where the picker starts (pickerStart), and is for after the click was taken, so
+   * the time a refused call takes says nothing about the folder. It never fails: undefined is the usual place.
+   */
+  near(near: PickNearFolder): () => Promise<string | undefined>;
 }
 
 export interface FolderHostOptions extends FolderPicker {
@@ -757,15 +799,17 @@ export function folderHost(options: FolderHostOptions): FolderHost {
     watch: async (folder, notify) => {
       const entry = need(folder);
       const found = await findFolder(entry, options.chosen, await options.places());
-      if (!found) return null;
-      // A grant taken back, or another folder chosen (or none there anymore), ends the watch at its next change, which
-      // isn't told. One after another, so notices keep their order.
+      // Taken before the watch starts, so a folder put in its place meanwhile is never taken for it.
+      const id = found ? await folderId(found) : null;
+      if (!found || !id) return null;
+      // A grant taken back, another folder chosen or put in its place, or none there anymore ends the watch at its next
+      // change, which isn't told. One after another, so notices keep their order.
       let last = Promise.resolve();
       const tell = async (change: FolderChange) => {
         const now = granted(entry.path) ? await findFolder(entry, options.chosen, await options.places()) : null;
+        const still = now !== null && (await stillWatched(now, found, id));
         if (!watcher.watching) return;
-        // The same folder in another case (Game renamed to game) is still the one watched, as Windows sees it.
-        if (now !== null && same(now) === same(found) && granted(entry.path)) notify(change);
+        if (still && granted(entry.path)) notify(change);
         else watcher.close();
       };
       const watcher = new FolderWatch(entry.path, found, entry, (change) => {
@@ -783,6 +827,19 @@ export function folderHost(options: FolderHostOptions): FolderHost {
       if (!real) return false;
       await options.chosen.set(entry.path, real);
       return true;
+    },
+    near: ({ folder, path: inside }) => {
+      const entry = options.folders()?.find((item) => item.path === folder);
+      if (!entry) throw new HostError("BAD_REQUEST", "near.folder isn't one of the manifest's permissions.folders.");
+      const names = inside === undefined ? [] : insidePath(inside);
+      if (!names || hasDotFolder(names)) throw new HostError("INVALID_PARAMS", "near.path must name folders inside near.folder.");
+      return async () => {
+        try {
+          return await pickerStart(entry, names, options.chosen, await options.places());
+        } catch {
+          return undefined;
+        }
+      };
     },
   };
 }

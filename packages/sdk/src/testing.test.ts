@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { LIMITS, MIN_TAVORA, TAB_OVERFLOW_TAVORA, TAB_OVERFLOWS, tabOverflowOf, TavoraError } from "./index.js";
-import { LEADERBOARD_SUBMIT_MAX_BYTES, leaderboardSubmitBody, METHOD_INFO, versionAtLeast } from "./protocol.js";
+import { LEADERBOARD_SUBMIT_MAX_BYTES, leaderboardSubmitBody, METHOD_INFO, PICK_NEAR_FOLDER_TAVORA, versionAtLeast, type PickNear } from "./protocol.js";
 import { ADD_DIALOG_MS, createMemoryHost, GESTURE_MS, LATEST_TAVORA } from "./testing.js";
 
 const failure = (promise: Promise<unknown>) => promise.then(() => undefined, (error: unknown) => error);
@@ -1104,9 +1104,35 @@ describe("params, checked as Tavora's bridge checks them", () => {
     }
     expect(await failure(sdk.files.pickReadOnly({ extensions: ["ksd"], near: { file: "nope" } }))).toMatchObject({ code: "INVALID_PARAMS" });
     expect(await failure(sdk.files.pickReadOnly({ extensions: ["ksd"], near: { file: "a".repeat(32), up: 4 } }))).toMatchObject({ code: "INVALID_PARAMS" });
+    const file = "a".repeat(32);
+    const bad: unknown[] = [
+      { folder: "" }, { folder: 1 }, { folder: "a".repeat(401) }, { folder: "Documents/Game", file }, { folder: "Documents/Game", up: 1 }, {},
+      ...["", ".", "..", "../a", "a/..", "a//b", "/a", "a/", "a\\b", "C:", "C:/a", "//server/share", ".git", "a/.git", "a/b ", "a.", "NUL", "a\n", "a/".repeat(8) + "a", "a".repeat(256), 7, null].map((path) => ({ folder: "Documents/Game", path })),
+    ];
+    for (const near of bad) {
+      expect(await failure(sdk.files.pickReadOnly({ extensions: ["ksd"], near: near as PickNear })), JSON.stringify(near)).toMatchObject({ code: "INVALID_PARAMS" });
+    }
+    for (const near of [{ folder: "Steam cloud/892970" }, { folder: "Documents/Game", path: "characters" }, { folder: "Documents/Game", path: "a/b.c/d e/f/g/h/i/j" }]) {
+      await expect(sdk.files.pickReadOnly({ extensions: ["ksd"], near })).resolves.toBeNull();
+    }
     await expect(sdk.files.pickReadOnly({ extensions: ["ksd", "sav2"] })).resolves.toBeNull();
     expect(await failure(sdk.files.forget("nope"))).toMatchObject({ code: "INVALID_PARAMS" });
     expect(await failure(sdk.files.check("nope"))).toMatchObject({ code: "INVALID_PARAMS" });
+  });
+
+  it("leaves a folder to start in out of files.pickReadOnly for a Tavora that doesn't know it", async () => {
+    const sent = async (version: string, near: PickNear) => {
+      const { sdk, host } = createMemoryHost({ version });
+      const params: unknown[] = [];
+      host.answer("files.pickReadOnly", (given) => (params.push(given), null));
+      await sdk.files.pickReadOnly({ extensions: ["fch"], near });
+      return params;
+    };
+    const folder = { folder: "Steam cloud/892970", path: "characters" };
+    const file = { file: "a".repeat(32), up: 1 };
+    expect(await sent("1.0.2", folder)).toEqual([{ extensions: ["fch"] }]);
+    expect(await sent(PICK_NEAR_FOLDER_TAVORA, folder)).toEqual([{ extensions: ["fch"], near: folder }]);
+    expect(await sent("1.0.2", file)).toEqual([{ extensions: ["fch"], near: file }]);
   });
 
   it("refuses to delete a stored file by an id Tavora never made", async () => {

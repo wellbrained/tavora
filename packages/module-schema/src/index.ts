@@ -1,7 +1,7 @@
 // Manifest v1 for tavora.module.json (apps/docs/reference/manifest.md). The JSON Schema
 // in schema/ describes the same rules for editors; tests keep the two in step.
 
-import { isActionId, isPanelTypeId, isWindowsDeviceName } from "@tavora/sdk/protocol";
+import { isActionId, isFolderName, isPanelTypeId, isWindowsDeviceName } from "@tavora/sdk/protocol";
 
 export interface ModuleViewport {
   /** The smallest size; with `wide`, the smallest while the panel is taller than wide or square. */
@@ -722,26 +722,10 @@ export const KEY_EXTENSIONS: readonly string[] = ["pem", "key", "p12", "pfx", "p
 export const TAVORA_DOCUMENTS_FOLDER = "Tavora";
 const FOLDER_EXTENSION = /^[a-z0-9]{1,16}$/;
 /**
- * Whether Windows keeps `name` for a device (CON, NUL, COM1, also `NUL.txt`): the SDK's one rule for every name Tavora
- * makes or checks, passed on here.
+ * The SDK's rules for every name Tavora makes or checks, passed on here: whether Windows keeps a name for a device (CON,
+ * NUL, COM1, also `NUL.txt`), and whether a name can be one folder of a path.
  */
-export { isWindowsDeviceName };
-
-/**
- * One folder name a path may hold: 1 to `max` (64) characters that Windows allows in a name, not `.` or `..`, not starting or
- * ending with a space, not ending with a dot and not a name Windows keeps for devices (CON, NUL, COM1...).
- */
-export function isFolderName(value: string, max = 64): boolean {
-  return (
-    value.length >= 1 &&
-    value.length <= max &&
-    !/[<>:"/\\|?*\u0000-\u001f\u007f]/.test(value) &&
-    value !== "." &&
-    value !== ".." &&
-    !/^\s|\s$|\.$/.test(value) &&
-    !isWindowsDeviceName(value)
-  );
-}
+export { isFolderName, isWindowsDeviceName };
 
 /**
  * Files no module may see, wherever they are and whatever it lists: where a browser (also one inside a game, whose folder may not
@@ -753,22 +737,24 @@ export const SECRET_FILE_NAMES: readonly string[] = [
   "cookies", "extension cookies", "safe browsing cookies", "login data", "login data for account", "web data", "account web data", "local state", "current session", "current tabs", "last session", "last tabs",
   "credentials", "_netrc", "id_rsa", "id_dsa", "id_ecdsa", "id_ecdsa_sk", "id_ed25519", "id_ed25519_sk",
   // Firefox and the browsers built on it (Pale Moon, Waterfox, LibreWolf...)
-  "cookies.sqlite", "logins.json", "logins-backup.json", "key4.db", "key3.db", "signedinuser.json", "sessionstore.jsonlz4", "recovery.jsonlz4", "recovery.baklz4",
+  "cookies.sqlite", "logins.json", "logins-backup.json", "key4.db", "key3.db", "signedinuser.json", "sessionstore.jsonlz4", "recovery.jsonlz4", "recovery.baklz4", "previous.jsonlz4", "webappsstore.sqlite",
 ];
 /** An SSH host key, such as `ssh_host_rsa_key` or `ssh_host_key`, and its public half. */
 const SSH_HOST_KEY = /^ssh_host_(?:.+_)?key(?:\.pub)?$/;
 /** A browser's open pages as it saves them now, by time (`Session_13370000000000000`, `Tabs_...`), never a short number. */
 const BROWSER_SESSION = /^(?:session|tabs)_[0-9]{10,}$/;
+/** Firefox's open pages as it keeps them at an update, by build (`upgrade.jsonlz4-20261124093000`). */
+const FIREFOX_UPGRADE = /^upgrade\.jsonlz4-[0-9]+$/;
 const FOLDER_FILE_NAME = /^[A-Za-z0-9 _.-]{1,64}$/;
 const FOLDER_FILE_PATTERN = /^(?! )[A-Za-z0-9 _*-]{1,64}(?<! )$/;
 
 /**
  * Whether a file's own name often holds a secret: one starting with a dot (`.env.local`), one of SECRET_FILE_NAMES (with
- * a database's side files), a browser's open pages (BROWSER_SESSION) or an SSH host key. No module may see such a file, by extension, name or pattern.
+ * a database's side files), a browser's open pages (BROWSER_SESSION, FIREFOX_UPGRADE) or an SSH host key. No module may see such a file, by extension, name or pattern.
  */
 export function isSecretFileName(name: string): boolean {
   const lower = name.toLowerCase();
-  return lower.startsWith(".") || SSH_HOST_KEY.test(lower) || BROWSER_SESSION.test(lower) || SECRET_FILE_NAMES.includes(lower.replace(/-(?:journal|wal|shm)$/, ""));
+  return lower.startsWith(".") || SSH_HOST_KEY.test(lower) || BROWSER_SESSION.test(lower) || FIREFOX_UPGRADE.test(lower) || SECRET_FILE_NAMES.includes(lower.replace(/-(?:journal|wal|shm)$/, ""));
 }
 
 /** Whether a name may not be in `files`: one that often holds a secret (isSecretFileName), a shortcut or a key file. */

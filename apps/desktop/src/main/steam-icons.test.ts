@@ -7,6 +7,7 @@ import {
   exeIconFileName,
   fetchPublicIconHash,
   findSteamDir,
+  lookUpSteamDir,
   hostedIconFileName,
   iconFileAllowed,
   iconFileName,
@@ -146,6 +147,15 @@ describe("findSteamDir", () => {
   it("ignores a registry folder that has no cache", async () => {
     const found = await findSteamDir({ platform: "win32", env: {}, registry: async () => "E:/gone", exists: present("C:\\Program Files (x86)\\Steam\\appcache\\appinfo.vdf") });
     expect(found).toBe(path.win32.normalize("C:\\Program Files (x86)\\Steam"));
+  });
+
+  it("says whether the registry named the folder or it is a guess", async () => {
+    const steam = "C:\\Program Files (x86)\\Steam";
+    const options = { platform: "win32" as const, env: {}, exists: present(`${steam}\\appcache\\appinfo.vdf`) };
+    expect(await lookUpSteamDir({ ...options, registry: async () => "C:/Program Files (x86)/Steam" })).toEqual({ dir: steam, guessed: false });
+    expect(await lookUpSteamDir({ ...options, registry: async () => null })).toEqual({ dir: steam, guessed: true });
+    expect(await lookUpSteamDir({ ...options, registry: async () => "D:/Steam" })).toEqual({ dir: steam, guessed: true });
+    expect(await lookUpSteamDir({ ...options, registry: async () => "D:/Steam", exists: present() })).toBeNull();
   });
 
   it("looks in the usual places on Linux and macOS", async () => {
