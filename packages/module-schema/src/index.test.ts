@@ -107,6 +107,12 @@ describe("validateManifest", () => {
     expect(isLocalLowGameFolder(["SadSocket"])).toBe(false);
     for (const name of ["Microsoft", "SUN", "oracle", "Adobe", "google", "Mozilla", "Intel", "NVIDIA", "Apple", "temp"]) expect(isLocalLowGameFolder([name, "X"])).toBe(false);
     expect(isFolderPath("AppData/LocalLow/NVIDIA/PerDriverVersion")).toBe(false);
+    for (const dots of ["Documents/.git", "Documents/Game/.git", "Saved Games/.a/Game", "AppData/LocalLow/Studio/.Game"]) {
+      expect(isFolderPath(dots), dots).toBe(false);
+      expect(folderAccessProblem({ path: dots, read: ["json"] }), dots).toBe("path can't go through a folder that starts with a dot, such as .git");
+      expect(parseFolderKey(`${dots}|json|`), dots).toBeNull();
+    }
+    expect(isFolderPath("Documents/My.Game/v1.0")).toBe(true);
     const entry = { path: "AppData/LocalLow/SadSocket/9Kings", read: ["json"] };
     expect(parseFolderKey(folderKey(entry))).toEqual(entry);
     expect(parseFolderKey("AppData/LocalLow/Microsoft/X|json|")).toBeNull();
@@ -629,7 +635,9 @@ const cases: [string, unknown, boolean][] = [
   ["file names in a dot-folder", { ...valid, minTavora: "1.0.1", permissions: { network: [], folders: [{ path: "Documents/repo/.git", files: ["config"] }] } }, false],
   ["file names below a dot-folder", { ...valid, minTavora: "1.0.1", permissions: { network: [], folders: [{ path: "Documents/.git/hooks", read: ["txt"], files: ["config"] }] } }, false],
   ["file names in a dot-folder in LocalLow", { ...valid, minTavora: "1.0.1", permissions: { network: [], folders: [{ path: "AppData/LocalLow/Company/Game/.cache", files: ["map"] }] } }, false],
-  ["extensions in a dot-folder", { ...valid, minTavora: "1.0.1", permissions: { network: [], folders: [{ path: "Documents/repo/.git", read: ["txt"], names: ["log"] }] } }, true],
+  ["extensions in a dot-folder", { ...valid, minTavora: "1.0.1", permissions: { network: [], folders: [{ path: "Documents/repo/.git", read: ["txt"], names: ["log"] }] } }, false],
+  ["a dot-folder right below a root", { ...valid, minTavora: "0.23.113", permissions: { network: [], folders: [{ path: "Saved Games/.game", read: ["sav"] }] } }, false],
+  ["a company in LocalLow starting with a dot", { ...valid, minTavora: "0.24.44", permissions: { network: [], folders: [{ path: "AppData/LocalLow/.Company/Game", read: ["json"] }] } }, false],
   ["file names in a folder with a dot further in", { ...valid, minTavora: "1.0.1", permissions: { network: [], folders: [{ path: "Documents/My.Game/v1.0", files: ["map"] }] } }, true],
   ["no file names", { ...valid, minTavora: "1.0.1", permissions: { network: [], folders: [{ path: "Documents/Game", read: ["txt"], files: [] }] } }, false],
   ["sixteen file names", { ...valid, minTavora: "1.0.1", permissions: { network: [], folders: [{ path: "Documents/Game", files: Array.from({ length: 16 }, (_, index) => `map${index}`) }] } }, true],

@@ -2,7 +2,8 @@
 
 A folder in `permissions.folders` can list exact file names (`files`), for game files without an extension. It comes with the next Tavora (`FOLDER_FILES_TAVORA` in `protocol.ts`; the number is given when it merges), so `MIN_TAVORA` stays (Tavora 0.21.43).
 
-- `folders.list` shows those files with `readable: true`, and `folders.read`, `folders.watch` and `folders.showInFolder` take them like files of a `read` extension, but not in a folder that starts with a dot (`.git`). When something with one of these names goes, `folders.watch` asks for a new listing (`rescan`), as it may have been a folder. No call changed.
+- `folders.list` shows those files with `readable: true`, and `folders.read`, `folders.watch` and `folders.showInFolder` take them like files of a `read` extension. When something with one of these names goes, `folders.watch` asks for a new listing (`rescan`), as it may have been a folder. No call changed.
+- Nothing in a folder that starts with a dot (`.git`) is listed, read, shown or reported anymore, by extension or by name; `folders.read` and `folders.showInFolder` answer PERMISSION_DENIED.
 - `sdk.supports("folders.files")` tells whether the Tavora takes `files`. A manifest with it needs a `minTavora` newer than 1.0.0 (module-schema 0.2.8).
 
 ## 0.4.17

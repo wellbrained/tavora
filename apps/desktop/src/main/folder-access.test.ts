@@ -317,6 +317,95 @@ describe("browser profiles", () => {
   });
 });
 
+describe("dot-folders", () => {
+  const json: FolderAccess = { path: "Documents/Game", read: ["json"], names: ["log"], files: ["config"] };
+  const hidden = [[".git", "x.json"], [".git", "x.log"], [".git", "config"], ["Saves", ".data", "deep", "y.json"], [".v1.0", "z.json"]];
+
+  beforeEach(async () => {
+    for (const parts of [...hidden, ["Saves", "y.json"], ["v1.0", "z.json"], [".settings.json"]]) {
+      await mkdir(path.join(game, ...parts.slice(0, -1)), { recursive: true });
+      await writeFile(path.join(game, ...parts), "before");
+    }
+  });
+
+  it("shows nothing in one, by extension or by name: not listed, read or shown in Explorer", async () => {
+    const base = realpathSync.native(game);
+    // A dot further in, or a dot file of a listed type, is no dot-folder.
+    expect((await listFolder(base, json)).files.map((file) => file.path).sort()).toEqual([".settings.json", "Saves/y.json", "v1.0/z.json"]);
+    for (const file of [...hidden.map((parts) => parts.join("/")), ".git/missing.json", ".nowhere/x.json"]) {
+      expect(kindOf(file.split("/"), json), file).toBeNull();
+      await expect(readFolderFile(base, json, file, "test"), file).rejects.toMatchObject({ code: "PERMISSION_DENIED" });
+      await expect(revealTarget(base, json, file), file).rejects.toMatchObject({ code: "PERMISSION_DENIED" });
+    }
+    expect((await readFolderFile(base, json, "Saves/y.json", "test")).toString()).toBe("before");
+  });
+
+  it("can't be reached through a link or a Windows short name", async () => {
+    const base = realpathSync.native(game);
+    await symlink(path.join(game, ".git"), path.join(game, "plain"), "junction");
+    expect((await listFolder(base, json)).files.some((file) => file.path.startsWith("plain"))).toBe(false);
+    for (const file of ["plain/x.json", "GIT~1/x.json"]) await expect(readFolderFile(base, json, file, "test"), file).rejects.toMatchObject({ code: "BAD_REQUEST" });
+  });
+
+  it("refuses a folder that is one or lies in one, also when picked or behind a link, but not below the user's own places", async () => {
+    for (const inside of [path.join(game, ".git"), path.join(game, ".git", "hooks"), path.join(places.home, "Desktop", ".x", "Game"), path.join(places.home, "Games", ".x"), path.join(root, "D", ".games", "Game")]) {
+      expect(isRefusedFolder(inside, places), inside).toBe(true);
+    }
+    expect(isRefusedFolder(path.join(root, "D", "My.Game", "v1.0"), places)).toBe(false);
+    // Documents, or the whole user's folder, moved into a dot-folder.
+    const moved = path.join(root, "D", ".data", "Documents");
+    const redirected = { ...places, roots: { ...places.roots, Documents: moved } };
+    expect(isRefusedFolder(path.join(moved, "Game"), redirected)).toBe(false);
+    expect(isRefusedFolder(path.join(moved, "Game", ".git"), redirected)).toBe(true);
+    expect(isRefusedFolder(path.join(root, "D", ".data", "Other"), redirected)).toBe(true);
+    const home = path.join(root, ".users", "me");
+    expect(isRefusedFolder(path.join(home, "Games", "Game"), { home, userData: path.join(home, "AppData", "Roaming", "Tavora") })).toBe(false);
+
+    const chosen = new ChosenFolders(places.userData, "local", "local.game");
+    const refused = vi.fn();
+    const host = folderHost({
+      folders: () => [json],
+      allowed: () => new Set([folderKey(json)]),
+      chosen,
+      places: () => places,
+      pick: async () => path.join(game, ".git"),
+      refused,
+      scope: "local/local.game",
+    });
+    expect(await host.choose(json.path)).toBe(false);
+    expect(refused).toHaveBeenCalledOnce();
+    // One picked before this rule, and a manifest's folder that is a link into one.
+    await chosen.set(json.path, path.join(game, ".git"));
+    expect(await host.state(json.path)).toEqual({ found: false, reason: "missing" });
+    await expect(host.read(json.path, "x.json")).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    await symlink(path.join(game, ".git"), path.join(places.roots.Documents, "Linked"), "junction");
+    expect(await findFolder({ path: "Documents/Linked", read: ["json"] }, new ChosenFolders(places.userData, "local", "local.other"), places)).toBeNull();
+  });
+
+  it("tells nothing about changes in one, or about one that comes or goes", { timeout: 15_000 }, async () => {
+    const changes: FolderChange[] = [];
+    const watcher = new FolderWatch("Documents/Game", realpathSync.native(game), json, (change) => changes.push(change));
+    if (!watcher.watching) return;
+    try {
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      for (const parts of hidden) await writeFile(path.join(game, ...parts), "after it");
+      await writeFile(path.join(game, ".git", "HEAD"), "new");
+      await writeFile(path.join(game, ".git", "new.json"), "new");
+      await rm(path.join(game, ".git", "x.json"));
+      await mkdir(path.join(game, ".cache"));
+      await rename(path.join(game, ".cache"), path.join(root, "moved-out"));
+      await new Promise((resolve) => setTimeout(resolve, 1_500));
+      expect(changes).toEqual([]);
+      await writeFile(path.join(game, "Saves", "y.json"), "after it");
+      await vi.waitFor(() => expect(changes.flatMap((change) => change.changed.map((file) => file.path))).toContain("Saves/y.json"), { timeout: 5000 });
+      expect(changes.some((change) => change.rescan)).toBe(false);
+      expect(JSON.stringify(changes)).not.toMatch(/\.git|\.data|\.v1|\.cache/);
+    } finally {
+      watcher.close();
+    }
+  });
+});
+
 describe("key files", () => {
   it("never reads a key or certificate file, even when the manifest asks to: it is only a name", async () => {
     await writeFile(path.join(game, "publisher-key-1234abcd.pem"), "-----BEGIN PRIVATE KEY-----");
@@ -344,25 +433,25 @@ describe("files by exact name", () => {
   });
 
   it("goes by the whole name in any case, before the extension", () => {
-    for (const name of ["cacheMinimapMask", "CACHEMINIMAPMASK", "player.log", "Player.LOG"]) expect(kindOf(game, [name], named), name).toBe("read");
-    expect(kindOf(game, ["other.log"], named)).toBe("name");
-    expect(kindOf(game, ["a.fch"], named)).toBe("read");
+    for (const name of ["cacheMinimapMask", "CACHEMINIMAPMASK", "player.log", "Player.LOG"]) expect(kindOf([name], named), name).toBe("read");
+    expect(kindOf(["other.log"], named)).toBe("name");
+    expect(kindOf(["a.fch"], named)).toBe("read");
     for (const name of ["cacheMinimapMas", "cacheMinimapMask2", "cacheMinimapMask.old", "cacheMinimapMask.", "cacheMinimapMask ", "cacheMinimapMas\u212a", "cacheMinimapMask:stream", "player", "log", ""]) {
-      expect(kindOf(game, [name], named), JSON.stringify(name)).toBeNull();
+      expect(kindOf([name], named), JSON.stringify(name)).toBeNull();
     }
   });
 
   it("never takes a path for a name", () => {
-    for (const name of ["a/cacheMinimapMask", "a\\cacheMinimapMask", "../cacheMinimapMask", "cacheMinimapMask/", "cacheMinimapMask/x"]) expect(kindOf(game, [name], named), name).toBeNull();
+    for (const name of ["a/cacheMinimapMask", "a\\cacheMinimapMask", "../cacheMinimapMask", "cacheMinimapMask/", "cacheMinimapMask/x"]) expect(kindOf([name], named), name).toBeNull();
     // Not even for an entry no manifest could hold.
     const paths: FolderAccess = { path: "Documents/Game", files: ["../secret", "a/b", "a\\b", ".."] };
-    for (const name of paths.files!) expect(kindOf(game, [name], paths), name).toBeNull();
+    for (const name of paths.files!) expect(kindOf([name], paths), name).toBeNull();
   });
 
   it("never reads a key file or shortcut by its name, even for an entry no manifest could hold", async () => {
     const keys: FolderAccess = { path: "Documents/Game", names: ["lnk"], files: ["id.pem", "ID.KEY", ".ppk", "Brain_844.lnk"] };
-    for (const name of ["id.pem", "id.key", ".ppk"]) expect(kindOf(game, [name], keys), name).toBeNull();
-    expect(kindOf(game, ["Brain_844.lnk"], keys)).toBe("name");
+    for (const name of ["id.pem", "id.key", ".ppk"]) expect(kindOf([name], keys), name).toBeNull();
+    expect(kindOf(["Brain_844.lnk"], keys)).toBe("name");
     await writeFile(path.join(game, "id.pem"), "-----BEGIN PRIVATE KEY-----");
     await expect(readFolderFile(game, keys, "id.pem", "test")).rejects.toMatchObject({ code: "PERMISSION_DENIED" });
   });
@@ -456,7 +545,7 @@ describe("files by exact name", () => {
     await mkdir(path.join(game, "cef_cache"));
     for (const name of secrets.files!) {
       await writeFile(path.join(game, "cef_cache", name), "secret");
-      expect(kindOf(game, [name], secrets), name).toBeNull();
+      expect(kindOf([name], secrets), name).toBeNull();
       await expect(readFolderFile(game, secrets, `cef_cache/${name}`, "test"), name).rejects.toMatchObject({ code: "PERMISSION_DENIED" });
     }
     expect((await listFolder(game, secrets)).files).toEqual([]);
@@ -476,42 +565,6 @@ describe("files by exact name", () => {
       await expect(readFolderFile(base, repos, hidden, "test"), hidden).rejects.toMatchObject({ code: "PERMISSION_DENIED" });
       await expect(revealTarget(base, repos, hidden), hidden).rejects.toMatchObject({ code: "PERMISSION_DENIED" });
     }
-  });
-
-  it("goes only by the extension in a dot-folder", async () => {
-    const both: FolderAccess = { path: "Documents/Game", read: ["sav"], names: ["log"], files: ["map", "player.log", "slot.sav"] };
-    await mkdir(path.join(game, ".data", "deep"), { recursive: true });
-    for (const name of ["map", "player.log", "slot.sav"]) await writeFile(path.join(game, ".data", "deep", name), name);
-    const files = (await listFolder(game, both)).files.filter((file) => file.path.startsWith(".data/")).map(({ path, readable }) => ({ path, readable }));
-    expect(files.sort((a, b) => a.path.localeCompare(b.path))).toEqual([
-      { path: ".data/deep/player.log", readable: false },
-      { path: ".data/deep/slot.sav", readable: true },
-    ]);
-    expect((await readFolderFile(game, both, ".data/deep/slot.sav", "test")).toString()).toBe("slot.sav");
-    await expect(readFolderFile(game, both, ".data/deep/player.log", "test")).rejects.toMatchObject({ code: "PERMISSION_DENIED" });
-  });
-
-  it("counts a dot-folder in the folder itself too, also one the user picked", async () => {
-    const config: FolderAccess = { path: "Documents/Game", read: ["sav"], files: ["config"] };
-    const git = path.join(root, "D", "repo", ".git");
-    await mkdir(git, { recursive: true });
-    await writeFile(path.join(git, "config"), "token");
-    await writeFile(path.join(git, "a.sav"), "save");
-    const chosen = new ChosenFolders(places.userData, "local", "local.game");
-    await chosen.set(config.path, git);
-    const host = folderHost({
-      folders: () => [config],
-      allowed: () => new Set([folderKey(config)]),
-      chosen,
-      places: () => places,
-      pick: async () => undefined,
-      refused: vi.fn(),
-      scope: "local/local.game",
-    });
-    expect((await host.list(config.path)).files.map((file) => file.path)).toEqual(["a.sav"]);
-    await expect(host.read(config.path, "config")).rejects.toMatchObject({ code: "PERMISSION_DENIED" });
-    await expect(host.reveal(config.path, "config")).rejects.toMatchObject({ code: "PERMISSION_DENIED" });
-    expect((await host.read(config.path, "a.sav")).toString()).toBe("save");
   });
 
   it("needs a grant for exactly these names", async () => {
@@ -880,20 +933,6 @@ describe("watching", () => {
         await rename(inside, path.join(root, "moved-out"));
         await vi.waitFor(() => expect(changes.some((change) => change.rescan)).toBe(true), { timeout: 5000 });
         expect((await listFolder(game, named)).files.some((file) => file.path.endsWith("a.fch"))).toBe(false);
-      });
-    });
-
-    it("never names one in a dot-folder, only what counts by its extension there", { timeout: 10_000 }, async () => {
-      // All there before, so the notices name files instead of asking for a new listing.
-      const files = [[".cache", "cacheMinimapMask"], [".cache", "b.fch"], ["Accounts", "cacheMinimapMask"]].map((parts) => path.join(game, ...parts));
-      await mkdir(path.join(game, ".cache"));
-      for (const file of files) await writeFile(file, "before");
-      await watched(async (changes) => {
-        const told = () => changes.flatMap((change) => change.changed.map((file) => file.path));
-        for (const file of files) await writeFile(file, "after it");
-        await vi.waitFor(() => expect(told()).toEqual(expect.arrayContaining([".cache/b.fch", "Accounts/cacheMinimapMask"])), { timeout: 5000 });
-        await new Promise((resolve) => setTimeout(resolve, 600));
-        expect(told()).not.toContain(".cache/cacheMinimapMask");
       });
     });
 

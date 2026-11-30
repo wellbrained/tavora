@@ -642,20 +642,18 @@
           "type": "array",
           "minItems": 1,
           "maxItems": 4,
-          "description": "Folders on this PC the module asks to read, such as a game's replays: it can list them (subfolders too), read the files it names in read, see the files it names in names, and hear about new ones, but never change anything. Each needs the user's grant and a minTavora newer than 0.23.112 (newer than 0.24.43 for AppData/LocalLow, newer than 1.0.0 for files).",
+          "description": "Folders on this PC the module asks to read, such as a game's replays: it can list them (subfolders too), read the files it names in read, see the files it names in names, and hear about new ones, but never change anything. Folders that start with a dot (.git) in it never show. Each needs the user's grant and a minTavora newer than 0.23.112 (newer than 0.24.43 for AppData/LocalLow, newer than 1.0.0 for files).",
           "items": {
             "type": "object",
             "additionalProperties": false,
             "required": ["path"],
             "minProperties": 2,
-            "if": { "type": "object", "required": ["files"], "properties": { "files": {} } },
-            "then": { "type": "object", "properties": { "path": { "type": "string", "pattern": "^(?!.*/\\.)" } } },
             "properties": {
               "path": {
                 "type": "string",
                 "maxLength": 400,
-                "pattern": "^(?:(?:Documents(?!/[Tt][Aa][Vv][Oo][Rr][Aa](?:/|$))|Saved Games)(?:/(?!\\.\\.?(?:/|$))(?![ ])[^<>:\"/\\\\|?*\\u0000-\\u001f\\u007f]{0,63}[^<>:\"/\\\\|?*\\u0000-\\u001f\\u007f. ]){1,6}|AppData/LocalLow/(?!(?:[Mm][Ii][Cc][Rr][Oo][Ss][Oo][Ff][Tt]|[Ss][Uu][Nn]|[Oo][Rr][Aa][Cc][Ll][Ee]|[Aa][Dd][Oo][Bb][Ee]|[Gg][Oo][Oo][Gg][Ll][Ee]|[Mm][Oo][Zz][Ii][Ll][Ll][Aa]|[Ii][Nn][Tt][Ee][Ll]|[Nn][Vv][Ii][Dd][Ii][Aa]|[Aa][Mm][Dd]|[Aa][Pp][Pp][Ll][Ee]|[Aa][Pp][Pp][Ll][Ee] [Cc][Oo][Mm][Pp][Uu][Tt][Ee][Rr]|[Tt][Ee][Mm][Pp]|[Ww][Ee][Bb][Vv][Ii][Ee][Ww][Dd][Aa][Tt][Aa])(?:/|$))(?!\\.\\.?(?:/|$))(?![ ])[^<>:\"/\\\\|?*\\u0000-\\u001f\\u007f]{0,63}[^<>:\"/\\\\|?*\\u0000-\\u001f\\u007f. ](?:/(?!\\.\\.?(?:/|$))(?![ ])[^<>:\"/\\\\|?*\\u0000-\\u001f\\u007f]{0,63}[^<>:\"/\\\\|?*\\u0000-\\u001f\\u007f. ]){1,5})$",
-                "description": "Documents, Saved Games or AppData/LocalLow, then the folders below it joined by /, such as Documents/My Game or AppData/LocalLow/Company/Game (below AppData/LocalLow at least the company and the game, never Microsoft, Google, webviewdata or other system folders). Never the rest of AppData, a drive, the user's folder itself or Tavora's own folder (Documents/Tavora)."
+                "pattern": "^(?!.*/\\.)(?:(?:Documents(?!/[Tt][Aa][Vv][Oo][Rr][Aa](?:/|$))|Saved Games)(?:/(?!\\.\\.?(?:/|$))(?![ ])[^<>:\"/\\\\|?*\\u0000-\\u001f\\u007f]{0,63}[^<>:\"/\\\\|?*\\u0000-\\u001f\\u007f. ]){1,6}|AppData/LocalLow/(?!(?:[Mm][Ii][Cc][Rr][Oo][Ss][Oo][Ff][Tt]|[Ss][Uu][Nn]|[Oo][Rr][Aa][Cc][Ll][Ee]|[Aa][Dd][Oo][Bb][Ee]|[Gg][Oo][Oo][Gg][Ll][Ee]|[Mm][Oo][Zz][Ii][Ll][Ll][Aa]|[Ii][Nn][Tt][Ee][Ll]|[Nn][Vv][Ii][Dd][Ii][Aa]|[Aa][Mm][Dd]|[Aa][Pp][Pp][Ll][Ee]|[Aa][Pp][Pp][Ll][Ee] [Cc][Oo][Mm][Pp][Uu][Tt][Ee][Rr]|[Tt][Ee][Mm][Pp]|[Ww][Ee][Bb][Vv][Ii][Ee][Ww][Dd][Aa][Tt][Aa])(?:/|$))(?!\\.\\.?(?:/|$))(?![ ])[^<>:\"/\\\\|?*\\u0000-\\u001f\\u007f]{0,63}[^<>:\"/\\\\|?*\\u0000-\\u001f\\u007f. ](?:/(?!\\.\\.?(?:/|$))(?![ ])[^<>:\"/\\\\|?*\\u0000-\\u001f\\u007f]{0,63}[^<>:\"/\\\\|?*\\u0000-\\u001f\\u007f. ]){1,5})$",
+                "description": "Documents, Saved Games or AppData/LocalLow, then the folders below it joined by /, such as Documents/My Game or AppData/LocalLow/Company/Game (below AppData/LocalLow at least the company and the game, never Microsoft, Google, webviewdata or other system folders). Never the rest of AppData, a drive, the user's folder itself, Tavora's own folder (Documents/Tavora) or a path through a folder that starts with a dot (.git)."
               },
               "read": {
                 "type": "array",
@@ -678,7 +676,7 @@
                 "minItems": 1,
                 "maxItems": 16,
                 "uniqueItems": true,
-                "description": "Exact names of files the module may list and read, for files without an extension, such as cacheMinimapMask: anywhere in the folder, in any case. Never in a folder starting with a dot (.git), so path can't go through one either. Names only, never a path, and each once (case doesn't count). Names starting with a dot (.env), shortcuts (lnk, url), key files (pem, key, p12, pfx, ppk), SSH keys (id_rsa, ssh_host_rsa_key...), credentials, _netrc and a browser's sign-in files (Cookies, Login Data...) can't be named.",
+                "description": "Exact names of files the module may list and read, for files without an extension, such as cacheMinimapMask: anywhere in the folder, in any case. Names only, never a path, and each once (case doesn't count). Names starting with a dot (.env), shortcuts (lnk, url), key files (pem, key, p12, pfx, ppk), SSH keys (id_rsa, ssh_host_rsa_key...), credentials, _netrc and a browser's sign-in files (Cookies, Login Data...) can't be named.",
                 "items": { "type": "string", "pattern": "^(?![ .])(?!(?:[Cc][Oo][Nn]|[Pp][Rr][Nn]|[Aa][Uu][Xx]|[Nn][Uu][Ll]|[Cc][Oo][Mm][0-9]|[Ll][Pp][Tt][0-9]) *(?:\\.|$))(?!.*\\.(?:[Ll][Nn][Kk]|[Uu][Rr][Ll]|[Pp][Ee][Mm]|[Kk][Ee][Yy]|[Pp]12|[Pp][Ff][Xx]|[Pp][Pp][Kk])$)(?![Ss][Ss][Hh]_[Hh][Oo][Ss][Tt]_(?:.+_)?[Kk][Ee][Yy](?:\\.[Pp][Uu][Bb])?$)(?!(?:[Cc][Oo][Oo][Kk][Ii][Ee][Ss]|[Ee][Xx][Tt][Ee][Nn][Ss][Ii][Oo][Nn] [Cc][Oo][Oo][Kk][Ii][Ee][Ss]|[Ss][Aa][Ff][Ee] [Bb][Rr][Oo][Ww][Ss][Ii][Nn][Gg] [Cc][Oo][Oo][Kk][Ii][Ee][Ss]|[Ll][Oo][Gg][Ii][Nn] [Dd][Aa][Tt][Aa]|[Ll][Oo][Gg][Ii][Nn] [Dd][Aa][Tt][Aa] [Ff][Oo][Rr] [Aa][Cc][Cc][Oo][Uu][Nn][Tt]|[Ww][Ee][Bb] [Dd][Aa][Tt][Aa]|[Aa][Cc][Cc][Oo][Uu][Nn][Tt] [Ww][Ee][Bb] [Dd][Aa][Tt][Aa]|[Ll][Oo][Cc][Aa][Ll] [Ss][Tt][Aa][Tt][Ee]|[Cc][Uu][Rr][Rr][Ee][Nn][Tt] [Ss][Ee][Ss][Ss][Ii][Oo][Nn]|[Cc][Rr][Ee][Dd][Ee][Nn][Tt][Ii][Aa][Ll][Ss]|_[Nn][Ee][Tt][Rr][Cc]|[Ii][Dd]_[Rr][Ss][Aa]|[Ii][Dd]_[Dd][Ss][Aa]|[Ii][Dd]_[Ee][Cc][Dd][Ss][Aa]|[Ii][Dd]_[Ee][Cc][Dd][Ss][Aa]_[Ss][Kk]|[Ii][Dd]_[Ee][Dd]25519|[Ii][Dd]_[Ee][Dd]25519_[Ss][Kk])(?:-(?:[Jj][Oo][Uu][Rr][Nn][Aa][Ll]|[Ww][Aa][Ll]|[Ss][Hh][Mm]))?$)[A-Za-z0-9 _.-]{0,63}[A-Za-z0-9_-]$" }
               }
             }

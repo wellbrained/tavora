@@ -639,9 +639,10 @@ export function isNetworkEntry(value: unknown): value is string {
  * LAST_TAVORA_WITHOUT_FOLDERS.
  *
  * `files` lists exact file names (isFolderFileName) it may list and read too, for files without an extension, such as
- * `cacheMinimapMask`: at any depth inside the folder, in any case, as Windows compares names, but never in a folder
- * starting with a dot (`.git`), nor when `path` goes through one. An entry needs at least one of the three lists.
- * `files` needs a `minTavora` newer than LAST_TAVORA_WITHOUT_FOLDER_FILES.
+ * `cacheMinimapMask`: at any depth inside the folder, in any case, as Windows compares names. An entry needs at least
+ * one of the three lists. `files` needs a `minTavora` newer than LAST_TAVORA_WITHOUT_FOLDER_FILES.
+ *
+ * Whatever the lists say, nothing in a folder that starts with a dot (`.git`) shows, and `path` can't go through one.
  */
 export interface FolderAccess {
   path: string;
@@ -755,7 +756,8 @@ export function isLocalLowGameFolder(names: readonly string[]): boolean {
 
 /**
  * A `permissions.folders` path: a root of FOLDER_ROOTS, then 1 to MAX_FOLDER_DEPTH folder names, joined by `/`. Below
- * AppData/LocalLow, at least LOCALLOW_MIN_DEPTH names, the first not one of LOCALLOW_REFUSED_FOLDERS.
+ * AppData/LocalLow, at least LOCALLOW_MIN_DEPTH names, the first not one of LOCALLOW_REFUSED_FOLDERS. No name starts with
+ * a dot (`.git`, `.config`): such folders hold other programs' settings and sign-ins.
  */
 export function isFolderPath(value: unknown): value is string {
   if (typeof value !== "string" || value.length > 400) return false;
@@ -763,7 +765,7 @@ export function isFolderPath(value: unknown): value is string {
   if (!split) return false;
   const { root, names } = split;
   if (root === "AppData/LocalLow" && !isLocalLowGameFolder(names)) return false;
-  return names.length >= 1 && names.length <= MAX_FOLDER_DEPTH && names.every((name) => isFolderName(name));
+  return names.length >= 1 && names.length <= MAX_FOLDER_DEPTH && names.every((name) => isFolderName(name) && !name.startsWith("."));
 }
 
 /**
@@ -793,6 +795,7 @@ function folderShapeProblem(value: unknown): string | null {
   if (low?.root === "AppData/LocalLow" && low.names.length <= MAX_FOLDER_DEPTH && low.names.every((name) => isFolderName(name)) && !isLocalLowGameFolder(low.names)) {
     return `path below AppData/LocalLow must name the company and the game folder, such as AppData/LocalLow/Company/Game, and not ${LOCALLOW_REFUSED_FOLDERS.join(", ")}`;
   }
+  if (low?.names.some((name) => isFolderName(name) && name.startsWith("."))) return "path can't go through a folder that starts with a dot, such as .git";
   if (!isFolderPath(value.path)) return `path must start at ${FOLDER_ROOTS.join(", ")} and name folders below it with /, such as Documents/My Game`;
   for (const key of ["read", "names"] as const) {
     if (value[key] === undefined) continue;
@@ -812,7 +815,6 @@ function folderShapeProblem(value: unknown): string | null {
       return "files must list exact file names Windows allows, 1 to 64 letters (A to Z), digits, spaces, _, . or - each, without a path";
     }
     if (new Set(files.map((item) => item.toLowerCase())).size !== files.length) return "files lists a name twice (case doesn't count)";
-    if (value.path.includes("/.")) return "files can't go with a path through a folder starting with a dot, where no file counts by its name";
   }
   const read = (value.read as string[] | undefined) ?? [];
   const names = (value.names as string[] | undefined) ?? [];

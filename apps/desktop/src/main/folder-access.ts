@@ -2,10 +2,11 @@
 // names a folder below Documents, Saved Games or AppData\LocalLow (a game's own folder there, 2026-11-13) and the files
 // it may see, by extension or by exact name; the user grants it like any other permission (grants.ts). The module may
 // list it (subfolders too), read the files of its `read` extensions and the ones named in `files`, see the files of its
-// `names` extensions by name, and hear about changes. It never writes, never follows a link out of the folder and
-// never learns where the folder is: it names the folder by its manifest path and every file by its path inside it.
-// When the folder is not where the manifest says, the user can show Tavora where it is, in the system's own folder
-// dialog; that choice stays on this PC (outside backups and cloud copies), per publisher and module.
+// `names` extensions by name, and hear about changes, never in a folder that starts with a dot (.git). It never writes,
+// never follows a link out of the folder and never learns where the folder is: it names the folder by its manifest path
+// and every file by its path inside it. When the folder is not where the manifest says, the user can show Tavora where
+// it is, in the system's own folder dialog; that choice stays on this PC (outside backups and cloud copies), per
+// publisher and module.
 
 import { realpathSync, watch, type FSWatcher } from "node:fs";
 import { lstat, readdir, realpath, stat } from "node:fs/promises";
@@ -38,6 +39,8 @@ const SHORT_NAME = /^[^.~]{1,6}~[0-9]+(?:\.[^.]{0,3})?$/;
  */
 export const BROWSER_PROFILE_FOLDERS: readonly string[] = ["ebwebview", "local storage", "session storage", "indexeddb", "user data", "network", "cookies"];
 const PROFILE_MARKER = "Local State";
+/** Whether one of these folders starts with a dot (.git, .aws): they hold other programs' settings and sign-ins. */
+const hasDotFolder = (folders: readonly string[]) => folders.some((folder) => folder.startsWith("."));
 const isProfileName = (name: string) => BROWSER_PROFILE_FOLDERS.includes(name.toLowerCase());
 
 /** Whether a folder directly holds PROFILE_MARKER (anything but a folder by that name). */
@@ -134,7 +137,9 @@ function forms(place: string): string[] {
  * one holding it, another user's folder, a dot-folder of the user's (.ssh, .aws...), anything in AppData, ProgramData
  * or Windows, Tavora's data folder and its own folders such as Documents\Tavora (anything in them or holding them),
  * and the known folders themselves (Documents, Saved Games, Desktop, Downloads...) or one holding them. A folder inside
- * a known folder, such as Documents\My Game, is fine. Every place counts as given and with its links resolved.
+ * a known folder, such as Documents\My Game, is fine, unless a folder on the way there starts with a dot
+ * (Documents\My Game\.git); the same goes for one outside the known folders. Every place counts as given and with its
+ * links resolved.
  *
  * The one way into AppData is a game's folder in AppData\LocalLow, as a manifest could name it (isLocalLowGameFolder):
  * at least a company and a game folder below it, the company not one of the system's or a browser's. Only the folder
@@ -168,6 +173,9 @@ export function isRefusedFolder(folder: string, full: Partial<FolderPlaces> & Pi
   const own = (full.own ?? []).filter((place) => same(path.parse(path.resolve(place)).root) !== same(path.resolve(place)));
   for (const data of [full.userData, ...own].flatMap(forms)) if (isInsideOrSame(resolved, data) || isInsideOrSame(data, resolved)) return true;
   const known = [...(full.known ?? []), ...Object.values(full.roots ?? {})].flatMap(forms);
+  // Counted below the deepest of the user's own places it is in, so a Documents moved into a dot-folder stays fine.
+  const top = [...homes, ...known].filter((place) => isInsideOrSame(resolved, place)).reduce((a, b) => (b.length > a.length ? b : a), path.parse(resolved).root);
+  if (hasDotFolder(path.relative(top, resolved).split(path.sep))) return true;
   return known.some((place) => isInsideOrSame(place, resolved));
 }
 
@@ -240,14 +248,14 @@ function isListedName(name: string, entry: FolderAccess): boolean {
 }
 
 /**
- * What a module may do with a file: read it, see its name, or nothing. `parts` is its path inside the granted folder
- * `base`. A name in `files` comes first, so it can be read whatever `names` says of its extension, but it doesn't count
- * when a folder on the whole way there, `base` included, starts with a dot: such folders hold other programs' settings
- * and sign-ins under everyday names (`.git/config`). There only the extension counts.
+ * What a module may do with a file: read it, see its name, or nothing. `parts` is its path inside the granted folder.
+ * Nothing in a folder that starts with a dot (`.git/config`), by name or by extension; isRefusedFolder keeps the granted
+ * folder itself out of one. A name in `files` comes before the extension, so it can be read whatever `names` says.
  */
-export function kindOf(base: string, parts: readonly string[], entry: FolderAccess): "read" | "name" | null {
+export function kindOf(parts: readonly string[], entry: FolderAccess): "read" | "name" | null {
+  if (hasDotFolder(parts.slice(0, -1))) return null;
   const name = parts.at(-1) ?? "";
-  if (isListedName(name, entry) && ![...base.split(/[\\/]/), ...parts.slice(0, -1)].some((folder) => folder.startsWith("."))) return "read";
+  if (isListedName(name, entry)) return "read";
   const extension = path.extname(name).slice(1).toLowerCase();
   if (!extension) return null;
   if (entry.read?.includes(extension)) return KEY_EXTENSIONS.includes(extension) ? "name" : "read";
@@ -287,12 +295,12 @@ export async function listFolder(base: string, entry: FolderAccess): Promise<Fol
         isFile = info.isFile();
       }
       if (isDirectory) {
-        if (rel.length < MAX_FOLDER_LEVELS && !isProfileName(item.name)) queue.push({ dir: path.join(dir, item.name), rel: [...rel, item.name] });
+        if (rel.length < MAX_FOLDER_LEVELS && !isProfileName(item.name) && !hasDotFolder([item.name])) queue.push({ dir: path.join(dir, item.name), rel: [...rel, item.name] });
         continue;
       }
       if (!isFile) continue;
       const inside = [...rel, item.name];
-      const kind = kindOf(base, inside, entry);
+      const kind = kindOf(inside, entry);
       if (!kind) continue;
       if (files.length >= MAX_FOLDER_FILES) {
         truncated = true;
@@ -350,11 +358,11 @@ export interface RevealTarget {
 export async function revealTarget(base: string, entry: FolderAccess, relative: unknown): Promise<RevealTarget | null> {
   const parts = insidePath(relative);
   if (!parts) throw new HostError("INVALID_PARAMS", "Not a file in this folder.");
-  if (!kindOf(base, parts, entry)) throw new HostError("PERMISSION_DENIED", "This module may not see this kind of file.");
+  if (!kindOf(parts, entry)) throw new HostError("PERMISSION_DENIED", "This module may not see this kind of file.");
   // In a browser profile there is nothing to show, not even its folder.
   if (await inBrowserProfile(base, parts.slice(0, -1))) return null;
   const real = await exactly(base, parts);
-  if (real && kindOf(base, path.relative(base, real).split(path.sep), entry)) {
+  if (real && kindOf(path.relative(base, real).split(path.sep), entry)) {
     const info = await lstat(real).catch(() => null);
     if (info?.isFile()) return { path: real, kind: "file" };
   }
@@ -377,7 +385,7 @@ const listings = new Map<string, Promise<FolderListing>>();
 export async function readFolderFile(base: string, entry: FolderAccess, relative: unknown, scope: string): Promise<Buffer> {
   const parts = insidePath(relative);
   if (!parts) throw new HostError("INVALID_PARAMS", "Not a file in this folder.");
-  if (kindOf(base, parts, entry) !== "read") throw new HostError("PERMISSION_DENIED", "This module may not read this kind of file.");
+  if (kindOf(parts, entry) !== "read") throw new HostError("PERMISSION_DENIED", "This module may not read this kind of file.");
   const active = reading.get(scope) ?? 0;
   if (active >= 2) throw new HostError("QUOTA_EXCEEDED", "Files are already being read. Try again.");
   reading.set(scope, active + 1);
@@ -385,7 +393,7 @@ export async function readFolderFile(base: string, entry: FolderAccess, relative
     // Missing, not exactly this file (a short name, a link) or in a browser profile: the same answer, so nothing can be
     // learned from it.
     const real = (await inBrowserProfile(base, parts.slice(0, -1))) ? null : await exactly(base, parts);
-    if (!real || kindOf(base, path.relative(base, real).split(path.sep), entry) !== "read") throw new HostError("BAD_REQUEST", "Can't find this file. It may have moved.");
+    if (!real || kindOf(path.relative(base, real).split(path.sep), entry) !== "read") throw new HostError("BAD_REQUEST", "Can't find this file. It may have moved.");
     // Only the file just checked, not one swapped in since.
     const handle = await openChecked(real, async () => (await exactly(base, parts)) === real);
     if (handle === "moved") throw new HostError("BAD_REQUEST", "Can't find this file. It may have moved.");
@@ -458,11 +466,12 @@ export class FolderWatch {
     if (name === null) this.rescan = true;
     else {
       const parts = name.split(/[\\/]/).filter(Boolean);
-      if (parts.length === 0) return;
-      if (kindOf(this.base, parts, this.entry)) {
+      // Nothing in a dot-folder is told, not even that something changed there, nor a folder by such a name itself.
+      if (parts.length === 0 || hasDotFolder(parts.slice(0, -1))) return;
+      if (kindOf(parts, this.entry)) {
         const inside = parts.join("/");
         if (parts.length <= MAX_FOLDER_LEVELS + 1) this.pending.set(inside, event === "rename" || this.pending.get(inside) === true);
-      } else if (event === "rename" && !path.extname(parts.at(-1)!) && parts.length <= MAX_FOLDER_LEVELS) {
+      } else if (event === "rename" && !path.extname(parts.at(-1)!) && !hasDotFolder(parts.slice(-1)) && parts.length <= MAX_FOLDER_LEVELS) {
         // A folder added, removed, renamed or moved in may hold files of its own: only a listing finds them. A folder
         // that merely "changed" is the system saying a file in it did, which comes as a notice of its own.
         this.rescan = true;
@@ -501,12 +510,12 @@ export class FolderWatch {
       }
       if (!info.isFile()) {
         // A new folder with the name of a file the module may see can hold files of its own, like any other (saw).
-        if (renamed && info.isDirectory()) unsure = true;
+        if (renamed && info.isDirectory() && !hasDotFolder(parts.slice(-1))) unsure = true;
         continue;
       }
       // Exactly the file named, of a kind the module may see: never a short name or a link to another one.
       const real = await exactly(this.base, parts);
-      const kind = real ? kindOf(this.base, path.relative(this.base, real).split(path.sep), this.entry) : null;
+      const kind = real ? kindOf(path.relative(this.base, real).split(path.sep), this.entry) : null;
       if (!real || !kind) {
         // A short name of a file that is there may stand for one the module may see: a listing tells.
         if (parts.some((part) => SHORT_NAME.test(part))) unsure = true;
