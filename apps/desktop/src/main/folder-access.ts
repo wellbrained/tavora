@@ -295,7 +295,8 @@ async function realDefault(entry: FolderAccess, places: FolderPlaces): Promise<s
 /**
  * Asks the user for an entry's folder: the real folder they picked, or null when they closed the dialog or picked one
  * the entry may not read (which they are told). An entry in AppData\Local or Roaming takes only the folder the manifest
- * names, or one of the same name elsewhere.
+ * names, or one of the same name elsewhere. Where the manifest's is a link, the folder really there may have another
+ * name, but not in Local or Roaming: there it would be another program's.
  */
 async function pickFolder(entry: FolderAccess, start: string | undefined, picker: FolderPicker): Promise<string | null> {
   const picked = await picker.pick(start, entry);
@@ -303,7 +304,10 @@ async function pickFolder(entry: FolderAccess, start: string | undefined, picker
   const real = await realpath(picked).catch(() => null);
   if (!real || !(await stat(real).catch(() => null))?.isDirectory()) return null;
   const places = picker.places();
-  const named = async () => path.basename(real).toLowerCase() === splitFolderPath(entry.path)!.names.at(-1)!.toLowerCase() || same(real) === same((await realDefault(entry, places)) ?? "");
+  const named = async () => {
+    if (path.basename(real).toLowerCase() === splitFolderPath(entry.path)!.names.at(-1)!.toLowerCase()) return true;
+    return !confirmedPlaces(places).some((place) => isInsideOrSame(real, place)) && same(real) === same((await realDefault(entry, places)) ?? "");
+  };
   if (isRefusedFor(entry, real, places) || (await isBrowserProfile(real)) || (isConfirmedFolder(entry) && !(await named()))) {
     picker.refused();
     return null;

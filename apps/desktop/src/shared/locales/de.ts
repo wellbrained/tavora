@@ -1298,7 +1298,7 @@ export const de: Record<keyof typeof en, string> = {
   "grant.folderFiles": "Darf Dateien mit diesen Namen lesen: {names}",
   "grant.folderPatterns": "Darf Dateien ohne Dateityp mit diesen Namen lesen (* ist beliebiger Text): {names}",
   "grant.folderAnyFile": "Darf alle Dateien ohne Dateityp lesen",
-  "grant.folderConfirm": "Wenn du es erlaubst, wähl den Ordner zur Bestätigung im nächsten Fenster aus.",
+  "grant.folderConfirm": "Zur Bestätigung wählst du diesen Ordner im nächsten Fenster aus.",
   "grant.folderNames": "Sieht nur die Namen von: {types}",
   "grant.foldersNote": "Es kann diese Dateien auflisten und lesen und erfährt, wenn neue dazukommen, kann aber nichts ändern, hinzufügen oder löschen. Wo der Ordner auf deinem PC liegt, erfährt es nie.",
   "grant.withGame": "Mitlaufen, während {game} läuft",

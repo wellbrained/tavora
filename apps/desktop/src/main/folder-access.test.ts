@@ -356,13 +356,13 @@ describe("AppData\\Local and AppData\\Roaming", () => {
     await rm(roaming("StardewValley"), { recursive: true });
     await symlink(moved, roaming("StardewValley"), "junction");
     expect((await confirmFolders([stardew], picker(roaming("StardewValley"))))?.get(stardew.path)).toBe(real(moved));
-    for (const target of [local("Google", "Chrome"), roaming("Discord"), path.join(places.home, ".ssh"), path.join(places.userData, "modules")]) {
+    for (const target of [local("Google", "Chrome"), roaming("Discord"), path.join(places.home, ".ssh"), path.join(places.userData, "modules"), roaming("OtherGame")]) {
       await mkdir(target, { recursive: true });
       await rm(roaming("StardewValley"), { recursive: true });
       await symlink(target, roaming("StardewValley"), "junction");
       expect(await confirmFolders([stardew], picker(roaming("StardewValley"))), target).toBeNull();
     }
-    expect(refused).toHaveBeenCalledTimes(4);
+    expect(refused).toHaveBeenCalledTimes(5);
   });
 
   it("stops reading when a link takes the chosen folder's place, also to another game's folder", async () => {

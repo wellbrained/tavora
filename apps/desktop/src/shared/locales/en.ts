@@ -1296,7 +1296,7 @@ export const en = {
   "grant.folderFiles": "Can read files named: {names}",
   "grant.folderPatterns": "Can read files without a file type named (* is any text): {names}",
   "grant.folderAnyFile": "Can read all files without a file type",
-  "grant.folderConfirm": "After you allow it, choose this folder in the next window to confirm.",
+  "grant.folderConfirm": "To confirm, you choose this folder in the next window.",
   "grant.folderNames": "Sees only the names of: {types}",
   "grant.foldersNote": "It can list and read those files and is told when new ones appear, but can't change, add or delete anything. It never learns where the folder is on your PC.",
   "grant.withGame": "Run while {game} runs",

@@ -262,10 +262,10 @@ async function allow() {
           <span v-if="folder.patterns.length" class="text-muted-foreground wrap-anywhere">{{ t("grant.folderPatterns", { names: folder.patterns.join(", ") }) }}</span>
           <span v-if="folder.anyFile" class="text-muted-foreground">{{ t("grant.folderAnyFile") }}</span>
           <span v-if="folder.nameOnly.length" class="text-muted-foreground">{{ t("grant.folderNames", { types: extensionList(folder.nameOnly) }) }}</span>
+          <span v-if="folder.confirmed" data-testid="grant-folder-confirm">{{ t("grant.folderConfirm") }}</span>
         </li>
       </ul>
       <p class="text-muted-foreground text-sm">{{ t("grant.foldersNote") }}</p>
-      <p v-if="folders.some((folder) => folder.confirmed)" class="text-sm" data-testid="grant-folder-confirm">{{ t("grant.folderConfirm") }}</p>
     </section>
     <section v-if="withGame" class="flex flex-col gap-2" :aria-label="module.gameName ? t('grant.withGame', { game: module.gameName }) : t('grant.withGameAny')" data-testid="grant-with-game">
       <h3 class="flex items-center gap-2 font-medium"><Gamepad2 class="size-4" /> {{ module.gameName ? t("grant.withGame", { game: module.gameName }) : t("grant.withGameAny") }}</h3>

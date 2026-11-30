@@ -112,7 +112,7 @@ describe("the consent dialog", () => {
     app.mount(root);
     await settle();
     const rows = [...find("grant-folders")!.querySelectorAll("li")].map((row) => [...row.children].map((line) => line.textContent));
-    expect(rows[0]!.slice(1)).toEqual(["Can read: .xml", "Can read files named: map.dat", "Can read all files without a file type"]);
+    expect(rows[0]!.slice(1)).toEqual(["Can read: .xml", "Can read files named: map.dat", "Can read all files without a file type", "To confirm, you choose this folder in the next window."]);
     expect(rows[1]!.slice(1)).toEqual(["Can read files named: map", "Can read files without a file type named (* is any text): Farm_*"]);
     expect(find("grant-folder-confirm")).not.toBeNull();
     find("grant-allow")!.click();

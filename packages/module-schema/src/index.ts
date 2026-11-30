@@ -681,7 +681,7 @@ export const APPDATA_MIN_DEPTH = 1;
 export const APPDATA_REFUSED_FOLDERS: readonly string[] = [
   ...LOCALLOW_REFUSED_FOLDERS,
   // Windows and installers
-  "packages", "programs", "comms", "d3dscache", "crashdumps",
+  "packages", "programs", "comms", "d3dscache", "crashdumps", "virtualstore", "connecteddevicesplatform",
   // Tavora's own data and updates
   "tavora", "@tavora", "@tavoradesktop-updater", "tavora-updater",
   // browsers and mail
