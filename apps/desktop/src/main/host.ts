@@ -141,7 +141,7 @@ import { unpackedPath } from "./unpacked";
 import { findInstalledGames, type InstalledGame } from "./launcher-games";
 import { GamesSeen } from "./games-seen";
 import { gameKey } from "./installed-list";
-import { remembered } from "./steam-cloud";
+import { steamFolderFinder } from "./steam-cloud";
 import { findSteamDir, isSteamAppId, loadAppInfo } from "./steam-icons";
 import { CLOSE_CAP_MS, documentsFolder, exportsFolder, ModuleView, picturesFolder, REVEAL_CAP_MS } from "./module-view";
 import { HostError } from "./errors";
@@ -3460,8 +3460,8 @@ export class Host {
     };
   }
 
-  /** Steam's folder on this PC for folder calls, asked again after five minutes at most. Only Windows has the cloud root. */
-  private readonly steamFolder = remembered(async () => (process.platform === "win32" ? findSteamDir() : null), 5 * 60_000);
+  /** Steam's folder on this PC for folder calls (steam-cloud.ts). Only Windows has its cloud saves. */
+  private readonly steamFolder = steamFolderFinder(async () => (process.platform === "win32" ? findSteamDir() : null));
 
   /**
    * Where Documents, Saved Games and AppData's three folders are on this PC, and the folders no module may read from

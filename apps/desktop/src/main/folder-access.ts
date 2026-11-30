@@ -163,14 +163,17 @@ function steamUserdata(places: FolderPlaces): string | null {
 }
 
 /**
- * Whether an entry may not read a real folder: isRefusedFolder, one in AppData\Local or Roaming for an entry that isn't
- * there itself, or one in or holding Steam's userdata, where an entry in Steam's cloud saves gets exactly its own folder
- * and nothing else. So no other entry ever gets to these places, by a link or by a pick.
+ * Whether an entry may not read a real folder: isRefusedFolder, one in AppData\Local or Roaming that isn't exactly where
+ * the entry's path says, or one in or holding Steam's userdata, where an entry in Steam's cloud saves gets exactly its
+ * own folder and nothing else. So no other entry ever gets to these places, by a link or by a pick.
  */
 function isRefusedFor(entry: FolderAccess, real: string, places: FolderPlaces): boolean {
   if (isRefusedFolder(real, places)) return true;
-  const root = splitFolderPath(entry.path)?.root;
-  if (!isAppDataRoot(root) && confirmedPlaces(places).some((place) => isInsideOrSame(real, place))) return true;
+  const { root, names } = splitFolderPath(entry.path) ?? { root: undefined, names: [] };
+  if (confirmedPlaces(places).some((place) => isInsideOrSame(real, place))) {
+    const own = root && root !== STEAM_CLOUD_ROOT && isAppDataRoot(root) ? appDataPlaces(root, places) : [];
+    if (!own.some((place) => same(path.join(place, ...names)) === same(real))) return true;
+  }
   const userdata = steamUserdata(places);
   if (root === STEAM_CLOUD_ROOT) return !userdata || !isSteamCloudPlace(entry, real, userdata);
   return userdata !== null && (isInsideOrSame(real, userdata) || isInsideOrSame(userdata, real));
@@ -328,9 +331,9 @@ function rootFolder(entry: FolderAccess, places: FolderPlaces): string | undefin
 /**
  * Asks the user for an entry's folder: the real folder they picked, or null when they closed the dialog or picked one
  * the entry may not read (which they are told). An entry in AppData\Local or Roaming takes only the folder the manifest
- * names, or one of the same name elsewhere. Where the manifest's is a link, the folder really there may have another
- * name, but not in Local or Roaming: there it would be another program's. An entry in Steam's cloud saves takes only its
- * game's folder in one of the accounts (isRefusedFor).
+ * names; when that is a link or behind one, the folder really there, but never another one in Local or Roaming, which
+ * would be another program's (isRefusedFor). An entry in Steam's cloud saves takes only its game's folder in one of the
+ * accounts (isRefusedFor too).
  */
 async function pickFolder(entry: FolderAccess, start: string | undefined, picker: FolderPicker): Promise<string | null> {
   const picked = await picker.pick(start, entry);
@@ -338,10 +341,7 @@ async function pickFolder(entry: FolderAccess, start: string | undefined, picker
   const real = await realpath(picked).catch(() => null);
   if (!real || !(await stat(real).catch(() => null))?.isDirectory()) return null;
   const places = await picker.places();
-  const named = async () => {
-    if (path.basename(real).toLowerCase() === splitFolderPath(entry.path)!.names.at(-1)!.toLowerCase()) return true;
-    return !confirmedPlaces(places).some((place) => isInsideOrSame(real, place)) && same(real) === same((await realDefault(entry, places)) ?? "");
-  };
+  const named = async () => same(real) === same((await realDefault(entry, places)) ?? "");
   if (isRefusedFor(entry, real, places) || (await isBrowserProfile(real)) || (isAppDataRoot(splitFolderPath(entry.path)?.root) && !(await named()))) {
     picker.refused();
     return null;
@@ -355,8 +355,8 @@ export type ConfirmedFolders = ReadonlyMap<string, string | null>;
 /**
  * Before a grant is saved, asks the user to confirm each folder in AppData\Local, Roaming or Steam's cloud saves among
  * `entries`, starting at the one the manifest names: the folders chosen, or null when one wasn't. Asks nothing for
- * others. When no Steam account has the game's folder (or there is no Steam), there is nothing the user could choose, so
- * the dialog doesn't open: the rest can still be granted, and nothing is read there until the user chooses the folder
+ * others. When the folder isn't there (a game not played yet, no Steam), there is nothing the user could choose, so the
+ * dialog doesn't open: the rest can still be granted, and nothing is read there until the user chooses the folder
  * (findFolder, folders.choose).
  */
 export async function confirmFolders(entries: readonly FolderAccess[], picker: FolderPicker): Promise<ConfirmedFolders | null> {
@@ -364,11 +364,11 @@ export async function confirmFolders(entries: readonly FolderAccess[], picker: F
   for (const entry of entries.filter(isConfirmedFolder)) {
     const places = await picker.places();
     const start = await realDefault(entry, places);
-    if (!start && splitFolderPath(entry.path)?.root === STEAM_CLOUD_ROOT) {
+    if (!start) {
       folders.set(entry.path, null);
       continue;
     }
-    const real = await pickFolder(entry, start ?? rootFolder(entry, places), picker);
+    const real = await pickFolder(entry, start, picker);
     if (!real) return null;
     folders.set(entry.path, real);
   }
@@ -716,12 +716,13 @@ export function folderHost(options: FolderHostOptions): FolderHost {
     },
     list: async (folder) => {
       const entry = need(folder);
+      const found = await base(entry);
       // One listing of a folder at a time per module: calls made meanwhile get the same answer, so a page can't keep
-      // the system's file threads busy.
-      const key = `${options.scope}|${folderKey(entry)}`;
+      // the system's file threads busy. Not one of the folder there was before the user chose another.
+      const key = `${options.scope}|${folderKey(entry)}|${found}`;
       const running = listings.get(key);
       if (running) return running;
-      const listing = base(entry).then((found) => listFolder(found, entry));
+      const listing = listFolder(found, entry);
       listings.set(key, listing);
       try {
         return await listing;
@@ -744,10 +745,17 @@ export function folderHost(options: FolderHostOptions): FolderHost {
       const entry = need(folder);
       const found = await findFolder(entry, options.chosen, await options.places());
       if (!found) return null;
-      const watcher = new FolderWatch(entry.path, found, entry, (change) => {
-        // A grant taken back, or a folder moved elsewhere, ends the watch at its next change.
-        if (granted(entry.path)) notify(change);
+      // A grant taken back, or another folder chosen (or none there anymore), ends the watch at its next change, which
+      // isn't told. One after another, so notices keep their order.
+      let last = Promise.resolve();
+      const tell = async (change: FolderChange) => {
+        const now = granted(entry.path) ? await findFolder(entry, options.chosen, await options.places()) : null;
+        if (!watcher.watching) return;
+        if (now === found && granted(entry.path)) notify(change);
         else watcher.close();
+      };
+      const watcher = new FolderWatch(entry.path, found, entry, (change) => {
+        last = last.then(() => tell(change)).catch(() => watcher.close());
       });
       return watcher.watching ? watcher : null;
     },

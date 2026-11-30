@@ -206,7 +206,7 @@ describe("validateManifest", () => {
   });
 
   it("knows the names that often hold a secret, with an extension too", () => {
-    for (const name of [".env", ".env.local", "Cookies", "login data-journal", "credentials", "id_rsa", "ssh_host_rsa_key.pub"]) expect(isSecretFileName(name), name).toBe(true);
+    for (const name of [".env", ".env.local", "Cookies", "login data-journal", "credentials", "id_rsa", "ssh_host_rsa_key.pub", "Tabs_13370000000000000"]) expect(isSecretFileName(name), name).toBe(true);
     for (const name of ["save.json", "cookies.json", "id.pem", "game.lnk", "ssh_host"]) expect(isSecretFileName(name), name).toBe(false);
   });
 
@@ -220,7 +220,7 @@ describe("validateManifest", () => {
     expect(matches("a*ab*b", "aabb", "aab", "ab")).toEqual(["aabb"]);
     expect(matches("*_old", "Farm_old", "_old", "old")).toEqual(["Farm_old", "_old"]);
     expect(matches("mas*k", "mas\u212a", "mask")).toEqual(["mask"]);
-    for (const secret of ["Cookies", "cookies-journal", "Login Data", "Web Data", "Local State", "Current Session", "Last Tabs", "credentials", "_netrc", "id_rsa", "ID_ED25519", "ssh_host_rsa_key"]) {
+    for (const secret of ["Cookies", "cookies-journal", "Login Data", "Web Data", "Local State", "Current Session", "Session_13370000000000000", "Last Tabs", "credentials", "_netrc", "id_rsa", "ID_ED25519", "ssh_host_rsa_key"]) {
       expect(matches("*", secret), secret).toEqual([]);
       expect(matches(`${secret.slice(0, 3)}*`, secret), secret).toEqual([]);
       expect(matches(secret, secret), secret).toEqual([]);
@@ -712,7 +712,7 @@ const cases: [string, unknown, boolean][] = [
   ["file names next to extensions", { ...valid, minTavora: "1.0.1", permissions: { network: [], folders: [{ path: "AppData/LocalLow/IronGate/Valheim", read: ["fch", "fwl2", "fwl"], files: ["cacheMinimapBiome", "cacheMinimapHeight", "cacheMinimapMask", "cacheMinimapMeta"] }] } }, true],
   ["a folder with only file names", { ...valid, minTavora: "1.0.1", permissions: { network: [], folders: [{ path: "Documents/Game", files: ["mapcache"] }] } }, true],
   ["file names with every allowed character", { ...valid, minTavora: "1.0.1", permissions: { network: [], folders: [{ path: "Documents/Game", files: ["Map 1_a-b.dat", "x", "_cache", "a..b", "CONSOLE", "com10", "nul_1", "key", "pem", "my.keys", "Cookies2", "my id_rsa", "Login"] }] } }, true],
-  ["file names that only look like refused ones", { ...valid, minTavora: "1.0.1", permissions: { network: [], folders: [{ path: "Documents/Game", files: ["config", "netrc", "credentials2", "ssh_host", "ssh_host_rsa_keys", "Session"] }] } }, true],
+  ["file names that only look like refused ones", { ...valid, minTavora: "1.0.1", permissions: { network: [], folders: [{ path: "Documents/Game", files: ["config", "netrc", "credentials2", "ssh_host", "ssh_host_rsa_keys", "Session", "Session_12", "Tabs_2026", "MySession_13370000000000000"] }] } }, true],
   ["file names in a dot-folder", { ...valid, minTavora: "1.0.1", permissions: { network: [], folders: [{ path: "Documents/repo/.git", files: ["config"] }] } }, false],
   ["file names below a dot-folder", { ...valid, minTavora: "1.0.1", permissions: { network: [], folders: [{ path: "Documents/.git/hooks", read: ["txt"], files: ["config"] }] } }, false],
   ["file names in a dot-folder in LocalLow", { ...valid, minTavora: "1.0.1", permissions: { network: [], folders: [{ path: "AppData/LocalLow/Company/Game/.cache", files: ["map"] }] } }, false],
@@ -728,7 +728,7 @@ const cases: [string, unknown, boolean][] = [
   ["a file name listed twice", { ...valid, minTavora: "1.0.1", permissions: { network: [], folders: [{ path: "Documents/Game", files: ["map", "map"] }] } }, false],
   ["file names that are no list", { ...valid, minTavora: "1.0.1", permissions: { network: [], folders: [{ path: "Documents/Game", files: "map" }] } }, false],
   ["a file name that is no text", { ...valid, minTavora: "1.0.1", permissions: { network: [], folders: [{ path: "Documents/Game", files: [1] }] } }, false],
-  ...["", ".", "..", "map.", "map ", " map", "a/b", "a\\b", "../map", "C:map", "map:stream", "map?", "a|b", "a,b", "mäp", "map\n", "map\u0000", "map\u212a", "CON", "nul.dat", "com1", "Lpt0 .x", "id.pem", "id.KEY", ".pem", "a.b.ppk", "cert.p12", "cert.Pfx", "Game.lnk", "Game.URL", "Cookies", "COOKIES", "cookies-journal", "Login Data", "login data for account-WAL", "Web Data", "Local State", "Extension Cookies-shm", "id_rsa", "ID_ED25519", "id_ecdsa_sk", ".cache", ".env", ".git-credentials", ".netrc", ".npmrc", ".a", "_netrc", "_NETRC", "credentials", "Credentials", "Account Web Data", "account web data-journal", "Safe Browsing Cookies", "Current Session", "ssh_host_rsa_key", "SSH_HOST_ED25519_KEY", "ssh_host_rsa_key.pub", "ssh_host_ecdsa_key.PUB", "ssh_host_key"].map((name): [string, unknown, boolean] => [
+  ...["", ".", "..", "map.", "map ", " map", "a/b", "a\\b", "../map", "C:map", "map:stream", "map?", "a|b", "a,b", "mäp", "map\n", "map\u0000", "map\u212a", "CON", "nul.dat", "com1", "Lpt0 .x", "id.pem", "id.KEY", ".pem", "a.b.ppk", "cert.p12", "cert.Pfx", "Game.lnk", "Game.URL", "Cookies", "COOKIES", "cookies-journal", "Login Data", "login data for account-WAL", "Web Data", "Local State", "Extension Cookies-shm", "id_rsa", "ID_ED25519", "id_ecdsa_sk", ".cache", ".env", ".git-credentials", ".netrc", ".npmrc", ".a", "_netrc", "_NETRC", "credentials", "Credentials", "Session_13370000000000000", "tabs_1337000000", "Account Web Data", "account web data-journal", "Safe Browsing Cookies", "Current Session", "ssh_host_rsa_key", "SSH_HOST_ED25519_KEY", "ssh_host_rsa_key.pub", "ssh_host_ecdsa_key.PUB", "ssh_host_key"].map((name): [string, unknown, boolean] => [
     `the file name ${JSON.stringify(name)}`,
     { ...valid, minTavora: "1.0.1", permissions: { network: [], folders: [{ path: "Documents/Game", files: [name] }] } },
     false,

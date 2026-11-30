@@ -694,11 +694,11 @@ export const APPDATA_REFUSED_FOLDERS: readonly string[] = [
   // Tavora's own data and updates
   "tavora", "@tavora", "@tavoradesktop-updater", "tavora-updater",
   // browsers and mail
-  "bravesoftware", "opera software", "vivaldi", "chromium", "electron", "librewolf", "waterfox", "thunderbird", "yandex",
+  "bravesoftware", "opera software", "vivaldi", "chromium", "electron", "librewolf", "waterfox", "floorp", "zen", "thunderbird", "yandex",
   // chat
-  "discord", "discordcanary", "discordptb", "slack", "signal", "telegram desktop", "whatsapp", "zoom", "element", "keybase",
+  "discord", "discordcanary", "discordptb", "slack", "signal", "telegram desktop", "whatsapp", "zoom", "element", "keybase", "skype", "viber", "viberpc", "line",
   // passwords, keys and wallets
-  "1password", "bitwarden", "keepass", "keepassxc", "lastpass", "dashlane", "gnupg", "bitcoin", "ethereum", "electrum", "exodus", "ledger live",
+  "1password", "bitwarden", "keepass", "keepassxc", "lastpass", "dashlane", "nordpass", "proton pass", "enpass", "gnupg", "bitcoin", "ethereum", "electrum", "exodus", "ledger live",
   // developer and transfer tools
   "code", "code - insiders", "vscodium", "cursor", "jetbrains", "npm", "npm-cache", "nuget", "pip", "composer", "github cli", "gcloud", "docker", "docker desktop", "postman", "subversion", "filezilla", "winscp", "teamviewer", "anydesk",
   // launchers, music and streaming
@@ -755,16 +755,18 @@ export const SECRET_FILE_NAMES: readonly string[] = [
 ];
 /** An SSH host key, such as `ssh_host_rsa_key` or `ssh_host_key`, and its public half. */
 const SSH_HOST_KEY = /^ssh_host_(?:.+_)?key(?:\.pub)?$/;
+/** A browser's open pages as it saves them now, by time (`Session_13370000000000000`, `Tabs_...`), never a short number. */
+const BROWSER_SESSION = /^(?:session|tabs)_[0-9]{10,}$/;
 const FOLDER_FILE_NAME = /^[A-Za-z0-9 _.-]{1,64}$/;
 const FOLDER_FILE_PATTERN = /^(?! )[A-Za-z0-9 _*-]{1,64}(?<! )$/;
 
 /**
  * Whether a file's own name often holds a secret: one starting with a dot (`.env.local`), one of SECRET_FILE_NAMES (with
- * a database's side files) or an SSH host key. No module may see such a file, by extension, name or pattern.
+ * a database's side files), a browser's open pages (BROWSER_SESSION) or an SSH host key. No module may see such a file, by extension, name or pattern.
  */
 export function isSecretFileName(name: string): boolean {
   const lower = name.toLowerCase();
-  return lower.startsWith(".") || SSH_HOST_KEY.test(lower) || SECRET_FILE_NAMES.includes(lower.replace(/-(?:journal|wal|shm)$/, ""));
+  return lower.startsWith(".") || SSH_HOST_KEY.test(lower) || BROWSER_SESSION.test(lower) || SECRET_FILE_NAMES.includes(lower.replace(/-(?:journal|wal|shm)$/, ""));
 }
 
 /** Whether a name may not be in `files`: one that often holds a secret (isSecretFileName), a shortcut or a key file. */

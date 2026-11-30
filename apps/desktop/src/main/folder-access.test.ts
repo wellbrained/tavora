@@ -8,7 +8,7 @@ import { FOLDER_ROOTS, folderKey, isConfirmedFolder, KEY_EXTENSIONS, type Folder
 import type { FolderChange } from "@tavora/sdk/protocol";
 import { FOLDER_ROOT_NAMES, folderView, KEY_EXTENSIONS as HOST_UI_KEY_EXTENSIONS } from "../shared/folder-keys";
 import { ChosenFolders, confirmFolders, findFolder, folderHost, FolderWatch, insidePath, isRefusedFolder, kindOf, listFolder, MAX_FOLDER_LEVELS, readFolderFile, revealTarget, serveFolderFile, type FolderPlaces } from "./folder-access";
-import { remembered } from "./steam-cloud";
+import { steamFolderFinder } from "./steam-cloud";
 
 const replays: FolderAccess = { path: "Documents/Game", read: ["sc2replay"], names: ["lnk"] };
 
@@ -328,14 +328,13 @@ describe("AppData\\Local and AppData\\Roaming", () => {
     expect(await confirmFolders([replays], picker())).toEqual(new Map());
   });
 
-  it("takes only that folder or one of its name elsewhere, and says when it can't", async () => {
+  it("takes only that folder, not one of its name elsewhere, and says when it can't", async () => {
     const copy = path.join(root, "D", "Games", "stardewvalley");
     await mkdir(copy, { recursive: true });
-    expect((await confirmFolders([stardew], picker(copy)))?.get(stardew.path)).toBe(real(copy));
-    expect(refused).not.toHaveBeenCalled();
     await mkdir(roaming("Discord", "StardewValley"), { recursive: true });
-    await mkdir(roaming("OtherGame"), { recursive: true });
-    const wrong = [roaming(), roaming("OtherGame"), roaming("StardewValley", "Saves"), roaming("Discord", "StardewValley"), local("Pal"), game, places.home];
+    await mkdir(roaming("OtherGame", "StardewValley"), { recursive: true });
+    await mkdir(local("StardewValley"), { recursive: true });
+    const wrong = [copy, local("StardewValley"), roaming("OtherGame", "StardewValley"), roaming(), roaming("OtherGame"), roaming("StardewValley", "Saves"), roaming("Discord", "StardewValley"), local("Pal"), game, places.home];
     for (const pick of wrong) expect(await confirmFolders([stardew], picker(pick)), pick).toBeNull();
     expect(refused).toHaveBeenCalledTimes(wrong.length);
     // The module's own folders.choose follows the same rule.
@@ -346,10 +345,37 @@ describe("AppData\\Local and AppData\\Roaming", () => {
     expect(await findFolder(stardew, chosen, places)).toBe(real(roaming("StardewValley")));
   });
 
-  it("opens the dialog at Roaming when the game's folder isn't there", async () => {
+  it("never takes another program's folder of the same last name, picked, behind a link above it or chosen before", async () => {
+    await mkdir(local("Vault", "Saved"), { recursive: true });
+    expect(await confirmFolders([pal], picker(local("Vault", "Saved")))).toBeNull();
+    await chosen.set(pal.path, real(local("Vault", "Saved")));
+    expect(await findFolder(pal, chosen, places)).toBeNull();
+    await chosen.set(pal.path, null);
+    // The dialog would open at Vault's folder: choosing it there is refused too.
+    await rm(local("Pal"), { recursive: true });
+    await symlink(local("Vault"), local("Pal"), "junction");
+    expect(await confirmFolders([pal], picker(local("Pal", "Saved")))).toBeNull();
+    expect(await host(pal, local("Pal", "Saved")).choose(pal.path)).toBe(false);
+    expect(refused).toHaveBeenCalledTimes(3);
+    // A game's folder moved to another drive by a link above it is fine.
+    await mkdir(path.join(root, "D", "Pal", "Saved"), { recursive: true });
+    await rm(local("Pal"), { recursive: true });
+    await symlink(path.join(root, "D", "Pal"), local("Pal"), "junction");
+    expect((await confirmFolders([pal], picker(local("Pal", "Saved"))))?.get(pal.path)).toBe(real(path.join(root, "D", "Pal", "Saved")));
+  });
+
+  it("asks nothing when the game's folder isn't there: nothing is read until the user chooses it, and an earlier choice is forgotten", async () => {
     await rm(roaming("StardewValley"), { recursive: true });
-    expect(await confirmFolders([stardew], picker(undefined))).toBeNull();
-    expect(starts).toEqual([places.roots["AppData/Roaming"]]);
+    expect(await confirmFolders([stardew, pal], picker(local("Pal", "Saved")))).toEqual(new Map([[stardew.path, null], [pal.path, real(local("Pal", "Saved"))]]));
+    expect(starts).toEqual([real(local("Pal", "Saved"))]);
+    expect(await host(stardew).state(stardew.path)).toEqual({ found: false, reason: "missing" });
+    // folders.choose starts at Roaming then, and takes the folder once it is there.
+    expect(await host(stardew, undefined).choose(stardew.path)).toBe(false);
+    expect(starts.at(-1)).toBe(places.roots["AppData/Roaming"]);
+    await mkdir(roaming("StardewValley"));
+    expect(await host(stardew).state(stardew.path)).toEqual({ found: false, reason: "missing" });
+    expect(await host(stardew, roaming("StardewValley")).choose(stardew.path)).toBe(true);
+    expect(await host(stardew).state(stardew.path)).toEqual({ found: true });
   });
 
   it("takes a game's folder that is a link, as the folder really there, but never a link into another program's", async () => {
@@ -509,6 +535,37 @@ describe("Steam's cloud saves", () => {
     expect(await findFolder(valheim, chosen, places)).toBe(real(remote("111")));
   });
 
+  it("ends a watch at the next change once the user chose another account, and tells nothing of the old one", { timeout: 15_000 }, async () => {
+    await mkdir(remote("222"), { recursive: true });
+    await chosen.set(valheim.path, real(remote("111")));
+    const changes: FolderChange[] = [];
+    const granted = host(valheim, remote("222"));
+    const watcher = (await granted.watch(valheim.path, (change) => changes.push(change)))!;
+    try {
+      await writeFile(remote("111", "first.fch"), "x");
+      await vi.waitFor(() => expect(changes.flatMap((change) => change.changed).map((file) => file.path)).toContain("first.fch"), { timeout: 5000 });
+      expect(await granted.choose(valheim.path)).toBe(true);
+      await writeFile(remote("111", "second.fch"), "x");
+      await vi.waitFor(() => expect(watcher.watching).toBe(false), { timeout: 5000 });
+      expect(JSON.stringify(changes)).not.toContain("second");
+      expect((await granted.list(valheim.path)).files).toEqual([]);
+    } finally {
+      watcher.close();
+    }
+  });
+
+  it("never shares a listing of the account chosen before", async () => {
+    await mkdir(remote("222"), { recursive: true });
+    await writeFile(remote("222", "other.fch"), "x");
+    await chosen.set(valheim.path, real(remote("111")));
+    const granted = host(valheim);
+    const before = granted.list(valheim.path);
+    await chosen.set(valheim.path, real(remote("222")));
+    const after = granted.list(valheim.path);
+    expect((await after).files.map((file) => file.path)).toEqual(["other.fch"]);
+    await before;
+  });
+
   it("says missing without Steam or the folder: nothing to choose, so no dialog, and an earlier choice is forgotten", async () => {
     const without: (() => Promise<unknown>)[] = [
       async () => (places.steam = null),
@@ -629,17 +686,31 @@ describe("Steam's cloud saves", () => {
   });
 });
 
-describe("remembered", () => {
-  it("asks again only once the answer is too old", async () => {
+describe("finding Steam's folder", () => {
+  it("asks again after five minutes, or one when there was none, and keeps what it found when a later lookup fails", async () => {
     vi.useFakeTimers();
     try {
-      let count = 0;
-      const ask = remembered(async () => ++count, 1000);
-      expect(await Promise.all([ask(), ask()])).toEqual([1, 1]);
-      vi.advanceTimersByTime(999);
-      expect(await ask()).toBe(1);
+      const answers: (string | null | Error)[] = [null, "C:\\Steam", null, new Error("busy"), "D:\\Steam"];
+      const find = vi.fn(async () => {
+        const answer = answers.shift()!;
+        if (answer instanceof Error) throw answer;
+        return answer;
+      });
+      const ask = steamFolderFinder(find);
+      expect(await Promise.all([ask(), ask()])).toEqual([null, null]);
+      expect(find).toHaveBeenCalledTimes(1);
+      vi.advanceTimersByTime(60_000);
+      expect(await ask()).toBe("C:\\Steam");
+      vi.advanceTimersByTime(5 * 60_000 - 1);
+      expect(await ask()).toBe("C:\\Steam");
+      expect(find).toHaveBeenCalledTimes(2);
       vi.advanceTimersByTime(1);
-      expect(await ask()).toBe(2);
+      expect(await ask()).toBe("C:\\Steam");
+      vi.advanceTimersByTime(60_000);
+      expect(await ask()).toBe("C:\\Steam");
+      vi.advanceTimersByTime(60_000);
+      expect(await ask()).toBe("D:\\Steam");
+      expect(find).toHaveBeenCalledTimes(5);
     } finally {
       vi.useRealTimers();
     }

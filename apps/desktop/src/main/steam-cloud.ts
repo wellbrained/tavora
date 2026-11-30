@@ -39,7 +39,7 @@ export async function steamCloudPlaces(entry: Pick<FolderAccess, "path">, userda
   const below = belowAccount(entry);
   if (!below) return [];
   const accounts = (await readdir(userdata).catch(() => [])).filter((name) => ACCOUNT.test(name)).slice(0, MAX_ACCOUNTS);
-  const found: { folder: string; used: number }[] = [];
+  const found: { folder: string; syncedAt: number }[] = [];
   for (const account of accounts) {
     const folder = path.join(userdata, account, ...below);
     const real = await realpath(folder).catch(() => null);
@@ -47,16 +47,33 @@ export async function steamCloudPlaces(entry: Pick<FolderAccess, "path">, userda
     const info = await stat(real).catch(() => null);
     if (!info?.isDirectory()) continue;
     const synced = await stat(path.join(userdata, account, below[0]!, "remotecache.vdf")).catch(() => info);
-    found.push({ folder: real, used: synced.mtimeMs });
+    found.push({ folder: real, syncedAt: synced.mtimeMs });
   }
-  return found.sort((a, b) => b.used - a.used).map(({ folder }) => folder);
+  return found.sort((a, b) => b.syncedAt - a.syncedAt).map(({ folder }) => folder);
 }
 
-/** Answers with what `find` found last, asking it again once that is older than `ms`. */
-export function remembered<T>(find: () => Promise<T>, ms: number): () => Promise<T> {
-  let last: { answer: Promise<T>; at: number } | undefined;
+/** How long a Steam folder found counts before it is looked up again, and how long "not found" does. */
+const FOUND_MS = 5 * 60_000;
+const NOT_FOUND_MS = 60_000;
+
+/**
+ * Looks up Steam's folder with `find`, not on every call. When a later lookup finds none (the registry didn't answer),
+ * the one found before still counts, so Steam's userdata stays shut for other entries (folder-access.ts).
+ */
+export function steamFolderFinder(find: () => Promise<string | null>): () => Promise<string | null> {
+  let known: string | null = null;
+  let asking: Promise<string | null> | undefined;
+  let until = 0;
   return () => {
-    if (!last || Date.now() - last.at >= ms) last = { answer: find(), at: Date.now() };
-    return last.answer;
+    if (asking && Date.now() < until) return asking;
+    until = Date.now() + FOUND_MS;
+    asking = find()
+      .catch(() => null)
+      .then((found) => {
+        if (found) known = found;
+        else until = Math.min(until, Date.now() + NOT_FOUND_MS);
+        return known;
+      });
+    return asking;
   };
 }
