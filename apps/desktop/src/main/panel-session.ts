@@ -301,14 +301,18 @@ export class PanelSession {
     if (near.folder === undefined) return () => this.options.readOnlyFiles().directoryNear(near.file, near.up ?? 0);
     const { folders } = this.options.connectors;
     if (!folders) throw new HostError("BAD_REQUEST", "near.folder isn't one of the manifest's permissions.folders.");
-    return folders.near(near);
+    return folders.pickerStart(near);
   }
 
-  /** Tavora's open dialog for files.pickReadOnly: where `near` says (pickStart), else where the game keeps its files. */
-  private async pickReadOnly(extensions: string[], multiple: boolean, near: () => Promise<string | undefined>): Promise<string[]> {
+  /**
+   * Tavora's open dialog for files.pickReadOnly: where `near` says (pickStart), else where the game keeps its files.
+   * Both are always looked up, so how soon the dialog opens doesn't tell the module whether a folder is there.
+   */
+  private async pickReadOnly(extensions: string[], multiple: boolean, pickStart: () => Promise<string | undefined>): Promise<string[]> {
     const pick = this.options.pickReadOnly;
     if (!pick) return [];
-    const start = (await near()) ?? (await saveDialogDirectory(this.options.readOnlyFiles(), this.options.pickGame()));
+    const [near, usual] = await Promise.all([pickStart(), saveDialogDirectory(this.options.readOnlyFiles(), this.options.pickGame())]);
+    const start = near ?? usual;
     return pick({ extensions, multiple, ...(start ? { start } : {}) });
   }
 

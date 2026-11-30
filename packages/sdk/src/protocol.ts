@@ -923,7 +923,7 @@ export interface PickNearFile { file: string; up?: number; folder?: never }
 /**
  * Where files.pickReadOnly starts: in a folder of the manifest's `permissions.folders`, named by its `path` exactly as
  * there, granted or not, or in `path` below it (`"characters"`, `"worlds/old"`). It only chooses where the picker
- * starts. Needs PICK_NEAR_FOLDER_TAVORA.
+ * starts. Needs PICK_IN_FOLDER_TAVORA.
  */
 export interface PickNearFolder { folder: string; path?: string; file?: never }
 export type PickNear = PickNearFile | PickNearFolder;
@@ -1538,7 +1538,7 @@ export function checkFileReference(value: unknown): ParamCheck<string> {
 }
 
 /** Whether `value` names folders inside another one (`near.path`): up to 8 names joined by `/`, none starting with a dot. */
-function isPathInFolder(value: unknown): value is string {
+export function isPathInFolder(value: unknown): value is string {
   if (typeof value !== "string" || value.length > 2600) return false;
   const names = value.split("/");
   return names.length <= 8 && names.every((name) => isFolderName(name, 255) && !name.startsWith("."));
@@ -2485,7 +2485,7 @@ export const FOLDER_STEAM_CLOUD_TAVORA = FOLDER_FILES_TAVORA;
  * files.pickReadOnly): the one place that number is written. Set it to the version the pull request merges as, right
  * before merging. Too low, and the SDK sends an older Tavora a `near` it refuses, and with it the whole call.
  */
-export const PICK_NEAR_FOLDER_TAVORA = "1.0.3";
+export const PICK_IN_FOLDER_TAVORA = "1.0.3";
 /**
  * The first Tavora that tells a panel whether it is over the game (`panel.isOverGame` and the `panel.overGame` event):
  * the one place that number is written. Set it to the version the pull request merges as, right before merging, then
@@ -2658,7 +2658,7 @@ const SDK_CALLS = { "panel.openDialog": "panel.setDialog", "panel.closeDialog": 
  * `folders.appdata` and `folders.steamCloud` are about the manifest's `permissions.folders` (`files`, and paths in
  * AppData/Local, AppData/Roaming and Steam cloud), which the SDK never sends.
  */
-export const FIELD_SINCE = { "ui.tooltip.pinnable": "0.23.91", "ui.tooltip.skin": ITEM_CARD_TAVORA, "ui.tooltip.per": ITEM_CARD_PER_TAVORA, "ui.tooltip.boxBorder": ITEM_CARD_BOX_BORDER_TAVORA, "ui.tooltip.propertyIcon": ITEM_CARD_ICON_TAVORA, "ui.tooltip.anchorBox": TOOLTIP_ANCHOR_BOX_TAVORA, "ui.tooltip.unit": UNIT_CARD_TAVORA, "ui.tooltip.columns": ITEM_CARD_COLUMNS_TAVORA, "ui.tooltip.artTags": ITEM_CARD_ART_TAGS_TAVORA, "ui.showMenu.disabledReason": MENU_DISABLED_REASON_TAVORA, "ui.tooltip.formatting": TOOLTIP_FORMATTING_TAVORA, "folders.files": FOLDER_FILES_TAVORA, "folders.appdata": FOLDER_APPDATA_TAVORA, "folders.steamCloud": FOLDER_STEAM_CLOUD_TAVORA, "files.pickReadOnly.nearFolder": PICK_NEAR_FOLDER_TAVORA } as const;
+export const FIELD_SINCE = { "ui.tooltip.pinnable": "0.23.91", "ui.tooltip.skin": ITEM_CARD_TAVORA, "ui.tooltip.per": ITEM_CARD_PER_TAVORA, "ui.tooltip.boxBorder": ITEM_CARD_BOX_BORDER_TAVORA, "ui.tooltip.propertyIcon": ITEM_CARD_ICON_TAVORA, "ui.tooltip.anchorBox": TOOLTIP_ANCHOR_BOX_TAVORA, "ui.tooltip.unit": UNIT_CARD_TAVORA, "ui.tooltip.columns": ITEM_CARD_COLUMNS_TAVORA, "ui.tooltip.artTags": ITEM_CARD_ART_TAGS_TAVORA, "ui.showMenu.disabledReason": MENU_DISABLED_REASON_TAVORA, "ui.tooltip.formatting": TOOLTIP_FORMATTING_TAVORA, "folders.files": FOLDER_FILES_TAVORA, "folders.appdata": FOLDER_APPDATA_TAVORA, "folders.steamCloud": FOLDER_STEAM_CLOUD_TAVORA, "files.pickInFolder": PICK_IN_FOLDER_TAVORA } as const;
 
 /** A protocol call, a param or manifest field only newer Tavoras know (`ui.tooltip.pinnable`, `folders.files`), or one of the SDK calls named differently on the wire (`panel.openDialog`). */
 export type SupportedCall = CallName | keyof typeof SDK_CALLS | keyof typeof FIELD_SINCE;
@@ -2668,10 +2668,4 @@ export function supportsCall(version: string, call: SupportedCall): boolean {
   if (call in FIELD_SINCE) return versionAtLeast(version, FIELD_SINCE[call as keyof typeof FIELD_SINCE]);
   const method = call in SDK_CALLS ? SDK_CALLS[call as keyof typeof SDK_CALLS] : (call as CallName);
   return versionAtLeast(version, METHOD_INFO[method].since);
-}
-
-/** files.pickReadOnly's params for a Tavora of this version: without `near` when it names a folder and the Tavora doesn't know that yet. */
-export function pickReadOnlyParams<T extends { near?: PickNear }>(options: T, version: string): T {
-  const near = options?.near;
-  return near?.folder === undefined || supportsCall(version, "files.pickReadOnly.nearFolder") ? options : { ...options, near: undefined };
 }

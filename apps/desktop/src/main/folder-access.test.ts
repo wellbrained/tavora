@@ -703,7 +703,7 @@ describe("Steam's cloud saves", () => {
 
   it("is where a file picker can start, without a grant: the chosen account's, else the one that used the game last", async () => {
     const near = (entry: FolderAccess, inside?: string) =>
-      folderHost({ folders: () => [valheim, worlds], allowed: () => new Set(), chosen, scope: "local/local.game", ...picker() }).near({ folder: entry.path, ...(inside ? { path: inside } : {}) })();
+      folderHost({ folders: () => [valheim, worlds], allowed: () => new Set(), chosen, scope: "local/local.game", ...picker() }).pickerStart({ folder: entry.path, ...(inside ? { path: inside } : {}) })();
     expect(await near(valheim)).toBe(real(remote("111")));
     expect(await near(valheim, "worlds")).toBe(real(remote("111", "worlds")));
     expect(await near(worlds)).toBe(real(remote("111", "worlds")));
@@ -1436,7 +1436,7 @@ describe("the module's folders", () => {
         pick: async () => expect.fail("no folder dialog"),
         refused: () => expect.fail("no message"),
         scope: "local/local.game",
-      }).near({ folder: entry.path, ...(inside === undefined ? {} : { path: inside }) });
+      }).pickerStart({ folder: entry.path, ...(inside === undefined ? {} : { path: inside }) });
     const choose = (entry: FolderAccess, place: string) => new ChosenFolders(places.userData, "local", "local.game").set(entry.path, realpathSync.native(place));
 
     it("is where the manifest says or the user chose, without a grant, and folders inside it", async () => {
@@ -1492,18 +1492,18 @@ describe("the module's folders", () => {
       const looked = vi.fn(() => places);
       const host = folderHost({ folders: () => [replays], allowed: () => new Set(), chosen: new ChosenFolders(places.userData, "local", "local.game"), places: looked, pick: async () => undefined, refused: () => undefined, scope: "x" });
       for (const folder of ["Documents/Other", "documents/game", "Documents/Game/Accounts", "Documents", "", game]) {
-        expect(() => host.near({ folder }), folder).toThrow(expect.objectContaining({ code: "BAD_REQUEST" }));
+        expect(() => host.pickerStart({ folder }), folder).toThrow(expect.objectContaining({ code: "BAD_REQUEST" }));
       }
       for (const inside of ["", "..", "../Other", "Accounts/..", "Accounts//1", "/Accounts", "Accounts/", "Accounts\\1", ".git", "Accounts/.git", "C:", "C:/Windows", "//server/share"]) {
-        expect(() => host.near({ folder: replays.path, path: inside }), inside).toThrow(expect.objectContaining({ code: "INVALID_PARAMS" }));
+        expect(() => host.pickerStart({ folder: replays.path, path: inside }), inside).toThrow(expect.objectContaining({ code: "INVALID_PARAMS" }));
       }
-      host.near({ folder: replays.path });
+      host.pickerStart({ folder: replays.path });
       expect(looked).not.toHaveBeenCalled();
       // Nor does it fail when the places can't be told.
       looked.mockImplementation(() => {
         throw new Error("busy");
       });
-      expect(await host.near({ folder: replays.path })()).toBeUndefined();
+      expect(await host.pickerStart({ folder: replays.path })()).toBeUndefined();
     });
   });
 

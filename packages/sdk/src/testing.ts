@@ -3,7 +3,7 @@
 // For tests of a real panel in a browser it also has `mountPanel` (the module's page on a memory host), Tavora's own
 // themes (`themeOf`) and layout and Tab checks (`inspectLayout`, `checkFocus`…): see testing/. Not for use in a
 // module's shipped code. Nothing here needs vitest, Playwright or a framework.
-import { menuParams, skinParams, tooltipParams, tooltipShowParams } from "./anchor.js";
+import { menuParams, pickReadOnlyParams, skinParams, tooltipParams, tooltipShowParams } from "./anchor.js";
 import { SDK_VERSION, TavoraError, type KeyValueStore, type TavoraSDK } from "./index.js";
 import {
   APP_BLOB_PATH,
@@ -43,7 +43,6 @@ import {
   METHOD_INFO,
   needsGesture,
   newDocumentIdProblem,
-  pickReadOnlyParams,
   supportsCall,
   PROTOCOL_VERSION,
   THEME_TOKENS,

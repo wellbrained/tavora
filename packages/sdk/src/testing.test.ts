@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { LIMITS, MIN_TAVORA, TAB_OVERFLOW_TAVORA, TAB_OVERFLOWS, tabOverflowOf, TavoraError } from "./index.js";
-import { LEADERBOARD_SUBMIT_MAX_BYTES, leaderboardSubmitBody, METHOD_INFO, PICK_NEAR_FOLDER_TAVORA, versionAtLeast, type PickNear } from "./protocol.js";
+import { LEADERBOARD_SUBMIT_MAX_BYTES, leaderboardSubmitBody, METHOD_INFO, PICK_IN_FOLDER_TAVORA, versionAtLeast, type PickNear } from "./protocol.js";
 import { ADD_DIALOG_MS, createMemoryHost, GESTURE_MS, LATEST_TAVORA } from "./testing.js";
 
 const failure = (promise: Promise<unknown>) => promise.then(() => undefined, (error: unknown) => error);
@@ -1131,7 +1131,7 @@ describe("params, checked as Tavora's bridge checks them", () => {
     const folder = { folder: "Steam cloud/892970", path: "characters" };
     const file = { file: "a".repeat(32), up: 1 };
     expect(await sent("1.0.2", folder)).toEqual([{ extensions: ["fch"] }]);
-    expect(await sent(PICK_NEAR_FOLDER_TAVORA, folder)).toEqual([{ extensions: ["fch"], near: folder }]);
+    expect(await sent(PICK_IN_FOLDER_TAVORA, folder)).toEqual([{ extensions: ["fch"], near: folder }]);
     expect(await sent("1.0.2", file)).toEqual([{ extensions: ["fch"], near: file }]);
   });
 

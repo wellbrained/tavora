@@ -1,6 +1,6 @@
 // @tavora/sdk: thin typed client for modules running inside Tavora Desktop.
 // The host enforces every check; this package only marshals typed calls.
-import { menuParams, skinParams, tooltipParams, tooltipShowParams, type MenuOptions, type TooltipMoveOptions, type TooltipShowOptions } from "./anchor.js";
+import { menuParams, pickReadOnlyParams, skinParams, tooltipParams, tooltipShowParams, type MenuOptions, type TooltipMoveOptions, type TooltipShowOptions } from "./anchor.js";
 import { takeTestSdk } from "./test-slot.js";
 import type { TooltipSkin } from "./tooltip-types.js";
 export type { TooltipAnchor, TooltipRequest, TooltipContent, TooltipSkin, TooltipEffectRun, TooltipTextRun, TooltipBlock, TooltipIcon, TooltipArtTag } from "./tooltip-types.js";
@@ -34,9 +34,6 @@ import {
   type FolderListing,
   type FolderState,
   type PickNear,
-  type PickNearFile,
-  type PickNearFolder,
-  pickReadOnlyParams,
   type ReadOnlyFile,
   type ReadOnlyFileState,
   HELLO_MESSAGE,
@@ -475,8 +472,8 @@ export interface TavoraSDK {
      * `near` can also name a folder of the manifest's `permissions.folders`, exactly as there, with an optional `path`
      * below it: `{ folder: "Steam cloud/892970", path: "characters" }`. The user needn't have allowed it. When it isn't
      * there or can't be used, the picker starts where it would without `near`, and you get the same answer. A folder
-     * the manifest doesn't list is BAD_REQUEST. Set `minTavora` to `PICK_NEAR_FOLDER_TAVORA` or check
-     * `sdk.supports("files.pickReadOnly.nearFolder")`; the SDK leaves it out for an older Tavora.
+     * the manifest doesn't list is BAD_REQUEST. Set `minTavora` to `PICK_IN_FOLDER_TAVORA` or check
+     * `sdk.supports("files.pickInFolder")`; the SDK leaves it out for an older Tavora.
      */
     pickReadOnly(options: { extensions: string[]; multiple?: false; near?: PickNear }): Promise<ReadOnlyFile | null>;
     /** The same, letting the user pick several files; an empty list when the dialog was closed. Tavora 0.23.6+. */

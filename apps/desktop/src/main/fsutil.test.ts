@@ -9,7 +9,7 @@ vi.mock("./rename-held", async (original) => {
   return { renameHeld: (from: string, to: string) => (cutOff.value ? new Promise<void>(() => undefined) : actual.renameHeld(from, to)) };
 });
 
-import { LEFTOVER_TEMP_AGE_MS, OPEN_TRIES, openChecked, SerialQueue, settleSerial, sweepWriteLeftovers, writeFileAtomic } from "./fsutil";
+import { isFileId, LEFTOVER_TEMP_AGE_MS, OPEN_TRIES, openChecked, sameFileId, SerialQueue, settleSerial, sweepWriteLeftovers, writeFileAtomic } from "./fsutil";
 
 let root: string;
 const now = Date.now();
@@ -211,6 +211,19 @@ describe("SerialQueue", () => {
     });
     await settleSerial();
     expect(late).toBe(true);
+  });
+});
+
+describe("file ids", () => {
+  it("compares the id and the low 32 bits of the volume", () => {
+    expect(sameFileId({ dev: 7n, ino: 5n }, { dev: 7n + 2n ** 40n, ino: 5n })).toBe(true);
+    expect(sameFileId({ dev: 7n, ino: 5n }, { dev: 7n, ino: 6n })).toBe(false);
+    expect(sameFileId({ dev: 7n, ino: 5n }, { dev: 8n, ino: 5n })).toBe(false);
+  });
+
+  it("knows the ids a drive gives when it has none", () => {
+    for (const ino of [0n, -1n, 2n ** 64n - 1n]) expect(isFileId({ dev: 7n, ino }), String(ino)).toBe(false);
+    for (const ino of [1n, -2n, 2n ** 63n]) expect(isFileId({ dev: 7n, ino }), String(ino)).toBe(true);
   });
 });
 

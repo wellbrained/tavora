@@ -71,8 +71,8 @@ describe("supports", () => {
     expect(latest.supports("folders.appdata")).toBe(true);
     expect(createMemoryHost({ version: "1.0.0" }).sdk.supports("folders.steamCloud")).toBe(false);
     expect(latest.supports("folders.steamCloud")).toBe(true);
-    expect(createMemoryHost({ version: "1.0.2" }).sdk.supports("files.pickReadOnly.nearFolder")).toBe(false);
-    expect(latest.supports("files.pickReadOnly.nearFolder")).toBe(true);
+    expect(createMemoryHost({ version: "1.0.2" }).sdk.supports("files.pickInFolder")).toBe(false);
+    expect(latest.supports("files.pickInFolder")).toBe(true);
     await expect(old.storage.compareAndSet("k", null, 1)).rejects.toMatchObject({ code: "UNKNOWN_METHOD" });
   });
 });

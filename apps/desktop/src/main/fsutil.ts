@@ -45,9 +45,15 @@ export interface FileId {
   ino: bigint;
 }
 
+/** Whether an id tells anything: a drive without ids gives 0 for every file, and all ones when its own id doesn't fit (ReFS). */
+export function isFileId(id: FileId): boolean {
+  const bits = BigInt.asUintN(64, id.ino);
+  return bits !== 0n && bits !== 0xffff_ffff_ffff_ffffn;
+}
+
 /**
- * Whether two ids are the same file or folder. A volume's number can come with 32 or 64 bits, depending on the Windows
- * call behind it: its low 32 always match. A drive that gives no ids has 0 for all of them, so there they all match.
+ * Whether two ids are the same file or folder, as far as they tell any apart (isFileId). A volume's number can come with
+ * 32 or 64 bits, depending on the Windows call behind it: its low 32 always match.
  */
 export function sameFileId(a: FileId, b: FileId): boolean {
   return a.ino === b.ino && BigInt.asUintN(32, a.dev) === BigInt.asUintN(32, b.dev);

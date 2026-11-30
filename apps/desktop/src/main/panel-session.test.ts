@@ -15,7 +15,7 @@ const module = { owner: "official", root: "/nowhere", manifest: { id: "tavora.pl
 const page: GatePage = { emit: () => undefined };
 
 /** A session of a panel that was just clicked in, whose linked files and open dialog note what they were asked. */
-function session(options: { picked?: string[]; near?: string; last?: string; failOn?: string; locate?: Promise<string>; folders?: { near(near: PickNearFolder): () => Promise<string | undefined> } } = {}) {
+function session(options: { picked?: string[]; near?: string; last?: string; failOn?: string; locate?: Promise<string>; folders?: { pickerStart(near: PickNearFolder): () => Promise<string | undefined> } } = {}) {
   const notes: string[] = [];
   const port = new AbortController();
   let live: GatePage | undefined = page;
@@ -55,7 +55,7 @@ describe("PanelSession: linking files (files.pickReadOnly)", () => {
   it("opens next to a linked file when asked to, else where the user last linked one", async () => {
     const near = session({ near: "/saves", picked: [] });
     await near.context.readOnlyFiles!.pick(["sav"], false, { file: "a".repeat(32), up: 1 });
-    expect(near.notes).toEqual([`near ${"a".repeat(32)} 1`, 'dialog {"extensions":["sav"],"multiple":false,"start":"/saves"}']);
+    expect(near.notes).toEqual([`near ${"a".repeat(32)} 1`, "last", 'dialog {"extensions":["sav"],"multiple":false,"start":"/saves"}']);
 
     const last = session({ last: "/last", picked: [] });
     await last.context.readOnlyFiles!.pick(["sav"], true);
@@ -70,15 +70,16 @@ describe("PanelSession: linking files (files.pickReadOnly)", () => {
   it("opens in one of the manifest's folders, looked up only once the click was taken, else in the usual place", async () => {
     const asked: string[] = [];
     const folders = (start?: string) => ({
-      near: ({ folder, path }: PickNearFolder) => {
+      pickerStart: ({ folder, path }: PickNearFolder) => {
         if (folder !== "Documents/Game") throw new HostError("BAD_REQUEST", "not listed");
         asked.push(`listed ${path}`);
         return async () => (asked.push("looked up"), start);
       },
     });
-    const there = session({ folders: folders("/docs/game/saves") });
+    const there = session({ last: "/last", folders: folders("/docs/game/saves") });
     await there.context.readOnlyFiles!.pick(["sav"], false, { folder: "Documents/Game", path: "saves" });
-    expect(there.notes).toEqual(['dialog {"extensions":["sav"],"multiple":false,"start":"/docs/game/saves"}']);
+    // The usual place is looked up either way, so the time until the dialog opens says nothing either.
+    expect(there.notes).toEqual(["last", 'dialog {"extensions":["sav"],"multiple":false,"start":"/docs/game/saves"}']);
     expect(asked).toEqual(["listed saves", "looked up"]);
 
     // Without a press nothing is looked up, so the time the refusal takes says nothing about the folder.
