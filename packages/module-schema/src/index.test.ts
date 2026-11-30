@@ -145,7 +145,8 @@ describe("validateManifest", () => {
     expect(problem(["map", "Map"])).toBe("files lists a name twice (case doesn't count)");
     expect(problem([])).toBe("files must list 1 to 16 file names");
     expect(problem(["a/b"])).toMatch(/^files must list exact file names/);
-    expect(problem(["map", "id.pem"])).toBe("files can't name shortcuts or key files (lnk, url, pem, key, p12, pfx, ppk)");
+    expect(problem(["map", "id.pem"])).toMatch(/^files can't name shortcuts or key files \(lnk, url, pem, key, p12, pfx, ppk\), or cookies, /);
+    expect(problem(["map", "Login Data"])).toMatch(/^files can't name/);
     expect(folderAccessProblem({ path: "Documents/Game" })).toBe("must list extensions in read or names, or file names in files");
     expect(isFolderFileName("cacheMinimapMask")).toBe(true);
     expect(isFolderFileName(undefined)).toBe(false);
@@ -623,7 +624,7 @@ const cases: [string, unknown, boolean][] = [
   ["AMD in AppData/LocalLow", { ...valid, minTavora: "0.24.44", permissions: { network: [], folders: [{ path: "AppData/LocalLow/amd/DxCache", read: ["ldb", "log"] }] } }, false],
   ["file names next to extensions", { ...valid, minTavora: "1.0.1", permissions: { network: [], folders: [{ path: "AppData/LocalLow/IronGate/Valheim", read: ["fch", "fwl2", "fwl"], files: ["cacheMinimapBiome", "cacheMinimapHeight", "cacheMinimapMask", "cacheMinimapMeta"] }] } }, true],
   ["a folder with only file names", { ...valid, minTavora: "1.0.1", permissions: { network: [], folders: [{ path: "Documents/Game", files: ["mapcache"] }] } }, true],
-  ["file names with every allowed character", { ...valid, minTavora: "1.0.1", permissions: { network: [], folders: [{ path: "Documents/Game", files: ["Map 1_a-b.dat", "x", ".cache", "a..b", "CONSOLE", "com10", "nul_1", "key", "pem", "my.keys"] }] } }, true],
+  ["file names with every allowed character", { ...valid, minTavora: "1.0.1", permissions: { network: [], folders: [{ path: "Documents/Game", files: ["Map 1_a-b.dat", "x", ".cache", "a..b", "CONSOLE", "com10", "nul_1", "key", "pem", "my.keys", "Cookies2", "my id_rsa", "Login"] }] } }, true],
   ["no file names", { ...valid, minTavora: "1.0.1", permissions: { network: [], folders: [{ path: "Documents/Game", read: ["txt"], files: [] }] } }, false],
   ["sixteen file names", { ...valid, minTavora: "1.0.1", permissions: { network: [], folders: [{ path: "Documents/Game", files: Array.from({ length: 16 }, (_, index) => `map${index}`) }] } }, true],
   ["seventeen file names", { ...valid, minTavora: "1.0.1", permissions: { network: [], folders: [{ path: "Documents/Game", files: Array.from({ length: 17 }, (_, index) => `map${index}`) }] } }, false],
@@ -632,7 +633,7 @@ const cases: [string, unknown, boolean][] = [
   ["a file name listed twice", { ...valid, minTavora: "1.0.1", permissions: { network: [], folders: [{ path: "Documents/Game", files: ["map", "map"] }] } }, false],
   ["file names that are no list", { ...valid, minTavora: "1.0.1", permissions: { network: [], folders: [{ path: "Documents/Game", files: "map" }] } }, false],
   ["a file name that is no text", { ...valid, minTavora: "1.0.1", permissions: { network: [], folders: [{ path: "Documents/Game", files: [1] }] } }, false],
-  ...["", ".", "..", "map.", "map ", " map", "a/b", "a\\b", "../map", "C:map", "map:stream", "map*", "map?", "a|b", "a,b", "mäp", "map\n", "map\u0000", "map\u212a", "CON", "nul.dat", "com1", "Lpt0 .x", "id.pem", "id.KEY", ".pem", "a.b.ppk", "cert.p12", "cert.Pfx", "Game.lnk", "Game.URL"].map((name): [string, unknown, boolean] => [
+  ...["", ".", "..", "map.", "map ", " map", "a/b", "a\\b", "../map", "C:map", "map:stream", "map*", "map?", "a|b", "a,b", "mäp", "map\n", "map\u0000", "map\u212a", "CON", "nul.dat", "com1", "Lpt0 .x", "id.pem", "id.KEY", ".pem", "a.b.ppk", "cert.p12", "cert.Pfx", "Game.lnk", "Game.URL", "Cookies", "COOKIES", "cookies-journal", "Login Data", "login data for account-WAL", "Web Data", "Local State", "Extension Cookies-shm", "id_rsa", "ID_ED25519", "id_ecdsa_sk"].map((name): [string, unknown, boolean] => [
     `the file name ${JSON.stringify(name)}`,
     { ...valid, minTavora: "1.0.1", permissions: { network: [], folders: [{ path: "Documents/Game", files: [name] }] } },
     false,

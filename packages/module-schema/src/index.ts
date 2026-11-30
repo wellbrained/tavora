@@ -703,19 +703,27 @@ export function isFolderName(value: string, max = 64): boolean {
   );
 }
 
+/**
+ * Files without an extension that no module may read, wherever they are: where a browser (also one inside a game, whose
+ * folder may not look like a profile) keeps its sign-ins, and SSH keys. Their databases' side files (`Cookies-journal`,
+ * `-wal`, `-shm`) count too. Lowercase; compared without regard to case.
+ */
+export const SECRET_FILE_NAMES: readonly string[] = ["cookies", "extension cookies", "login data", "login data for account", "web data", "local state", "id_rsa", "id_dsa", "id_ecdsa", "id_ecdsa_sk", "id_ed25519", "id_ed25519_sk"];
 const FOLDER_FILE_NAME = /^[A-Za-z0-9 _.-]{1,64}$/;
 
-/** Whether a name ends like a file no module may read: a shortcut or a key file (`.pem` alone counts too). */
+/** Whether a name is of a file no module may read: a shortcut, a key file (`.pem` alone counts too) or a SECRET_FILE_NAMES one. */
 function isNeverRead(name: string): boolean {
-  const dot = name.lastIndexOf(".");
-  const extension = name.slice(dot + 1).toLowerCase();
+  const lower = name.toLowerCase();
+  if (SECRET_FILE_NAMES.includes(lower.replace(/-(?:journal|wal|shm)$/, ""))) return true;
+  const dot = lower.lastIndexOf(".");
+  const extension = lower.slice(dot + 1);
   return dot !== -1 && (NAME_ONLY_EXTENSIONS.includes(extension) || KEY_EXTENSIONS.includes(extension));
 }
 
 /**
  * One exact file name a folder entry's `files` may list: 1 to 64 letters (A to Z), digits, spaces, `_`, `.` or `-`, a
- * name isFolderName takes (never a path), and not a shortcut or key file (NAME_ONLY_EXTENSIONS, KEY_EXTENSIONS), which
- * no module may read.
+ * name isFolderName takes (never a path), and not one no module may read: a shortcut or key file (NAME_ONLY_EXTENSIONS,
+ * KEY_EXTENSIONS) or one of SECRET_FILE_NAMES.
  */
 export function isFolderFileName(value: unknown): value is string {
   return typeof value === "string" && FOLDER_FILE_NAME.test(value) && isFolderName(value) && !isNeverRead(value);
@@ -790,7 +798,9 @@ function folderShapeProblem(value: unknown): string | null {
   const { files } = value;
   if (files !== undefined) {
     if (!Array.isArray(files) || files.length === 0 || files.length > MAX_FOLDER_FILE_NAMES) return `files must list 1 to ${MAX_FOLDER_FILE_NAMES} file names`;
-    if (files.some((item) => typeof item === "string" && isNeverRead(item))) return `files can't name shortcuts or key files (${[...NAME_ONLY_EXTENSIONS, ...KEY_EXTENSIONS].join(", ")})`;
+    if (files.some((item) => typeof item === "string" && isNeverRead(item))) {
+      return `files can't name shortcuts or key files (${[...NAME_ONLY_EXTENSIONS, ...KEY_EXTENSIONS].join(", ")}), or ${SECRET_FILE_NAMES.join(", ")}`;
+    }
     if (!files.every(isFolderFileName)) {
       return "files must list exact file names Windows allows, 1 to 64 letters (A to Z), digits, spaces, _, . or - each, without a path";
     }

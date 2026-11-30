@@ -676,8 +676,8 @@
                 "minItems": 1,
                 "maxItems": 16,
                 "uniqueItems": true,
-                "description": "Exact names of files the module may list and read, for files without an extension, such as cacheMinimapMask: anywhere in the folder, in any case. Names only, never a path, and each once (case doesn't count). Shortcuts (lnk, url) and key files (pem, key, p12, pfx, ppk) can't be named.",
-                "items": { "type": "string", "pattern": "^(?! )(?!(?:[Cc][Oo][Nn]|[Pp][Rr][Nn]|[Aa][Uu][Xx]|[Nn][Uu][Ll]|[Cc][Oo][Mm][0-9]|[Ll][Pp][Tt][0-9]) *(?:\\.|$))(?!.*\\.(?:[Ll][Nn][Kk]|[Uu][Rr][Ll]|[Pp][Ee][Mm]|[Kk][Ee][Yy]|[Pp]12|[Pp][Ff][Xx]|[Pp][Pp][Kk])$)[A-Za-z0-9 _.-]{0,63}[A-Za-z0-9_-]$" }
+                "description": "Exact names of files the module may list and read, for files without an extension, such as cacheMinimapMask: anywhere in the folder, in any case. Names only, never a path, and each once (case doesn't count). Shortcuts (lnk, url), key files (pem, key, p12, pfx, ppk), SSH keys (id_rsa...) and a browser's sign-in files (Cookies, Login Data...) can't be named.",
+                "items": { "type": "string", "pattern": "^(?! )(?!(?:[Cc][Oo][Nn]|[Pp][Rr][Nn]|[Aa][Uu][Xx]|[Nn][Uu][Ll]|[Cc][Oo][Mm][0-9]|[Ll][Pp][Tt][0-9]) *(?:\\.|$))(?!.*\\.(?:[Ll][Nn][Kk]|[Uu][Rr][Ll]|[Pp][Ee][Mm]|[Kk][Ee][Yy]|[Pp]12|[Pp][Ff][Xx]|[Pp][Pp][Kk])$)(?!(?:[Cc][Oo][Oo][Kk][Ii][Ee][Ss]|[Ee][Xx][Tt][Ee][Nn][Ss][Ii][Oo][Nn] [Cc][Oo][Oo][Kk][Ii][Ee][Ss]|[Ll][Oo][Gg][Ii][Nn] [Dd][Aa][Tt][Aa]|[Ll][Oo][Gg][Ii][Nn] [Dd][Aa][Tt][Aa] [Ff][Oo][Rr] [Aa][Cc][Cc][Oo][Uu][Nn][Tt]|[Ww][Ee][Bb] [Dd][Aa][Tt][Aa]|[Ll][Oo][Cc][Aa][Ll] [Ss][Tt][Aa][Tt][Ee]|[Ii][Dd]_[Rr][Ss][Aa]|[Ii][Dd]_[Dd][Ss][Aa]|[Ii][Dd]_[Ee][Cc][Dd][Ss][Aa]|[Ii][Dd]_[Ee][Cc][Dd][Ss][Aa]_[Ss][Kk]|[Ii][Dd]_[Ee][Dd]25519|[Ii][Dd]_[Ee][Dd]25519_[Ss][Kk])(?:-(?:[Jj][Oo][Uu][Rr][Nn][Aa][Ll]|[Ww][Aa][Ll]|[Ss][Hh][Mm]))?$)[A-Za-z0-9 _.-]{0,63}[A-Za-z0-9_-]$" }
               }
             }
           }

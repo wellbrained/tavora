@@ -436,18 +436,30 @@ describe("files by exact name", () => {
     await expect(readFolderFile(game, named, "hard/cacheMinimapMask", "test")).rejects.toMatchObject({ code: "BAD_REQUEST" });
   });
 
-  it("shows none in a browser profile, not even one of its own files by name", async () => {
-    const cookies: FolderAccess = { path: "Documents/Game", files: ["Cookies", "Login Data", "Local State"] };
+  it("shows none in a browser profile", async () => {
+    const history: FolderAccess = { path: "Documents/Game", files: ["History"] };
     await mkdir(path.join(game, "Web", "Default"), { recursive: true });
     await writeFile(path.join(game, "Web", "Local State"), "{}");
-    await writeFile(path.join(game, "Web", "Default", "Cookies"), "secret");
+    await writeFile(path.join(game, "Web", "Default", "History"), "secret");
     await mkdir(path.join(game, "EBWebView"));
-    await writeFile(path.join(game, "EBWebView", "Login Data"), "secret");
-    expect((await listFolder(game, cookies)).files).toEqual([]);
-    for (const file of ["Web/Local State", "Web/Default/Cookies", "EBWebView/Login Data"]) {
-      await expect(readFolderFile(game, cookies, file, "test"), file).rejects.toMatchObject({ code: "BAD_REQUEST" });
-      expect(await revealTarget(game, cookies, file), file).toBeNull();
+    await writeFile(path.join(game, "EBWebView", "History"), "secret");
+    expect((await listFolder(game, history)).files).toEqual([]);
+    for (const file of ["Web/Default/History", "EBWebView/History"]) {
+      await expect(readFolderFile(game, history, file, "test"), file).rejects.toMatchObject({ code: "BAD_REQUEST" });
+      expect(await revealTarget(game, history, file), file).toBeNull();
     }
+  });
+
+  it("never reads a browser's sign-ins or SSH keys, also where nothing looks like a profile", async () => {
+    const secrets: FolderAccess = { path: "Documents/Game", files: ["Cookies", "Cookies-journal", "Login Data", "Web Data", "id_rsa", "id_ed25519"] };
+    // A browser inside a game can keep its files in a plain cache folder.
+    await mkdir(path.join(game, "cef_cache"));
+    for (const name of secrets.files!) {
+      await writeFile(path.join(game, "cef_cache", name), "secret");
+      expect(kindOf(name, secrets), name).toBeNull();
+      await expect(readFolderFile(game, secrets, `cef_cache/${name}`, "test"), name).rejects.toMatchObject({ code: "PERMISSION_DENIED" });
+    }
+    expect((await listFolder(game, secrets)).files).toEqual([]);
   });
 
   it("needs a grant for exactly these names", async () => {

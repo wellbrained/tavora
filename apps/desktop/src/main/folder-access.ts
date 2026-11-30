@@ -3,8 +3,9 @@
 // it may see, by extension or by exact name; the user grants it like any other permission (grants.ts). The module may
 // list it (subfolders too), read the files of its `read` extensions and the ones named in `files`, see the files of its
 // `names` extensions by name, and hear about changes. It never writes, never follows a link out of the folder and
-// never learns where the folder is: it names the folder by its manifest path and every file by its path inside it. When the folder is not where the manifest says, the user can show Tavora where it is, in the system's own
-// folder dialog; that choice stays on this PC (outside backups and cloud copies), per publisher and module.
+// never learns where the folder is: it names the folder by its manifest path and every file by its path inside it.
+// When the folder is not where the manifest says, the user can show Tavora where it is, in the system's own folder
+// dialog; that choice stays on this PC (outside backups and cloud copies), per publisher and module.
 
 import { realpathSync, watch, type FSWatcher } from "node:fs";
 import { lstat, readdir, realpath, stat } from "node:fs/promises";
@@ -231,7 +232,8 @@ export async function findFolder(entry: FolderAccess, chosen: ChosenFolders, pla
 /**
  * What a module may do with a file of this name (never a path): read it, see its name, or nothing. A name in `files`
  * comes first, so it can be read whatever `names` says of its extension. isFolderFileName is asked of the file's own
- * name too: it keeps out shortcuts, key files and other letters that turn into A to Z in lowercase (the Kelvin sign).
+ * name too: it keeps out shortcuts, key files, a browser's sign-ins and SSH keys, and letters that only turn into A to Z
+ * in lowercase (the Kelvin sign).
  */
 export function kindOf(name: string, entry: FolderAccess): "read" | "name" | null {
   const lower = name.toLowerCase();
@@ -358,8 +360,8 @@ const listings = new Map<string, Promise<FolderListing>>();
 
 /**
  * Reads one file a module may read in a folder: an extension of `read` or a name in `files`, inside the folder once
- * links are resolved, a file, at most MAX_FOLDER_READ_BYTES, unchanged while it was read. `scope` names the module, so one module can't hold
- * up the others: two reads at a time each.
+ * links are resolved, a file, at most MAX_FOLDER_READ_BYTES, unchanged while it was read. `scope` names the module, so
+ * one module can't hold up the others: two reads at a time each.
  */
 export async function readFolderFile(base: string, entry: FolderAccess, relative: unknown, scope: string): Promise<Buffer> {
   const parts = insidePath(relative);
