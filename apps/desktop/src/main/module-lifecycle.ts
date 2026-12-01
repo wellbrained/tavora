@@ -7,7 +7,7 @@ import path from "node:path";
 import { folderKey, isConfirmedFolder, LOCAL_OWNER, OFFICIAL_OWNER, organizeKey, parseFolderKey, type Connector, type FolderAccess } from "@tavora/module-schema";
 import type { CatalogClient } from "./catalog-client";
 import { CatalogUpdater, asksNothing, type CatalogInstalled } from "./catalog-updates";
-import type { ConfirmedFolders } from "./folder-access";
+import type { ConfirmedFolders, FolderChoice } from "./folder-access";
 import { asksWithGame, type GrantStore } from "./grants";
 import { checkZipData, dropOldCopies, forgetOwner, installZip, installZipData, type InstallOptions, type Installed } from "./installer";
 import { LibraryError } from "./library";
@@ -26,6 +26,9 @@ function withGameAsk(module: InstalledModule): { withGame?: true } {
 function gamesOf(module: InstalledModule): { games: string[] } {
   return { games: [...module.manifest.games] };
 }
+
+/** Names a module's copy in the folder step's choices: its owner and id. */
+const pickedKey = (module: Pick<InstalledModule, "owner"> & { manifest: { id: string } }) => `${module.owner}/${module.manifest.id}`;
 
 /** What the lifecycle may do to a module's open panels. */
 export interface ModulePanels {
@@ -76,7 +79,11 @@ export interface ModuleLifecycleOptions {
    * Asks the user to confirm each folder that needs it (isConfirmedFolder) in the system's folder dialog
    * (folder-access.ts confirmFolders): the folders chosen, or null when one wasn't.
    */
-  confirmFolders(module: InstalledModule, folders: readonly FolderAccess[]): Promise<ConfirmedFolders | null>;
+  confirmFolders(module: InstalledModule, folders: readonly FolderAccess[], picked: ReadonlyMap<string, string>): Promise<ConfirmedFolders | null>;
+  /** Where a folder of the module stands before its grant (folder-access.ts folderChoice). */
+  folderChoice(module: InstalledModule, folder: FolderAccess): Promise<FolderChoice>;
+  /** The system's folder dialog for one folder the user confirms (folder-access.ts chooseFolder): the real folder, or null. */
+  chooseFolder(module: InstalledModule, folder: FolderAccess): Promise<string | null>;
   /** Keeps the folders the user confirmed for this owner's module. */
   keepFolders(module: InstalledModule, folders: ConfirmedFolders): Promise<void>;
   /** Moves a module's folder to the recycle bin. */
@@ -95,6 +102,12 @@ export class ModuleLifecycle {
   /** The newest catalog install running for each module, so only it reports its progress. */
   private readonly installRuns = new Map<string, number>();
   private installRunCount = 0;
+  /**
+   * The folders the user chose in the consent dialog's folder step (chooseGrantFolder), per owner and module, by
+   * manifest path: the grant or update that follows takes them instead of opening the dialog again. Kept until one
+   * succeeds.
+   */
+  private readonly picked = new Map<string, Map<string, string>>();
   /** The update the user said yes to, per module: a second press gets the same one, so grants and reloads run once. */
   private readonly applying = new Map<string, Promise<string | null>>();
   /** Keeps modules installed from the catalog up to date (catalog-updates.ts). */
@@ -193,6 +206,7 @@ export class ModuleLifecycle {
     const updated = sameOwner(installed, this.options.modules());
     if (updated) {
       if (confirmed.size > 0) await this.options.keepFolders(updated, confirmed);
+      this.picked.delete(pickedKey(updated));
       await this.options.grants().grant(updated, { ...asks, folders: asks.folders.filter((key) => shown.includes(key)) });
       if (!asksNothing(asks)) this.options.panels.reload(moduleId);
     }
@@ -248,6 +262,7 @@ export class ModuleLifecycle {
     const current = this.shownCopy(module);
     if (confirmed.size > 0) await this.options.keepFolders(current, confirmed);
     await this.options.grants().grant(current, { network, connectors, folders: shown, ...(organize.length > 0 ? { organize } : {}), ...(withGame ? { withGame: true } : {}) });
+    this.picked.delete(pickedKey(current));
     this.options.grantsChanged?.();
     this.options.panels.reload(module.id);
     return true;
@@ -256,7 +271,50 @@ export class ModuleLifecycle {
   /** Has the user confirm the folders among these grant keys that need it (confirmFolders); asks nothing when none does. */
   private async confirm(module: InstalledModule, keys: readonly string[]): Promise<ConfirmedFolders | null> {
     const entries = keys.map(parseFolderKey).filter((entry): entry is FolderAccess => entry !== null && isConfirmedFolder(entry));
-    return entries.length > 0 ? this.options.confirmFolders(module, entries) : new Map();
+    return entries.length > 0 ? this.options.confirmFolders(module, entries, this.picked.get(pickedKey(module)) ?? new Map()) : new Map();
+  }
+
+  /**
+   * The consent dialog's folder step: where each of these grant keys stands (folder-access.ts folderChoice), `chosen`
+   * for one the user chose in it already. Only keys the copy shown (or, with `update`, that pending version) asks for.
+   */
+  async folderChoices(module: ShownModule, keys: readonly string[], update?: string): Promise<{ key: string; choice: FolderChoice | "chosen" }[]> {
+    const { copy, asked } = this.askingCopy(module, update);
+    const picked = this.picked.get(pickedKey(copy));
+    const rows: { key: string; choice: FolderChoice | "chosen" }[] = [];
+    for (const key of keys) {
+      const entry = asked.includes(key) ? parseFolderKey(key) : null;
+      if (!entry) continue;
+      rows.push({ key, choice: picked?.has(entry.path) ? "chosen" : await this.options.folderChoice(copy, entry) });
+    }
+    return rows;
+  }
+
+  /** Opens the system's folder dialog for one folder the user confirms in the folder step; true once one was chosen. */
+  async chooseGrantFolder(module: ShownModule, key: string, update?: string): Promise<boolean> {
+    const { copy, asked } = this.askingCopy(module, update);
+    const entry = asked.includes(key) ? parseFolderKey(key) : null;
+    if (!entry || !isConfirmedFolder(entry)) throw new LibraryError("error.moduleMissing");
+    const real = await this.options.chooseFolder(copy, entry);
+    if (!real) return false;
+    // The dialog may have been open a while: only while the same owner's copy is still there.
+    if (!sameOwner(copy, this.options.modules()) && !sameOwner(copy, this.options.blocked())) throw new LibraryError("error.moduleMissing");
+    const id = pickedKey(copy);
+    this.picked.set(id, new Map(this.picked.get(id)).set(entry.path, real));
+    return true;
+  }
+
+  /** The copy a folder step is for, and the grant keys it asks for: the shown owner's copy, or with `update` its pending version's. */
+  private askingCopy(module: ShownModule, update?: string): { copy: InstalledModule; asked: readonly string[] } {
+    if (update === undefined) {
+      const copy = this.shownCopy(module);
+      return { copy, asked: (copy.manifest.permissions.folders ?? []).map(folderKey) };
+    }
+    const shown = { owner: module.owner, manifest: { id: module.id } };
+    const copy = sameOwner(shown, this.options.modules()) ?? sameOwner(shown, this.options.blocked());
+    const pending = this.updates.pending(module.id);
+    if (!copy || !pending || pending.version !== update) throw new LibraryError("error.updateGone");
+    return { copy, asked: pending.asks.folders };
   }
 
   /**

@@ -436,3 +436,84 @@ describe("the consent dialog grants only the owner it showed", () => {
     expect(bridge.act).not.toHaveBeenCalled();
   });
 });
+
+describe("the consent dialog's folder step", () => {
+  const STEAM = "Steam cloud/892970|fch|ok";
+  const LOCAL_LOW = "AppData/LocalLow/IronGate/Valheim|fch|ok";
+  const grant: GrantRequest = { kind: "grant", moduleId: MODULE, slot: null, review: true };
+  /** The module asks for Valheim's two folders and nothing else. */
+  function withFolders(): HostViewState {
+    const base = hostState();
+    const asks = { network: [], connectors: [], folders: [LOCAL_LOW, STEAM] };
+    return { ...base, modules: base.modules.map((item, index) => (index === 0 ? { ...item, permissions: { asks, missing: asks, granted: { network: [], connectors: [], folders: [] } } } : item)) } as unknown as HostViewState;
+  }
+  /** Main's answers: where each folder stands, which turns `chosen` once the user chose it. */
+  function main(choice: "choose" | "missing" = "choose") {
+    let steam: "choose" | "chosen" | "missing" = choice;
+    bridge.act.mockImplementation(async (action) => {
+      if (action.type === "grant-folder-choices") return { ok: true, folderChoices: [{ key: LOCAL_LOW, choice: "found" }, { key: STEAM, choice: steam }] };
+      if (action.type === "choose-grant-folder") {
+        steam = "chosen";
+        return { ok: true };
+      }
+      return { ok: true };
+    });
+  }
+  const types = () => bridge.act.mock.calls.map(([action]) => action.type);
+  const rows = () => [...root.querySelectorAll('[data-testid="grant-folder-row"]')].map((row) => [row.textContent?.replace(/\s+/g, " ").trim(), row.getAttribute("data-choice")]);
+
+  beforeEach(() => {
+    state.value = withFolders();
+  });
+
+  it("shows every folder after Allow, with the Steam account explained, and grants only after Done", async () => {
+    main();
+    dialog.value = grant;
+    mount(GrantDialog, () => ({ request: grant }));
+    await settle();
+    button("grant-allow").click();
+    await settle();
+    expect(types()).toEqual(["grant-folder-choices"]);
+    expect(rows()).toEqual([
+      [expect.stringMatching(/AppData.LocalLow.IronGate.Valheim Found/), "found"],
+      [expect.stringMatching(/Steam.userdata.<your Steam account>.892970.remote.*The number folder is your Steam account/), "choose"],
+    ]);
+    // Done waits for the folder to be chosen.
+    button("grant-folder-done").click();
+    await settle();
+    expect(types()).toEqual(["grant-folder-choices"]);
+    button("grant-folder-choose").click();
+    await settle();
+    await settle();
+    expect(types()).toEqual(["grant-folder-choices", "choose-grant-folder", "grant-folder-choices"]);
+    expect(rows()[1]![1]).toBe("chosen");
+    button("grant-folder-done").click();
+    await settle();
+    expect(bridge.act.mock.calls.at(-1)![0]).toMatchObject({ type: "grant-module", owner: PUBLISHER, folders: [LOCAL_LOW, STEAM] });
+    expect(dialog.value).toBeNull();
+  });
+
+  it("Back goes back to the question, which grants nothing", async () => {
+    main();
+    dialog.value = grant;
+    mount(GrantDialog, () => ({ request: grant }));
+    await settle();
+    button("grant-allow").click();
+    await settle();
+    button("grant-folder-back").click();
+    await settle();
+    expect(button("grant-allow")).not.toBeNull();
+    expect(types()).toEqual(["grant-folder-choices"]);
+  });
+
+  it("skips the step when there is nothing to choose", async () => {
+    main("missing");
+    dialog.value = grant;
+    mount(GrantDialog, () => ({ request: grant }));
+    await settle();
+    button("grant-allow").click();
+    await settle();
+    expect(types()).toEqual(["grant-folder-choices", "grant-module"]);
+    expect(dialog.value).toBeNull();
+  });
+});

@@ -1140,8 +1140,17 @@ export interface ModuleMenu {
  * `limited`: the service took only some icons for now (it takes so many an hour); the rest can be shared later.
  * `cancelled`: the user didn't confirm a folder in the system's dialog, so nothing was granted or installed.
  */
+/**
+ * Where a folder stands in the consent dialog's folder step (grant-folder-choices): Tavora found it, the user chooses
+ * it (in AppData\Local, Roaming or Steam's cloud saves) or chose it already, or it isn't on this PC yet.
+ */
+export interface GrantFolderChoice {
+  key: string;
+  choice: "found" | "choose" | "chosen" | "missing";
+}
+
 export type ActionResult =
-  | { ok: true; cancelled?: true; id?: string; shared?: number; limited?: true; added?: number; updated?: number; waiting?: number; restored?: true; existing?: true }
+  | { ok: true; cancelled?: true; id?: string; shared?: number; limited?: true; added?: number; updated?: number; waiting?: number; restored?: true; existing?: true; folderChoices?: GrantFolderChoice[] }
   | { ok: false; error: string };
 
 /** A game installed on this PC, for the Add a game picker. Everything in it was read on this PC and stays on it. */

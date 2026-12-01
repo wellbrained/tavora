@@ -154,6 +154,9 @@ const ACCEPTED: [{ type: string; [field: string]: unknown }][] = [
   [{ type: "set-organize-automatic", owner: "local", moduleId: "local.me.mine", key: "Documents/StarCraft II|sc2replay", on: true }],
   [{ type: "revoke-organize", owner: "local", moduleId: "local.me.mine", key: "Documents/StarCraft II|sc2replay" }],
   [{ type: "allow-organize", owner: "local", moduleId: "local.me.mine", key: "Documents/StarCraft II|sc2replay" }],
+  [{ type: "grant-folder-choices", owner: "local", moduleId: "local.me.mine", folders: ["Steam cloud/892970|fch|ok"] }],
+  [{ type: "grant-folder-choices", owner: "local", moduleId: "local.me.mine", folders: ["AppData/Roaming/Game|sav|"], update: "2.0.0" }],
+  [{ type: "choose-grant-folder", owner: "local", moduleId: "local.me.mine", folder: "Steam cloud/892970|fch|ok" }],
   [{ type: "set-module-with-game", owner: "local", moduleId: "local.me.mine", on: false }],
   [{ type: "choose-module-folder", owner: "local", moduleId: "local.me.mine", folder: "Documents/My Game" }],
   [{ type: "set-online-search", enabled: false }],
@@ -471,6 +474,8 @@ describe("parseAction", () => {
     [{ type: "inbox-contact", moduleId: "wellbrained.tracker", kind: "github" }],
     [{ type: "inbox-contact", moduleId: "wellbrained.tracker", kind: "fax", value: null }],
     [{ type: "grant-module", owner: "local", moduleId: "local.me.mine" }],
+    [{ type: "choose-grant-folder", owner: "local", moduleId: "local.me.mine", folder: "C:/Windows" }],
+    [{ type: "grant-folder-choices", owner: "local", moduleId: "local.me.mine", folders: ["Documents/My Game|sav|"], update: "" }],
     // The owner the dialog showed is part of the answer.
     [{ type: "grant-module", moduleId: "local.me.mine", network: [], connectors: [] }],
     [{ type: "grant-module", owner: "someone", moduleId: "local.me.mine", network: [], connectors: [] }],

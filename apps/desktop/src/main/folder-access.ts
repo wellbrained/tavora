@@ -391,12 +391,44 @@ async function pickFolder(entry: FolderAccess, start: string | undefined, picker
   const real = await realpath(picked).catch(() => null);
   if (!real || !(await stat(real).catch(() => null))?.isDirectory()) return null;
   const places = await picker.places();
-  const named = async () => same(real) === same((await realDefault(entry, places)) ?? "");
-  if (isRefusedFor(entry, real, places) || (await isBrowserProfile(real)) || (isAppDataRoot(splitFolderPath(entry.path)?.root) && !(await named()))) {
-    picker.refused();
-    return null;
+  if (await mayChoose(entry, real, places)) return real;
+  // The dialog opens in the folder itself, where the game's own folders (characters, worlds) invite a click: a folder
+  // inside the one an entry in AppData\Local, Roaming or Steam's cloud saves takes stands for it. Only that exact folder
+  // is ever taken, never one the user didn't pick their way into.
+  if (isConfirmedFolder(entry)) {
+    for (let folder = path.dirname(real); folder !== path.dirname(folder); folder = path.dirname(folder)) {
+      if (await mayChoose(entry, folder, places)) return folder;
+    }
   }
-  return real;
+  picker.refused();
+  return null;
+}
+
+/** Whether a real folder may be the entry's: not refused for it, no browser profile, and in AppData\Local or Roaming exactly the one the manifest names. */
+async function mayChoose(entry: FolderAccess, real: string, places: FolderPlaces): Promise<boolean> {
+  if (isRefusedFor(entry, real, places) || (await isBrowserProfile(real))) return false;
+  return !isAppDataRoot(splitFolderPath(entry.path)?.root) || same(real) === same((await realDefault(entry, places)) ?? "");
+}
+
+/**
+ * Where an entry's folder stands before a grant (the step that shows the folders, GrantDialog): `found` where Tavora
+ * finds it by itself, `choose` for one in AppData\Local, Roaming or Steam's cloud saves that is there and the user picks
+ * (confirmFolders), `missing` when it isn't there yet (a game not played yet, no Steam): the module waits for it.
+ */
+export type FolderChoice = "found" | "choose" | "missing";
+
+export async function folderChoice(entry: FolderAccess, chosen: ChosenFolders, places: FolderPlaces): Promise<FolderChoice> {
+  if (isConfirmedFolder(entry)) return (await usableDefault(entry, places)) ? "choose" : "missing";
+  return (await findFolder(entry, chosen, places)) ? "found" : "missing";
+}
+
+/**
+ * The folder dialog for one entry in AppData\Local, Roaming or Steam's cloud saves, before its grant: starts where the
+ * manifest says (or at its root, or Steam's userdata, when that isn't there). The real folder chosen, or null.
+ */
+export async function chooseFolder(entry: FolderAccess, picker: FolderPicker): Promise<string | null> {
+  const places = await picker.places();
+  return pickFolder(entry, (await usableDefault(entry, places)) ?? rootFolder(entry, places), picker);
 }
 
 /** The folders the user confirmed, by manifest path. Null: there was none to confirm, so any chosen before is forgotten. */
@@ -407,12 +439,19 @@ export type ConfirmedFolders = ReadonlyMap<string, string | null>;
  * `entries`, starting at the one the manifest names: the folders chosen, or null when one wasn't. Asks nothing for
  * others. When the folder isn't there (a game not played yet, no Steam), there is nothing the user could choose, so the
  * dialog doesn't open: the rest can still be granted, and nothing is read there until the user chooses the folder
- * (findFolder, folders.choose).
+ * (findFolder, folders.choose). `picked`: folders the user already chose for this grant (chooseFolder), taken while the
+ * entry may still have them; the dialog opens only for the rest.
  */
-export async function confirmFolders(entries: readonly FolderAccess[], picker: FolderPicker): Promise<ConfirmedFolders | null> {
+export async function confirmFolders(entries: readonly FolderAccess[], picker: FolderPicker, picked: ReadonlyMap<string, string> = new Map()): Promise<ConfirmedFolders | null> {
   const folders = new Map<string, string | null>();
   for (const entry of entries.filter(isConfirmedFolder)) {
     const places = await picker.places();
+    const before = picked.get(entry.path);
+    const real = before ? await realpath(before).catch(() => null) : null;
+    if (real && same(real) === same(before!) && (await stat(real).catch(() => null))?.isDirectory() && (await mayChoose(entry, real, places))) {
+      folders.set(entry.path, real);
+      continue;
+    }
     // A folder there that the entry may never read (a link into another program's folder, one that looks like a
     // browser profile, as Electron games' do) counts as not there: picking it could only be refused, which would hold
     // up the rest of the grant.
@@ -421,9 +460,9 @@ export async function confirmFolders(entries: readonly FolderAccess[], picker: F
       folders.set(entry.path, null);
       continue;
     }
-    const real = await pickFolder(entry, start, picker);
-    if (!real) return null;
-    folders.set(entry.path, real);
+    const chosen = await pickFolder(entry, start, picker);
+    if (!chosen) return null;
+    folders.set(entry.path, chosen);
   }
   return folders;
 }

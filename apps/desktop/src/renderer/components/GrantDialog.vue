@@ -11,14 +11,20 @@
 // panel when it is added or still misses access, or the running panel that asks for a connector on request. Cancel then
 // closes the panels that wait for the answer; Allow lets the host start them (main/host.ts questionOf).
 // Running while its game runs (a panel type's `withGame`, main/with-game.ts) is asked here too, with the rest.
-import { Cpu, Folder, FolderPen, Gamepad2, Gauge, Globe, Headphones, Monitor, Music, Radio, ShieldCheck, Trophy } from "@lucide/vue";
+// Folders in AppData\Local, Roaming or Steam's cloud saves are chosen by the user in the system's folder dialog. When
+// one of them is there to choose, Allow first shows the folder step (`step`): every folder it asks for, with what Tavora
+// found and a Choose button for the rest, which opens the system's dialog for that one folder. Done then grants (or
+// updates) as Allow did; Back goes back to the question. Decision of 2026-12-01 (Nik): one list of folders.
+import { Check, Cpu, Folder, FolderPen, FolderSearch, Gamepad2, Gauge, Globe, Headphones, Monitor, Music, Radio, ShieldCheck, Trophy } from "@lucide/vue";
 import { computed, ref, watch } from "vue";
 import { TextLink } from "@tavora/official-ui/components/ui/text-link";
+import { Button } from "@tavora/official-ui/components/ui/button";
 import { DialogButton, DialogFooter } from "@tavora/official-ui/components/ui/dialog";
 import { act, aiUsage, closeDialog, dialog, discord, nextUpdateAsk, openPanels, openSettings, state, stopUpdateAsks, type GrantRequest } from "../host";
 import { t } from "../i18n";
 import { extensionList, type FolderView } from "../../shared/folder-keys";
-import { folderLabel, folderPathLabel, foldersOf } from "../folder-label";
+import type { GrantFolderChoice } from "../../shared/host-api";
+import { choosePlaceLabel, folderLabel, folderPathLabel, foldersOf } from "../folder-label";
 import { organizeEntries, organizeExtensions, organizeText } from "../../shared/organize-type";
 import ModalDialog from "./ModalDialog.vue";
 import ModuleIcon from "./ModuleIcon.vue";
@@ -34,6 +40,15 @@ watch(
   () => (error.value = null),
 );
 const busy = ref(false);
+/**
+ * Where the dialog is: the question, or the folder step after Allow with where each folder stands (main
+ * module-lifecycle.ts folderChoices). Another question starts at the question again.
+ */
+const step = ref<{ kind: "question" } | { kind: "folders"; rows: GrantFolderChoice[] }>({ kind: "question" });
+watch(
+  () => props.request,
+  () => (step.value = { kind: "question" }),
+);
 
 const installed = computed(() => state.value?.modules.find((item) => item.id === props.request.moduleId) ?? null);
 /**
@@ -127,6 +142,7 @@ const ASK = {
 const title = computed(() => {
   const current = module.value;
   if (!current) return "";
+  if (step.value.kind === "folders") return t("grant.folderStep.title", { name: current.name });
   if (update.value) return t("grant.updateTitle", { name: current.name, version: update.value.version });
   if (props.request.review) return t("grant.reviewTitle", { name: current.name });
   if (organize.value.length && !connectors.value.length && !hosts.value.length && !folders.value.length && !withGame.value) return t(`grant.ask.organize.${organizeWords.value}`, { name: current.name });
@@ -148,7 +164,67 @@ function editAccounts() {
   openSettings({ section: "connections", setting: "ai-usage-accounts" });
 }
 
+/** The folder step's rows as the dialog shows them: the folder's view next to where it stands. */
+const folderRows = computed(() =>
+  step.value.kind === "folders" ? step.value.rows.flatMap((row) => ((view) => (view ? [{ ...row, view }] : []))(folders.value.find((folder) => folder.key === row.key))) : [],
+);
+/** Done waits until every folder there to choose is chosen. */
+const folderStepDone = computed(() => !folderRows.value.some((row) => row.choice === "choose"));
+const choosing = ref<string | null>(null);
+
+/** Where the asked folders stand now (grant-folder-choices); null when that couldn't be said (error shown). */
+async function folderChoices(request: GrantRequest, owner: string, moduleId: string): Promise<GrantFolderChoice[] | null> {
+  const result = await act(
+    { type: "grant-folder-choices", owner, moduleId, folders: folders.value.map((folder) => folder.key), ...(request.update ? { update: update.value?.version ?? "" } : {}) },
+    { quiet: true },
+  );
+  if (!result.ok) {
+    if (props.request === request) error.value = result.error;
+    return null;
+  }
+  return result.folderChoices ?? [];
+}
+
+/** The folder step's Choose: the system's dialog for that folder, then where every folder stands again. */
+async function chooseStepFolder(key: string) {
+  const current = module.value;
+  if (!current || choosing.value) return;
+  const request = props.request;
+  choosing.value = key;
+  error.value = null;
+  try {
+    const result = await act({ type: "choose-grant-folder", owner: current.owner, moduleId: current.id, folder: key, ...(request.update ? { update: update.value?.version ?? "" } : {}) }, { quiet: true });
+    if (props.request !== request || step.value.kind !== "folders") return;
+    if (!result.ok) {
+      error.value = result.error;
+      return;
+    }
+    const rows = await folderChoices(request, current.owner, current.id);
+    if (rows && props.request === request && step.value.kind === "folders") step.value = { kind: "folders", rows };
+  } finally {
+    choosing.value = null;
+  }
+}
+
+/** Allow: the folder step first when a folder is there to choose, else the answer right away. */
 async function allow() {
+  const current = module.value;
+  if (!current) return;
+  const request = props.request;
+  if (!request.onRequest && step.value.kind === "question" && folders.value.some((folder) => folder.confirmed)) {
+    busy.value = true;
+    error.value = null;
+    const rows = await folderChoices(request, current.owner, current.id).finally(() => (busy.value = false));
+    if (!rows || props.request !== request) return;
+    if (rows.some((row) => row.choice === "choose")) {
+      step.value = { kind: "folders", rows };
+      return;
+    }
+  }
+  await answer();
+}
+
+async function answer() {
   const current = module.value;
   if (!current) return;
   // The question this answer is for: once it is saved, the dialog may show another one (see close).
@@ -200,7 +276,7 @@ async function allow() {
   <component
     :is="inPanel ? 'section' : ModalDialog"
     v-if="module"
-    v-bind="inPanel ? { class: 'flex w-full max-w-[460px] flex-col gap-4', 'aria-labelledby': titleId, 'data-testid': 'grant-question' } : { title, icon: ShieldCheck, size: 'lg', testid: 'grant-dialog' }"
+    v-bind="inPanel ? { class: 'flex w-full max-w-[460px] flex-col gap-4', 'aria-labelledby': titleId, 'data-testid': 'grant-question' } : { title, icon: step.kind === 'folders' ? FolderSearch : ShieldCheck, size: 'lg', testid: 'grant-dialog' }"
     @close="close()"
   >
     <h2 v-if="inPanel" :id="titleId" class="text-lg font-semibold">{{ title }}</h2>
@@ -210,6 +286,23 @@ async function allow() {
       </span>
       <span class="text-muted-foreground text-sm" data-testid="grant-from">{{ from }}</span>
     </div>
+    <section v-if="step.kind === 'folders'" class="flex flex-col gap-3" :aria-label="t('grant.folderStep.title', { name: module.name })" data-testid="grant-folder-step">
+      <p class="text-muted-foreground text-sm">{{ t("grant.folderStep.intro") }}</p>
+      <ul class="flex flex-col gap-2">
+        <li v-for="row in folderRows" :key="row.key" class="bg-muted flex items-center gap-3 rounded-md px-3 py-2.5 text-sm" :data-choice="row.choice" data-testid="grant-folder-row">
+          <span class="flex min-w-0 flex-1 flex-col gap-0.5">
+            <span class="font-mono break-all">{{ row.view.confirmed ? choosePlaceLabel(row.view) : folderLabel(row.view) }}</span>
+            <span v-if="row.view.steamAppId !== null && row.choice === 'choose'" class="text-muted-foreground">{{ t("grant.folderStep.steamAccount") }}</span>
+          </span>
+          <Button v-if="row.choice === 'choose'" variant="outline" size="sm" :disabled="(choosing !== null && choosing !== row.key) || busy" data-testid="grant-folder-choose" :action="() => chooseStepFolder(row.key)">
+            {{ t("grant.folderStep.choose") }}
+          </Button>
+          <span v-else-if="row.choice === 'missing'" class="text-muted-foreground shrink-0">{{ t("grant.folderStep.missing") }}</span>
+          <span v-else class="text-muted-foreground flex shrink-0 items-center gap-1"><Check class="size-4" /> {{ row.choice === "chosen" ? t("grant.folderStep.chosen") : t("grant.folderStep.found") }}</span>
+        </li>
+      </ul>
+    </section>
+    <template v-else>
     <p v-if="update" class="text-sm" data-testid="grant-update-intro">{{ t("grant.updateIntro", { name: module.name, installed: module.version, version: update.version }) }}</p>
     <section v-if="connectors.includes('ai-usage')" class="flex flex-col gap-2" :aria-label="t('grant.aiUsage')" data-testid="grant-ai-usage">
       <h3 class="flex items-center gap-2 font-medium"><Gauge class="size-4" /> {{ t("grant.aiUsage") }}</h3>
@@ -298,8 +391,13 @@ async function allow() {
     </section>
     <ModuleNotes v-if="update && update.notes.length" :module-id="module.id" :version="update.version" :unseen="false" :entries="update.notes" />
     <p class="text-muted-foreground text-sm">{{ t("grant.later") }}</p>
+    </template>
     <p v-if="error" class="text-destructive text-sm" role="alert">{{ error }}</p>
-    <DialogFooter>
+    <DialogFooter v-if="step.kind === 'folders'">
+      <DialogButton type="button" close data-testid="grant-folder-back" :disabled="busy || choosing !== null" @click="step = { kind: 'question' }">{{ t("common.back") }}</DialogButton>
+      <DialogButton type="button" :busy="busy" data-testid="grant-folder-done" :disabled="busy || choosing !== null || !folderStepDone" @click="folderStepDone && answer()">{{ t("grant.folderStep.done") }}</DialogButton>
+    </DialogFooter>
+    <DialogFooter v-else>
       <DialogButton type="button" close autofocus data-testid="grant-cancel" @click="close()">
         {{ request.review ? t("grant.notNow") : t("common.cancel") }}
       </DialogButton>

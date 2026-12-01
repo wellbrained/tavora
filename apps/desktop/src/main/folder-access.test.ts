@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { FOLDER_ROOTS, folderKey, isConfirmedFolder, KEY_EXTENSIONS, type FolderAccess } from "@tavora/module-schema";
 import type { FolderChange } from "@tavora/sdk/protocol";
 import { FOLDER_ROOT_NAMES, folderView, KEY_EXTENSIONS as HOST_UI_KEY_EXTENSIONS } from "../shared/folder-keys";
-import { ChosenFolders, confirmFolders, findFolder, folderHost, FolderWatch, insidePath, isRefusedFolder, kindOf, listFolder, MAX_FOLDER_LEVELS, readFolderFile, revealTarget, serveFolderFile, type FolderPlaces } from "./folder-access";
+import { ChosenFolders, confirmFolders, findFolder, folderChoice, folderHost, FolderWatch, insidePath, isRefusedFolder, kindOf, listFolder, MAX_FOLDER_LEVELS, readFolderFile, revealTarget, serveFolderFile, type FolderPlaces } from "./folder-access";
 import { steamFolderFinder } from "./steam-cloud";
 import type { SteamDir } from "./steam-icons";
 
@@ -335,7 +335,7 @@ describe("AppData\\Local and AppData\\Roaming", () => {
     await mkdir(roaming("Discord", "StardewValley"), { recursive: true });
     await mkdir(roaming("OtherGame", "StardewValley"), { recursive: true });
     await mkdir(local("StardewValley"), { recursive: true });
-    const wrong = [copy, local("StardewValley"), roaming("OtherGame", "StardewValley"), roaming(), roaming("OtherGame"), roaming("StardewValley", "Saves"), roaming("Discord", "StardewValley"), local("Pal"), game, places.home];
+    const wrong = [copy, local("StardewValley"), roaming("OtherGame", "StardewValley"), roaming(), roaming("OtherGame"), roaming("Discord", "StardewValley"), local("Pal"), game, places.home];
     for (const pick of wrong) expect(await confirmFolders([stardew], picker(pick)), pick).toBeNull();
     expect(refused).toHaveBeenCalledTimes(wrong.length);
     // The module's own folders.choose follows the same rule.
@@ -344,6 +344,33 @@ describe("AppData\\Local and AppData\\Roaming", () => {
     expect(await host(stardew, roaming("StardewValley")).choose(stardew.path)).toBe(true);
     expect(starts.at(-1)).toBe(real(roaming("StardewValley")));
     expect(await findFolder(stardew, chosen, places)).toBe(real(roaming("StardewValley")));
+  });
+
+  it("takes the folder for a folder picked inside it, as the dialog opens in it", async () => {
+    await mkdir(roaming("StardewValley", "Saves", "Farm_1"), { recursive: true });
+    expect(await confirmFolders([stardew], picker(roaming("StardewValley", "Saves", "Farm_1")))).toEqual(new Map([[stardew.path, real(roaming("StardewValley"))]]));
+    expect(await host(stardew, roaming("StardewValley", "Saves")).choose(stardew.path)).toBe(true);
+    expect(await findFolder(stardew, chosen, places)).toBe(real(roaming("StardewValley")));
+    // Chosen before or written into the file, a folder inside it still counts for nothing.
+    await chosen.set(stardew.path, real(roaming("StardewValley", "Saves")));
+    expect(await findFolder(stardew, chosen, places)).toBeNull();
+    expect(refused).not.toHaveBeenCalled();
+  });
+
+  it("takes folders chosen in the folder step without opening the dialog again, while they are still the folder", async () => {
+    const before = starts.length;
+    const chosenNow = real(roaming("StardewValley"));
+    expect(await confirmFolders([stardew], picker(undefined), new Map([[stardew.path, chosenNow]]))).toEqual(new Map([[stardew.path, chosenNow]]));
+    expect(starts).toHaveLength(before);
+    // One that is no longer the folder (here: one it may not read) opens the dialog as before.
+    await mkdir(roaming("OtherGame"), { recursive: true });
+    expect(await confirmFolders([stardew], picker(undefined), new Map([[stardew.path, real(roaming("OtherGame"))]]))).toBeNull();
+    expect(starts).toHaveLength(before + 1);
+  });
+
+  it("says where each folder stands before the grant", async () => {
+    expect(await folderChoice(stardew, chosen, places)).toBe("choose");
+    expect(await folderChoice({ path: "AppData/Local/NotInstalled", read: ["sav"] }, chosen, places)).toBe("missing");
   });
 
   it("never takes another program's folder of the same last name, picked, behind a link above it or chosen before", async () => {
@@ -513,7 +540,7 @@ describe("Steam's cloud saves", () => {
     const copy = path.join(root, "D", "892970", "remote");
     await mkdir(copy, { recursive: true });
     const wrong = [
-      steam, path.join(steam, "userdata"), at("111"), at("111", "config"), at("111", "892970"), remote("111", "worlds"), at("111", "7", "remote"), at("111", "760", "remote"), at("111", "1145350", "remote"),
+      steam, path.join(steam, "userdata"), at("111"), at("111", "config"), at("111", "892970"), at("111", "7", "remote"), at("111", "760", "remote"), at("111", "1145350", "remote"),
       remote("0"), remote("anonymous"), remote("ac"), copy, game, places.home,
     ];
     for (const pick of wrong) {
@@ -526,6 +553,13 @@ describe("Steam's cloud saves", () => {
     }
     expect(refused).toHaveBeenCalledTimes(2 * wrong.length);
     expect(await confirmFolders([worlds], picker(remote("111")))).toBeNull();
+  });
+
+  it("takes the game's folder for one picked inside it, such as worlds", async () => {
+    expect(await confirmFolders([valheim], picker(remote("111", "worlds")))).toEqual(new Map([[valheim.path, real(remote("111"))]]));
+    expect(await host(valheim, remote("111", "worlds")).choose(valheim.path)).toBe(true);
+    expect(await findFolder(valheim, chosen, places)).toBe(real(remote("111")));
+    expect(refused).not.toHaveBeenCalled();
   });
 
   it("never takes Steam's own app ids, also for an entry no manifest could hold", async () => {
