@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import type { CatalogEntry } from "./catalog-client";
+import { GameNames } from "./game-names";
 import { Installed, type InstalledModules } from "./installed-modules";
 import { addWorkspace, emptyLibrary, MAX_ASKED_MODULES, type Library } from "./library";
 import { UserError } from "./messages";
@@ -57,8 +58,11 @@ function setup(options: Setup = {}) {
     reportReview: async (id, token) => void calls.push(`report review ${id} ${token}`),
     ...options.port,
   } as CatalogPort;
+  // Its file can't be written here; the names are still there for this run.
+  const gameNames = new GameNames(path.join(tmpdir(), "tavora-no-such-folder", "missing", "game-names.json"));
   const catalog = new ModuleCatalog({
     library,
+    gameNames,
     saveLibrary: () => void calls.push("library saved"),
     installed: new Installed(found, (manifest) => ({ ...manifest, name: `shown ${manifest.name}` })),
     catalog: port,
@@ -76,7 +80,7 @@ function setup(options: Setup = {}) {
     changedSoon: () => void calls.push("changed soon"),
     checks: false,
   });
-  return { catalog, calls, library };
+  return { catalog, calls, library, gameNames };
 }
 
 describe("ModuleCatalog", () => {
@@ -259,12 +263,12 @@ describe("ModuleCatalog", () => {
   });
 
   it("keeps the names a listing gives its games, and tells the host UI only about new ones", () => {
-    const { catalog, calls } = setup();
+    const { catalog, calls, gameNames } = setup();
     const games = [{ id: "9-kings", name: "9 Kings", steamAppId: null }, { id: "unnamed", name: null, steamAppId: null }];
     catalog.learn(games);
     catalog.learn(games);
-    expect(catalog.listedGameName("9-kings")).toBe("9 Kings");
-    expect(catalog.listedGameName("unnamed")).toBeUndefined();
+    expect(gameNames.name("9-kings")).toBe("9 Kings");
+    expect(gameNames.name("unnamed")).toBeUndefined();
     expect(calls).toEqual(["changed soon"]);
   });
 });

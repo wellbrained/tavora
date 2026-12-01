@@ -12,9 +12,10 @@ const workspace = (id: string, extra: Partial<WorkspaceView> = {}) =>
 describe("the search", () => {
   const finds = (query: string, ...games: ModuleGame[]) => matchesModule(["Market Helper", null], games, query);
 
-  it("finds a module by its game's name, other names and id", () => {
+  it("finds a module by its game's name and other names, not by its id", () => {
     for (const query of ["poe", "poe2", "PoE 2", "  Path of Exile", "exile 2"]) expect(finds(query, poe2), query).toBe(true);
     expect(finds("diablo", poe2)).toBe(false);
+    expect(finds("local", game("local-mine", "My game"))).toBe(false);
   });
 
   it("takes a number either way, also while it is typed", () => {

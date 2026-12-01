@@ -55,6 +55,7 @@ const WRITES: { file: string; what: string; calls: string[] }[] = [
   { file: "file-dialogs.ts", what: "a file the user saves from a module, where they chose in the save dialog", calls: ["fsutil.writeFileAtomic(file)", "writeFile(file)"] },
   { file: "fsutil.ts", what: "writeFileAtomic itself (a temp, then renamed into place), and the copies keepCopy makes", calls: ["open(temp)", "FileHandle.writeFile(handle)", "rename-held.renameHeld(temp, file)"] },
   { file: "game-icons.ts", what: "game icons, imported and synced: not JSON", calls: ["icons.importIcon(this.iconDir)", "icon-sync.syncIcons({\u2026})"] },
+  { file: "game-names.ts", what: "game-names.json: downloaded, set aside when damaged", calls: ["json.readJsonOrSetAside(this.file)", "fsutil.writeFileAtomic(this.file)"] },
   { file: "game-overlays.ts", what: "the backup of game-overlays.json before the move to setups", calls: ["fsutil.keepCopy(path.join(backupsDir(userData), BEFORE_SETUPS_DIR), GAME_OVERLAYS_FILE)"] },
   { file: "games-seen.ts", what: "games-seen.json: when games were seen running", calls: ["fsutil.writeFileAtomic(this.file)"] },
   { file: "host.ts", what: "updates.log", calls: ["appendFileSync(path.join(this.options.userData, \"updates.log\"))"] },

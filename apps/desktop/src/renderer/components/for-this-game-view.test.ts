@@ -190,7 +190,7 @@ describe("the games a module is for", () => {
     shown("module-category-all")!.click();
     await settle();
     expect(root.querySelectorAll('[data-testid="module-games"]')).toHaveLength(1);
-    expect(shown("module-games")!.textContent?.replace(/\s+/g, " ").trim()).toBe("A gameone+2two, four");
+    expect(shown("module-games")!.textContent?.replace(/\s+/g, " ").trim()).toBe("A gameone+2");
   });
 
   it("group what a search finds in Community modules, this game's first", async () => {
@@ -202,6 +202,12 @@ describe("the games a module is for", () => {
     expect(groups()).toEqual(["dev.b-other", "dev.c-any", "dev.d-here"]);
     await search("dev");
     expect(groups()).toEqual(["For A game", "dev.d-here", "For any game", "dev.c-any", "For other games", "dev.b-other"]);
+    // A module for other games doesn't say it doesn't work here: its tags name them, and its button says why it is off.
+    const card = (id: string) => shown(`catalog-${id}`)!;
+    expect(shown("catalog-fits-dev.b-other")).toBeNull();
+    expect(card("dev.b-other").querySelector('[data-testid="module-games"]')?.textContent).toContain("one");
+    expect(shown("catalog-fits-dev.c-any")?.textContent).toContain("Works here");
+    expect(card("dev.c-any").querySelector('[data-testid="module-games"]')).toBeNull();
     await search("a game");
     expect(groups()).toEqual(["For A game", "dev.d-here"]);
   });
@@ -226,5 +232,9 @@ describe("the games a module is for", () => {
     expect(names()).toEqual(["A general one", "Z for the game"]);
     await search("dev.");
     expect(names()).toEqual(["Z for the game", "A general one"]);
+    // Enter adds the one listed first, as it always does.
+    root.querySelector("#module-search")!.closest("form")!.dispatchEvent(new Event("submit", { cancelable: true, bubbles: true }));
+    await settle();
+    expect((main.actions as HostAction[]).flatMap((action) => (action.type === "open-module" ? [action.moduleId] : []))).toEqual(["dev.z"]);
   });
 });

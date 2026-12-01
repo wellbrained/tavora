@@ -7,6 +7,7 @@ import { catalogView, type CatalogClient, type CatalogScope } from "./catalog-cl
 import { parseReadme, readmeAllowsLink } from "./catalog-readme";
 import { CHECK_INTERVAL_MS, type CatalogUpdater } from "./catalog-updates";
 import { isWebUrl } from "./browser-url";
+import type { GameNames } from "./game-names";
 import { readOwnerRecords } from "./installer";
 import type { Installed } from "./installed-modules";
 import { MAX_ASKED_MODULES, type Library } from "./library";
@@ -40,6 +41,8 @@ export interface ModuleCatalogOptions {
   saveLibrary: () => void;
   installed: Installed;
   catalog: CatalogPort;
+  /** Where the names listings give games are kept. */
+  gameNames: Pick<GameNames, "keep">;
   /** Where the installer keeps its records of what it installed from the catalog (installer.ts readOwnerRecords). */
   userData: string;
   /** The account's sign-in, when there is one. */
@@ -74,8 +77,6 @@ export interface ModuleCatalogOptions {
  */
 export class ModuleCatalog {
   private timer: ReturnType<typeof setInterval> | undefined;
-  /** The names the last listings gave their games, by id. */
-  private readonly gameNames = new Map<string, string>();
 
   constructor(private readonly options: ModuleCatalogOptions) {}
 
@@ -115,23 +116,13 @@ export class ModuleCatalog {
 
   /**
    * A game added by name learns its game's id from a catalog listing (workspace-game.ts); saved, and the rail sees what
-   * now fits. The games' names are kept for the installed modules, whose manifests have only the ids.
+   * now fits. The games' names are kept (game-names.ts) for the installed modules, whose manifests have only the ids.
    */
   learn(games: ListedGame[]): void {
-    let named = false;
-    for (const { id, name } of games) {
-      if (!name || this.gameNames.get(id) === name) continue;
-      this.gameNames.set(id, name);
-      named = true;
-    }
+    const named = this.options.gameNames.keep(games);
     const learned = learnGameIds(this.options.library, games).length > 0;
     if (learned) this.options.saveLibrary();
     if (learned || named) this.options.changedSoon();
-  }
-
-  /** A game's name as the catalog last listed it, or undefined. */
-  listedGameName(id: string): string | undefined {
-    return this.gameNames.get(id);
   }
 
   /**

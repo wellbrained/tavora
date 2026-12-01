@@ -18,13 +18,13 @@ export function pictureOf(game: ModuleGame, workspaces: Workspaces): WorkspaceVi
   return Object.values(workspaces).find((workspace) => workspace.gameIds.includes(game.id) && (workspace.icon.kind === "image" || workspace.steamIcon !== null));
 }
 
-/** Whether what is typed is in one of a module's own texts, or names one of its games: by name, another name or id. */
+/** Whether what is typed is in one of a module's own texts, or names one of its games, by its name or another name. */
 export function matchesModule(texts: readonly (string | null)[], games: readonly ModuleGame[], query: string): boolean {
   const text = query.trim().toLocaleLowerCase();
   return (
     !text ||
     texts.some((value) => value?.toLocaleLowerCase().includes(text)) ||
-    games.some((game) => [game.name, game.id, ...game.aliases].some((name) => matchesGameName(query, name)))
+    games.some((game) => [game.name, ...game.aliases].some((name) => matchesGameName(query, name)))
   );
 }
 
