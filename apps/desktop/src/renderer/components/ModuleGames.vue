@@ -10,12 +10,17 @@ import { computed } from "vue";
 import { Gamepad2 } from "@lucide/vue";
 import { Badge } from "@tavora/official-ui/components/ui/badge";
 import { HoverRow } from "@tavora/official-ui/components/ui/hover-row";
+import { cn } from "@tavora/official-ui/lib/utils";
 import type { ModuleGame } from "../../shared/host-api";
 import { state } from "../host";
 import { MAX_GAME_TAGS, openGameFirst, pictureOf } from "../lib/module-games";
 import WorkspaceIcon from "./WorkspaceIcon.vue";
 
-const props = defineProps<{ games: readonly ModuleGame[] | undefined }>();
+/** `onTint`: the tags are on a tinted card (an open module's), which the usual fill would all but vanish on. */
+const props = defineProps<{ games: readonly ModuleGame[] | undefined; onTint?: boolean }>();
+
+/** The kit's hover fill over the tags' own. It has to be opaque, so the HoverRow's fill doesn't show through the number. */
+const fill = computed(() => (props.onTint ? "bg-[color-mix(in_srgb,var(--foreground)_10%,var(--secondary))]" : ""));
 
 const workspaces = computed(() => state.value?.library.workspaces ?? {});
 const sorted = computed(() => openGameFirst(props.games ?? [], workspaces.value[state.value?.currentWorkspaceId ?? ""]));
@@ -26,13 +31,13 @@ const more = computed(() => sorted.value.slice(MAX_GAME_TAGS).map((game) => game
 <template>
   <div v-if="sorted.length" class="min-w-0" data-testid="module-games">
     <div class="flex w-fit max-w-full min-w-0 items-center gap-1.5" :title="sorted.map((game) => game.name).join(', ')">
-      <Badge v-for="game in shown" :key="game.id" variant="secondary" class="min-w-0 shrink gap-1.5 [&>svg]:size-4">
+      <Badge v-for="game in shown" :key="game.id" variant="secondary" :class="cn('min-w-0 shrink gap-1.5 [&>svg]:size-4', fill)">
         <WorkspaceIcon v-if="game.picture" :workspace="game.picture" :size="16" />
         <Gamepad2 v-else class="flex-none" aria-hidden="true" />
         <span class="truncate">{{ game.name }}</span>
       </Badge>
       <HoverRow v-if="more.length" as="span" inset="0" class="flex flex-none" role="group" :aria-label="more.join(', ')">
-        <Badge variant="secondary" numeric aria-hidden="true">+{{ more.length }}</Badge>
+        <Badge variant="secondary" numeric :class="fill" aria-hidden="true">+{{ more.length }}</Badge>
       </HoverRow>
     </div>
   </div>

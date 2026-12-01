@@ -193,6 +193,19 @@ describe("the games a module is for", () => {
     expect(shown("module-games")!.textContent?.replace(/\s+/g, " ").trim()).toBe("A gameone+2");
   });
 
+  it("stand out on the tinted card of an open module only", async () => {
+    show("games-open", [{ ...companion, games }, { ...companion, id: "dev.closed", name: "Closed", games }]);
+    state.value = { ...state.value!, panels: [{ instanceId: "p1", moduleId: "dev.companion", panelType: "runs" }] } as unknown as HostViewState;
+    open();
+    await settle();
+    shown("module-category-all")!.click();
+    await settle();
+    const fill = (id: string) => [...shown(`module-${id}`)!.querySelector('[data-testid="module-games"] [data-slot="badge"]')!.classList].find((name) => name.startsWith("bg-"));
+    expect(shown("module-dev.companion")!.classList).toContain("bg-primary/5");
+    expect(fill("dev.companion")).toContain("var(--foreground)_10%");
+    expect(fill("dev.closed")).toBe("bg-secondary");
+  });
+
   it("group what a search finds in Community modules, this game's first", async () => {
     show("games-groups", []);
     main.catalog = { status: "ok", modules: listed };
