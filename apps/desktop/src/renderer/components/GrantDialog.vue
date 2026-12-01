@@ -88,11 +88,11 @@ function steamGame(folder: FolderView): string | null {
 const organize = computed(() => organizeEntries(asks.value?.organize));
 /** The words for what it organizes: those for its type, or for any file when there are several. */
 const organizeWords = computed(() => organizeText([...new Set(organize.value.flatMap((entry) => entry.types))]));
-/** Whether files in a folder it reads may be organized too: then nothing says they can't change. */
 /** Whether a folder it asks for lets it ask to save files: the note under the folders says how. */
 const saves = computed(() => folders.value.some((folder) => folder.save.length > 0));
 /** Where it may save, as paths in the folder the way Windows writes them. */
 const savePaths = (paths: readonly string[]) => paths.map((item) => item.split("/").join(separator)).join(", ");
+/** Whether files in a folder it reads may be organized too: then nothing says they can't change. */
 const organizes = computed(() => organize.value.length > 0 || (module.value?.permissions.granted.organize?.length ?? 0) > 0);
 /** Running a panel out of sight while the module's game runs. */
 const withGame = computed(() => asks.value?.withGame === true);

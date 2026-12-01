@@ -144,6 +144,11 @@ export class PendingQuestions {
     return this.end(this.take(match));
   }
 
+  /** Cancels the questions of a kind whose payload `match` picks, whatever their scope. Returns how many ended. */
+  cancelWhere<K extends QuestionKind>(kind: K, match: (payload: QuestionPayload<K>) => boolean): number {
+    return this.end(this.take((item) => item.kind === kind && match(item.payload as QuestionPayload<K>)));
+  }
+
   /** Cancels every question of a kind, whatever its scope. */
   cancelKind(kind: QuestionKind): number {
     return this.end(this.take((item) => item.kind === kind));

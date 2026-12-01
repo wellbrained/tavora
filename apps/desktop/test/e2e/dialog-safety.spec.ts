@@ -259,7 +259,7 @@ const FOLDER_SAVE = {
           { kind: " " as const, old: 13, new: 13, text: "Attack/Marine=A" },
           { kind: "-" as const, old: 14, new: null, text: "Stop/Marine=S" },
           { kind: "+" as const, old: null, new: 14, text: "Stop/Marine=D" },
-          { kind: " " as const, old: 15, new: 15, text: "BattlenetPassword=hunter2", secret: [18, 25] as [number, number] },
+          { kind: " " as const, old: 15, new: 15, text: "BattlenetPassword=hunter2", secrets: [[18, 25]] as [number, number][] },
         ],
       },
     },

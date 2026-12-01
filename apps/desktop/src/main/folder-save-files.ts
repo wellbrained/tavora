@@ -9,6 +9,7 @@ import path from "node:path";
 import { saveMatch, type FolderAccess } from "@tavora/module-schema";
 import { MAX_SAVE_BYTES, MAX_SAVE_FILE_BYTES, MAX_SAVE_FILES, MAX_SAVE_LABEL, MAX_SAVE_TITLE } from "@tavora/sdk/protocol";
 import { HostError } from "./errors";
+import { LibraryError } from "./library";
 import { exactly, inBrowserProfile, insidePath, kindOf } from "./folder-access";
 import { FolderSaveStore, sha256, type SavedFileRecord, type SaveRecord } from "./folder-save-store";
 import { renameNew } from "./rename-new";
@@ -47,6 +48,13 @@ export function plainText(value: unknown, max: number): string | null {
 /** The title a module gave a save, as Tavora shows it, or null. */
 export const readSaveTitle = (title: unknown): string | null => (title === undefined ? null : plainText(title, MAX_SAVE_TITLE));
 
+/** Most characters of one name in a path to save: the temp file next to it needs room below Windows' 255. */
+export const MAX_SAVE_NAME = 200;
+/** A Windows short name (`CONFIG~1.INI`), which stands for another file: never asked for, so its being there says nothing. */
+const SHORT_NAME = /~[0-9]/;
+/** Characters that change how a name reads without being seen (direction marks, zero-width, controls). */
+const HIDDEN_MARKS = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u;
+
 /** The files a module listed: shape and limits only, each path once, none inside another's place. */
 export function readSaveItems(files: unknown): SaveItem[] {
   if (!Array.isArray(files) || files.length === 0 || files.length > MAX_SAVE_FILES) throw new HostError("INVALID_PARAMS", `save 1 to ${MAX_SAVE_FILES} files`);
@@ -55,6 +63,7 @@ export function readSaveItems(files: unknown): SaveItem[] {
     const file = (typeof raw === "object" && raw !== null ? raw : {}) as Record<string, unknown>;
     const parts = insidePath(file.path);
     if (!parts) throw new HostError("INVALID_PARAMS", "each file needs a path inside the folder, joined by /");
+    if (parts.some((part) => part.length > MAX_SAVE_NAME || SHORT_NAME.test(part) || HIDDEN_MARKS.test(part))) throw new HostError("INVALID_PARAMS", `each name in a path may have ${MAX_SAVE_NAME} characters at most, and no ~ with a digit after it or hidden marks`);
     const { size, text, ifModified, label } = file;
     if (typeof size !== "number" || !Number.isSafeInteger(size) || size < 0) throw new HostError("INVALID_PARAMS", "size must be the file's size in bytes");
     if (size > MAX_SAVE_FILE_BYTES) throw new HostError("QUOTA_EXCEEDED", "a file may be at most 50 MB");
@@ -73,6 +82,21 @@ export function readSaveItems(files: unknown): SaveItem[] {
     }
   }
   return items;
+}
+
+/** Whether the bytes of each text file are text: UTF-8 without a NUL, so Tavora's dialog can show every line of it. */
+export function checkTexts(items: readonly SaveItem[], data: readonly Buffer[]): void {
+  const decoder = new TextDecoder("utf-8", { fatal: true });
+  items.forEach((item, index) => {
+    if (!item.text) return;
+    let text: string;
+    try {
+      text = decoder.decode(data[index]);
+    } catch {
+      throw new HostError("INVALID_PARAMS", `${item.path} isn't UTF-8 text: send it as bytes`);
+    }
+    if (text.includes("\u0000")) throw new HostError("INVALID_PARAMS", `${item.path} isn't text: send it as bytes`);
+  });
 }
 
 /** Whether every file may be saved in the folder as the manifest says: one of its `save` patterns, a file it may read. */
@@ -136,7 +160,7 @@ export async function planSave(base: string, entry: FolderAccess, items: readonl
     for (let depth = 1; depth < item.parts.length; depth++) {
       const folder = item.parts.slice(0, depth);
       const state = make.length > 0 ? "missing" : await folderAt(base, folder);
-      if (state === "refused") throw new HostError("PERMISSION_DENIED", `Tavora won't save through ${folder.join("/")}: it isn't a plain folder.`, { capability: "folders" });
+      if (state === "refused") throw new HostError("PERMISSION_DENIED", `This module may not save ${item.path}.`, { capability: "folders" });
       if (state === "missing") {
         if (wanted[depth - 1] === "*") throw new HostError("BAD_REQUEST", `${folder.join("/")} isn't there. A folder for * must be there already.`);
         make.push(folder);
@@ -153,9 +177,8 @@ export async function planSave(base: string, entry: FolderAccess, items: readonl
       conflicts.push(item.path);
       continue;
     }
-    if (info.isSymbolicLink() || !info.isFile()) throw new HostError("PERMISSION_DENIED", `Tavora won't save over ${item.path}: it isn't a plain file.`, { capability: "folders" });
-    const real = await exactly(base, item.parts);
-    if (!real) throw new HostError("PERMISSION_DENIED", `Tavora won't save over ${item.path}: it isn't a plain file.`, { capability: "folders" });
+    const real = info.isSymbolicLink() || !info.isFile() ? null : await exactly(base, item.parts);
+    if (!real) throw new HostError("PERMISSION_DENIED", `This module may not save ${item.path}.`, { capability: "folders" });
     const { bytes, info: opened } = await readExactly(real, MAX_SAVE_FILE_BYTES);
     if (Math.floor(opened.mtimeMs) !== item.ifModified || opened.ino !== info.ino) {
       conflicts.push(item.path);
@@ -231,7 +254,8 @@ async function makeFolder(base: string, parts: string[]): Promise<boolean> {
 
 /**
  * Saves the planned files: their old files are kept and the save recorded first (store.begin), then each file is put in
- * place, the one there checked right before. When one fails, the ones saved are put back and the error goes on.
+ * place, the one there checked right before. When one fails, the ones Tavora put in place are put back and the error
+ * goes on; when even that fails, the save stays `writing` and is put back at the next start.
  */
 export async function writeSave(store: FolderSaveStore, base: string, folder: string, title: string | null, plans: readonly PlannedSave[]): Promise<string> {
   const planned = plans.flatMap((plan) => plan.make.map((parts) => parts.join("/")));
@@ -246,26 +270,29 @@ export async function writeSave(store: FolderSaveStore, base: string, folder: st
   }));
   const id = await store.begin({ title, folder, base, files, created }, plans.map((plan) => plan.old));
   const made: string[] = [];
+  /** The files Tavora put in place so far, by their index: only these are put back after a failure. */
+  const written = new Set<number>();
   try {
     await recheck(plans);
-    for (const plan of plans) {
+    for (const [index, plan] of plans.entries()) {
       for (const parts of plan.make) if (!made.includes(parts.join("/")) && (await makeFolder(base, parts))) made.push(parts.join("/"));
       if (plan.oldInfo) {
         const info = await lstat(plan.full).catch(() => null);
         if (!info || info.mtimeMs !== plan.oldInfo.mtimeMs || info.size !== plan.oldInfo.size || info.ino !== plan.oldInfo.ino) throw new HostError("CONFLICT", "A file changed while it was saved. Nothing was saved.", { paths: [plan.item.path] });
       }
       await putInPlace(plan.full, plan.data, plan.oldInfo !== null, plan.item.path);
+      written.add(index);
     }
   } catch (error) {
     const record: SaveRecord = { id, at: 0, title, folder, base, state: "writing", files, created: made };
-    await rollBack(store, record).catch((failed: unknown) => console.error("[tavora] putting back a save that failed went wrong", failed));
+    await rollBack(store, record, written).catch((failed: unknown) => console.error("[tavora] putting back a save that failed went wrong", failed));
     throw error;
   }
   await store.settle(id, "saved", made);
   return id;
 }
 
-/** What putting one file back found: done, or the file changed since Tavora wrote it (left as it is). */
+/** What putting one file back found: done, or the file changed since Tavora wrote it (left as it is). It throws when it can't. */
 type PutBack = "done" | "changed";
 
 /** Puts one file of a save back as it was: the old one in place, a new one gone. Only while it is exactly what Tavora wrote. */
@@ -273,20 +300,22 @@ async function putBack(store: FolderSaveStore, record: SaveRecord, index: number
   const file = record.files[index]!;
   const parts = insidePath(file.path)!;
   const full = path.join(record.base, ...parts);
-  const info = await lstat(full).catch(() => null);
+  const info = await lstat(full).catch((error: NodeJS.ErrnoException) => (error.code === "ENOENT" || error.code === "ENOTDIR" ? null : Promise.reject(error)));
   if (!info) return file.oldSha256 === null ? "done" : "changed";
   if (info.isSymbolicLink() || !info.isFile() || !(await exactly(record.base, parts))) return "changed";
-  const { bytes } = await readExactly(full, Math.max(file.size, file.oldSize ?? 0) + 1).catch(() => ({ bytes: null }));
-  if (!bytes) return "changed";
+  // A file with another name elsewhere, or one bigger than either version, isn't one Tavora knows.
+  const max = Math.max(file.size, file.oldSize ?? 0);
+  if (info.nlink > 1 || info.size > max) return "changed";
+  // Held by another program: an error, so the save stays as it is and can be undone again.
+  const { bytes } = await readExactly(full, max);
   const now = sha256(bytes);
-  // Still the old file (it wasn't written yet, or was put back): nothing to do.
   if (now === file.oldSha256) return "done";
   if (now !== file.sha256) return "changed";
   if (file.oldSha256 === null) {
     await unlink(full);
     return "done";
   }
-  const { bytes: old } = await readExactly(store.oldFile(record.id, index), file.oldSize! + 1);
+  const { bytes: old } = await readExactly(store.oldFile(record.id, index), file.oldSize!);
   if (sha256(old) !== file.oldSha256) throw new Error("A kept old file is damaged.");
   await putInPlace(full, old, true, file.path);
   return "done";
@@ -300,29 +329,49 @@ async function removeMade(base: string, created: readonly string[]): Promise<voi
   }
 }
 
-/** Puts a save that failed or a crash left `writing` back as it was, and takes it off the list. */
-export async function rollBack(store: FolderSaveStore, record: SaveRecord): Promise<void> {
-  if (!(await lstat(record.base).catch(() => null))?.isDirectory()) return;
+/**
+ * Puts a save that failed (`only`: the files Tavora put in place) or a crash left `writing` (every file, as which were
+ * written isn't known) back as it was, and takes it off the list. When a file can't be put back (another program holds
+ * it), or the folder isn't there, the save stays `writing` with its old files, so the next start tries again.
+ */
+export async function rollBack(store: FolderSaveStore, record: SaveRecord, only?: ReadonlySet<number>): Promise<boolean> {
+  if (!(await lstat(record.base).catch(() => null))?.isDirectory()) return false;
+  let whole = true;
   for (let index = record.files.length - 1; index >= 0; index--) {
-    await putBack(store, record, index).catch((error: unknown) => console.error("[tavora] putting a file back failed", error));
+    if (only && !only.has(index)) continue;
+    try {
+      await putBack(store, record, index);
+    } catch (error) {
+      console.error("[tavora] putting a file back failed", error);
+      whole = false;
+    }
   }
   await removeMade(record.base, record.created);
-  await store.settle(record.id, null);
+  if (whole) await store.settle(record.id, null);
+  return whole;
 }
 
-/** Undoes a save the user chose: answers the files left as they are because they changed since (paths inside the folder). */
-export async function undoSave(store: FolderSaveStore, record: SaveRecord): Promise<string[]> {
-  if (record.state !== "saved") throw new HostError("BAD_REQUEST", "This save can't be undone any more.");
-  if (!(await lstat(record.base).catch(() => null))?.isDirectory()) throw new HostError("BAD_REQUEST", "Can't find the folder of this save.");
+/**
+ * Undoes a save the user chose. `changed`: files left as they are because they changed since (paths inside the folder).
+ * `held`: files another program holds, so they couldn't be put back yet; then the save stays as it is, with its old
+ * files, and can be undone again (what was put back stays put back).
+ */
+export async function undoSave(store: FolderSaveStore, record: SaveRecord): Promise<{ changed: string[]; held: string[] }> {
+  if (record.state !== "saved") throw new LibraryError("error.saveUndone");
+  if (!(await lstat(record.base).catch(() => null))?.isDirectory()) throw new LibraryError("error.saveFolderGone");
   const changed: string[] = [];
+  const held: string[] = [];
   for (let index = record.files.length - 1; index >= 0; index--) {
-    const result = await putBack(store, record, index).catch((error: unknown): PutBack => {
+    const path_ = record.files[index]!.path;
+    try {
+      if ((await putBack(store, record, index)) === "changed") changed.unshift(path_);
+    } catch (error) {
       console.error("[tavora] undoing a file failed", error);
-      return "changed";
-    });
-    if (result === "changed") changed.push(record.files[index]!.path);
+      held.unshift(path_);
+    }
   }
+  if (held.length > 0) return { changed, held };
   await removeMade(record.base, record.created);
   await store.settle(record.id, "undone");
-  return changed.reverse();
+  return { changed, held };
 }

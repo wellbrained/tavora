@@ -423,7 +423,8 @@ export class Host {
     ...(timingLog ? { log: timingLog } : {}),
   });
   /** Every open question to the user: link, navigation, game switch, connector, leaderboard, waiting panel dialog and module menu (pending-questions.ts). */
-  private readonly questions = new PendingQuestions({ installedOwner: (moduleId) => this.modules.get(moduleId)?.owner });
+  // A save waits for the one shown: a second module's save never takes its place under the user's cursor.
+  private readonly questions = new PendingQuestions({ installedOwner: (moduleId) => this.modules.get(moduleId)?.owner, queued: ["folderSave"] });
   /** A module's menus and a panel shown big in its dialog, drawn by the host page over the panels (panel-dialogs.ts). */
   private readonly panelDialogs = new PanelDialogs({
     questions: this.questions,
@@ -4022,7 +4023,6 @@ export class Host {
         },
         ...((name) => (name ? { gameName: name } : {}))(this.withGameName(module)),
         organize: this.organize.view(module),
-        saves: this.folderSaves.view(module),
         usedIn: this.workspacesUsing(module.manifest.id),
         notes: this.notesSeen.view(module),
         update: ((pending) =>
@@ -4100,6 +4100,7 @@ export class Host {
       opening: this.panels.opening,
       ...pending,
       folderSaved: this.folderSaves.notice,
+      folderSaves: this.folderSaves.view(),
       runningGameId: this.running.filter((id) => id !== this.workspaceId && isLive(this.library, id)).at(-1) ?? null,
       workspaceRunning: this.workspaceId !== null && this.running.includes(this.workspaceId),
       unlistedGame: this.unlistedRunning.length ? unlistedToOffer(this.unlistedRunning, liveWorkspaces(this.library), this.running, this.library.gameStart) : null,

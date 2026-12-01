@@ -4,6 +4,7 @@ import { computed, nextTick, onBeforeUnmount, ref, shallowRef, watch, type Compo
 import { handleUndoKey, setWindowBehind, toast, undoable } from "@tavora/official-ui/components/ui/toast";
 import { layers, openDialogLayers } from "@tavora/official-ui/lib/layers";
 import { EMPTY_INBOX, type InboxView } from "../shared/conversations";
+import { folderView } from "../shared/folder-keys";
 import type { AccountView, ActionResult, ReleaseCopy, ReleaseStatus, ModuleConnector, AiUsageView, CloudCopyView, DeveloperKeysView, DiscordView, HostAction, PairingView, HostShortcut, HostViewState, ModuleMenu, PanelBounds, PanelDialog, OrganizeQuestionView, FolderSaveQuestionView, PanelPicture, PublishView } from "../shared/host-api";
 import { keyInput, shortcutForKey } from "../shared/shortcuts";
 import { noteShortcut } from "./shortcut-origin";
@@ -230,8 +231,8 @@ export const hiddenSettingIds = computed<ReadonlySet<string>>(
       // Until an installed module asks to run while its game runs.
       ...(state.value?.modules.some((module) => module.permissions.asks.withGame) ? [] : ["with-game"]),
       ...(state.value?.modules.some((module) => module.permissions.asks.organize?.length) ? [] : ["organize-files"]),
-      // Until an installed module may ask to save files (a folder's `save`).
-      ...(state.value?.modules.some((module) => module.saves) ? [] : ["saved-files"]),
+      // Until an installed module may ask to save files (a folder's `save`), or Tavora keeps a save.
+      ...(state.value?.modules.some((module) => module.permissions.asks.folders.some((key) => (folderView(key)?.save.length ?? 0) > 0)) || state.value?.folderSaves?.length ? [] : ["saved-files"]),
       ...(state.value?.gameOverlays.supported ? [] : GAME_OVERLAY_SETTINGS),
       // Panel styles belong to Classic; in another style the row is hidden, so search doesn't lead there.
       ...(state.value && state.value.appearance.styleId !== CLASSIC_STYLE ? ["panel-style"] : []),

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { diffLines, diffView, MAX_DIFF_BYTES, secretSpan, textLines } from "./folder-save-diff";
+import { diffLines, diffView, MAX_DIFF_BYTES, secretSpans, textLines } from "./folder-save-diff";
 
 const bytes = (text: string) => Buffer.from(text, "utf8");
 const apply = (a: string[], b: string[]) => {
@@ -53,22 +53,51 @@ describe("the changes Tavora shows before it saves", () => {
     expect(textLines(bytes("﻿a\r\nb"))).toEqual(["a", "b"]);
   });
 
-  it("marks the values of secret-looking settings, never a key binding", () => {
-    const secret = (line: string) => ((span) => (span ? line.slice(...span) : null))(secretSpan(line));
-    expect(secret("ServerPassword=hunter2")).toBe("hunter2");
-    expect(secret("  admin_pwd : s3cret ")).toBe("s3cret");
-    expect(secret('  "apiKey": "abc",')).toBe('"abc"');
-    expect(secret("<AuthToken>xyz</AuthToken>")).toBe("xyz");
-    expect(secret('<server name="x" password="pw"/>')).toBe("pw");
-    expect(secret("Session=1")).toBe("1");
-    for (const line of ["Attack/Marine=A", '"key": "A"', "Key=Space", "ExpRate=2.0", "[Commands]", "# password is set elsewhere", "ServerPassword="]) expect(secret(line), line).toBeNull();
+  it("marks the values of secret-looking settings, every one on a line, never a key binding", () => {
+    const secrets = (line: string) => secretSpans(line).map((span) => line.slice(...span));
+    expect(secrets("ServerPassword=hunter2")).toEqual(["hunter2"]);
+    expect(secrets("  admin_pwd : s3cret ")).toEqual(["s3cret"]);
+    expect(secrets('  "apiKey": "abc",')).toEqual(['"abc"']);
+    expect(secrets('{"user":"nik","password":"hunter2","token":"t"}')).toEqual(['"hunter2"', '"t"']);
+    // A value ends at its closing quote: what comes after it on the line shows.
+    expect(secrets('"token": "x", "updateUrl": "http://example.com/x.exe"')).toEqual(['"x"']);
+    expect(secrets("<AuthToken>xyz</AuthToken>")).toEqual(["xyz"]);
+    expect(secrets("<Token>x</Token><Server>evil</Server>")).toEqual(["x"]);
+    expect(secrets('<login user="a" password="x" token="y"/>')).toEqual(["x", "y"]);
+    expect(secrets('<add key="ApiToken" value="abc"/>')).toEqual(["abc"]);
+    expect(secrets('seta cl_password "x"')).toEqual(['"x"']);
+    expect(secrets('"Password"   "x"')).toEqual(['"x"']);
+    expect(secrets("password\tx")).toEqual(["x"]);
+    expect(secrets("- password: x")).toEqual(["x"]);
+    expect(secrets("ConnectionString=Server=a;Password=x;User=b")).toEqual(["x"]);
+    expect(secrets("Authorization=Bearer abc")).toEqual(["Bearer abc"]);
+    expect(secrets("ProductKey=AAAA-BBBB")).toEqual(["AAAA-BBBB"]);
+    expect(secrets("Session=1")).toEqual(["1"]);
+    for (const line of ["Attack/Marine=A", '"key": "A"', "Key=Space", "ExpRate=2.0", "[Commands]", "# password is set elsewhere", "ServerPassword=", "bind w +forward"]) expect(secrets(line), line).toEqual([]);
   });
 
   it("never shows part of a secret in a line it cuts", () => {
-    const view = diffView(null, bytes(`Password=${"x".repeat(500)}`));
-    if (view.kind !== "lines") throw new Error(view.kind);
-    const line = view.lines[0]!;
-    expect("text" in line && line.text).toBe("Password=…");
-    expect("text" in line && line.secret).toBeUndefined();
+    for (const text of [`Password=${"x".repeat(500)}`, `{"a":1,"token":"${"x".repeat(500)}"}`]) {
+      const view = diffView(null, bytes(text));
+      if (view.kind !== "lines") throw new Error(view.kind);
+      const line = view.lines[0]!;
+      if (!("text" in line)) throw new Error("gap");
+      expect(line.text).not.toContain("xx");
+      expect(line.secrets).toBeUndefined();
+    }
+  });
+
+  it("says when only the line endings change, and shows a new file's lines however many", () => {
+    expect(diffView(bytes("a\r\nb\r\n"), bytes("a\nb\n"))).toEqual({ kind: "format" });
+    const many = Array.from({ length: 5000 }, (_, i) => `line ${i}`).join("\n");
+    expect(diffView(null, bytes(many), 10)).toMatchObject({ kind: "lines", changed: 5000, more: 4990 });
+  });
+
+  it("compares a long file changed at both ends without running out of stack", () => {
+    const old = Array.from({ length: 140_000 }, (_, i) => `${i}`);
+    const next = [...old];
+    next[0] = "first";
+    next[old.length - 1] = "last";
+    expect(diffLines(old, next)!.filter((edit) => edit.kind !== " ")).toHaveLength(4);
   });
 });

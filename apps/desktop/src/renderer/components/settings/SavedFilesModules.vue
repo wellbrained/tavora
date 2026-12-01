@@ -10,15 +10,22 @@ import { state, undoFolderSave } from "../../host";
 import { language, t } from "../../i18n";
 import ModuleIcon from "../ModuleIcon.vue";
 
-/** Every save of every module, newest first. */
+/** Every save Tavora keeps, of every module, installed or not (then named by its id), newest first. */
 const rows = computed(() =>
-  (state.value?.modules ?? [])
-    .flatMap((module) => (module.saves ?? []).map((save) => ({ module, save })))
+  (state.value?.folderSaves ?? [])
+    .flatMap((group) => {
+      const name = state.value?.modules.find((module) => module.id === group.moduleId && module.owner === group.owner)?.name ?? group.moduleId;
+      return group.saves.map((save) => ({ module: { id: group.moduleId, owner: group.owner, name }, save }));
+    })
     .sort((a, b) => b.save.at - a.save.at),
 );
 
 const when = (at: number) => new Intl.DateTimeFormat(language.value, { dateStyle: "medium", timeStyle: "short" }).format(at);
-const counts = (replaced: number, created: number) => [replaced ? t("folderSave.replacedCount", { count: replaced }) : "", created ? t("folderSave.createdCount", { count: created }) : ""].filter(Boolean).join(", ");
+function counts(replaced: number, created: number): string {
+  const old = t("folderSave.replacedCount", { count: replaced });
+  const made = t("folderSave.createdCount", { count: created });
+  return replaced && created ? t("folderSave.both", { replaced: old, created: made }) : replaced ? old : made;
+}
 </script>
 
 <template>
@@ -31,7 +38,7 @@ const counts = (replaced: number, created: number) => [replaced ? t("folderSave.
             <span class="module-tile size-8" aria-hidden="true"><ModuleIcon :module-id="module.id" size="size-4" /></span>
           </template>
           <span class="wrap-anywhere">{{ save.title ?? t("folderSave.untitled") }}</span>
-          <template #description>{{ [module.name, when(save.at), counts(save.replaced, save.created)].filter(Boolean).join(" · ") }}</template>
+          <template #description>{{ t("folderSave.entry", { module: module.name, when: when(save.at), files: counts(save.replaced, save.created) }) }}</template>
           <template #trailing>
             <span v-if="save.state === 'undone'" class="text-muted-foreground text-sm" data-testid="saved-files-undone">{{ t("folderSave.undone") }}</span>
             <Button

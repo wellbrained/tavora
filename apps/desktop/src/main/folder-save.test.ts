@@ -58,6 +58,7 @@ describe("the list a module sends", () => {
     expect(() => readSaveItems([{ path: "X.ini", size: 1, text: true, ifModified: null }, { path: "x.INI", size: 1, text: true, ifModified: null }])).toThrow("listed twice");
     expect(() => readSaveItems([{ path: "a.ini", size: 1, text: true, ifModified: null }, { path: "a.ini/b.ini", size: 1, text: true, ifModified: null }])).toThrow("as a folder");
     expect(() => readSaveItems([{ path: "a.ini", size: 51 * 1024 * 1024, text: false, ifModified: null }])).toThrow("50 MB");
+    for (const name of ["CONFIG~1.INI", "a\u202Eini.txt", "a\u200Bb.ini", `${"a".repeat(201)}.ini`]) expect(() => readSaveItems([{ path: name, size: 1, text: true, ifModified: null }]), name).toThrow("hidden marks");
   });
 });
 
@@ -75,11 +76,11 @@ describe("saving files into a folder", () => {
     const [saved] = await store.list();
     expect(saved).toMatchObject({ id, state: "saved", title: "Save hotkey profile", files: [{ label: "EU · Nik", oldSize: 14 }, { oldSize: null }] });
 
-    expect(await undoSave(store, saved!)).toEqual([]);
+    expect(await undoSave(store, saved!)).toEqual({ changed: [], held: [] });
     expect(await readFile(at(`${ACCOUNT}/Hotkeys/Nik.SC2Hotkeys`), "utf8")).toBe("Stop/Marine=S\n");
     await expect(stat(at("Nik.SC2Hotkeys"))).rejects.toThrow();
     expect((await store.list())[0]).toMatchObject({ id, state: "undone" });
-    await failsWith(undoSave(store, (await store.list())[0]!), "BAD_REQUEST");
+    await expect(undoSave(store, (await store.list())[0]!)).rejects.toThrow("can't be undone");
   });
 
   it("makes the folders a pattern names, never one for *, and Undo takes them away again", async () => {
@@ -90,7 +91,7 @@ describe("saving files into a folder", () => {
     const store = new FolderSaveStore(userData, "local", "local.hotkeys");
     await writeSave(store, base, ENTRY.path, null, plans);
     expect(await readFile(at(`${ACCOUNT}/Hotkeys/Nik.SC2Hotkeys`), "utf8")).toBe("x");
-    expect(await undoSave(store, (await store.list())[0]!)).toEqual([]);
+    expect(await undoSave(store, (await store.list())[0]!)).toEqual({ changed: [], held: [] });
     expect(await readdir(at(ACCOUNT))).toEqual([]);
   });
 
@@ -99,6 +100,27 @@ describe("saving files into a folder", () => {
     await put("B.SC2Hotkeys", "there");
     const error = await failsWith(plan([item(`${ACCOUNT}/Hotkeys/A.SC2Hotkeys`, "new", read - 1000), item("B.SC2Hotkeys", "new", null), item("C.SC2Hotkeys", "new", 5)]), "CONFLICT");
     expect(error.extra.paths).toEqual([`${ACCOUNT}/Hotkeys/A.SC2Hotkeys`, "B.SC2Hotkeys", "C.SC2Hotkeys"]);
+  });
+
+  it("never deletes a file it didn't write when a save fails before it wrote anything", async () => {
+    const plans = await plan([item("Same.SC2Hotkeys", "same", null)]);
+    // The user copies the very same file into place while asked: the save fails, and their copy stays.
+    await writeFile(at("Same.SC2Hotkeys"), "same");
+    const store = new FolderSaveStore(userData, "local", "local.hotkeys");
+    await failsWith(writeSave(store, base, ENTRY.path, null, plans), "CONFLICT");
+    expect(await readFile(at("Same.SC2Hotkeys"), "utf8")).toBe("same");
+  });
+
+  it("keeps a save and its old files while a file it has to put back is held", async () => {
+    const read = await put("A.SC2Hotkeys", "old A");
+    const store = new FolderSaveStore(userData, "local", "local.hotkeys");
+    await writeSave(store, base, ENTRY.path, null, await plan([item("A.SC2Hotkeys", "new A", read)]));
+    const [saved] = await store.list();
+    // What Tavora kept of the old file can't be read right now (as when another program holds a file).
+    await rm(store.oldFile(saved!.id, 0));
+    expect(await undoSave(store, saved!)).toEqual({ changed: [], held: ["A.SC2Hotkeys"] });
+    expect((await store.list())[0]).toMatchObject({ id: saved!.id, state: "saved" });
+    expect(await readFile(at("A.SC2Hotkeys"), "utf8")).toBe("new A");
   });
 
   it("checks again right before it writes, and puts back what it wrote when one fails", async () => {
@@ -119,7 +141,7 @@ describe("saving files into a folder", () => {
     const store = new FolderSaveStore(userData, "local", "local.hotkeys");
     await writeSave(store, base, ENTRY.path, null, await plan([item("A.SC2Hotkeys", "new A", read), item("B.SC2Hotkeys", "new B", null)]));
     await writeFile(at("A.SC2Hotkeys"), "the game saved its own");
-    expect(await undoSave(store, (await store.list())[0]!)).toEqual(["A.SC2Hotkeys"]);
+    expect(await undoSave(store, (await store.list())[0]!)).toEqual({ changed: ["A.SC2Hotkeys"], held: [] });
     expect(await readFile(at("A.SC2Hotkeys"), "utf8")).toBe("the game saved its own");
     await expect(stat(at("B.SC2Hotkeys"))).rejects.toThrow();
   });
@@ -136,6 +158,22 @@ describe("saving files into a folder", () => {
 });
 
 describe("what Tavora keeps of saves", () => {
+  it("drops the oldest saves once the old files of the newer ones fill what is kept", async () => {
+    let now = 1_000_000;
+    const store = new FolderSaveStore(userData, "local", "local.hotkeys", () => now);
+    const record = (oldSize: number) => ({ title: null, folder: ENTRY.path, base, files: [{ path: "a.SC2Hotkeys", label: null, size: 1, sha256: "a".repeat(64), oldSize, oldSha256: "b".repeat(64) }], created: [] });
+    const ids: string[] = [];
+    // Oldest first: a small one, one too big to fit after the newer ones, then the newer ones.
+    for (const size of [10, 600 * 1024 * 1024, 300 * 1024 * 1024, 300 * 1024 * 1024]) {
+      now += 1000;
+      const id = await store.begin(record(size), [Buffer.from("o")]);
+      await store.settle(id, "saved");
+      ids.push(id);
+    }
+    await store.prune();
+    expect((await store.list()).map((save) => save.id)).toEqual([ids[3], ids[2]]);
+  });
+
   it("keeps the newest saves only, and drops their old files with them", async () => {
     let now = 1_000_000;
     const store = new FolderSaveStore(userData, "local", "local.hotkeys", () => now);
@@ -186,12 +224,20 @@ describe("saving for a module, with Tavora's question", () => {
     const answer = await send(upload, "Stop=D\nPassword=hunter3\n");
     expect(await answer.json()).toEqual({ saved: [{ path: "Nik.SC2Hotkeys", replaced: true }] });
     expect(await readFile(at("Nik.SC2Hotkeys"), "utf8")).toBe("Stop=D\nPassword=hunter3\n");
-    const question = asked[1] as { title: string; files: { diff: { kind: string; lines: { text?: string; secret?: number[] }[] } }[] };
+    const question = asked[1] as { title: string; files: { diff: { kind: string; lines: { text?: string; secrets?: number[][] }[] } }[] };
     expect(question.title).toBe("Save profile");
-    expect(question.files[0]!.diff.lines.filter((line) => line.secret).map((line) => line.text)).toEqual(["Password=hunter2", "Password=hunter3"]);
+    expect(question.files[0]!.diff.lines.filter((line) => line.secrets).map((line) => line.text)).toEqual(["Password=hunter2", "Password=hunter3"]);
     expect(service.notice).toMatchObject({ seq: 1, moduleId: "local.hotkeys", files: 1, folder: "Documents/StarCraft II" });
     // An upload is good once.
     expect((await send(upload, "Stop=D\nPassword=hunter3\n")).status).toBe(400);
+  });
+
+  it("refuses a text file that isn't UTF-8 text, so the dialog can always show it", async () => {
+    const { module, service } = setUp(true);
+    const { upload } = await service.of(module, { panel: "p1" }, "poe2").start("Documents/StarCraft II", [{ path: "New.SC2Hotkeys", size: 2, text: true, ifModified: null }], undefined);
+    const answer = await serveFolderSave(new Request(`tavora-module://local.hotkeys/_folders/save/${upload}`, { method: "POST", body: new Uint8Array([0xff, 0x41]) }), upload, who);
+    expect(answer.status).toBe(400);
+    expect(((await answer.json()) as { error: { code: string } }).error.code).toBe("INVALID_PARAMS");
   });
 
   it("saves nothing after a no", async () => {

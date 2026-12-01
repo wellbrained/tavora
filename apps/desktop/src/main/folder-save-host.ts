@@ -13,12 +13,12 @@ import { readdir } from "node:fs/promises";
 import path from "node:path";
 import { folderKey, isModuleId, isOwnerId, type FolderAccess } from "@tavora/module-schema";
 import type { FolderSaved } from "@tavora/sdk/protocol";
-import type { FolderSaveEntryView, FolderSavedNotice, FolderSaveQuestionView } from "../shared/host-api";
+import type { FolderSaveEntryView, FolderSavedNotice, FolderSaveQuestionView, FolderSavesView } from "../shared/host-api";
 import { readBody } from "./clipboard-http";
 import { HostError } from "./errors";
 import { grantedFolder } from "./folder-access";
 import { diffView, MAX_DIFF_LINES, MAX_SAVE_DIFF_LINES } from "./folder-save-diff";
-import { checkSaveAllowed, planSave, readSaveItems, readSaveTitle, rollBack, undoSave, writeSave, type SaveItem } from "./folder-save-files";
+import { checkSaveAllowed, checkTexts, planSave, readSaveItems, readSaveTitle, rollBack, undoSave, writeSave, type SaveItem } from "./folder-save-files";
 import { FOLDER_SAVES_DIR, FolderSaveStore, type SaveRecord } from "./folder-save-store";
 import type { GrantStore } from "./grants";
 import { LibraryError } from "./library";
@@ -29,8 +29,8 @@ import type { InstalledModule } from "./registry";
 /** What Tavora's dialog shows (the host adds the question's id and the module). */
 export type FolderSaveQuestion = Omit<FolderSaveQuestionView, "id" | "moduleId">;
 
-/** How long an upload id waits for its bytes. */
-export const UPLOAD_MS = 2 * 60_000;
+/** How long an upload id waits for its bytes: the SDK sends them right after the click, from this PC to itself. */
+export const UPLOAD_MS = 30_000;
 
 /** A save waiting for its bytes: whose it is, how many bytes of each file, and what to do with them. */
 interface Upload {
@@ -118,8 +118,10 @@ function diffRoom(count: number): number {
 
 export class FolderSaveService {
   private readonly stores = new Map<string, FolderSaveStore>();
-  private readonly views = new Map<string, FolderSaveEntryView[]>();
-  private readonly reading = new Set<string>();
+  /** What Settings shows, by owner and id, for every module with saves kept, installed or not. */
+  private readonly views = new Map<string, FolderSavesView>();
+  /** Reads running, by owner and id: true when another change came meanwhile, so it reads once more. */
+  private readonly reading = new Map<string, boolean>();
   private seq = 0;
   /** The save just done, for the message with Undo. */
   notice: FolderSavedNotice | null = null;
@@ -177,6 +179,7 @@ export class FolderSaveService {
     const entry = now();
     const base = await this.options.find(module, entry);
     if (!base) throw new HostError("BAD_REQUEST", "Can't find this folder. Show Tavora where it is.");
+    checkTexts(items, parts);
     const plans = await planSave(base, entry, items, parts);
     const room = diffRoom(plans.length);
     const question: FolderSaveQuestion = {
@@ -221,20 +224,23 @@ export class FolderSaveService {
   /** A module's panels start again as another owner's: a question its old pages asked ends as no, and waiting saves go. */
   ownerChanged(moduleId: string): void {
     for (const [id, upload] of uploads) if (upload.moduleId === moduleId) uploads.delete(id);
-    if (this.options.questions.peek("folderSave")?.payload.moduleId === moduleId && this.options.questions.cancelKind("folderSave") > 0) this.options.changed();
+    if (this.options.questions.cancelWhere("folderSave", (payload) => payload.moduleId === moduleId) > 0) this.options.changed();
   }
 
   /**
    * Undoes a save (from its message or Settings): answers the files left as they are because they changed since. Works
-   * whatever the module may do now: it only puts back what Tavora wrote.
+   * whatever the module may do now, also once it is removed: it only puts back what Tavora wrote. A file another program
+   * holds fails it in words, and the save can be undone again.
    */
   async undo({ owner, id: moduleId }: ShownSaves, saveId: string): Promise<string[]> {
-    if (!isOwnerId(owner) || !isModuleId(moduleId)) throw new LibraryError("error.moduleMissing");
+    if (!isOwnerId(owner) || !isModuleId(moduleId)) throw new LibraryError("error.saveUndone");
     const store = this.store(owner, moduleId);
     const record = await store.get(saveId);
-    if (!record) throw new HostError("BAD_REQUEST", "This save can't be undone any more.");
+    if (!record || record.state !== "saved") throw new LibraryError("error.saveUndone");
     try {
-      return await inTurn(record.base, () => undoSave(store, record));
+      const { changed, held } = await inTurn(record.base, () => undoSave(store, record));
+      if (held.length > 0) throw new LibraryError("error.saveHeld", { names: held.map((file) => file.split("/").at(-1)).join(", ") });
+      return changed;
     } finally {
       this.changed(owner, moduleId);
     }
@@ -252,52 +258,58 @@ export class FolderSaveService {
         if (!isModuleId(moduleId)) continue;
         try {
           const store = this.store(owner, moduleId);
-          for (const record of (await store.list()).filter((save: SaveRecord) => save.state === "writing")) await inTurn(record.base, () => rollBack(store, record));
+          for (const { id, base } of (await store.list()).filter((save: SaveRecord) => save.state === "writing")) {
+            // Read again in its turn: a save settled meanwhile is left as it is.
+            await inTurn(base, async () => {
+              const now = await store.get(id);
+              if (now?.state === "writing") await rollBack(store, now);
+            });
+          }
           await store.prune();
         } catch (error) {
           console.error("[tavora] settling saved files failed", error);
         }
+        this.read(owner, moduleId);
       }
     }
   }
 
-  /** What Settings shows for a module that may save files, newest first, or null until it was read. */
-  view(module: InstalledModule): FolderSaveEntryView[] | null {
-    if (!(module.manifest.permissions.folders ?? []).some((entry) => entry.save?.length)) return null;
-    const key = scopeKey(module.owner, module.manifest.id);
-    const view = this.views.get(key);
-    if (!view) this.read(module.owner, module.manifest.id);
-    return view ?? null;
+  /**
+   * What Settings > Connections > Saved files lists: every module's saves kept on this PC, newest first, installed or
+   * not (read at start by recover, and again after each change), so a save can be undone while its old files are kept.
+   */
+  view(): FolderSavesView[] {
+    return [...this.views.values()].filter((group) => group.saves.length > 0);
   }
 
   private read(owner: string, id: string): void {
     const key = scopeKey(owner, id);
-    if (this.reading.has(key)) return;
-    this.reading.add(key);
+    if (this.reading.has(key)) {
+      this.reading.set(key, true);
+      return;
+    }
+    this.reading.set(key, false);
     this.store(owner, id)
       .list()
       .then((saves) => {
-        this.views.set(
-          key,
-          saves
-            .filter((save) => save.state !== "writing")
-            .map((save) => ({
-              id: save.id,
-              at: save.at,
-              title: save.title,
-              folder: save.folder,
-              replaced: save.files.filter((file) => file.oldSha256 !== null).length,
-              created: save.files.filter((file) => file.oldSha256 === null).length,
-              state: save.state === "undone" ? "undone" : "saved",
-            })),
-        );
+        const shown = saves
+          .filter((save) => save.state !== "writing")
+          .map((save): FolderSaveEntryView => ({
+            id: save.id,
+            at: save.at,
+            title: save.title,
+            folder: save.folder,
+            replaced: save.files.filter((file) => file.oldSha256 !== null).length,
+            created: save.files.filter((file) => file.oldSha256 === null).length,
+            state: save.state === "undone" ? "undone" : "saved",
+          }));
+        this.views.set(key, { owner, moduleId: id, saves: shown });
       })
-      .catch((error: unknown) => {
-        console.error("[tavora] the saved files couldn't be read", error);
-        this.views.set(key, []);
-      })
+      .catch((error: unknown) => console.error("[tavora] the saved files couldn't be read", error))
       .finally(() => {
+        const again = this.reading.get(key) === true;
         this.reading.delete(key);
+        if (again) this.read(owner, id);
         this.options.changed();
       });
   }

@@ -84,10 +84,11 @@ async function writeFlushed(file: string, bytes: Uint8Array): Promise<void> {
 export class FolderSaveStore {
   private readonly file: SavedFile;
   readonly dir: string;
-  /** Changes wait for each other, so each is saved whole, on top of the one before. */
+  /**
+   * Every change, the old files a save keeps and the sweep of old files no save names wait for each other, so a sweep
+   * never takes the files of a save that is just beginning.
+   */
   private chain: Promise<unknown> = Promise.resolve();
-  /** Saves whose old files are being kept now, before they are on the list: prune() leaves their folders. */
-  private beginning = 0;
 
   constructor(
     userData: string,
@@ -116,77 +117,87 @@ export class FolderSaveStore {
     return (await this.list()).find((save) => save.id === id) ?? null;
   }
 
-  /** Changes the list and saves it; only then it counts. */
-  private change<T>(apply: (saves: SaveRecord[]) => T): Promise<T> {
-    const run = this.chain.then(async () => {
-      const saves = await this.list();
-      const result = apply(saves);
-      await this.file.write({ saves });
-      return result;
-    });
+  /** Runs `task` after every change asked for before it. */
+  private inTurn<T>(task: () => Promise<T>): Promise<T> {
+    const run = this.chain.then(task);
     this.chain = run.catch(() => undefined);
     return run;
+  }
+
+  /** Changes the list and saves it; only then it counts. In turn. */
+  private async changeNow<T>(apply: (saves: SaveRecord[]) => T): Promise<T> {
+    const saves = await this.list();
+    const result = apply(saves);
+    await this.file.write({ saves });
+    return result;
   }
 
   /**
    * Keeps the old files of a save (null for a file that is new), flushed to the disk, then records it as `writing`.
    * Answers its id. Only after this may the first of the user's files change.
    */
-  async begin(save: Omit<SaveRecord, "id" | "at" | "state">, olds: readonly (Uint8Array | null)[]): Promise<string> {
-    const id = randomBytes(8).toString("hex");
-    this.beginning++;
-    try {
-      await mkdir(path.join(this.dir, id), { recursive: true });
-      for (const [index, old] of olds.entries()) if (old) await writeFlushed(this.oldFile(id, index), old);
-      await this.change((saves) => void saves.unshift({ ...save, id, at: this.now(), state: "writing" }));
-    } catch (error) {
-      await rm(path.join(this.dir, id), { recursive: true, force: true }).catch(() => undefined);
-      throw error;
-    } finally {
-      this.beginning--;
-    }
-    return id;
-  }
-
-  /** What a save made: `saved`, or `undone` (its old files go). Null: it was put back whole, so it goes from the list. */
-  async settle(id: string, state: "saved" | "undone" | null, created?: string[]): Promise<void> {
-    await this.change((saves) => {
-      const index = saves.findIndex((save) => save.id === id);
-      if (index === -1) return;
-      if (state === null) saves.splice(index, 1);
-      else saves[index] = { ...saves[index]!, state, ...(created ? { created } : {}) };
+  begin(save: Omit<SaveRecord, "id" | "at" | "state">, olds: readonly (Uint8Array | null)[]): Promise<string> {
+    return this.inTurn(async () => {
+      const id = randomBytes(8).toString("hex");
+      try {
+        await mkdir(path.join(this.dir, id), { recursive: true });
+        for (const [index, old] of olds.entries()) if (old) await writeFlushed(this.oldFile(id, index), old);
+        await this.changeNow((saves) => void saves.unshift({ ...save, id, at: this.now(), state: "writing" }));
+      } catch (error) {
+        await rm(path.join(this.dir, id), { recursive: true, force: true }).catch(() => undefined);
+        throw error;
+      }
+      return id;
     });
-    if (state !== "saved") await rm(path.join(this.dir, id), { recursive: true, force: true }).catch(() => undefined);
   }
 
   /**
-   * Drops what isn't kept any more (KEEP_SAVES, KEEP_MS, KEEP_BYTES), never a save still `writing`, and the folders of old
-   * files no kept save names. Answers whether anything went.
+   * What a save made: `saved`, or `undone` (its old files go). Null: it was put back whole, so it goes from the list.
    */
-  async prune(): Promise<boolean> {
-    const dropped = await this.change((saves) => {
-      const now = this.now();
-      let bytes = 0;
-      let kept = 0;
-      const keep = saves.filter((save) => {
-        if (save.state === "writing") return true;
-        const old = save.state === "saved" ? save.files.reduce((sum, file) => sum + (file.oldSize ?? 0), 0) : 0;
-        const stays = kept < KEEP_SAVES && now - save.at < KEEP_MS && bytes + old <= KEEP_BYTES;
-        if (stays) {
-          kept++;
-          bytes += old;
-        }
-        return stays;
+  settle(id: string, state: "saved" | "undone" | null, created?: string[]): Promise<void> {
+    return this.inTurn(async () => {
+      await this.changeNow((saves) => {
+        const index = saves.findIndex((save) => save.id === id);
+        if (index === -1) return;
+        if (state === null) saves.splice(index, 1);
+        else saves[index] = { ...saves[index]!, state, ...(created ? { created } : {}) };
       });
-      const gone = saves.length - keep.length;
-      saves.splice(0, saves.length, ...keep);
-      return gone;
+      if (state !== "saved") await rm(path.join(this.dir, id), { recursive: true, force: true }).catch(() => undefined);
     });
-    if (this.beginning > 0) return dropped > 0;
-    const named = new Set((await this.list()).filter((save) => save.state !== "undone").map((save) => save.id));
-    for (const entry of await readdir(this.dir, { withFileTypes: true }).catch(() => [])) {
-      if (entry.isDirectory() && SAVE_ID.test(entry.name) && !named.has(entry.name)) await rm(path.join(this.dir, entry.name), { recursive: true, force: true }).catch(() => undefined);
-    }
-    return dropped > 0;
+  }
+
+  /**
+   * Drops what isn't kept any more: past the newest KEEP_SAVES, older than KEEP_MS, or once the old files of the newer
+   * ones reach KEEP_BYTES (that save and every older one), and a save left `writing` older than KEEP_MS. Then the
+   * folders of old files no kept save names. Answers whether anything went.
+   */
+  prune(): Promise<boolean> {
+    return this.inTurn(async () => {
+      const dropped = await this.changeNow((saves) => {
+        const now = this.now();
+        let bytes = 0;
+        let kept = 0;
+        let full = false;
+        const keep = saves.filter((save) => {
+          if (save.state === "writing") return now - save.at < KEEP_MS;
+          const old = save.state === "saved" ? save.files.reduce((sum, file) => sum + (file.oldSize ?? 0), 0) : 0;
+          full ||= bytes + old > KEEP_BYTES;
+          const stays = !full && kept < KEEP_SAVES && now - save.at < KEEP_MS;
+          if (stays) {
+            kept++;
+            bytes += old;
+          }
+          return stays;
+        });
+        const gone = saves.length - keep.length;
+        saves.splice(0, saves.length, ...keep);
+        return gone;
+      });
+      const named = new Set((await this.list()).filter((save) => save.state !== "undone").map((save) => save.id));
+      for (const entry of await readdir(this.dir, { withFileTypes: true }).catch(() => [])) {
+        if (entry.isDirectory() && SAVE_ID.test(entry.name) && !named.has(entry.name)) await rm(path.join(this.dir, entry.name), { recursive: true, force: true }).catch(() => undefined);
+      }
+      return dropped > 0;
+    });
   }
 }

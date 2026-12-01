@@ -107,43 +107,72 @@ export function diffLines(a: readonly string[], b: readonly string[], maxEdits =
   middle.reverse();
   const edits: Edit[] = [];
   for (let i = 0; i < start; i++) edits.push({ kind: " ", old: i, new: i });
-  edits.push(...middle);
+  for (const edit of middle) edits.push(edit);
   for (let i = 0; i < a.length - endA; i++) edits.push({ kind: " ", old: endA + i, new: endB + i });
   return edits;
 }
 
-/** A setting's name and where its value starts and ends in a line: `key=value`, `key: value`, `"key": value`, `<key>value</key>`, `key="value"`. */
-const SETTING_LINES: readonly RegExp[] = [
-  /^(\s*"([^"\\]{1,80})"\s*:\s*)(.*?)(\s*,?\s*)$/,
-  /^(\s*<([A-Za-z_][\w.-]{0,79})(?:\s[^>]*)?>)(.*?)(<\/\2>\s*)$/,
-  /^(\s*([A-Za-z_][\w .-]{0,79}?)\s*[=:]\s*)(.*?)(\s*)$/,
-];
-const ATTRIBUTE = /([A-Za-z_][\w.-]{0,79})\s*=\s*"([^"]*)"/g;
+// Where secret values are in a line: a setting's name and its value, in the forms settings files use. A value may end
+// where the text given ends, so a line cut short never shows the start of one. Every pattern is linear in the line.
+/** `key=value` or `key: value` as the whole line (INI, CFG, properties, YAML, also after `- `): the value to the line's end. */
+const SETTING_LINE = /^(\s*(?:-\s+)?([A-Za-z_][\w .-]{0,79}?)\s*[=:]\s*)(.*?)\s*$/;
+/** `key value` with spaces or a tab between, a name in quotes or not, after `set` or `seta` (Source and id Tech cfg, Valve KeyValues). */
+const SPACED_LINE = /^(\s*(?:seta?\s+)?"?([A-Za-z_][\w.-]{0,79})"?[ \t]+)("(?:[^"\\]|\\.)*(?:"|$)|[^\s"].*?)\s*$/;
+/** `key=value` or `key: value` anywhere in a line, ending at `;`, `&`, `,`, a space or a quote (connection strings, query strings). */
+const PAIR = /(?:^|[;&,?\s[])([A-Za-z_][\w.-]{0,79})\s*[=:]\s*([^;&,\s"'<>]+)/g;
+/** `"key": value` anywhere in a line (JSON, also minified): a string to its closing quote, or a bare value. */
+const JSON_PAIR = /"([^"\\\n]{1,80})"\s*:\s*("(?:[^"\\]|\\.)*(?:"|$)|[^,}\]\s]+)/g;
+/** `<key>value` anywhere in a line: the value to the next tag. */
+const XML_ELEMENT = /<([A-Za-z_][\w.-]{0,79})(?:\s[^<>]*)?>([^<]*)/g;
+/** `key="value"` attributes anywhere in a line. */
+const ATTRIBUTE = /([A-Za-z_][\w.-]{0,79})\s*=\s*"([^"]*)(?:"|$)/g;
+/** `key="ApiToken" value="…"` (and `name=`): a setting named by one attribute, its value in the next. */
+const KEY_VALUE = /\b(?:key|name)\s*=\s*"([^"]{1,80})"\s+value\s*=\s*"([^"]*)(?:"|$)/gi;
 
-/** Where a secret value is in a line (from, to), to show as •••• until Show, or null when the line holds none. */
-export function secretSpan(line: string): [number, number] | null {
-  for (const pattern of SETTING_LINES) {
-    const match = pattern.exec(line);
-    if (!match) continue;
-    if (!isSecretKeyName(match[2]!)) break;
-    const from = match[1]!.length;
-    const to = from + match[3]!.length;
-    return to > from ? [from, to] : null;
+/** Where the secret values are in a line (from, to), sorted, each to show as •••• until Show. None when it holds none. */
+export function secretSpans(line: string): [number, number][] {
+  const spans: [number, number][] = [];
+  const add = (start: number, end: number) => {
+    if (end > start && !spans.some(([a, b]) => start < b && end > a)) spans.push([start, end]);
+  };
+  // The whole-line forms first: their value runs to the line's end, so nothing after a secret shows past it.
+  if (!/^\s*[<{[]/.test(line)) {
+    for (const pattern of [SETTING_LINE, SPACED_LINE]) {
+      const match = pattern.exec(line);
+      if (match && isSecretKeyName(match[2]!)) add(match[1]!.length, match[1]!.length + match[3]!.length);
+    }
+  }
+  for (const match of line.matchAll(JSON_PAIR)) {
+    if (isSecretKeyName(match[1]!)) add(match.index! + match[0].length - match[2]!.length, match.index! + match[0].length);
+  }
+  for (const match of line.matchAll(XML_ELEMENT)) {
+    if (isSecretKeyName(match[1]!)) add(match.index! + match[0].length - match[2]!.length, match.index! + match[0].length);
+  }
+  for (const match of line.matchAll(KEY_VALUE)) {
+    if (!isSecretKeyName(match[1]!)) continue;
+    const start = match.index! + match[0].lastIndexOf(match[2]!);
+    add(start, start + match[2]!.length);
   }
   for (const match of line.matchAll(ATTRIBUTE)) {
-    if (!isSecretKeyName(match[1]!) || match[2]!.length === 0) continue;
-    const from = match.index! + match[0].length - match[2]!.length - 1;
-    return [from, from + match[2]!.length];
+    if (!isSecretKeyName(match[1]!)) continue;
+    const start = match.index! + match[0].length - match[2]!.length - (match[0].endsWith('"') ? 1 : 0);
+    add(start, start + match[2]!.length);
   }
-  return null;
+  for (const match of line.matchAll(PAIR)) {
+    if (isSecretKeyName(match[1]!)) add(match.index! + match[0].length - match[2]!.length, match.index! + match[0].length);
+  }
+  return spans.sort((a, b) => a[0] - b[0]);
 }
 
 function lineView(kind: SaveDiffLine["kind"], text: string, old: number | null, next: number | null): SaveDiffLine {
-  const span = secretSpan(text);
-  // A long line is cut, but never inside a secret: it is cut before it, so nothing of it shows.
-  const cut = span && span[0] < MAX_LINE_CHARS && span[1] > MAX_LINE_CHARS ? span[0] : MAX_LINE_CHARS;
-  const shown = text.length > cut ? `${text.slice(0, cut)}…` : text;
-  return { kind, old, new: next, text: shown, ...(span && span[1] <= cut ? { secret: span } : {}) };
+  // Only as much as can show is looked at, so a long line costs little. A secret that reaches the cut moves the cut to
+  // its start, so nothing of it shows.
+  const spans = secretSpans(text.slice(0, MAX_LINE_CHARS + 1));
+  let cut = text.length > MAX_LINE_CHARS ? MAX_LINE_CHARS : text.length;
+  if (cut < text.length) for (const [start, end] of spans) if (end >= cut) cut = Math.min(cut, start);
+  const kept = spans.filter(([, end]) => end <= cut);
+  const shown = cut < text.length ? `${text.slice(0, cut)}…` : text;
+  return { kind, old, new: next, text: shown, ...(kept.length ? { secrets: kept } : {}) };
 }
 
 /**
@@ -156,9 +185,11 @@ export function diffView(before: Uint8Array | null, after: Uint8Array, room = MA
   const old = before === null ? [] : textLines(before);
   if (next === null || old === null) return { kind: Math.max(after.byteLength, before?.byteLength ?? 0) > MAX_DIFF_BYTES ? "too-big" : "binary" };
   if (before !== null && Buffer.compare(Buffer.from(before), Buffer.from(after)) === 0) return { kind: "same" };
-  const edits = diffLines(old, next);
+  const edits = before === null ? next.map((_, index) => ({ kind: "+" as const, old: -1, new: index })) : diffLines(old, next);
   if (!edits) return { kind: "many" };
   const changed = edits.filter((edit) => edit.kind !== " ").length;
+  // The bytes differ but no line does: only the line endings, a BOM or the encoding change.
+  if (changed === 0 && before !== null) return { kind: "format" };
   // The lines worth showing: each change and CONTEXT on each side.
   const show = new Uint8Array(edits.length);
   edits.forEach((edit, index) => {

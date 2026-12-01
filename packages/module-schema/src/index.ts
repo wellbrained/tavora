@@ -831,8 +831,8 @@ export const REFUSED_SAVE_TYPES: readonly string[] = [
  * lowercase, without spaces, `_`, `-` or `.`). Never a plain `key`, which every key binding has. The copy built into
  * Tavora; the signed rules from the catalog may add words later.
  */
-export const SECRET_KEY_WORDS: readonly string[] = ["password", "passwd", "passphrase", "secret", "token", "credential", "cookie", "session", "apikey", "privatekey", "licensekey", "accesskey", "secretkey", "authkey", "serialkey", "cdkey"];
-export const SECRET_KEY_ENDINGS: readonly string[] = ["pwd", "pass", "auth", "pin"];
+export const SECRET_KEY_WORDS: readonly string[] = ["password", "passwd", "passphrase", "secret", "token", "credential", "cookie", "session", "auth", "apikey", "privatekey", "licensekey", "accesskey", "secretkey", "serialkey", "productkey", "encryptionkey", "masterkey", "signingkey", "cdkey"];
+export const SECRET_KEY_ENDINGS: readonly string[] = ["pwd", "pass", "pin"];
 
 /** Whether a setting's name marks its value as secret (SECRET_KEY_WORDS, SECRET_KEY_ENDINGS). */
 export function isSecretKeyName(name: string): boolean {

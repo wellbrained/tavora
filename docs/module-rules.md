@@ -365,7 +365,7 @@ The UI Playground (Tavora features > Settings) shows one page, several pages and
   `.other` for counts. A `checkCatalogs(en, de)` test covers every catalog (a module without the kit: `expect(catalogProblems(en, de)).toEqual([])` from `@tavora/sdk/testing`). Stored data stays in one language; only
   the display is translated.
 - **Saving**: through the SDK store (`openDocument` in `@tavora/sdk/store`, `useDocument`, `useItemSession` in the
-  kit). No own conflict handling. Files: `files.saveJson` / `files.openJson`; pictures: `pictures.save`; stored files:
+  kit). No own conflict handling. Files: `files.saveJson` / `files.openJson` (back into an allowed folder: `folders.save`, see Saving files); pictures: `pictures.save`; stored files:
   the module file store.
 - **Act first, confirm later**: a change that waits for a request (the network, not a local save) shows at once, saves
   in the background and is put back with a short message if saving fails: `useOptimistic` / `useOptimisticKeyed` from

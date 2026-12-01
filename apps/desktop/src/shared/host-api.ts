@@ -904,8 +904,6 @@ export interface HostViewState {
     gameName?: string;
     /** For a module that asks to organize files: what Settings shows; null until it was read. */
     organize: OrganizeView | null;
-    /** For a module that may ask to save files (a folder's `save`): its saves Settings lists, newest first; null until read. */
-    saves?: FolderSaveEntryView[] | null;
     /** Workspaces (ids in the library) with a panel of this module, for the dialogs that remove them. */
     usedIn: string[];
     /** The newest version the module's patch notes cover (null without any), and whether some are new to the user. */
@@ -1020,6 +1018,8 @@ export interface HostViewState {
   pendingFolderSave: FolderSaveQuestionView | null;
   /** A save Tavora just did for a module, for its message with Undo; `seq` tells one from the next. Null before the first. */
   folderSaved: FolderSavedNotice | null;
+  /** The saves Tavora keeps the old files of, by module (installed or not), for Settings > Connections > Saved files. */
+  folderSaves: FolderSavesView[];
   pendingLeaderboard: { id: number; instanceId: string; moduleId: string; kind: "consent"; name: string } | { id: number; instanceId: string; moduleId: string; kind: "sign-in" } | null;
 }
 
@@ -1102,22 +1102,22 @@ export type OrganizeQuestionView = { id: number; moduleId: string; type: string 
 
 /**
  * One line of a file's changes in Tavora's save dialog: kept (` `), taken out (`-`) or added (`+`), with its number
- * in the old and the new file. `secret`: where a secret value is in `text` (from, to), shown as •••• until Show.
+ * in the old and the new file. `secrets`: where secret values are in `text` (from, to), each shown as •••• until Show.
  */
 export interface SaveDiffLine {
   kind: " " | "-" | "+";
   old: number | null;
   new: number | null;
   text: string;
-  secret?: [number, number];
+  secrets?: [number, number][];
 }
 
 /**
  * What changes in one file: its changed lines with a few around them (`gap`: unchanged lines left out; `more`: changed
  * lines past what is shown), or only that it isn't text (`binary`), is too big to compare (`too-big`), changed a lot
- * (`many`) or stays as it is (`same`).
+ * (`many`), stays as it is (`same`) or only changes its line endings or encoding (`format`).
  */
-export type SaveDiffView = { kind: "lines"; changed: number; more: number; lines: (SaveDiffLine | { gap: number })[] } | { kind: "binary" | "too-big" | "many" | "same" };
+export type SaveDiffView = { kind: "lines"; changed: number; more: number; lines: (SaveDiffLine | { gap: number })[] } | { kind: "binary" | "too-big" | "many" | "same" | "format" };
 
 /** One file in Tavora's save dialog: its path inside the folder, the module's label, whether it replaces a file, its sizes, and its changes. */
 export interface FolderSaveFileView {
@@ -1147,6 +1147,13 @@ export interface FolderSaveEntryView {
   replaced: number;
   created: number;
   state: "saved" | "undone";
+}
+
+/** One module's saves Settings lists, newest first. */
+export interface FolderSavesView {
+  owner: string;
+  moduleId: string;
+  saves: FolderSaveEntryView[];
 }
 
 /** A save just done, for the message after it. */

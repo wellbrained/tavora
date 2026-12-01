@@ -46,7 +46,7 @@ const folderModules = computed(() => modules.value.filter((module) => module.per
 
 const organizing = computed(() => modules.value.filter((module) => (module.permissions.granted.organize?.length ?? 0) > 0).length);
 /** Saves that can still be undone, of every module. */
-const undoable = computed(() => modules.value.reduce((sum, module) => sum + (module.saves ?? []).filter((save) => save.state === "saved").length, 0));
+const undoable = computed(() => (state.value?.folderSaves ?? []).reduce((sum, group) => sum + group.saves.filter((save) => save.state === "saved").length, 0));
 
 const DISCORD_STATUS = {
   off: "discord.status.off",

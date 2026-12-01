@@ -49,7 +49,7 @@ Every Save as image, in the app and in every module (game modules too), saves th
 
 ## Save and open files
 
-Every save of a file, in the app and in every module (game modules too), saves through `files.saveJson`: Tavora's save dialog with the name filled in, opening where the user last saved or opened a file of that module (at first `Documents\Tavora`). Opening a file uses `files.openJson`, starting in that same folder. Never save a file to a fixed folder without asking. Closing the dialog shows no message.
+Every save of a file, in the app and in every module (game modules too), saves through `files.saveJson`: Tavora's save dialog with the name filled in, opening where the user last saved or opened a file of that module (at first `Documents\Tavora`). Opening a file uses `files.openJson`, starting in that same folder. Never save a file to a fixed folder without asking. Closing the dialog shows no message. The one exception is a file a module writes back into its own allowed folder (a game's settings or profiles): that goes through `folders.save`, which asks the user every time (module rules, "Saving files").
 
 ## Game modules (locked decision)
 

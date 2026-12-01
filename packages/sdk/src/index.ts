@@ -219,7 +219,7 @@ export { AUDIO_TYPES, BLOB_ID, BLOB_TYPES, DEFAULT_THEME_FONT, OVERLAY_FONT_PATH
 const MENU_TIMEOUT_MS = 60 * 60_000;
 
 /** Version of this SDK package, sent to the host during the handshake. */
-export const SDK_VERSION = "0.4.20";
+export const SDK_VERSION = "0.4.21";
 
 /**
  * The oldest Tavora that has everything this SDK version offers, worked out from the table of calls
@@ -600,7 +600,7 @@ export interface TavoraSDK {
      * keeps the files it replaces, so the user can undo the save in Tavora. Resolves with each file saved, or null when
      * the user said no. Nothing is saved unless every file can be: a file that changed since the module read it (its
      * `ifModified` isn't the `modifiedAt` folders.list gives now), or a new one (`ifModified: null`) that is there by
-     * now, fails the whole save with CONFLICT (`details.paths`); list again and ask again. A folder in a pattern's `*`
+     * now, fails the whole save with CONFLICT (`error.paths`); list again and ask again. A folder in a pattern's `*`
      * must be there already; other folders Tavora makes. At most MAX_SAVE_FILES files, each up to 50 MB, 200 MB in all.
      * `text` is saved as UTF-8, exactly as given. `label` (up to 60 characters) and `options.title` (up to 80) are
      * shown next to the files, as the module's words. Call it from a click or key press. Needs Tavora 1.0.13 or newer:
