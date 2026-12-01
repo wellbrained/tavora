@@ -28,6 +28,7 @@ overrides:
   mermaid>katex: 0.18.11
   app-builder-lib>minimatch: 11.0.3
   "@electron/universal>minimatch": 11.0.3
+  cross-spawn@>=7.0.0 <7.1.0: 7.1.2
 
 auditConfig:
   ignoreGhsas:
