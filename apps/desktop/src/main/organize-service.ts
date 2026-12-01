@@ -144,6 +144,24 @@ export class OrganizeService {
     if (automatic.length > 0) this.changed(owner, id);
   }
 
+  /**
+   * Modules or grants changed: Automatic goes off for every key a module may not use now (a version that stopped asking
+   * for it, its folder taken back), so a later yes never brings it back without Tavora's question.
+   */
+  async settle(): Promise<void> {
+    const grants = this.options.grants();
+    for (const module of this.options.modules().values()) {
+      const store = this.store(module.owner, module.manifest.id);
+      let off = false;
+      for (const key of await store.automatic().catch(() => [])) {
+        if (grants.organizeSince(module, key) !== null) continue;
+        await store.setAutomatic(key, false);
+        off = true;
+      }
+      if (off) this.changed(module.owner, module.manifest.id);
+    }
+  }
+
   /** The module's data was deleted: what is in memory is gone too. */
   forget(owner: string, id: string): void {
     // The same store stays, as open panels hold it: two for one file would write over each other.

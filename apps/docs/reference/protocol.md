@@ -233,7 +233,7 @@ A result is `{ path, to }`, where the file went inside the folder (a taken name 
 
 | `skipped` | Meaning |
 | --- | --- |
-| `missing` | The file isn't there, or isn't exactly the file named (a link or a short name). |
+| `missing` | The file isn't there, or Tavora can't tell it apart from another (a link, a short name, a second name, a drive without file ids). |
 | `in-use` | Another program uses it. Try again later. |
 | `not-finished` | It changed less than 10 seconds ago. Try again later. |
 | `not-allowed` | Not a file, type or place Tavora organizes, or the user took the grant back. |

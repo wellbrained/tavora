@@ -103,7 +103,9 @@ function sanitizeGrant(value: unknown): Grant | null {
     folders: [...new Set(folders.filter((key): key is string => parseFolderKey(key) !== null))],
     ...organizePart(organizeKeys(organize)),
     ...organizeOffPart(organizeKeys(organizeOff)),
-    ...organizeAtPart(organizeTimes(organizeAt)),
+    // A key granted before its time was kept counts from the grant's time, fixed now, so a later grant of something
+    // else (which moves grantedAt) doesn't turn its automatic off.
+    ...organizeAtPart({ ...Object.fromEntries(organizeKeys(organize).map((key) => [key, grantedAt])), ...organizeTimes(organizeAt) }),
     // Anything but true or false is as if never answered.
     ...(typeof withGame === "boolean" ? { withGame } : {}),
     ...(withGame === true && Array.isArray(withGameFor) ? { withGameFor: [...new Set(withGameFor.filter((game): game is string => typeof game === "string"))] } : {}),

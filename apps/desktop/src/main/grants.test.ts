@@ -133,12 +133,13 @@ describe("GrantStore", () => {
     it("counts a key granted before the time was kept from when the module was last granted something", () => {
       const saved = { owners: { [KEY]: { "community.someone.tracker": { version: "1.0.0", grantedAt: NOW.toISOString(), network: [], connectors: [], folders: [READ], organize: [ORGANIZE], organizeAt: { [READ]: NOW.toISOString(), [ORGANIZE]: "soon" } } } } };
       const grant = sanitizeGrants(saved).get(KEY)?.get("community.someone.tracker");
-      expect(grant?.organizeAt).toBeUndefined();
+      // A folder's key and a time that can't be read are dropped; the key gets the grant's time, fixed from now on.
+      expect(grant?.organizeAt).toEqual({ [ORGANIZE]: NOW.toISOString() });
     });
 
     it("ignores saved keys that are none, also a folder's", () => {
       const saved = { owners: { [KEY]: { "community.someone.tracker": { version: "1.0.0", grantedAt: NOW.toISOString(), network: [], connectors: [], folders: [], organize: [READ, "Documents/Game|exe", 1, ORGANIZE, ORGANIZE], organizeOff: "all" } } } };
-      expect(sanitizeGrants(saved).get(KEY)?.get("community.someone.tracker")).toEqual({ version: "1.0.0", grantedAt: NOW.toISOString(), network: [], connectors: [], folders: [], organize: [ORGANIZE] });
+      expect(sanitizeGrants(saved).get(KEY)?.get("community.someone.tracker")).toEqual({ version: "1.0.0", grantedAt: NOW.toISOString(), network: [], connectors: [], folders: [], organize: [ORGANIZE], organizeAt: { [ORGANIZE]: NOW.toISOString() } });
     });
   });
 

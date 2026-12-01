@@ -132,6 +132,8 @@ export class OrganizeStore {
   private loaded: Promise<State> | undefined;
   /** Changes wait for each other, so each is saved whole, on top of the one before. */
   private chain: Promise<unknown> = Promise.resolve();
+  /** Raised by forget(), so a change that started before it writes nothing. */
+  private generation = 0;
 
   constructor(
     userData: string,
@@ -146,6 +148,7 @@ export class OrganizeStore {
 
   /** The module's data was deleted: what is in memory goes too, and the next call reads the file again (none). */
   forget(): void {
+    this.generation++;
     this.loaded = undefined;
   }
 
@@ -196,12 +199,15 @@ export class OrganizeStore {
   /** Changes a copy and saves it; only then it counts, so what isn't saved never happened. */
   private change<T>(apply: (state: State) => T): Promise<T> {
     const run = this.chain.then(async () => {
+      const generation = this.generation;
       const state = await this.state();
       const next: State = { automatic: new Map(state.automatic), handled: [...state.handled], batches: state.batches.map((batch) => ({ ...batch, files: [...batch.files] })) };
       const result = apply(next);
       next.batches = next.batches.filter((batch) => batch.at + UNDO_MS > this.now());
+      // The data was deleted meanwhile: nothing of it comes back.
+      if (generation !== this.generation) throw new Error("The module's data was deleted.");
       await this.file.write(writeState(next));
-      this.loaded = Promise.resolve(next);
+      if (generation === this.generation) this.loaded = Promise.resolve(next);
       return result;
     });
     this.chain = run.catch(() => undefined);

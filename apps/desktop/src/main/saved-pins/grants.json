@@ -19,10 +19,13 @@
       ],
       "organize": [
         "Documents/StarCraft II|sc2replay"
-      ]
+      ],
+      "organizeAt": {
+        "Documents/StarCraft II|sc2replay": "2026-11-03T12:00:00.000Z"
+      }
     },
     "files": {
-      "grants.json": "{\n  \"version\": 2,\n  \"owners\": {\n    \"0123456789abcdef0123456789abcdef\": {\n      \"community.someone.tracker\": {\n        \"version\": \"1.2.0\",\n        \"grantedAt\": \"2026-11-03T12:00:00.000Z\",\n        \"network\": [\n          \"api.example.com\"\n        ],\n        \"connectors\": [],\n        \"folders\": [\n          \"Documents/StarCraft II|sc2replay|lnk\"\n        ],\n        \"organize\": [\n          \"Documents/StarCraft II|sc2replay\"\n        ]\n      },\n      \"community.someone.replays\": {\n        \"version\": \"1.0.0\",\n        \"grantedAt\": \"2026-12-01T12:00:00.000Z\",\n        \"network\": [],\n        \"connectors\": [],\n        \"folders\": [\n          \"Documents/StarCraft II|sc2replay|\"\n        ],\n        \"organizeOff\": [\n          \"Documents/StarCraft II|sc2replay\"\n        ]\n      },\n      \"community.someone.timer\": {\n        \"version\": \"2.0.0\",\n        \"grantedAt\": \"2026-11-23T10:00:00.000Z\",\n        \"network\": [\n          \"api.timer.example\"\n        ],\n        \"connectors\": [],\n        \"folders\": []\n      }\n    }\n  }\n}\n"
+      "grants.json": "{\n  \"version\": 2,\n  \"owners\": {\n    \"0123456789abcdef0123456789abcdef\": {\n      \"community.someone.tracker\": {\n        \"version\": \"1.2.0\",\n        \"grantedAt\": \"2026-11-03T12:00:00.000Z\",\n        \"network\": [\n          \"api.example.com\"\n        ],\n        \"connectors\": [],\n        \"folders\": [\n          \"Documents/StarCraft II|sc2replay|lnk\"\n        ],\n        \"organize\": [\n          \"Documents/StarCraft II|sc2replay\"\n        ],\n        \"organizeAt\": {\n          \"Documents/StarCraft II|sc2replay\": \"2026-11-03T12:00:00.000Z\"\n        }\n      },\n      \"community.someone.replays\": {\n        \"version\": \"1.0.0\",\n        \"grantedAt\": \"2026-12-01T12:00:00.000Z\",\n        \"network\": [],\n        \"connectors\": [],\n        \"folders\": [\n          \"Documents/StarCraft II|sc2replay|\"\n        ],\n        \"organizeOff\": [\n          \"Documents/StarCraft II|sc2replay\"\n        ]\n      },\n      \"community.someone.timer\": {\n        \"version\": \"2.0.0\",\n        \"grantedAt\": \"2026-11-23T10:00:00.000Z\",\n        \"network\": [\n          \"api.timer.example\"\n        ],\n        \"connectors\": [],\n        \"folders\": []\n      }\n    }\n  }\n}\n"
     },
     "told": 0
   },
@@ -39,10 +42,13 @@
       ],
       "organize": [
         "Documents/StarCraft II|sc2replay"
-      ]
+      ],
+      "organizeAt": {
+        "Documents/StarCraft II|sc2replay": "2026-11-03T12:00:00.000Z"
+      }
     },
     "files": {
-      "grants.json": "{\n  \"version\": 2,\n  \"owners\": {\n    \"0123456789abcdef0123456789abcdef\": {\n      \"community.someone.tracker\": {\n        \"version\": \"1.2.0\",\n        \"grantedAt\": \"2026-11-03T12:00:00.000Z\",\n        \"network\": [\n          \"api.example.com\"\n        ],\n        \"connectors\": [],\n        \"folders\": [\n          \"Documents/StarCraft II|sc2replay|lnk\"\n        ],\n        \"organize\": [\n          \"Documents/StarCraft II|sc2replay\"\n        ]\n      },\n      \"community.someone.replays\": {\n        \"version\": \"1.0.0\",\n        \"grantedAt\": \"2026-12-01T12:00:00.000Z\",\n        \"network\": [],\n        \"connectors\": [],\n        \"folders\": [\n          \"Documents/StarCraft II|sc2replay|\"\n        ],\n        \"organizeOff\": [\n          \"Documents/StarCraft II|sc2replay\"\n        ]\n      },\n      \"community.someone.timer\": {\n        \"version\": \"2.0.0\",\n        \"grantedAt\": \"2026-11-23T10:00:00.000Z\",\n        \"network\": [\n          \"api.timer.example\"\n        ],\n        \"connectors\": [],\n        \"folders\": []\n      }\n    }\n  }\n}\n",
+      "grants.json": "{\n  \"version\": 2,\n  \"owners\": {\n    \"0123456789abcdef0123456789abcdef\": {\n      \"community.someone.tracker\": {\n        \"version\": \"1.2.0\",\n        \"grantedAt\": \"2026-11-03T12:00:00.000Z\",\n        \"network\": [\n          \"api.example.com\"\n        ],\n        \"connectors\": [],\n        \"folders\": [\n          \"Documents/StarCraft II|sc2replay|lnk\"\n        ],\n        \"organize\": [\n          \"Documents/StarCraft II|sc2replay\"\n        ],\n        \"organizeAt\": {\n          \"Documents/StarCraft II|sc2replay\": \"2026-11-03T12:00:00.000Z\"\n        }\n      },\n      \"community.someone.replays\": {\n        \"version\": \"1.0.0\",\n        \"grantedAt\": \"2026-12-01T12:00:00.000Z\",\n        \"network\": [],\n        \"connectors\": [],\n        \"folders\": [\n          \"Documents/StarCraft II|sc2replay|\"\n        ],\n        \"organizeOff\": [\n          \"Documents/StarCraft II|sc2replay\"\n        ]\n      },\n      \"community.someone.timer\": {\n        \"version\": \"2.0.0\",\n        \"grantedAt\": \"2026-11-23T10:00:00.000Z\",\n        \"network\": [\n          \"api.timer.example\"\n        ],\n        \"connectors\": [],\n        \"folders\": []\n      }\n    }\n  }\n}\n",
       "grants.json.from-version-3": "{\n  \"version\": 3,\n  \"owners\": {\n    \"0123456789abcdef0123456789abcdef\": {\n      \"community.someone.tracker\": {\n        \"version\": \"1.2.0\",\n        \"grantedAt\": \"2026-11-03T12:00:00.000Z\",\n        \"network\": [\n          \"api.example.com\"\n        ],\n        \"connectors\": [],\n        \"folders\": [\n          \"Documents/StarCraft II|sc2replay|lnk\"\n        ],\n        \"organize\": [\n          \"Documents/StarCraft II|sc2replay\"\n        ]\n      },\n      \"community.someone.replays\": {\n        \"version\": \"1.0.0\",\n        \"grantedAt\": \"2026-12-01T12:00:00.000Z\",\n        \"network\": [],\n        \"connectors\": [],\n        \"folders\": [\n          \"Documents/StarCraft II|sc2replay|\"\n        ],\n        \"organizeOff\": [\n          \"Documents/StarCraft II|sc2replay\"\n        ]\n      }\n    }\n  },\n  \"somethingNew\": {\n    \"kept\": true\n  }\n}\n"
     },
     "told": 0

@@ -4098,6 +4098,10 @@ export class Host {
     // So do the panels running with their game: one of that type added to (or closed in) its workspace takes over.
     this.syncWithGame();
     this.syncConnection();
+    // A module that may no longer organize a folder (a version that stopped asking, its folder taken back) loses its
+    // Automatic now, so a later yes never brings it back without Tavora's question.
+    // Optional: the state may be pushed while Tavora is still being set up.
+    void this.organize?.settle().catch((error: unknown) => console.error("[tavora] turning off organizing automatically failed", error));
     if (!this.window.isDestroyed()) this.window.webContents.send("host:state", this.viewState());
     if (this.canvas) {
       this.canvas.sendHostState(this.viewState());

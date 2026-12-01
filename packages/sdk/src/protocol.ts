@@ -963,7 +963,7 @@ export const MAX_ORGANIZE_FILES = 2_000;
  */
 export interface OrganizeFile { path: string; name: string; folders: string[] }
 /**
- * Why a file wasn't organized. `missing`: not there, or not exactly the file named. `in-use`: another program uses it,
+ * Why a file wasn't organized. `missing`: not there, not exactly the file named, or one Tavora can't tell apart from another (a link, a second name, a drive without file ids). `in-use`: another program uses it,
  * so try again later. `not-finished`: it changed less than 10 seconds ago, so try again. `not-allowed`: not a file, a
  * type or a place Tavora organizes, or the user took the grant back. `bad-name`: the new name or a folder can't be
  * used. `name-taken`: so is every number Tavora puts behind it. `unchanged`: it is there already. `not-new`

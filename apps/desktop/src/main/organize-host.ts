@@ -119,10 +119,8 @@ export class OrganizeHost {
     if (since === null) return false;
     const granted = this.options.grantedSince(key);
     if (granted !== null && since >= granted) return true;
-    if (granted !== null) {
-      await this.options.store.setAutomatic(key, false);
-      this.options.changed();
-    }
+    await this.options.store.setAutomatic(key, false);
+    this.options.changed();
     return false;
   }
 

@@ -181,13 +181,13 @@ export async function moveFile(
     if (!(await isRealFolder(base, folder)) || !allowed()) return "not-allowed";
     await beforeRename();
     const result = await renameNew(found.real, path.join(base, ...to)).catch(async (error: unknown) => {
-      if (await isFileAt(base, to, plan.id)) return "done" as const;
+      if (await isFileSpelledAt(base, to, plan.id)) return "done" as const;
       throw error;
     });
-    // Whatever Windows answered, the file is where it was asked to go: it moved.
-    if (result !== "done" && (await isFileAt(base, to, plan.id))) return { to };
+    // Whatever Windows answered, the file is where it was asked to go, spelled so: it moved.
+    if (result !== "done" && (await isFileSpelledAt(base, to, plan.id))) return { to };
     // Something else has the name (also a folder, which Windows answers as access denied): the next number.
-    if (result === "taken" || (result === "held" && (await isTaken(base, to)))) {
+    if (result === "taken" || (result === "denied" && (await isTaken(base, to)))) {
       number++;
       continue;
     }
@@ -196,7 +196,7 @@ export async function moveFile(
       await new Promise((resolve) => setTimeout(resolve, HELD_WAIT_MS));
       continue;
     }
-    if (result !== "done") return result === "held" ? "in-use" : result === "missing" ? "missing" : "not-allowed";
+    if (result !== "done") return result === "held" || result === "denied" ? "in-use" : result === "missing" ? "missing" : "not-allowed";
     if (await isFileAt(base, to, plan.id)) return { to };
     // A folder was swapped in between, so the file went somewhere else: back to where it was, unless that is taken.
     await renameNew(path.join(base, ...to), found.real).catch(() => undefined);
@@ -212,13 +212,13 @@ export async function moveBack(base: string, moved: { from: string[]; to: string
   // Its old folder was there when it was organized; one the user removed or replaced since isn't made again.
   if (!(await isRealFolder(base, folder)) || !(await isFileAt(base, moved.to, moved.id))) return "moved";
   const result = await renameNew(path.join(base, ...moved.to), path.join(base, ...moved.from)).catch(async (error: unknown) => {
-    if (await isFileAt(base, moved.from, moved.id)) return "done" as const;
+    if (await isFileSpelledAt(base, moved.from, moved.id)) return "done" as const;
     throw error;
   });
-  // Whatever Windows answered, the file is back: it moved.
-  if (result !== "done" && (await isFileAt(base, moved.from, moved.id))) return "done";
+  // Whatever Windows answered, the file is back, spelled so: it moved.
+  if (result !== "done" && (await isFileSpelledAt(base, moved.from, moved.id))) return "done";
   if (result === "taken") return "taken";
-  if (result !== "done") return result === "held" ? "in-use" : "moved";
+  if (result !== "done") return result === "held" || result === "denied" ? "in-use" : "moved";
   if (await isFileAt(base, moved.from, moved.id)) return "done";
   await renameNew(path.join(base, ...moved.from), path.join(base, ...moved.to)).catch(() => undefined);
   return "moved";
@@ -229,6 +229,15 @@ export async function isFileAt(base: string, parts: string[], id: FileId): Promi
   const real = await exactly(base, parts);
   const info = real ? await lstat(real, { bigint: true }).catch(() => null) : null;
   return !!info && info.isFile() && info.nlink === 1n && isFileId(info) && sameFileId(info, id);
+}
+
+/**
+ * isFileAt, and written exactly so: a rename that only changes the case finds the file at its new path with the old
+ * spelling too, which mustn't count as moved.
+ */
+async function isFileSpelledAt(base: string, parts: string[], id: FileId): Promise<boolean> {
+  const real = await exactly(base, parts);
+  return !!real && path.relative(base, real).split(path.sep).join("/") === parts.join("/") && (await isFileAt(base, parts, id));
 }
 
 /** Whether something has this name inside `base`, whatever it is. */
