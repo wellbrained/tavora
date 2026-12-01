@@ -28,6 +28,21 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    version: "1.0.13",
+    date: "2026-12-01",
+    title: "Modules can save files after you say yes",
+    notes: [
+      "A module can ask to save files into a folder you allowed, such as hotkey profiles or a game's settings.",
+      "Tavora shows every file first, new or replaced, with what changes in it. Nothing is saved until you say yes.",
+      "Passwords and keys in those files stay hidden until you press Show.",
+      "Changed your mind? Undo puts the old files back, right after the save or later in Settings > Connections > Saved files.",
+    ],
+    prs: [
+      { number: 1101, title: "Modules can save files after you say yes (folders.save)" },
+    ],
+    tags: ["calculator", "catalog", "clock-counter", "modules", "notes", "pdf-viewer", "privacy", "publishing", "sdk", "service", "settings", "system-monitor", "todos", "ui-kit", "website", "whiteboard", "workspace"],
+  },
+  {
     version: "1.0.12",
     date: "2026-12-01",
     title: "Keep your replays in order",
