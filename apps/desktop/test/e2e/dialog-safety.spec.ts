@@ -237,6 +237,65 @@ test("a consent asked for while a link question is shown goes first, and the lin
   }
 });
 
+/** Tavora's question before it saves files for a module (main/folder-save-host.ts). */
+const FOLDER_SAVE = {
+  id: 9,
+  moduleId: VANILLA,
+  title: "Save hotkey profile Nik",
+  folder: "Documents/StarCraft II",
+  files: [
+    {
+      path: "Accounts/2-S2-1-4417781/Hotkeys/Nik.SC2Hotkeys",
+      label: "EU · Nik",
+      replaced: true,
+      sizeBefore: 1400,
+      sizeAfter: 1400,
+      diff: {
+        kind: "lines" as const,
+        changed: 3,
+        more: 0,
+        lines: [
+          { gap: 12 },
+          { kind: " " as const, old: 13, new: 13, text: "Attack/Marine=A" },
+          { kind: "-" as const, old: 14, new: null, text: "Stop/Marine=S" },
+          { kind: "+" as const, old: null, new: 14, text: "Stop/Marine=D" },
+          { kind: " " as const, old: 15, new: 15, text: "BattlenetPassword=hunter2", secret: [18, 25] as [number, number] },
+        ],
+      },
+    },
+    { path: "Nik.SC2Hotkeys", label: null, replaced: false, sizeBefore: null, sizeAfter: 1400, diff: { kind: "binary" as const } },
+  ],
+};
+
+test("a question to save files lists every file with its changes, hides secrets until Show, and saves nothing on Cancel", async () => {
+  const { app, page } = await withPanel();
+  try {
+    await holdState(app, page, { pendingFolderSave: FOLDER_SAVE });
+    const dialog = page.getByTestId("folder-save-dialog");
+    await expect(dialog).toBeVisible();
+    await expect(page.getByTestId("folder-save-title")).toContainText("Save hotkey profile Nik");
+    await expect(page.getByTestId("folder-save-file")).toHaveCount(2);
+    await expect(page.getByTestId("folder-save-file").first()).toContainText("EU · Nik");
+    await expect(page.getByTestId("folder-save-changes")).toContainText("Stop/Marine=D");
+    // The secret shows only after Show, and only in Tavora's dialog.
+    await expect(page.getByTestId("folder-save-changes")).not.toContainText("hunter2");
+    await expect(page.getByTestId("folder-save-hidden")).toBeVisible();
+    if (process.env.TAVORA_SHOT_DIR) await dialog.screenshot({ path: path.join(process.env.TAVORA_SHOT_DIR, "folder-save-dialog.png") });
+    await page.getByTestId("folder-save-show").click();
+    await expect(page.getByTestId("folder-save-secret")).toHaveText("hunter2");
+    // A file whose changes Tavora can't show says so, with its size.
+    await page.getByTestId("folder-save-file").nth(1).click();
+    await expect(page.getByTestId("folder-save-no-lines")).toBeVisible();
+    await expect.poll(() => viewsOnScreen(app)).toBe(0);
+    await page.getByTestId("folder-save-cancel").click();
+    await expect(dialog).toHaveCount(0);
+    await release(app, page, "pendingFolderSave");
+    await expect.poll(() => viewsOnScreen(app)).toBeGreaterThan(0);
+  } finally {
+    await app.close();
+  }
+});
+
 /** Tavora's question before it organizes a replay for a module (main/organize-host.ts). */
 const ORGANIZE = {
   id: 7,
