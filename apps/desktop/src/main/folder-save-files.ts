@@ -36,8 +36,8 @@ export interface PlannedSave {
   make: string[][];
 }
 
-const win = process.platform === "win32";
-const fold = (text: string) => (win ? text.toLowerCase() : text);
+/** A path as Windows compares it (A to Z in any case), on every system, so a list is refused the same way everywhere. */
+const fold = (text: string) => text.replace(/[A-Z]+/g, (letters) => letters.toLowerCase());
 /** Plain words for Tavora's dialog: no control or invisible characters, trimmed, at most `max` characters. */
 export function plainText(value: unknown, max: number): string | null {
   if (typeof value !== "string") return null;
