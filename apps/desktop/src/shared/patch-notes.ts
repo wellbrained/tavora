@@ -28,6 +28,20 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    version: "1.0.4",
+    date: "2026-12-01",
+    title: "Ask for a module",
+    notes: [
+      "Missing a module? The module library now asks you at the end of the list and when a search finds nothing: tell us on Discord or by email.",
+      "A game with no modules yet shows a box under the tiles, where you can ask for one or open Discord.",
+      "Settings > Updates & About has a new Ideas and wishes group with Tavora's Discord and email.",
+    ],
+    prs: [
+      { number: 1086, title: "Ask for a module: in the module library, on an empty game page and in Settings" },
+    ],
+    tags: ["catalog", "modules", "privacy", "settings", "website", "workspace"],
+  },
+  {
     version: "1.0.3",
     date: "2026-12-01",
     title: "Find your game saves faster",
