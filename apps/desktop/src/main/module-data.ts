@@ -307,7 +307,7 @@ export async function deleteModuleDataOf(userData: string, owner: string, module
     const ownerDir = await ownFolder(root, owner);
     return ownerDir ? ownFolder(ownerDir, moduleId) : null;
   };
-  for (const root of [...ownRoots(userData), path.join(userData, "folder-access")]) {
+  for (const root of [...ownRoots(userData), path.join(userData, "folder-access"), path.join(userData, "organize")]) {
     const dir = await moduleFolder(root);
     if (dir) await rm(dir, { recursive: true, force: true });
   }

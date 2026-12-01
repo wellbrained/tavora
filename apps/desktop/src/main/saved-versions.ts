@@ -59,6 +59,8 @@ export const STORE_VERSIONS = {
   document: 1,
   /** folder-access/<owner>/<module>/folders.json: the version sits next to the folders, which are never called "version". */
   chosenFolders: 1,
+  /** organize/<owner>/<module>/organize.json: what Tavora organized for a module, to undo it. */
+  organize: 1,
   /**
    * read-only-files/<owner>/<module>/<game>/sources.json: the version is on each entry, as Tavora 0.24 refuses a file
    * with anything but entries in it.

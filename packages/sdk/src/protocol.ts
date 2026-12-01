@@ -756,7 +756,7 @@ export interface DocumentChange {
  * the `discord` connector; `overlay`: the `stream-overlay` connector; `systemInfo`: the `system-info` connector; `media`: the `media` connector; `leaderboards`: the `leaderboards` connector; `folders`: a folder in `permissions.folders`); calling a gated method without it fails
  * with PERMISSION_DENIED. The others cannot be granted yet.
  */
-export type Capability = "network" | "aiUsage" | "discord" | "overlay" | "systemInfo" | "media" | "leaderboards" | "folders" | "files" | "clipboard" | "sharedData";
+export type Capability = "network" | "aiUsage" | "discord" | "overlay" | "systemInfo" | "media" | "leaderboards" | "folders" | "organize" | "files" | "clipboard" | "sharedData";
 
 /**
  * Where the user stands with this module's leaderboards (leaderboards.status). `online`: Tavora's service answered;

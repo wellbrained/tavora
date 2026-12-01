@@ -29,8 +29,8 @@ async function planned(what: OrganizeItem): Promise<PlannedMove> {
   if (typeof result === "string") throw new Error(`skipped: ${result}`);
   return result;
 }
-async function move(what: OrganizeItem, { before = async () => {}, allowed = () => true }: { before?: (to: string[]) => Promise<void>; allowed?: () => boolean } = {}) {
-  return moveFile(base, await planned(what), READ, ORGANIZE, before, allowed);
+async function move(what: OrganizeItem, { before, allowed = () => true }: { before?: (to: string[]) => Promise<void>; allowed?: () => boolean } = {}) {
+  return moveFile(base, await planned(what), READ, ORGANIZE, allowed, before);
 }
 
 beforeEach(async () => {
@@ -152,7 +152,7 @@ describe("moveFile", () => {
     expect(await readFile(at("Win.SC2Replay"), "utf8")).toBe("other program");
   });
 
-  test("tells where it is going before each try", async () => {
+  test("tries one name after the other", async () => {
     await replay("a.SC2Replay");
     await replay("Win.SC2Replay");
     const told: string[] = [];
@@ -207,7 +207,7 @@ describe("moveBack", () => {
   async function moved() {
     await replay("a.SC2Replay", "A");
     const what = await planned(item("a.SC2Replay", "Win", ["Ladder"]));
-    const result = await moveFile(base, what, READ, ORGANIZE, async () => {}, () => true);
+    const result = await moveFile(base, what, READ, ORGANIZE, () => true);
     if (typeof result === "string") throw new Error(result);
     return { from: what.from, to: result.to, id: what.id };
   }

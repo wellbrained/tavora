@@ -1,0 +1,260 @@
+// Organizing files for one module, as Tavora serves it to the module's pages (manifest permissions.organize): the grant
+// and the user's answers, around the moves (organize-files.ts) and what is kept about them (organize-store.ts).
+//
+// - By hand: the user sees every old and new name and folder in Tavora's own dialog, and nothing moves before their yes.
+// - Automatically: only once the user turned it on in Tavora's own question, and only files that are new since then.
+// - Undo: for 7 days, from the module or Settings, also after the grant was taken back.
+// Every call asks the grant again, and so does every file right before it moves.
+import { stat } from "node:fs/promises";
+import { organizeKey, type FolderAccess, type OrganizeAccess } from "@tavora/module-schema";
+import { HostError } from "./errors";
+import { grantedFolder } from "./folder-access";
+import { isFileAt, isOrganizeItem, MAX_NUMBER, moveBack, moveFile, planMove, targetOf, type OrganizeItem, type OrganizeSkip, type PlannedMove } from "./organize-files";
+import { fileIdText, UNDO_MS, type FindMoved, type OrganizeStore } from "./organize-store";
+
+/** Most files in one call. */
+export const MAX_ORGANIZE_ITEMS = 2_000;
+
+/** Where a file went, or why it stayed. `not-new`: automatic only takes new files, each once. Paths are inside the folder. */
+export type OrganizeResult = { path: string; to: string } | { path: string; skipped: OrganizeSkip | "not-new" };
+/** Where an undone file is again, or why it stayed: the user moved it, its old name is taken, or it is in use. */
+export type UndoResult = { path: string; to: string } | { path: string; skipped: "moved" | "name-taken" | "in-use" };
+
+/** What Tavora shows before files move: each one's name and folders now and then, below its home. */
+export interface OrganizeQuestion {
+  type: string;
+  files: { from: string; folder: string[]; name: string }[];
+}
+
+/** A batch that can be undone, without where its folder is on the PC. */
+export interface OrganizeBatchView {
+  id: string;
+  at: number;
+  automatic: boolean;
+  files: number;
+  /** When it can't be undone any more. */
+  until: number;
+}
+
+export interface OrganizeHostOptions {
+  store: OrganizeStore;
+  /** The module's permissions, as installed now. */
+  asks(): { folders?: readonly FolderAccess[]; organize?: readonly OrganizeAccess[] };
+  /** The grant keys the user allowed and the module still asks for (grants.ts), asked on every call and before every file. */
+  allowed(): { folders: readonly string[]; organize?: readonly string[] };
+  /** Where a granted folder really is, or null when it isn't there (findFolder). */
+  find(entry: FolderAccess): Promise<string | null>;
+  /** Whether a folder files were organized in is still that folder, and one Tavora may touch. */
+  usable(base: string): Promise<boolean>;
+  /** Tavora's own dialog with every file that would move. */
+  confirm(question: OrganizeQuestion): Promise<boolean>;
+  /** Tavora's own question to turn automatic on. */
+  confirmAutomatic(entry: OrganizeAccess): Promise<boolean>;
+  /** Files moved, or automatic changed: the module's pages and Settings look again. */
+  changed(): void;
+}
+
+/** The moves in each folder, by its real path, one at a time, whichever module asks. */
+const lines = new Map<string, Promise<unknown>>();
+function inTurn<T>(base: string, task: () => Promise<T>): Promise<T> {
+  const key = process.platform === "win32" ? base.toLowerCase() : base;
+  const run = (lines.get(key) ?? Promise.resolve()).catch(() => undefined).then(task);
+  lines.set(key, run);
+  const done = () => void (lines.get(key) === run && lines.delete(key));
+  run.then(done, done);
+  return run;
+}
+
+/** Where the files of a batch that a crash left open are: each where it was, so it didn't move, or in one of the places it may have gone. */
+export const findMoved: FindMoved = async ({ base, files }) => {
+  const there = async () => (await stat(base).catch(() => null))?.isDirectory() === true;
+  if (!(await there())) return "unknown";
+  const found: (string[] | null)[] = [];
+  for (const file of files) found.push(await findFile(base, file));
+  // A drive that went away meanwhile makes files look gone.
+  return (await there()) ? found : "unknown";
+};
+
+async function findFile(base: string, file: PlannedMove): Promise<string[] | null> {
+  if (await isFileAt(base, file.from, file.id)) return null;
+  for (let number = 1; number <= MAX_NUMBER; number++) {
+    const to = targetOf(file, number);
+    if (await isFileAt(base, to, file.id)) return to;
+  }
+  return null;
+}
+
+export class OrganizeHost {
+  constructor(private readonly options: OrganizeHostOptions) {}
+
+  /** The entries of a folder the module may organize now, or null. */
+  private entries(folder: unknown): { read: FolderAccess; organize: OrganizeAccess; key: string } | null {
+    const asks = this.options.asks();
+    const allowed = this.options.allowed();
+    const read = grantedFolder(asks.folders, new Set(allowed.folders), folder);
+    const organize = read ? asks.organize?.find((entry) => entry.path === read.path) : undefined;
+    const key = organize ? organizeKey(organize) : "";
+    return read && organize && allowed.organize?.includes(key) ? { read, organize, key } : null;
+  }
+
+  private need(folder: unknown) {
+    const entries = this.entries(folder);
+    if (!entries) throw new HostError("PERMISSION_DENIED", "This module may not organize files in this folder.", { capability: "organize" });
+    return entries;
+  }
+
+  private async base(read: FolderAccess): Promise<string> {
+    const base = await this.options.find(read);
+    if (!base) throw new HostError("BAD_REQUEST", "Can't find this folder. Show Tavora where it is.");
+    return base;
+  }
+
+  async state(folder: unknown): Promise<{ allowed: boolean; automatic: boolean; undo: OrganizeBatchView[] }> {
+    const entries = this.entries(folder);
+    const batches = typeof folder === "string" ? (await this.history()).filter((batch) => batch.folder === folder) : [];
+    return { allowed: entries !== null, automatic: entries !== null && (await this.options.store.since(entries.key)) !== null, undo: batches.map(({ folder: _folder, ...view }) => view) };
+  }
+
+  /** What can be undone, newest first, whatever the module may do now. */
+  async history(): Promise<(OrganizeBatchView & { folder: string })[]> {
+    return (await this.options.store.batches()).map(({ id, at, automatic, folder, files }) => ({ id, at, automatic, folder, files: files.length, until: at + UNDO_MS }));
+  }
+
+  /** After a click: shows the user every file that would move, and moves them after their yes. Null: they said no. */
+  async organize(folder: unknown, items: unknown): Promise<OrganizeResult[] | null> {
+    const wanted = readItems(items);
+    const { read, organize, key } = this.need(folder);
+    const base = await this.base(read);
+    const { plans, results } = await this.plan(base, wanted, read, organize);
+    if (plans.length === 0) return results;
+    const type = organize.types.length === 1 ? organize.types[0]! : "";
+    const question: OrganizeQuestion = {
+      type,
+      files: plans.map((plan) => ({ from: plan.from.slice(plan.home.length).join("/"), folder: plan.folders, name: `${plan.name}${plan.extension}` })),
+    };
+    if (!(await this.options.confirm(question))) return null;
+    // The dialog may have been open a while: only for the same grant and the same folder the user said yes to.
+    const now = this.need(folder);
+    if (now.key !== key || (await this.options.find(now.read)) !== base) throw new HostError("CONFLICT", "This changed while you were asked. Try again.");
+    return [...results, ...(await this.run(base, plans, now, false))];
+  }
+
+  /** Without a click, once the user turned it on: moves the files that are new since then. */
+  async organizeNew(folder: unknown, items: unknown): Promise<OrganizeResult[]> {
+    const wanted = readItems(items);
+    const entries = this.need(folder);
+    if ((await this.options.store.since(entries.key)) === null) throw new HostError("PERMISSION_DENIED", "Organizing automatically is off.", { capability: "organize" });
+    const base = await this.base(entries.read);
+    const { plans, results } = await this.plan(base, wanted, entries.read, entries.organize);
+    const fresh: PlannedMove[] = [];
+    for (const plan of plans) {
+      if (await this.options.store.isNew(entries.key, plan)) fresh.push(plan);
+      else results.push({ path: plan.from.join("/"), skipped: "not-new" });
+    }
+    return fresh.length > 0 ? [...results, ...(await this.run(base, fresh, entries, true))] : results;
+  }
+
+  /** After a click in the module, or in Settings. Turning it on asks the user first; off needs no question. Answers whether it is on. */
+  async setAutomatic(folder: unknown, on: unknown): Promise<boolean> {
+    if (typeof on !== "boolean") throw new HostError("INVALID_PARAMS", "on must be true or false");
+    const { organize, key } = this.need(folder);
+    const isOn = (await this.options.store.since(key)) !== null;
+    if (on === isOn) return on;
+    if (on && !(await this.options.confirmAutomatic(organize))) return false;
+    if (this.need(folder).key !== key) throw new HostError("CONFLICT", "This changed while you were asked. Try again.");
+    await this.options.store.setAutomatic(key, on);
+    this.options.changed();
+    return on;
+  }
+
+  /** The grant was taken back: automatic is off, and stays off when the user allows it again. What was done can still be undone. */
+  async takenBack(key: string): Promise<void> {
+    await this.options.store.setAutomatic(key, false);
+    this.options.changed();
+  }
+
+  /** Puts the files of a batch back. Files the user moved, whose old name is taken or that are in use stay. */
+  async undo(id: unknown): Promise<UndoResult[]> {
+    const find = async () => (await this.options.store.batches()).find((batch) => batch.id === id);
+    const first = await find();
+    if (!first) throw new HostError("BAD_REQUEST", "This can't be undone any more.");
+    const results = await inTurn(first.base, async () => {
+      // As it is in its turn: another undo may have been first.
+      const batch = await find();
+      if (!batch) return [];
+      if (!(await this.options.usable(batch.base))) throw new HostError("BAD_REQUEST", "Can't find this folder.");
+      const answers: UndoResult[] = [];
+      const back = new Set<string>();
+      // The last one first, as each may have made room for the one after it.
+      for (const file of [...batch.files].reverse()) {
+        const to = file.to!;
+        let result = await moveBack(batch.base, { from: file.from, to, id: file.id });
+        // Back already, put there by the user or by an undo that Tavora ended in.
+        if (result === "moved" && (await isFileAt(batch.base, file.from, file.id))) result = "done";
+        if (result === "done") back.add(fileIdText(file.id));
+        answers.push(result === "done" ? { path: to.join("/"), to: file.from.join("/") } : { path: to.join("/"), skipped: result === "taken" ? "name-taken" : result });
+      }
+      if (back.size > 0) await this.options.store.undone(batch.id, back);
+      return answers;
+    });
+    this.options.changed();
+    return results;
+  }
+
+  private async plan(base: string, items: readonly OrganizeItem[], read: FolderAccess, organize: OrganizeAccess): Promise<{ plans: PlannedMove[]; results: OrganizeResult[] }> {
+    const plans: PlannedMove[] = [];
+    const results: OrganizeResult[] = [];
+    const seen = new Set<string>();
+    for (const item of items) {
+      const plan = await planMove(base, item, read, organize);
+      if (typeof plan === "string") results.push({ path: item.path, skipped: plan });
+      // The same file by another spelling: once.
+      else if (seen.has(fileIdText(plan.id))) results.push({ path: item.path, skipped: "not-allowed" });
+      else {
+        seen.add(fileIdText(plan.id));
+        plans.push(plan);
+      }
+    }
+    return { plans, results };
+  }
+
+  private async run(base: string, plans: readonly PlannedMove[], { read, organize, key }: { read: FolderAccess; organize: OrganizeAccess; key: string }, automatic: boolean): Promise<OrganizeResult[]> {
+    const { store } = this.options;
+    const results = await inTurn(base, async () => {
+      // Taken by another call while this one waited for its turn.
+      const left: PlannedMove[] = [];
+      for (const plan of plans) if (!automatic || (await store.isNew(key, plan))) left.push(plan);
+      const answers: OrganizeResult[] = plans.filter((plan) => !left.includes(plan)).map((plan) => ({ path: plan.from.join("/"), skipped: "not-new" }));
+      if (left.length === 0) return answers;
+      // Saved first: when that fails, nothing moves.
+      const id = await store.begin({ automatic, folder: read.path, base }, left);
+      const moved = new Map<string, string[]>();
+      try {
+        for (const plan of left) {
+          const stillOn = !automatic || (await store.since(key)) !== null;
+          const result = await moveFile(base, plan, read, organize, () => stillOn && this.entries(read.path)?.key === key).catch((error: unknown): OrganizeSkip => {
+            console.error("[tavora] organizing a file failed", error);
+            return "in-use";
+          });
+          if (typeof result !== "string") moved.set(fileIdText(plan.id), result.to);
+          answers.push(typeof result === "string" ? { path: plan.from.join("/"), skipped: result } : { path: plan.from.join("/"), to: result.to.join("/") });
+        }
+      } finally {
+        // When this fails, the batch stays open and is settled by its files' ids at the next start.
+        await store.finish(id, moved);
+      }
+      return answers;
+    });
+    if (results.some((result) => "to" in result)) this.options.changed();
+    return results;
+  }
+}
+
+/** The files a module sent: at least one, at most MAX_ORGANIZE_ITEMS, each path once. */
+function readItems(items: unknown): OrganizeItem[] {
+  if (!Array.isArray(items) || items.length === 0 || items.length > MAX_ORGANIZE_ITEMS || !items.every(isOrganizeItem)) {
+    throw new HostError("INVALID_PARAMS", `send 1 to ${MAX_ORGANIZE_ITEMS} files as { path, name, folders }`);
+  }
+  if (new Set(items.map((item) => item.path)).size !== items.length) throw new HostError("INVALID_PARAMS", "a file is listed twice");
+  return items.map(({ path, name, folders }) => ({ path, name, folders: [...folders] }));
+}

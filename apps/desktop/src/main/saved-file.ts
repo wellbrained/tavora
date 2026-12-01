@@ -85,6 +85,7 @@ export const SAVED_FILES = {
   panelState: { version: STORE_VERSIONS.panelState, format: "compact", keep: { known: ["owner", "value"], before: "value" } },
   document: { version: STORE_VERSIONS.document, format: "compact" },
   chosenFolders: { version: STORE_VERSIONS.chosenFolders, format: "compact" },
+  organize: { version: STORE_VERSIONS.organize, format: "compact" },
   // account.json, account-key.json (and account-key.<account>.json, and the older cloud-copy-key.json), discord.json:
   // read and written by sealed-file.ts. The fields next to the sealed data (the key's `account`) are the store's own.
   sealed: { version: STORE_VERSIONS.sealed, versionKey: "v", format: "compact", valid: isSealed },

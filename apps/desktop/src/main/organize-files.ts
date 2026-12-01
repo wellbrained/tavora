@@ -36,7 +36,7 @@ export const MAX_ORGANIZE_FOLDER_NAME = 64;
 /** The longest whole path of an organized file: many games can't open longer ones. */
 export const MAX_ORGANIZE_PATH = 250;
 /** The highest number put behind a taken name, as in "name (2)". */
-const MAX_NUMBER = 99;
+export const MAX_NUMBER = 99;
 
 /** What a module asks for one file: its path in the folder, the new name without the extension, and the folders below its home. */
 export interface OrganizeItem {
@@ -64,6 +64,8 @@ export interface PlannedMove {
   /** With its dot, as the file has it now. */
   extension: string;
   id: FileId;
+  /** When it last changed (ms since 1970), which organizing it doesn't change. */
+  modifiedAt: number;
 }
 
 const same = (a: string, b: string) => (process.platform === "win32" ? a.toLowerCase() === b.toLowerCase() : a === b);
@@ -123,7 +125,7 @@ export async function planMove(base: string, item: OrganizeItem, read: FolderAcc
   // Also one with a time in the future (a clock set back): it can't be told when that was.
   if (Math.abs(now - found.modifiedAt) < SETTLED_MS || found.modifiedAt > now) return "not-finished";
   const extension = path.extname(found.real);
-  const plan: PlannedMove = { from: found.parts, home, folders: [...item.folders], name: item.name, extension, id: found.id };
+  const plan: PlannedMove = { from: found.parts, home, folders: [...item.folders], name: item.name, extension, id: found.id, modifiedAt: found.modifiedAt };
   // The whole name counts, with the extension and the longest number: "CON" and ".env" are no names with one either.
   if (!isNewName(`${item.name}${extension}`, MAX_ORGANIZE_NAME) || !isNewName(item.name, MAX_ORGANIZE_NAME)) return "bad-name";
   const target = targetOf(plan, MAX_NUMBER);
@@ -150,21 +152,18 @@ function isThere(plan: PlannedMove): boolean {
   return false;
 }
 
-/** Where a move is about to take a file, told before each try, so it is known also when Tavora ends in between. */
-export type BeforeMove = (to: string[]) => Promise<void>;
-
 /**
  * Moves the file of a plan: makes the folders that are missing, then renames it to the first free name. Every folder
  * must really be where the path says, and the file must still be the one planned, right before and after. `allowed` is
- * asked right before each rename (the grant may be taken back meanwhile). Answers where the file is now.
+ * asked right before each rename (the grant may be taken back meanwhile). Answers where the file is now. `beforeTry` is
+ * for tests, which change things right before the checks.
  */
-export async function moveFile(base: string, plan: PlannedMove, read: FolderAccess, organize: OrganizeAccess, before: BeforeMove, allowed: () => boolean): Promise<{ to: string[] } | OrganizeSkip> {
+export async function moveFile(base: string, plan: PlannedMove, read: FolderAccess, organize: OrganizeAccess, allowed: () => boolean, beforeTry?: (to: string[]) => Promise<void>): Promise<{ to: string[] } | OrganizeSkip> {
   const folder = await makeFolders(base, plan.home, plan.folders);
   if (!folder) return "not-allowed";
   for (let number = 1; number <= MAX_NUMBER; number++) {
     const to = [...folder, targetOf(plan, number).at(-1)!];
-    // Told first: what follows must come right after the checks.
-    await before(to);
+    await beforeTry?.(to);
     const found = await fileAt(base, plan.from, read, organize);
     if (typeof found === "string") return found;
     if (!sameFileId(found.id, plan.id)) return "missing";

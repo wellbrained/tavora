@@ -10,6 +10,7 @@ import { loadCopyState } from "./cloud-copy";
 import { DiscordSecretsFile, type Encryptor } from "./discord-store";
 import { DocumentStore } from "./documents";
 import { ChosenFolders } from "./folder-access";
+import { OrganizeStore } from "./organize-store";
 import { GameOverlayStore } from "./game-overlays";
 import { GrantStore } from "./grants";
 import { HotkeyStore } from "./hotkeys";
@@ -247,6 +248,7 @@ const STORES: { name: string; file: () => string; version: number; versionKey?: 
   { name: "panel state (written)", file: () => at("panel-state", "22222222-2222-4222-8222-222222222222.json"), version: STORE_VERSIONS.panelState, load: () => new PanelStateStore(at("panel-state")).set("22222222-2222-4222-8222-222222222222", { open: true }) },
   { name: "a document", file: () => at("documents", "doc-1.json"), version: STORE_VERSIONS.document, load: () => new DocumentStore(at("documents")).list() },
   { name: "chosen folders", file: () => at("folder-access", "local", "local.game", "folders.json"), version: STORE_VERSIONS.chosenFolders, load: () => new ChosenFolders(dir, "local", "local.game").set("Documents/My Games", dir) },
+  { name: "what was organized", file: () => at("organize", "local", "local.game", "organize.json"), version: STORE_VERSIONS.organize, load: () => new OrganizeStore(dir, "local", "local.game", async () => "unknown").setAutomatic("Documents/Game|sc2replay", true) },
   { name: "account.json", file: () => at("account.json"), version: STORE_VERSIONS.sealed, versionKey: "v", load: () => new AccountFile(at("account.json"), encryptor).load() },
   { name: "discord.json", file: () => at("discord.json"), version: STORE_VERSIONS.sealed, versionKey: "v", load: () => new DiscordSecretsFile(at("discord.json"), encryptor).load() },
   {
