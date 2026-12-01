@@ -640,12 +640,5 @@
     "notes": [
       "The board's menus and toolbars use Tavora's font."
     ]
-  },
-  {
-    "version": "0.3.18",
-    "date": "2026-11-14",
-    "notes": [
-      "Copy as picture in the ⋯ menu keeps the menu open until the picture is copied."
-    ]
   }
 ]

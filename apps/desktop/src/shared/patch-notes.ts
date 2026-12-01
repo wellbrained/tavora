@@ -28,6 +28,21 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    version: "1.0.10",
+    date: "2026-12-01",
+    title: "Modules can organize files",
+    notes: [
+      "A module can ask to rename and move files into folders, starting with StarCraft II replays.",
+      "Tavora shows every new name and folder first, and nothing moves until you say yes.",
+      "Turn on Automatic, and new files are organized right after each match.",
+      "Turn it off or take it back any time in Settings > Connections > Organize files.",
+    ],
+    prs: [
+      { number: 1096, title: "Modules can have Tavora organize files (permissions.organize)" },
+    ],
+    tags: ["calculator", "catalog", "clock-counter", "modules", "notes", "pdf-viewer", "privacy", "publishing", "sdk", "service", "settings", "system-monitor", "todos", "ui-kit", "website", "whiteboard", "workspace"],
+  },
+  {
     version: "1.0.9",
     date: "2026-12-01",
     title: "Find modules for your game",
