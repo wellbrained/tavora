@@ -1,9 +1,9 @@
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
-import { mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { DevelopmentFolders, type WatchFolder } from "./development-folders";
 import { Installed, type InstalledModules } from "./installed-modules";
 import { emptyLibrary, MAX_DEVELOPMENT_FOLDERS, type Library } from "./library";
@@ -128,6 +128,56 @@ describe("DevelopmentFolders", () => {
     listeners.get(project)!("README.md");
     await quiet();
     expect(calls).toEqual([]);
+  });
+
+  it("doesn't reload for a file that was only read, as Windows tells when its last access time moves", async () => {
+    const { folder, project } = await folderWithProject();
+    const dist = path.join(project, "dist");
+    const tile = path.join("map", "7-13.webp");
+    await mkdir(path.join(dist, "map"), { recursive: true });
+    await writeFile(path.join(dist, "index.html"), "<p>built</p>");
+    await writeFile(path.join(dist, tile), "tile");
+    const library = { ...emptyLibrary(), developmentFolders: [folder] };
+    const { folders, calls, listeners, quiet } = setup({ library, modules: [module("local.map", project, { developmentFolder: folder, developmentProject: project })] });
+    const build = (name: string | null) => listeners.get(`${dist} (deep)`)!(name);
+    // The build is two hours old.
+    let clock = Date.now() + 2 * 3_600_000;
+    const now = vi.spyOn(Date, "now").mockImplementation(() => clock);
+    try {
+      await folders.watch();
+      build(tile);
+      build("map");
+      listeners.get(project)!("tavora.module.json");
+      listeners.get(project)!("dist");
+      await quiet();
+      expect(calls).toEqual([]);
+
+      // Written while it watches: news, but reading it an hour later isn't.
+      await writeFile(path.join(dist, tile), "new tile");
+      await utimes(path.join(dist, tile), clock / 1000, clock / 1000);
+      clock += 1000;
+      build(tile);
+      await quiet();
+      expect(calls).toEqual(["reload views local.map"]);
+      calls.length = 0;
+      clock += 3_600_000;
+      build(tile);
+      await quiet();
+      expect(calls).toEqual([]);
+
+      // Gone, or the system doesn't say what changed: news.
+      await rm(path.join(dist, tile));
+      build(tile);
+      await quiet();
+      expect(calls).toEqual(["reload views local.map"]);
+      calls.length = 0;
+      build(null);
+      await quiet();
+      expect(calls).toEqual(["reload views local.map"]);
+    } finally {
+      now.mockRestore();
+      folders.close();
+    }
   });
 
   it("finds a new project in a folder of projects, and watches anew on every look without leaving old watchers", async () => {
