@@ -185,7 +185,7 @@ const officialFirst = (a: CatalogModuleView, b: CatalogModuleView) => Number(b.o
 /** The catalog modules made for a game, by its id or (a game on this PC no list named yet) its Steam app id; Tavora's own first, then by name. */
 export function modulesFor(modules: readonly CatalogModuleView[], gameId: string | null, steamAppId: number | null = null): CatalogModuleView[] {
   if (!gameId && steamAppId === null) return [];
-  return modules.filter((module) => (gameId !== null && module.gameIds.includes(gameId)) || (steamAppId !== null && module.gameSteamAppIds.includes(steamAppId))).sort(officialFirst);
+  return modules.filter((module) => (gameId !== null && module.games.some((game) => game.id === gameId)) || (steamAppId !== null && module.gameSteamAppIds.includes(steamAppId))).sort(officialFirst);
 }
 
 /**
@@ -193,7 +193,7 @@ export function modulesFor(modules: readonly CatalogModuleView[], gameId: string
  * added by name is `local-…`, never the id a module names), leaving out modules for any game. Tavora's own first.
  */
 export function madeForWorkspace(modules: readonly CatalogModuleView[]): CatalogModuleView[] {
-  return modules.filter((module) => module.fits && module.gameIds.length > 0).sort(officialFirst);
+  return modules.filter((module) => module.fits && module.games.length > 0).sort(officialFirst);
 }
 
 /** The modules a pick adds with the game: Tavora's own. */

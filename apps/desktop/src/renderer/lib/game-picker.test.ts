@@ -18,7 +18,7 @@ const installed = (name: string, extra: Partial<InstalledGameView> = {}): Instal
 });
 
 const module = (id: string, gameIds: string[], extra: Partial<CatalogModuleView> = {}): CatalogModuleView =>
-  ({ id, name: id, gameIds, gameSteamAppIds: [], official: false, ...extra }) as CatalogModuleView;
+  ({ id, name: id, games: gameIds.map((game) => ({ id: game, name: game, aliases: [] })), gameSteamAppIds: [], official: false, ...extra }) as CatalogModuleView;
 
 describe("buildRows", () => {
   const pc = [installed("Zelda"), installed("Elden Ring", { catalogId: "elden-ring" })];

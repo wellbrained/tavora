@@ -7,6 +7,7 @@ import { catalogView, type CatalogClient, type CatalogScope } from "./catalog-cl
 import { parseReadme, readmeAllowsLink } from "./catalog-readme";
 import { CHECK_INTERVAL_MS, type CatalogUpdater } from "./catalog-updates";
 import { isWebUrl } from "./browser-url";
+import type { GameNames } from "./game-names";
 import { readOwnerRecords } from "./installer";
 import type { Installed } from "./installed-modules";
 import { MAX_ASKED_MODULES, type Library } from "./library";
@@ -40,6 +41,8 @@ export interface ModuleCatalogOptions {
   saveLibrary: () => void;
   installed: Installed;
   catalog: CatalogPort;
+  /** Where the names listings give games are kept. */
+  gameNames: Pick<GameNames, "keep">;
   /** Where the installer keeps its records of what it installed from the catalog (installer.ts readOwnerRecords). */
   userData: string;
   /** The account's sign-in, when there is one. */
@@ -111,11 +114,15 @@ export class ModuleCatalog {
     return this.options.catalog.list({ games: [] }, this.options.language());
   }
 
-  /** A game added by name learns its game's id from a catalog listing (workspace-game.ts); saved, and the rail sees what now fits. */
+  /**
+   * A game added by name learns its game's id from a catalog listing (workspace-game.ts); saved, and the rail sees what
+   * now fits. The games' names are kept (game-names.ts) for the installed modules, whose manifests have only the ids.
+   */
   learn(games: ListedGame[]): void {
-    if (!learnGameIds(this.options.library, games).length) return;
-    this.options.saveLibrary();
-    this.options.changedSoon();
+    const named = this.options.gameNames.keep(games);
+    const learned = learnGameIds(this.options.library, games).length > 0;
+    if (learned) this.options.saveLibrary();
+    if (learned || named) this.options.changedSoon();
   }
 
   /**

@@ -18,9 +18,9 @@ describe("For this game", () => {
     expect(notInstalled(listed, modules)).toEqual([{ id: "new" }]);
   });
 
-  it("matches a listing by name, description, id or publisher", () => {
-    const module = { id: "dev.boss", name: "Boss Timers", description: "Over your game", publisher: "Mira" };
-    for (const query of ["", " boss ", "OVER", "dev.", "mira"]) expect(matchesListing(module, query)).toBe(true);
+  it("matches a listing by name, description, id, publisher or game", () => {
+    const module = { id: "dev.boss", name: "Boss Timers", description: "Over your game", publisher: "Mira", games: [{ id: "poe2", name: "Path of Exile 2", aliases: ["PoE2", "PoE 2"] }] };
+    for (const query of ["", " boss ", "OVER", "dev.", "mira", "poe", "poe 2", "path of exile"]) expect(matchesListing(module, query)).toBe(true);
     expect(matchesListing(module, "map")).toBe(false);
   });
 });

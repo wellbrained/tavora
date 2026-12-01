@@ -34,6 +34,12 @@ describe("pageModule", () => {
     });
   });
 
+  it("has the games its manifest names, none for any game", () => {
+    const games = [{ id: "poe2", name: "Path of Exile 2", aliases: [] }];
+    expect(pageModule({ ...module, games }).games).toEqual(games);
+    expect(pageModule(module).games).toEqual([]);
+  });
+
   it("has no support link when the manifest names none", () => {
     expect(pageModule({ ...module, support: null }).support).toBeNull();
   });

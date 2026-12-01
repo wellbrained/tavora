@@ -277,12 +277,12 @@ describe("AddGameDialog", () => {
     host.api.browseCatalog.mockResolvedValue({
       status: "ok",
       modules: [
-        { id: "tavora.nine", name: "Nine", gameIds: ["9-kings"], gameSteamAppIds: [] as number[], official: true, fits: true },
-        { id: "tavora.other", name: "Other", gameIds: ["satisfactory"], gameSteamAppIds: [] as number[], official: true, fits: false },
-        { id: "tavora.any", name: "Any", gameIds: [], gameSteamAppIds: [] as number[], official: true, fits: true },
+        { id: "tavora.nine", name: "Nine", games: [{ id: "9-kings", name: "9-kings", aliases: [] as string[] }], gameSteamAppIds: [] as number[], official: true, fits: true },
+        { id: "tavora.other", name: "Other", games: [{ id: "satisfactory", name: "satisfactory", aliases: [] as string[] }], gameSteamAppIds: [] as number[], official: true, fits: false },
+        { id: "tavora.any", name: "Any", games: [], gameSteamAppIds: [] as number[], official: true, fits: true },
       ] as CatalogModuleView[],
     });
-    host.api.catalogForGames.mockResolvedValue({ status: "ok", modules: [{ id: "tavora.nine", name: "Nine", gameIds: ["9-kings"], gameSteamAppIds: [] as number[], official: true } as CatalogModuleView] });
+    host.api.catalogForGames.mockResolvedValue({ status: "ok", modules: [{ id: "tavora.nine", name: "Nine", games: [{ id: "9-kings", name: "9-kings", aliases: [] as string[] }], gameSteamAppIds: [] as number[], official: true } as CatalogModuleView] });
     host.api.searchOnline.mockResolvedValue({ status: "ok", games: [{ id: "9-kings", name: "9 Kings", steamAppId: 2784470 }] });
     const search = await open([game("Nine Kings", { steamAppId: 2784470, activity: { kind: "played", at: Date.now() } })]);
     host.act.mockImplementation(async (action: { type: string }) => (action.type === "add-workspace" ? { ok: true, id: "9-kings" } : { ok: true }));
@@ -297,7 +297,7 @@ describe("AddGameDialog", () => {
   });
 
   it("opens the copy the user has when add-workspace answers with it, and adds no modules to it", async () => {
-    host.api.catalogForGames.mockResolvedValue({ status: "ok", modules: [{ id: "tavora.elden", name: "Map", gameIds: ["elden-ring"], gameSteamAppIds: [] as number[], official: true } as CatalogModuleView] });
+    host.api.catalogForGames.mockResolvedValue({ status: "ok", modules: [{ id: "tavora.elden", name: "Map", games: [{ id: "elden-ring", name: "elden-ring", aliases: [] as string[] }], gameSteamAppIds: [] as number[], official: true } as CatalogModuleView] });
     host.api.searchCatalog.mockResolvedValue([{ id: "elden-ring", name: "Elden Ring" }]);
     const search = await open();
     search.value = "Elden Ring";
@@ -365,7 +365,7 @@ describe("useCoverArt", () => {
 
 describe("StartModules", () => {
   const workspace = { id: "elden-ring", kind: "game", name: "Elden Ring", steamAppId: 1245620 } as WorkspaceView;
-  const listed = (ids: string[]) => ({ status: "ok", modules: ids.map((id) => ({ id, name: id, gameIds: ["elden-ring"], fits: true, official: true, icon: false })) });
+  const listed = (ids: string[]) => ({ status: "ok", modules: ids.map((id) => ({ id, name: id, games: [{ id: "elden-ring", name: "elden-ring", aliases: [] as string[] }], fits: true, official: true, icon: false })) });
   const general = ["tavora.browser", "tavora.notes", "tavora.todos"];
   const withModules = (ids: string[]) => (state().value = { ...state().value, modules: ids.map((id) => ({ id, name: id, available: true })) });
   const tiles = () => [...root.querySelectorAll("[data-slot=action-tile]")].map((tile) => tile.getAttribute("data-testid"));

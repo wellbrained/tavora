@@ -183,7 +183,8 @@ test("a user browses the catalog for a game, sees who publishes a module and ins
     await page.getByTestId("module-tab-browse").click();
     const row = page.getByTestId("catalog-wellbrained.tracker");
     await expect(row).toBeVisible();
-    await expect(page.getByTestId("catalog-fits-wellbrained.factory")).toHaveText("Works in Satisfactory workspaces");
+    await expect(page.getByTestId("catalog-wellbrained.factory").getByTestId("module-games")).toHaveText("Satisfactory");
+    await expect(page.getByTestId("catalog-fits-wellbrained.factory")).toHaveCount(0);
     await expect(page.getByTestId("catalog-install-wellbrained.factory")).toBeDisabled();
     await expect(row.getByTestId("catalog-fits-wellbrained.tracker")).toHaveText("Works here");
     await expect(row.getByTestId("catalog-publisher")).toHaveText("by wellbrained");

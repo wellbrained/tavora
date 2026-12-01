@@ -30,7 +30,9 @@ import {
 import type { TavoraWorkspace } from "@tavora/sdk/protocol";
 import type { AccountView, ActionResult, AiUsageView, BrowserCommand, CatalogListResult, CatalogPageResult, CatalogReviewsResult, DeveloperLink, InstalledGameView, LegalPage, LicenceList, ModulePageResult, WorkspaceView, HostViewState, OnlineSearchResult, PanelPlacement, ReleaseStatus, Screen, SteamLibraryResult, SteamShareResult, UnlistedGame } from "../shared/host-api";
 import { MAX_PICKER_COVERS } from "../shared/host-api";
-import { isForWorkspaceGame, isMadeForGame } from "./workspace-game";
+import { GameNames } from "./game-names";
+import { moduleGames } from "./module-games";
+import { isForWorkspaceGame, isMadeForGame, workspaceGameIds } from "./workspace-game";
 import { resolveLanguage, translate, type Language } from "../shared/i18n";
 import { ownKeys } from "./own-keys";
 import { isVoicePaused } from "../shared/discord-voice";
@@ -484,6 +486,7 @@ export class Host {
   private readonly pairing: Pairing;
   /** The developer names users see for publisher keys (publisher-names.ts). */
   private readonly publisherNames: PublisherNames;
+  private readonly gameNames: GameNames;
   private screen: Screen = "welcome";
   private notice: string | null = null;
   /** The data modules keep, by owner: what uninstalled ones left, an unsigned copy's for its signed version (module-leftovers.ts). */
@@ -840,11 +843,13 @@ export class Host {
       introduce: (owner) => this.publisherNames.refresh([owner]),
       log: (line) => console.warn(`[tavora] ${line}`),
     });
+    this.gameNames = new GameNames(path.join(options.userData, "game-names.json"));
     this.moduleCatalog = new ModuleCatalog({
       library,
       saveLibrary: () => this.saveLibrary(),
       installed: this.installed,
       catalog: this.catalog,
+      gameNames: this.gameNames,
       userData: options.userData,
       token: () => this.account.token(),
       waitingVersions: () => this.account.waitingVersions(),
@@ -1281,6 +1286,7 @@ export class Host {
     host.syncNativeTheme();
     await host.account.init();
     await host.publisherNames.load();
+    await host.gameNames.load();
     void host.refreshPublisherNames();
     void host.refreshSafetyLists();
     setInterval(() => void host.refreshSafetyLists(), SAFETY_REFRESH_MS).unref();
@@ -2854,6 +2860,11 @@ export class Host {
     return entries.sort((a, b) => (b.lastOpenedAt ?? "").localeCompare(a.lastOpenedAt ?? ""))[0]?.name ?? null;
   }
 
+  /** What the user's copy of a game is called, else the catalog's name for it. */
+  private gameName(id: string): string | undefined {
+    return liveWorkspaces(this.library).find((entry) => workspaceGameIds(entry).includes(id))?.name ?? this.gameNames.name(id);
+  }
+
   /** Opens a workspace without bringing the window to the front, so the game keeps the focus. */
   private openWorkspaceQuietly(workspaceId: string): void {
     try {
@@ -3828,6 +3839,7 @@ export class Host {
       kind: workspace.kind,
       name: workspace.name,
       ...this.gameIcons.view(workspace),
+      gameIds: workspaceGameIds(workspace),
       builtIn: workspace.catalogId !== null,
       steamAppId: workspace.steamAppId,
       addedAt: workspace.addedAt,
@@ -3888,6 +3900,7 @@ export class Host {
         description: this.shown(module.manifest).description ?? null,
         available: current !== null && this.supportsWorkspace(module, current.id),
         ...(current !== null && library.workspaces[current.id] && isMadeForGame(module.manifest.games, library.workspaces[current.id]!) ? { madeForGame: true as const } : {}),
+        ...(module.manifest.games.length ? { games: moduleGames(module.manifest.games, (id) => this.gameName(id)) } : {}),
         minWidth: module.manifest.viewport.minWidth,
         minHeight: module.manifest.viewport.minHeight,
         ...(module.manifest.viewport.wide ? { wide: { ...module.manifest.viewport.wide } } : {}),

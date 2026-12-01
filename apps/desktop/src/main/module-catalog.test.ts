@@ -1,8 +1,10 @@
+import { mkdtempSync } from "node:fs";
 import { mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import type { CatalogEntry } from "./catalog-client";
+import { GameNames } from "./game-names";
 import { Installed, type InstalledModules } from "./installed-modules";
 import { addWorkspace, emptyLibrary, MAX_ASKED_MODULES, type Library } from "./library";
 import { UserError } from "./messages";
@@ -57,8 +59,11 @@ function setup(options: Setup = {}) {
     reportReview: async (id, token) => void calls.push(`report review ${id} ${token}`),
     ...options.port,
   } as CatalogPort;
+  // A folder of its own: keeping names writes the file, and makes its folder when there is none.
+  const gameNames = new GameNames(path.join(mkdtempSync(path.join(tmpdir(), "tavora-module-catalog-")), "game-names.json"));
   const catalog = new ModuleCatalog({
     library,
+    gameNames,
     saveLibrary: () => void calls.push("library saved"),
     installed: new Installed(found, (manifest) => ({ ...manifest, name: `shown ${manifest.name}` })),
     catalog: port,
@@ -76,7 +81,7 @@ function setup(options: Setup = {}) {
     changedSoon: () => void calls.push("changed soon"),
     checks: false,
   });
-  return { catalog, calls, library };
+  return { catalog, calls, library, gameNames };
 }
 
 describe("ModuleCatalog", () => {
@@ -246,15 +251,27 @@ describe("ModuleCatalog", () => {
     await expect(setup({ online: false }).catalog.checkUpdatesNow()).rejects.toMatchObject({ key: "error.catalogOff" });
   });
 
-  it("learns the game of a workspace added by name from a listing, and saves only when it did", () => {
+  it("learns the game of a workspace added by name from a listing, and saves only when it did", async () => {
     const library = emptyLibrary();
     const id = addWorkspace(library, { name: "Grounded", steamAppId: 962130 }, NOW);
-    const { catalog, calls } = setup({ library });
+    const { catalog, calls, gameNames } = setup({ library });
 
-    catalog.learn([{ id: "nothing", name: "Other", steamAppId: 1 }]);
+    catalog.learn([{ id: "nothing", name: null, steamAppId: 1 }]);
     expect(calls).toEqual([]);
     catalog.learn([{ id: "grounded", name: "Grounded", steamAppId: 962130 }]);
     expect(library.workspaces[id]!.gameId).toBe("grounded");
     expect(calls).toEqual(["library saved", "changed soon"]);
+    await gameNames.saved();
+  });
+
+  it("keeps the names a listing gives its games, and tells the host UI only about new ones", async () => {
+    const { catalog, calls, gameNames } = setup();
+    const games = [{ id: "9-kings", name: "9 Kings", steamAppId: null }, { id: "unnamed", name: null, steamAppId: null }];
+    catalog.learn(games);
+    catalog.learn(games);
+    expect(gameNames.name("9-kings")).toBe("9 Kings");
+    expect(gameNames.name("unnamed")).toBeUndefined();
+    expect(calls).toEqual(["changed soon"]);
+    await gameNames.saved();
   });
 });

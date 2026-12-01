@@ -2,6 +2,7 @@
 // A module is made for the game when its manifest or its catalog listing names it; the main process decides both
 // (`madeForGame` on an installed module, `fits` on a listing, see main/workspace-game.ts).
 import type { CatalogModuleView, HostViewState } from "../../shared/host-api";
+import { matchesModule } from "./module-games";
 
 type ModuleState = HostViewState["modules"][number];
 
@@ -17,10 +18,9 @@ export function notInstalled<Listed extends Pick<CatalogModuleView, "id">>(liste
   return listed.filter((module) => !installed.has(module.id));
 }
 
-/** Whether a catalog module matches what is typed in the library's search. */
-export function matchesListing(module: Pick<CatalogModuleView, "id" | "name" | "description" | "publisher">, query: string): boolean {
-  const text = query.trim().toLocaleLowerCase();
-  return !text || [module.name, module.description ?? "", module.id, module.publisher ?? ""].some((value) => value.toLocaleLowerCase().includes(text));
+/** Whether a catalog module matches what is typed in the library's search, its games' names too. */
+export function matchesListing(module: Pick<CatalogModuleView, "id" | "name" | "description" | "publisher" | "games">, query: string): boolean {
+  return matchesModule([module.name, module.description, module.id, module.publisher], module.games, query);
 }
 
 /**

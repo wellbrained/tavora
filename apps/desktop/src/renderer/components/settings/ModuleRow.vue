@@ -1,6 +1,6 @@
 <script setup lang="ts">
-// One module in a Settings list: icon, name, version, who made it, what it
-// does and where it was found. Tavora's own modules are the usual case and carry no tag; the others say where they
+// One module in a Settings list: icon, name, version, who made it, the games
+// it is for, what it does and where it was found. Tavora's own modules are the usual case and carry no tag; the others say where they
 // came from (Catalog, From file, Local…), and a list that already says it, like a project folder's, hides it. The
 // buttons for it go in the slot. A compact row, for a developer's own modules, is one line: they know what theirs do.
 import { FileArchive, FolderCode, Hourglass, Package, Store, Upload } from "@lucide/vue";
@@ -10,6 +10,7 @@ import { cn } from "@tavora/official-ui/lib/utils";
 import { releaseStatus, state } from "../../host";
 import { t } from "../../i18n";
 import { MODULE_TAG_TEXT, moduleTag } from "../../../shared/module-tag";
+import ModuleGames from "../ModuleGames.vue";
 import ModuleIcon from "../ModuleIcon.vue";
 
 const props = defineProps<{ module: NonNullable<typeof state.value>["modules"][number]; hideOrigin?: boolean; compact?: boolean }>();
@@ -80,6 +81,7 @@ const tagClass = {
           >{{ t("settings.modules.publisher", { short: module.publisher.slice(0, 8) }) }}</Badge
         >
       </span>
+      <ModuleGames v-if="!compact" :games="module.games" class="pt-1.5 pb-2.5" />
       <span v-if="module.description && !compact" class="text-muted-foreground line-clamp-2 text-sm">{{ module.description }}</span>
       <span v-if="module.origin.kind !== 'official' && !hideOrigin" class="text-muted-foreground/80 text-xs" :data-testid="`module-origin-${module.id}`">{{ t(`modules.origin.${module.origin.kind}`, { folder: module.origin.folder }) }}</span>
     </div>

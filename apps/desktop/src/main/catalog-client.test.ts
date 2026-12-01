@@ -118,7 +118,7 @@ describe("CatalogClient.list", () => {
       status: "ok",
       modules: [
         expect.objectContaining({ id: "wellbrained.tracker", fits: true, installs: 0 }),
-        expect.objectContaining({ id: "wellbrained.another", fits: false, forGames: ["Satisfactory"], installs: 12 }),
+        expect.objectContaining({ id: "wellbrained.another", fits: false, games: [expect.objectContaining({ id: "satisfactory", name: "Satisfactory" })], installs: 12 }),
       ],
     });
     expect(JSON.stringify(result)).not.toContain(SHA);
@@ -144,9 +144,9 @@ describe("CatalogClient.list", () => {
     expect(result).toEqual({
       status: "ok",
       modules: [
-        expect.objectContaining({ id: "wellbrained.tracker", fits: true, forGames: ["9 Kings", "No Steam", "unnamed"], gameSteamAppIds: [2784470] }),
+        expect.objectContaining({ id: "wellbrained.tracker", fits: true, games: [{ id: "9-kings", name: "9 Kings", aliases: [] }, { id: "no-steam", name: "No Steam", aliases: [] }, { id: "unnamed", name: "unnamed", aliases: [] }], gameSteamAppIds: [2784470] }),
         // A service from before gameInfo: the id as the name, as before.
-        expect.objectContaining({ id: "wellbrained.old", fits: true, forGames: ["9-kings"], gameSteamAppIds: [] }),
+        expect.objectContaining({ id: "wellbrained.old", fits: true, games: [{ id: "9-kings", name: "9-kings", aliases: [] }], gameSteamAppIds: [] }),
       ],
     });
   });
@@ -164,7 +164,7 @@ describe("CatalogClient.list", () => {
     const { impl, calls } = fakeFetch(() => json({ modules: [entry({ games: ["poe2"] })] }));
     const result = await new CatalogClient({ baseUrl: "https://catalog.test", fetchImpl: impl }).list({ personal: true }, "en");
     expect(calls[0]!.url).toBe("https://catalog.test/v1/catalog");
-    expect(result).toEqual({ status: "ok", modules: [expect.objectContaining({ fits: false, forGames: ["Path of Exile 2"] })] });
+    expect(result).toEqual({ status: "ok", modules: [expect.objectContaining({ fits: false, games: [{ id: "poe2", name: "Path of Exile 2", aliases: ["PoE2", "PoE 2"] }] })] });
   });
 
   it("shows names and descriptions in Tavora's language, sorted by the name shown", async () => {

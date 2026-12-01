@@ -219,12 +219,12 @@ function onSearchKey(event: KeyboardEvent) {
 <template>
   <Dialog v-model:open="settingsOpen">
     <DialogContent
-      class="bg-card flex top-[calc(50%+env(titlebar-area-height,0px)/2)] h-[min(880px,calc(100vh-env(titlebar-area-height,0px)-48px))] w-[min(1240px,calc(100vw-48px))] max-w-none gap-0 overflow-hidden p-0 sm:max-w-none"
+      class="bg-card flex top-[calc(50%+env(titlebar-area-height,0px)/2)] h-[min(880px,calc(100vh-env(titlebar-area-height,0px)-48px))] w-[min(1304px,calc(100vw-48px))] max-w-none gap-0 overflow-hidden p-0 sm:max-w-none"
       data-testid="settings"
       :show-close-button="false"
       :aria-describedby="undefined"
     >
-      <div class="thin-scroll settings-menu bg-background flex w-60 flex-none flex-col gap-3 overflow-y-auto border-r px-4 pb-4 lg:w-72">
+      <div class="thin-scroll settings-menu bg-background flex w-60 flex-none flex-col gap-3 overflow-y-auto border-r px-4 pb-4 lg:w-72 xl:w-80">
         <div class="relative flex h-16 flex-none items-center">
           <SearchInput
             v-model="query"
