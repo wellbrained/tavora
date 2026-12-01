@@ -28,6 +28,18 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    version: "1.0.9",
+    date: "2026-12-01",
+    title: "Game tags are easier to see on open modules",
+    notes: [
+      "In the module library, game tags now stand out on modules that are open in your workspace too.",
+    ],
+    prs: [
+      { number: 1094, title: "Make game tags stand out on open modules' cards" },
+    ],
+    tags: ["modules"],
+  },
+  {
     version: "1.0.8",
     date: "2026-12-01",
     title: "See which games a module is for",
