@@ -1133,6 +1133,13 @@ export interface Methods {
    */
   "panel.isOverGame": { params: undefined; result: boolean };
   /**
+   * Whether a game the manifest names in `games` runs now, as Tavora sees it (the same as for panels that run with
+   * their game). Yes or no only: nothing about the game's process, window or memory, and never another game (a game the
+   * manifest doesn't name, or any game for a module made for any game, is PERMISSION_DENIED). Event `game.changed` says
+   * when it starts or stops. `GAME_RUNNING_TAVORA` and newer.
+   */
+  "game.running": { params: { game: string }; result: boolean };
+  /**
    * Shows the panel big in a dialog centred over the workspace (open: true), with the module's name and a close button
    * over the dimmed app, or puts it back in its slot (false). `width` and `height` (240 to 2000, default 560 x 640) are
    * the page's size in it; Tavora makes it fit the workspace. Opening only right after a click or key press in the panel,
@@ -1383,6 +1390,8 @@ export interface Events {
   "panel.dialog": { open: boolean };
   /** The panel went over the game (the user opened the in-game layer) or came back to its slot. `PANEL_OVER_GAME_TAVORA` and newer. */
   "panel.overGame": { over: boolean };
+  /** A game the manifest names in `games` started or stopped (game.running). Sent to every panel of the module. `GAME_RUNNING_TAVORA` and newer. */
+  "game.changed": GameChange;
   /** The user pressed a hotkey set for this module (hotkeys.set). Sent to one panel of the module in the workspace shown now, the one used last. */
   "hotkeys.pressed": HotkeyBinding;
   /**
@@ -2604,6 +2613,14 @@ export const FOLDER_GAME_TAVORA = "1.0.12";
  */
 export const FOLDER_SAVE_TAVORA = "1.0.13";
 /**
+ * The first Tavora that tells a module whether one of its games runs (game.running and the `game.changed` event): the
+ * one place that number is written. Set it to the version the pull request merges as, right before merging. Too low, and
+ * a module asks an older Tavora, which answers UNKNOWN_METHOD.
+ */
+export const GAME_RUNNING_TAVORA = "1.0.14";
+/** A game the manifest names started (`running: true`) or stopped, by its id in Tavora as in the manifest's `games`. */
+export interface GameChange { game: string; running: boolean }
+/**
  * The first Tavora whose file picker can start in a folder of the manifest's `permissions.folders` (`near.folder` in
  * files.pickReadOnly): the one place that number is written. Set it to the version the pull request merges as, right
  * before merging. Too low, and the SDK sends an older Tavora a `near` it refuses, and with it the whole call.
@@ -2653,6 +2670,7 @@ export const METHOD_INFO: Readonly<Record<CallName, MethodInfo>> = {
   "panel.isMaximized": call("0.20.20"),
   "panel.setMaximized": call("0.20.20", null, flag("maximized", "making it fill the workspace")),
   "panel.isOverGame": later(PANEL_OVER_GAME_TAVORA),
+  "game.running": later(GAME_RUNNING_TAVORA),
   "panel.setDialog": later("0.21.95", null, flag("open", "opening")),
   "panel.setDialogTitle": later("0.23.71"),
   "panel.setLive": call("0.21.11"),

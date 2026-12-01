@@ -2,7 +2,7 @@ import { glob, readFile } from "node:fs/promises";
 import { Ajv } from "ajv";
 import { describe, expect, it } from "vitest";
 import schema from "../schema/tavora.module.schema.json" with { type: "json" };
-import { GAME_ROOT, isSavePattern, LAST_TAVORA_WITHOUT_FOLDER_SAVE, REFUSED_SAVE_TYPES, SAVE_TYPES, saveMatch, savePatternType, installFileMatches, installFolderLeads, isExactInstallPath, isGameInstall, isInstallFilePath, LAST_TAVORA_WITHOUT_GAME_FOLDERS, LAST_TAVORA_WITHOUT_ORGANIZE, organizeKey, parseOrganizeKey, isSecretFileName, isSteamCloudGameFolder, LAST_TAVORA_WITHOUT_STEAM_CLOUD_FOLDERS, STEAM_CLOUD_REFUSED_APPS, allowsPersonalWorkspaces, APPDATA_REFUSED_FOLDERS, folderFileMatches, isAppDataGameFolder, isConfirmedFolder, isFolderFilePattern, LAST_TAVORA_WITHOUT_APPDATA_FOLDERS, LOCALLOW_REFUSED_FOLDERS, BLOCKED_LOCAL_PORTS, catalogListingProblem, MAX_VERSION_DIGITS, MAX_LISTED_GAMES, MAX_LISTED_VERSION, folderAccessProblem, folderKey, isFolderFileName, isFolderName, isFolderPath, isTavoraOwnFolder, isWindowsDeviceName, isLocalLowGameFolder, isLocalPort, LAST_TAVORA_WITHOUT_FOLDER_FILES, LAST_TAVORA_WITHOUT_LOCAL_PORTS, LAST_TAVORA_WITHOUT_LOCALLOW_FOLDERS, parseFolderKey, splitFolderPath, localPortOf, CHANGELOG_LIMITS, connectorsAtAdd, continuingPanelType, firstKeyOf, isOfficialSigner, manifestFiles, validateChangelog, isGameId, isModuleId, isOwnerId, isReleaseVersion, LAST_TAVORA_WITHOUT_GAME_OVERLAYS, LAST_TAVORA_WITHOUT_BOARD_NAMES, LAST_TAVORA_WITHOUT_LEADERBOARDS, LAST_TAVORA_WITHOUT_MODULE_IN_GAME, LAST_TAVORA_WITHOUT_PANEL_LAYOUT, LAST_TAVORA_WITHOUT_PERSONAL_WORKSPACES, LAST_TAVORA_WITHOUT_TRANSLATIONS, LAST_TAVORA_WITHOUT_WIDE_LAYOUT, LAST_TAVORA_WITHOUT_WITH_GAME_PANELS, needsNewerTavora, panelTypes, withGamePanelType, translateManifest, validateManifest, type ModuleManifest } from "./index";
+import { GAME_ROOT, readsSecretFiles, reachesOut, SECRET_FILE_TYPES, isSavePattern, LAST_TAVORA_WITHOUT_FOLDER_SAVE, REFUSED_SAVE_TYPES, SAVE_TYPES, saveMatch, savePatternType, installFileMatches, installFolderLeads, isExactInstallPath, isGameInstall, isInstallFilePath, LAST_TAVORA_WITHOUT_GAME_FOLDERS, LAST_TAVORA_WITHOUT_ORGANIZE, organizeKey, parseOrganizeKey, isSecretFileName, isSteamCloudGameFolder, LAST_TAVORA_WITHOUT_STEAM_CLOUD_FOLDERS, STEAM_CLOUD_REFUSED_APPS, allowsPersonalWorkspaces, APPDATA_REFUSED_FOLDERS, folderFileMatches, isAppDataGameFolder, isConfirmedFolder, isFolderFilePattern, LAST_TAVORA_WITHOUT_APPDATA_FOLDERS, LOCALLOW_REFUSED_FOLDERS, BLOCKED_LOCAL_PORTS, catalogListingProblem, MAX_VERSION_DIGITS, MAX_LISTED_GAMES, MAX_LISTED_VERSION, folderAccessProblem, folderKey, isFolderFileName, isFolderName, isFolderPath, isTavoraOwnFolder, isWindowsDeviceName, isLocalLowGameFolder, isLocalPort, LAST_TAVORA_WITHOUT_FOLDER_FILES, LAST_TAVORA_WITHOUT_LOCAL_PORTS, LAST_TAVORA_WITHOUT_LOCALLOW_FOLDERS, parseFolderKey, splitFolderPath, localPortOf, CHANGELOG_LIMITS, connectorsAtAdd, continuingPanelType, firstKeyOf, isOfficialSigner, manifestFiles, validateChangelog, isGameId, isModuleId, isOwnerId, isReleaseVersion, LAST_TAVORA_WITHOUT_GAME_OVERLAYS, LAST_TAVORA_WITHOUT_BOARD_NAMES, LAST_TAVORA_WITHOUT_LEADERBOARDS, LAST_TAVORA_WITHOUT_MODULE_IN_GAME, LAST_TAVORA_WITHOUT_PANEL_LAYOUT, LAST_TAVORA_WITHOUT_PERSONAL_WORKSPACES, LAST_TAVORA_WITHOUT_TRANSLATIONS, LAST_TAVORA_WITHOUT_WIDE_LAYOUT, LAST_TAVORA_WITHOUT_WITH_GAME_PANELS, needsNewerTavora, panelTypes, withGamePanelType, translateManifest, validateManifest, type ModuleManifest } from "./index";
 
 const valid = {
   id: "community.example.campaign-companion",
@@ -281,6 +281,30 @@ describe("validateManifest", () => {
     expect(parseFolderKey("Documents/Game|dll|||*.dll")).toBeNull();
     for (const type of ["exe", "dll", "ps1", "bat", "js", "lnk", "reg", "asi"]) expect(REFUSED_SAVE_TYPES, type).toContain(type);
     for (const type of SAVE_TYPES) expect(REFUSED_SAVE_TYPES, type).not.toContain(type);
+  });
+
+  it("lets a module that reads or saves files that can hold passwords reach only this PC", () => {
+    const settings = { path: "AppData/Local/MyGame", read: ["ini"] };
+    const manifest = (permissions: object) => ({ ...valid, minTavora: "1.0.13", permissions: { network: [], ...permissions } });
+    expect(validateManifest(manifest({ folders: [settings], network: ["localhost:6119"], connectors: ["media", "ai-usage", "system-info"] })).ok).toBe(true);
+    for (const out of [{ network: ["api.example.com"] }, { connectors: ["discord"] }, { connectors: ["leaderboards"] }]) {
+      const result = validateManifest(manifest({ folders: [settings], ...out }));
+      expect(result.ok, JSON.stringify(out)).toBe(false);
+      expect(result.ok ? [] : result.errors.join(" "), JSON.stringify(out)).toMatch(/may only reach this PC/);
+    }
+    // Only names, or types that hold no settings, don't count.
+    expect(validateManifest(manifest({ folders: [{ path: "Documents/StarCraft II", read: ["sc2replay"], names: ["ini"] }], network: ["api.example.com"] })).ok).toBe(true);
+    expect(readsSecretFiles({ path: "Documents/Game", read: ["sav"] })).toBe(false);
+    for (const type of SECRET_FILE_TYPES) expect(readsSecretFiles({ path: "Documents/Game", read: [type] }), type).toBe(true);
+    expect(readsSecretFiles({ path: "Documents/Game", read: ["sav"], save: ["Config/*.json"] })).toBe(true);
+    expect(readsSecretFiles({ path: "Documents/Game", files: ["settings.cfg"] })).toBe(true);
+    expect(readsSecretFiles({ path: "Documents/Game", files: ["cacheMinimap*"] })).toBe(false);
+    // In a game's install folder, a path that can match such a file counts: ** and a name with * and no fixed type.
+    expect(readsSecretFiles({ path: "Game/StarCraft II", files: [".build.info", "SC2Data/config/**"] })).toBe(true);
+    expect(readsSecretFiles({ path: "Game/StarCraft II", files: [".build.info", "SC2Data/data/*.idx", "SC2Data/data/data.###"] })).toBe(false);
+    expect(readsSecretFiles({ path: "Game/StarCraft II", files: [".build.info", "Config*"] })).toBe(true);
+    expect(readsSecretFiles({ path: "Game/StarCraft II", files: [".build.info", "Data/x.JSON"] })).toBe(true);
+    expect(reachesOut({ network: ["localhost:6119", "api.example.com"], connectors: ["media", "discord"] })).toEqual(["api.example.com", "the discord connector"]);
   });
 
   it("knows which save patterns there can be, and what they match", () => {

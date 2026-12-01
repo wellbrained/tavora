@@ -27,7 +27,7 @@ import {
   type WebContents,
   type WebContentsView,
 } from "electron";
-import type { TavoraWorkspace } from "@tavora/sdk/protocol";
+import type { GameChange, TavoraWorkspace } from "@tavora/sdk/protocol";
 import type { AccountView, ActionResult, AiUsageView, BrowserCommand, CatalogListResult, CatalogPageResult, CatalogReviewsResult, DeveloperLink, InstalledGameView, LegalPage, LicenceList, ModulePageResult, WorkspaceView, HostViewState, OnlineSearchResult, PanelPlacement, ReleaseStatus, Screen, SteamLibraryResult, SteamShareResult, UnlistedGame } from "../shared/host-api";
 import { MAX_PICKER_COVERS } from "../shared/host-api";
 import { GameNames } from "./game-names";
@@ -2808,6 +2808,8 @@ export class Host {
   private gamesRunning(running: ReadonlySet<string>, initial: boolean): void {
     // The watcher stops when the window closes and reports every game as closed: there is nothing left to switch.
     if (this.windowClosed) return;
+    // Modules hear which of their games started or stopped (game.running), whatever the switch below says.
+    this.gameIdsRunning(running);
     // Game overlays forget the window of a game that stopped, whatever the switch below says.
     this.gameOverlays?.gamesRunning(running);
     // Panels that run with their game start and stop with it, whatever the switch below says.
@@ -3280,6 +3282,7 @@ export class Host {
       folders: this.folderHostOf(module),
       organize: this.organize.of(module, { panel: record.instanceId }),
       folderSaves: this.folderSaves.of(module, { panel: record.instanceId }, workspace.id),
+      games: this.gamesOf(module),
       leaderboards: this.moduleBoards.of(module, (question) => this.panelQuestions.askLeaderboard(record.instanceId, record.moduleId, question)),
       aiUsage: { accounts: () => this.aiUsage.accountInfos(), read: (accountId) => this.aiUsage.read(accountId) },
       discord: this.discord,
@@ -3514,6 +3517,43 @@ export class Host {
       this.pushState();
     },
   });
+
+  /** The games running now, by every id Tavora knows them by (workspaceGameIds), for game.running. */
+  private runningGameIds = new Set<string>();
+  /** Told when a game starts or stops: the panels of modules whose manifest names it (panelConnectors games). */
+  private readonly gameListeners = new Set<(change: GameChange) => void>();
+
+  /** The game ids of the running game workspaces; each one that started or stopped is told to the listeners. */
+  private gameIdsRunning(running: ReadonlySet<string>): void {
+    const next = new Set<string>();
+    for (const workspaceId of running) {
+      const entry = this.library.workspaces[workspaceId];
+      if (entry) for (const id of workspaceGameIds(entry)) next.add(id);
+    }
+    const before = this.runningGameIds;
+    this.runningGameIds = next;
+    const changes = [...[...next].filter((id) => !before.has(id)).map((game) => ({ game, running: true })), ...[...before].filter((id) => !next.has(id)).map((game) => ({ game, running: false }))];
+    for (const change of changes) for (const listener of [...this.gameListeners]) listener(change);
+  }
+
+  /**
+   * Whether the games a module's manifest names run (game.running): only those, for the copy installed now, yes or no.
+   * A module for any game (`games` empty) gets none.
+   */
+  private gamesOf(module: InstalledModule): NonNullable<PanelConnectors["games"]> {
+    const games = () => sameOwner(module, this.modules)?.manifest.games ?? [];
+    return {
+      running: (game) => {
+        if (!games().includes(game)) throw new HostError("PERMISSION_DENIED", "A module may only ask about the games its manifest names.");
+        return this.runningGameIds.has(game);
+      },
+      onChange: (listener) => {
+        const relay = (change: GameChange) => void (games().includes(change.game) && listener(change));
+        this.gameListeners.add(relay);
+        return () => void this.gameListeners.delete(relay);
+      },
+    };
+  }
 
   /** Files Tavora saves for modules after the user's yes (folder-save-host.ts), for every panel and Settings. */
   private readonly folderSaves = new FolderSaveService({

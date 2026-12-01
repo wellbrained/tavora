@@ -320,6 +320,17 @@ describe("panel content", () => {
     expect(await call(p, "panel.isOverGame", { over: true })).toMatchObject({ error: { code: "INVALID_PARAMS" } });
   });
 
+  it("says whether one of the module's games runs, checking the id, and is unknown to a host without it", async () => {
+    const asked: string[] = [];
+    const p = await connected({ ...makeContext(), gameRunning: (game: string) => (asked.push(game), game === "starcraft2") });
+    expect(await call(p, "game.running", { game: "starcraft2" })).toMatchObject({ ok: true, result: true });
+    expect(await call(p, "game.running", { game: "valheim" })).toMatchObject({ ok: true, result: false });
+    for (const params of [undefined, {}, { game: 7 }, { game: "" }]) expect(await call(p, "game.running", params), JSON.stringify(params)).toMatchObject({ error: { code: "INVALID_PARAMS" } });
+    expect(asked).toEqual(["starcraft2", "valheim"]);
+    const old = await connected(makeContext());
+    expect(await call(old, "game.running", { game: "starcraft2" })).toMatchObject({ error: { code: "UNKNOWN_METHOD" } });
+  });
+
   it("passes on a checked title for the dialog's frame, trimmed, and null for the module's name", async () => {
     const titles: (string | null)[] = [];
     const p = await connected({ ...makeContext(), setDialogTitle: (title) => titles.push(title) });

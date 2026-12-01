@@ -158,6 +158,23 @@ A module can ask to have **Tavora save whole files** into one of its folders (`s
 
 A module that saves files chooses what is in them, within the rules above, so allow it only for a module you trust with that folder. The dialog shows what changes; it can't judge whether a setting is a good idea.
 
+## Files that can hold secrets
+
+A game's settings files often hold passwords, tokens or sign-ins next to everything else (`ServerPassword=`, an API key in a JSON file). So a module that reads or saves such files may only reach this PC, and what it reads can't leave it:
+
+- **Which files.** A folder entry counts when it reads or saves files of a type that often holds such settings: `.ini`, `.cfg`, `.conf`, `.json`, `.xml`, `.yaml`, `.yml`, `.toml`, `.properties` and `.txt` (`SECRET_FILE_TYPES` in `@tavora/module-schema`). That is a type in `read`, an exact name in `files`, a `save` pattern, or a path in a game's install folder that can match one (`**`, or a name with `*` and no fixed type). Seeing only names (`names`) doesn't count.
+- **Only this PC.** Such a module may list only `localhost:<port>` in `permissions.network`: no website, and not the `discord` or `leaderboards` connector, which send what a module gives them to Discord or to Tavora's service. Connectors that stay on this PC (media, system info, AI usage, stream overlays) are fine.
+- **Everywhere it counts.** `validateManifest` refuses such a manifest, whatever its version or `minTavora`: Tavora doesn't install or load it, and the catalog doesn't take it. A module that needs both splits into one that reads the files and one that reaches the website.
+- **Later, by the rules.** Tavora's signed rules from the catalog may name more types, or mark one game's folder whose files of these types hold no secrets, without a new Tavora. Today the list is the one built into Tavora.
+
+## Knowing when a game runs
+
+A module can ask whether one of the games its manifest names in `games` runs now (`game.running`, Tavora 1.0.14 and newer), and hears when one starts or stops (`game.changed`). Tavora answers from the same watch it uses for panels that run with their game.
+
+- **Yes or no, and only its own games.** The answer is `true` or `false`. Never the game's process, window, memory or files, never another program, and never a game the manifest doesn't name: such an id is refused, and a module made for any game (an empty `games`) gets none.
+- **No permission of its own.** It is about the module's own game, so the Allow dialog only says it ("Know when StarCraft II is running", "Only whether it runs"). A module with websites could still tell its server when the user plays; the dialog says so plainly, and Settings shows the websites it may reach.
+- **Every panel of the module** hears the change, also one that is hidden or runs with its game.
+
 ## Running with the game
 
 A panel type may ask to run while one of its module's games runs (the manifest's `withGame`), so a module can keep track of a game, such as recording runs from its save folder, without a panel open. What the host guarantees:
@@ -542,6 +559,7 @@ Themes (`tavora.theme.json`) and design styles (`tavora.style.json`) are data on
 - **Strangers can hold up an email sign-in from a new network.** Someone who knows your address and uses about 25 networks a day can keep a code from reaching you there, and can use up the tries on the codes they ask for. Signing in from a network you used in the last 30 days, with Discord, or on a PC that is still signed in keeps working. Your account and data stay out of their reach.
 - **Organizing files has the same race as reading.** Another program on your PC that keeps swapping files or folders at exactly the right moments can still get past Tavora's checks before and after a move. Tavora then puts the file back where it was when it notices the file went somewhere else, unless that name is taken. The folders it organizes in are in Documents or Saved Games only, never AppData or Steam's cloud saves, so nothing in Steam's own folders is involved.
 - **Saving files has the same race.** Another program on your PC that swaps a file or folder at exactly the right moment can still get past Tavora's checks right before a file is put in place. Undo then leaves a file it doesn't recognise as it is. A game that writes its file while the user is asked makes the save fail (CONFLICT) instead of being overwritten.
+- **Files that can hold secrets: only by what a manifest lists.** The rule above looks at the types and paths the manifest names, not at what the files hold, so a type that isn't on the list can still hold a secret, and after a click a module can still open a link (`links.open`) whose address carries something it read, one link per press.
 - **A module picks what is saved.** Tavora shows what changes and hides secret values, but it can't tell whether a setting is harmful to the game or a value means something else than its name says.
 - **A module picks the names.** Tavora refuses names Windows can't use, ones that often hold secrets and hidden marks that turn text around, but it can't tell whether a name makes sense or whether two names look alike. The user sees each old and new name in Tavora's dialog before a by-hand organize. With Automatic on they see them afterwards, in the folder; there is no undo.
 - **There is no undo, and a game may react.** A change stays. A game or another program may not find a file under its new name, or may show it differently, and Tavora can't promise it won't.

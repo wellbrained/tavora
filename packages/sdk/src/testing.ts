@@ -294,12 +294,13 @@ const SILENT = new Set<CallName>([
   "files.forget", "files.showInFolder", "files.check", "links.open", "ui.tooltip.show", "ui.tooltip.move", "ui.tooltip.hide", "ui.tooltip.close", "ui.tooltip.defineSkin", "ui.showMenu",
   "systemInfo.watch", "systemInfo.clearConnectionLog", "media.watch", "media.control", "discord.connect", "discord.allowControl",
   "discord.subscribe", "discord.unsubscribe", "overlay.resetLink", "overlay.preview", "clipboard.writeImage", "clipboard.writeText", "files.pickReadOnly",
-  "files.openJson", "files.open", "discord.image", "folders.watch", "folders.choose", "folders.showInFolder", "folders.save", "organize.state", "organize.run", "organize.runNew", "organize.setAutomatic", "hotkeys.set", "overlay.copyLink", "overlay.showOverGame", "overlay.openPage", "panel.navigated",
+  "files.openJson", "files.open", "discord.image", "folders.watch", "folders.choose", "folders.showInFolder", "folders.save", "game.running", "organize.state", "organize.run", "organize.runNew", "organize.setAutomatic", "hotkeys.set", "overlay.copyLink", "overlay.showOverGame", "overlay.openPage", "panel.navigated",
 ]);
 const SILENT_ANSWER: Partial<Record<CallName, unknown>> = {
   "files.check": { found: false, reason: "unlinked" },
   "folders.choose": false,
   "folders.save": null,
+  "game.running": false,
   "organize.state": { allowed: true, automatic: false },
   "organize.run": null,
   "organize.runNew": [],
@@ -1326,6 +1327,10 @@ export function createMemoryHost(options: MemoryHostOptions = {}): { sdk: Tavora
       choose: (folder) => call("folders.choose", { folder }),
       showInFolder: async (folder, path) => void (await call("folders.showInFolder", { folder, path })),
       save: (folder, files, options) => call("folders.save", { folder, files, ...(options?.title !== undefined ? { title: options.title } : {}) }),
+    },
+    game: {
+      running: (game) => call("game.running", { game }),
+      onChange: (fn) => on("game.changed", fn),
     },
     organize: {
       state: (folder) => call("organize.state", { folder }),

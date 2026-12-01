@@ -5,6 +5,7 @@
  * and ends them when the page goes (`pageGone`). ModuleView keeps the page itself: loading, showing, closing.
  */
 import type {
+  GameChange,
   GameOverlayResult,
   HotkeyBinding,
   HotkeySetResult,
@@ -35,7 +36,7 @@ import { saveDialogDirectory } from "./save-dialog-folder";
 import type { SystemMonitor, SystemSubscription } from "./system-info";
 
 /** What the bridge reaches of the connectors and pickers; the session makes it for each port (`connect`). */
-export type SessionContext = Pick<BridgeContext, "capabilities" | "fetch" | "readPage" | "aiUsage" | "leaderboards" | "systemInfo" | "media" | "discord" | "folders" | "organize" | "readOnlyFiles" | "overlay" | "clipboard" | "hotkeys">;
+export type SessionContext = Pick<BridgeContext, "capabilities" | "fetch" | "readPage" | "aiUsage" | "leaderboards" | "systemInfo" | "media" | "discord" | "folders" | "organize" | "gameRunning" | "readOnlyFiles" | "overlay" | "clipboard" | "hotkeys">;
 
 /** The connectors of the module as this panel uses them, from the host (host.ts createView). The session gates them. */
 export interface PanelConnectors {
@@ -45,6 +46,11 @@ export interface PanelConnectors {
   connectors(): ReadonlySet<string>;
   /** The module's folders on this PC (permissions.folders), the grant asked on every call; none for a host without them. */
   folders?: FolderHost & { granted(): boolean };
+  /**
+   * Whether the games of the module's manifest run now (game.running), and when one starts or stops: only those games,
+   * yes or no. None for a host without it.
+   */
+  games?: { running(game: string): boolean; onChange(listener: (change: GameChange) => void): () => void };
   /** Saving files into the module's folders (folder-save-host.ts); a question ends with this panel. */
   folderSaves?: { start(folder: unknown, files: unknown, title: unknown): Promise<{ upload: string }> };
   /**
@@ -116,6 +122,8 @@ export interface PanelSessionOptions extends Omit<PanelGateOptions, "module" | "
 export class PanelSession {
   /** Ends what tells this panel's page about organized files. */
   private stopOrganize: (() => void) | undefined;
+  /** Ends what tells this panel's page that one of its games started or stopped. */
+  private stopGames: (() => void) | undefined;
   /** What this panel's page may call now: the grant, the press, where the panel is, and its live page. */
   readonly gate: PanelGate;
   /** This panel's watch of the PC (system-info.ts), once it asked to watch something. */
@@ -181,6 +189,7 @@ export class PanelSession {
       discord: this.discordFor(page),
       ...(connectors.folders ? { folders: this.foldersFor(page, connectors.folders, connectors.folderSaves) } : {}),
       ...(connectors.organize ? { organize: this.organizeFor(page, connectors.organize) } : {}),
+      ...(connectors.games ? { gameRunning: this.gamesFor(page, connectors.games) } : {}),
       readOnlyFiles: this.readOnlyFilesFor(page),
       overlay: this.overlayFor(),
       clipboard: {
@@ -216,6 +225,8 @@ export class PanelSession {
     this.stopFolderWatches();
     this.stopOrganize?.();
     this.stopOrganize = undefined;
+    this.stopGames?.();
+    this.stopGames = undefined;
     this.options.connectors.discord.release(this.options.instanceId);
   }
 
@@ -281,6 +292,19 @@ export class PanelSession {
    * Organizing files as this panel uses it. Its page hears of every change, its own too, while the grant lasts (like
    * folders.changed, also while the panel is hidden).
    */
+  /**
+   * Whether the module's games run, as this panel's page asks; it hears of each start and stop while it is the panel's
+   * page, also while the panel is hidden or runs with its game.
+   */
+  private gamesFor(page: () => GatePage, games: NonNullable<PanelConnectors["games"]>): NonNullable<BridgeContext["gameRunning"]> {
+    this.stopGames?.();
+    this.stopGames = games.onChange((change) => {
+      const now = page();
+      if (this.gate.live(now)) now.emit("game.changed", change);
+    });
+    return (game) => games.running(game);
+  }
+
   private organizeFor(page: () => GatePage, organize: NonNullable<PanelConnectors["organize"]>): NonNullable<BridgeContext["organize"]> {
     this.stopOrganize?.();
     this.stopOrganize = organize.onChanged(() => void this.gate.send(page(), "organize", "organize.changed", null));

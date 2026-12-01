@@ -841,6 +841,48 @@ export function isSecretKeyName(name: string): boolean {
   return SECRET_KEY_WORDS.some((word) => plain.includes(word)) || SECRET_KEY_ENDINGS.some((ending) => plain.endsWith(ending));
 }
 
+/**
+ * File types that often hold passwords, tokens or sign-ins next to a game's settings (`ServerPassword=`, an API key in a
+ * JSON file). A module that reads or saves them (readsSecretFiles) may only reach this PC (reachesOut), so what it reads
+ * can't leave it. The copy built into Tavora; the signed rules from the catalog may name more, or a game's folder whose
+ * files of these types hold none, later.
+ */
+export const SECRET_FILE_TYPES: readonly string[] = ["ini", "cfg", "conf", "json", "xml", "yaml", "yml", "toml", "properties", "txt"];
+/** Connectors that send what a module gives them off this PC: to Discord, or to Tavora's service for the leaderboards. */
+export const OUTBOUND_CONNECTORS: readonly Connector[] = ["discord", "leaderboards"];
+
+/** Whether a path in a game's install folder (isInstallFilePath) can match a file of SECRET_FILE_TYPES. */
+function installPathMaySecret(item: string): boolean {
+  const name = item.split("/").at(-1) ?? "";
+  if (name === "**") return true;
+  const extension = /.([A-Za-z0-9]+)$/.exec(name)?.[1];
+  // A fixed extension decides; a name with * and no fixed one may end in any.
+  if (extension !== undefined) return SECRET_FILE_TYPES.includes(asciiLower(extension));
+  return name.includes("*");
+}
+
+/**
+ * Whether a folder entry reads or saves files of SECRET_FILE_TYPES: by `read`, an exact name in `files`, a `save`
+ * pattern, or a path of a game's install folder that can match one. Seeing only names (`names`) doesn't count.
+ */
+export function readsSecretFiles(entry: FolderAccess): boolean {
+  const ofType = (name: string) => SECRET_FILE_TYPES.includes(asciiLower(name.split(".").at(-1) ?? "")) && name.includes(".");
+  if ((entry.read ?? []).some((type) => SECRET_FILE_TYPES.includes(type))) return true;
+  if ((entry.save ?? []).some((pattern) => SECRET_FILE_TYPES.includes(savePatternType(pattern) ?? ""))) return true;
+  if (isGameInstall(entry)) return (entry.files ?? []).some(installPathMaySecret);
+  return (entry.files ?? []).some((item) => !item.includes("*") && ofType(item));
+}
+
+/**
+ * What a module's permissions reach beyond this PC: websites in `network` (a `localhost:<port>` is this PC) and the
+ * connectors of OUTBOUND_CONNECTORS it lists.
+ */
+export function reachesOut(permissions: Pick<ModuleManifest["permissions"], "network" | "connectors">): string[] {
+  const sites = (permissions.network ?? []).filter((entry) => typeof entry === "string" && !isLocalPort(entry));
+  const connectors = (permissions.connectors ?? []).filter((connector) => OUTBOUND_CONNECTORS.includes(connector));
+  return [...sites, ...connectors.map((connector) => `the ${connector} connector`)];
+}
+
 /** Names no module may ever save, in any folder: Windows reads them by itself. Lowercase. */
 export const REFUSED_SAVE_NAMES: readonly string[] = ["desktop.ini", "autorun.inf", "thumbs.db"];
 /** Most patterns one folder entry's `save` may list. */
@@ -1892,6 +1934,17 @@ export function validateManifest(input: unknown): ManifestResult {
       const connectors = permissions.connectors;
       if (!Array.isArray(connectors) || !connectors.every(isConnector)) errors.push(`permissions.connectors must list connectors Tavora has: ${CONNECTORS.join(", ")}`);
       else if (new Set(connectors).size !== connectors.length) errors.push("permissions.connectors lists a connector twice");
+    }
+    // What a module reads in files that can hold passwords or tokens must not be able to leave this PC, whatever its
+    // version or minTavora: every Tavora that knows the rule refuses such a manifest, and the catalog with it.
+    {
+      const folders = Array.isArray(permissions.folders) ? permissions.folders.filter(isFolderAccess) : [];
+      const network = Array.isArray(permissions.network) ? permissions.network.filter((entry): entry is string => typeof entry === "string") : [];
+      const connectors = Array.isArray(permissions.connectors) ? permissions.connectors.filter(isConnector) : [];
+      const outside = reachesOut({ network, connectors });
+      if (outside.length > 0 && folders.some(readsSecretFiles)) {
+        errors.push(`permissions.folders reads or saves files that can hold passwords or tokens (${SECRET_FILE_TYPES.map((type) => `.${type}`).join(", ")}), so the module may only reach this PC: localhost:<port> in permissions.network, no websites and no ${OUTBOUND_CONNECTORS.join(" or ")} connector. It reaches ${outside.join(", ")}`);
+      }
     }
     if ("webAssembly" in permissions && typeof permissions.webAssembly !== "boolean") errors.push("permissions.webAssembly must be true or false");
     // The app refuses to load it for anyone else, so it is refused here, before it can be installed or published.

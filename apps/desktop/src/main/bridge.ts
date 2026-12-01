@@ -168,6 +168,11 @@ export interface BridgeContext {
   isMaximized(): boolean;
   /** Whether the panel is over the game now: lent to the in-game layer while the user holds it open. */
   isOverGame(): boolean;
+  /**
+   * game.running: whether a game of the module's manifest `games` runs now (PERMISSION_DENIED for any other). Absent from
+   * a host without it.
+   */
+  gameRunning?(game: string): boolean;
   /** panel.setMaximized: true throws PERMISSION_DENIED unless the panel just got a click or key press. */
   setMaximized(maximized: boolean): Promise<void>;
   /** panel.setDialog: opening throws PERMISSION_DENIED unless the panel just got a click or key press. */
@@ -680,6 +685,15 @@ const handlers = new Map<string, Handler>([
 
   ["panel.isMaximized", (s, params) => (noParams(params), s.context.isMaximized())],
   ["panel.isOverGame", (s, params) => (noParams(params), s.context.isOverGame())],
+  [
+    "game.running",
+    (s, params) => {
+      const game = required(object(params), "game");
+      if (typeof game !== 'string' || game.length === 0 || game.length > 200) throw new HostError('INVALID_PARAMS','game must be an id of the manifest\'s games.');
+      if (!s.context.gameRunning) throw new HostError('UNKNOWN_METHOD','Update Tavora to see whether a game runs.');
+      return s.context.gameRunning(game);
+    },
+  ],
   [
     "panel.setMaximized",
     async (s, params) => {
