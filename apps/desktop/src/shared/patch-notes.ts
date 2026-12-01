@@ -28,6 +28,20 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    version: "1.0.5",
+    date: "2026-12-01",
+    title: "New look for notifications and tooltips",
+    notes: [
+      "Notifications now match your theme, instead of always being white.",
+      "Tooltips stand out more from the panels behind them.",
+      "Both follow your corner radius in Settings > Appearance.",
+    ],
+    prs: [
+      { number: 1087, title: "Kit: a lifted dark look for toasts and tooltips" },
+    ],
+    tags: ["calculator", "clock-counter", "notes", "pdf-viewer", "system-monitor", "todos", "ui-kit", "website", "whiteboard"],
+  },
+  {
     version: "1.0.4",
     date: "2026-12-01",
     title: "Ask for a module",

@@ -640,12 +640,5 @@
     "notes": [
       "Copy as picture in the ⋯ menu keeps the menu open until the picture is copied."
     ]
-  },
-  {
-    "version": "0.3.17",
-    "date": "2026-11-08",
-    "notes": [
-      "A board you couldn't delete keeps saving what you draw."
-    ]
   }
 ]

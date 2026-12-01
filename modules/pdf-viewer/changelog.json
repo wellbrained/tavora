@@ -636,12 +636,5 @@
     "notes": [
       "Pictures keep their view when you switch tabs or close a dialog."
     ]
-  },
-  {
-    "version": "0.1.14",
-    "date": "2026-11-02",
-    "notes": [
-      "Loads a little lighter: the app keeps only the Latin letters of its fonts."
-    ]
   }
 ]
