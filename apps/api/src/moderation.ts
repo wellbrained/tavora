@@ -1,4 +1,4 @@
-import { folderKey, validateChangelog } from "@tavora/module-schema";
+import { folderKey, organizeKey, validateChangelog } from "@tavora/module-schema";
 import type { ZipFile } from "@tavora/pack";
 import { type CatalogStore, type CheckedZip, copyHashes, type ReviewReason } from "./catalog.ts";
 import { checkModuleText } from "./review-filter.ts";
@@ -81,13 +81,14 @@ function checkWords(checked: CheckedZip): ReviewReason | null {
 function checkPermissions(checked: CheckedZip, catalog: CatalogStore, exceptSha?: string): ReviewReason | null {
   const { network, connectors = [] } = checked.manifest.permissions;
   const folders = (checked.manifest.permissions.folders ?? []).map(folderKey);
+  const organize = (checked.manifest.permissions.organize ?? []).map(organizeKey);
   const previous = catalog.previousListed(checked.manifest.id, exceptSha);
   if (!previous) {
-    if (network.length === 0 && connectors.length === 0 && folders.length === 0) return null;
+    if (network.length === 0 && connectors.length === 0 && folders.length === 0 && organize.length === 0) return null;
     return reason(
       "permissions",
-      "Its first version asks for network access, connectors or folders.",
-      `Network: ${network.join(", ") || "none"}; connectors: ${connectors.join(", ") || "none"}; folders: ${folders.join(", ") || "none"}`,
+      "Its first version asks for network access, connectors, folders or to organize files.",
+      `Network: ${network.join(", ") || "none"}; connectors: ${connectors.join(", ") || "none"}; folders: ${folders.join(", ") || "none"}; organize: ${organize.join(", ") || "none"}`,
     );
   }
   const before = previous.manifest.permissions;
@@ -95,11 +96,13 @@ function checkPermissions(checked: CheckedZip, catalog: CatalogStore, exceptSha?
   const moreNetwork = network.filter((host) => !before.network.includes(host));
   const moreConnectors = connectors.filter((name) => !(before.connectors ?? []).includes(name));
   const moreFolders = folders.filter((key) => !beforeFolders.includes(key));
-  if (moreNetwork.length === 0 && moreConnectors.length === 0 && moreFolders.length === 0) return null;
+  const beforeOrganize = (before.organize ?? []).map(organizeKey);
+  const moreOrganize = organize.filter((key) => !beforeOrganize.includes(key));
+  if (moreNetwork.length === 0 && moreConnectors.length === 0 && moreFolders.length === 0 && moreOrganize.length === 0) return null;
   return reason(
     "permissions",
     "This update asks for more permissions than the last version.",
-    `New since ${previous.version}: network ${moreNetwork.join(", ") || "none"}; connectors ${moreConnectors.join(", ") || "none"}; folders ${moreFolders.join(", ") || "none"}`,
+    `New since ${previous.version}: network ${moreNetwork.join(", ") || "none"}; connectors ${moreConnectors.join(", ") || "none"}; folders ${moreFolders.join(", ") || "none"}; organize ${moreOrganize.join(", ") || "none"}`,
   );
 }
 

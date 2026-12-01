@@ -1,0 +1,33 @@
+{
+  "version": 2,
+  "owners": {
+    "0123456789abcdef0123456789abcdef": {
+      "community.someone.tracker": {
+        "version": "1.2.0",
+        "grantedAt": "2026-11-03T12:00:00.000Z",
+        "network": [
+          "api.example.com"
+        ],
+        "connectors": [],
+        "folders": [
+          "Documents/StarCraft II|sc2replay|lnk"
+        ],
+        "organize": [
+          "Documents/StarCraft II|sc2replay"
+        ]
+      },
+      "community.someone.replays": {
+        "version": "1.0.0",
+        "grantedAt": "2026-12-01T12:00:00.000Z",
+        "network": [],
+        "connectors": [],
+        "folders": [
+          "Documents/StarCraft II|sc2replay|"
+        ],
+        "organizeOff": [
+          "Documents/StarCraft II|sc2replay"
+        ]
+      }
+    }
+  }
+}

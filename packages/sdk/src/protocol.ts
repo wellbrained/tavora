@@ -756,7 +756,7 @@ export interface DocumentChange {
  * the `discord` connector; `overlay`: the `stream-overlay` connector; `systemInfo`: the `system-info` connector; `media`: the `media` connector; `leaderboards`: the `leaderboards` connector; `folders`: a folder in `permissions.folders`); calling a gated method without it fails
  * with PERMISSION_DENIED. The others cannot be granted yet.
  */
-export type Capability = "network" | "aiUsage" | "discord" | "overlay" | "systemInfo" | "media" | "leaderboards" | "folders" | "files" | "clipboard" | "sharedData";
+export type Capability = "network" | "aiUsage" | "discord" | "overlay" | "systemInfo" | "media" | "leaderboards" | "folders" | "organize" | "files" | "clipboard" | "sharedData";
 
 /**
  * Where the user stands with this module's leaderboards (leaderboards.status). `online`: Tavora's service answered;
@@ -954,6 +954,26 @@ export type FolderState = { found: true } | { found: false; reason: "missing" | 
  * folder. `rescan`: Tavora can't say which, so list the folder again.
  */
 export interface FolderChange { folder: string; changed: FolderEntry[]; removed: string[]; rescan: boolean }
+/** Most files in one organize.run or organize.runNew. */
+export const MAX_ORGANIZE_FILES = 2_000;
+/**
+ * A file to organize (permissions.organize): its `path` inside the folder, as folders.list gives it, its new `name`
+ * without the extension, which stays, and the `folders` it goes into, one in the other, below the folder its kind lives
+ * in (for a replay, its own Replays/Multiplayer); none for that folder itself.
+ */
+export interface OrganizeFile { path: string; name: string; folders: string[] }
+/**
+ * Why a file wasn't organized. `missing`: not there, not exactly the file named, or one Tavora can't tell apart from another (a link, a second name, a drive without file ids). `in-use`: another program uses it,
+ * so try again later. `not-finished`: it changed less than 10 seconds ago, so try again. `not-allowed`: not a file, a
+ * type or a place Tavora organizes, or the user took the grant back. `bad-name`: the new name or a folder can't be
+ * used. `name-taken`: so is every number Tavora puts behind it. `unchanged`: it is there already. `not-new`
+ * (organize.runNew only): from before the user turned automatic on, or organized before.
+ */
+export type OrganizeSkip = "missing" | "in-use" | "not-finished" | "not-allowed" | "bad-name" | "name-taken" | "unchanged" | "not-new";
+/** Where a file went, as its new path inside the folder, or why it stayed. A taken name gets a number, as in "name (2)". */
+export type OrganizeResult = { path: string; to: string } | { path: string; skipped: OrganizeSkip };
+/** Whether Tavora may organize files of a folder for the module now, and does so automatically. */
+export interface OrganizeState { allowed: boolean; automatic: boolean }
 /** Where folders.read asks for a file, by POST with `{ folder, path }` as JSON. */
 export const FOLDER_READ_PATH = '/_folders/read';
 export interface Methods {
@@ -975,6 +995,29 @@ export interface Methods {
    * anything was shown, and tells the module nothing back. Tavora 0.23.116 and newer.
    */
   "folders.showInFolder": { params: { folder: string; path: string }; result: null };
+  /**
+   * Whether Tavora organizes files of a folder for the module (permissions.organize), and automatically, also after
+   * the user took the grant back. Tavora 1.0.10 and newer.
+   */
+  "organize.state": { params: { folder: string }; result: OrganizeState };
+  /**
+   * Organizes files, old ones too: Tavora shows the user every new name and folder in its own dialog, and moves them
+   * after their yes. Null when they said no. 1 to MAX_ORGANIZE_FILES files, each path once. Only right after a click.
+   * Tavora 1.0.10 and newer.
+   */
+  "organize.run": { params: { folder: string; files: OrganizeFile[] }; result: OrganizeResult[] | null };
+  /**
+   * Organizes new files without asking, while the user has automatic on (PERMISSION_DENIED otherwise): only files that
+   * last changed since they turned it on, each once. Needs no click, and works while the panel
+   * runs with its game. Tavora 1.0.10 and newer.
+   */
+  "organize.runNew": { params: { folder: string; files: OrganizeFile[] }; result: OrganizeResult[] };
+  /**
+   * Turns automatic on, after the user's yes in Tavora's own question, or off at once; answers whether it is on.
+   * `example`: a file with the name and folders it would get, which Tavora checks like any other and shows in the
+   * question; nothing moves. Only right after a click. Tavora 1.0.10 and newer.
+   */
+  "organize.setAutomatic": { params: { folder: string; on: boolean; example?: OrganizeFile }; result: boolean };
   /**
    * Opens Tavora's open dialog after a click and remembers read-only access to the file picked. With `multiple: true`
    * the user can pick several, and the answer is a list (empty when the dialog was closed). `multiple` needs Tavora 0.23.6.
@@ -1262,6 +1305,11 @@ export interface Events {
   "media.changed": MediaState;
   /** Files changed in a folder this panel watches (folders.watch). Only with capability `folders`. Tavora 0.23.113 and newer. */
   "folders.changed": FolderChange;
+  /**
+   * Tavora organized files for the module, or automatic was turned on or off, here, in another panel or in
+   * Settings: ask organize.state again. Only with capability `organize`. Tavora 1.0.10 and newer.
+   */
+  "organize.changed": null;
   /** The user added, renamed or removed an AI account; ask aiUsage.accounts again. Only with capability `aiUsage`. */
   "aiUsage.accountsChanged": null;
   /** The connection to the Discord app changed. Only with capability `discord`, after discord.state. */
@@ -2612,6 +2660,10 @@ export const METHOD_INFO: Readonly<Record<CallName, MethodInfo>> = {
   "folders.choose": later("0.23.113", "folders", true),
   "folders.showInFolder": later("0.23.116", "folders", true),
   "folders.read": later("0.23.113", "folders"),
+  "organize.state": later("1.0.10"),
+  "organize.run": later("1.0.10", "organize", true),
+  "organize.runNew": later("1.0.10", "organize"),
+  "organize.setAutomatic": later("1.0.10", "organize", true),
   "files.exportJson": call("0.19.17", null, true),
   "files.saveJson": call("0.21.13", null, true),
   "files.openJson": call("0.21.13", null, true),

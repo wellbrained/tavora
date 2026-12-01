@@ -15,7 +15,8 @@ import { Textarea } from "@tavora/official-ui/components/ui/textarea";
 import type { HostAction, PublishProblem } from "../../../shared/host-api";
 import { account, act, dialog, publish, settingsOpen, showToast } from "../../host";
 import { formatAgo, t } from "../../i18n";
-import { folderLabel, foldersOf } from "../../folder-label";
+import { folderLabel, folderPathLabel, foldersOf } from "../../folder-label";
+import { organizeEntries, organizeText } from "../../../shared/organize-type";
 import { missingSections } from "../../../shared/readme-sections";
 import ModalDialog from "../ModalDialog.vue";
 import ModuleDescription from "../ModuleDescription.vue";
@@ -56,6 +57,7 @@ const asks = computed(() => {
     ...(view.value?.asks.network ?? []),
     ...(view.value?.asks.connectors ?? []).map((id) => t(`catalog.accessConnector.${id}`)),
     ...foldersOf(view.value?.asks.folders ?? []).map((folder) => folderLabel(folder)),
+    ...organizeEntries(view.value?.asks.organize).map((entry) => t(`catalog.accessOrganize.${organizeText(entry.types)}`, { folder: folderPathLabel(entry.path) })),
   ];
   return list.length ? t("publish.asks", { list: list.join(", ") }) : t("publish.asksNothing");
 });

@@ -177,6 +177,11 @@ export interface ModuleManifest {
     webAssembly?: boolean;
     /** Folders on this PC the module asks to read, up to MAX_FOLDERS (see FolderAccess). Each needs the user's grant. */
     folders?: FolderAccess[];
+    /**
+     * Files the module asks Tavora to organize (rename and move into folders) in folders of `folders` (see
+     * OrganizeAccess). Each needs the user's grant, apart from the one to read the folder.
+     */
+    organize?: OrganizeAccess[];
   };
 }
 
@@ -962,6 +967,58 @@ export function parseFolderKey(key: unknown): FolderAccess | null {
   return folderShapeProblem(entry) === null && folderKey(entry) === key ? entry : null;
 }
 
+/**
+ * Files a module asks Tavora to organize (permissions.organize): Tavora renames them and moves them into folders, never
+ * the module, and never changes what is in them. `path` is one of the module's permissions.folders, in one of
+ * ORGANIZE_ROOTS, and `types` are extensions of ORGANIZE_TYPES that it may read there. It needs a grant of its own, apart
+ * from the one to read the folder, and a `minTavora` newer than LAST_TAVORA_WITHOUT_ORGANIZE.
+ */
+export interface OrganizeAccess {
+  path: string;
+  types: string[];
+}
+
+/** The extensions Tavora organizes. A new one is the maintainer's decision, as it may be a game's save or program. */
+export const ORGANIZE_TYPES: readonly string[] = ["sc2replay"];
+/** Where files may be organized: never in AppData or Steam's cloud saves, whatever a module may read there. */
+export const ORGANIZE_ROOTS: readonly FolderRoot[] = ["Documents", "Saved Games"];
+
+/** What an entry must look like on its own: a folder of ORGANIZE_ROOTS a manifest may name, and types of ORGANIZE_TYPES. */
+function organizeShapeProblem(value: unknown): string | null {
+  if (!isRecord(value) || Object.keys(value).some((key) => key !== "path" && key !== "types")) return "must be { path, types }";
+  const { path, types } = value;
+  const root = typeof path === "string" && isFolderPath(path) && !isTavoraOwnFolder(path) ? splitFolderPath(path)!.root : undefined;
+  if (!root || !ORGANIZE_ROOTS.includes(root)) return `path must be one of permissions.folders, in ${ORGANIZE_ROOTS.join(" or ")}`;
+  if (!Array.isArray(types) || types.length === 0 || !types.every((item) => typeof item === "string" && ORGANIZE_TYPES.includes(item))) {
+    return `types must list file types Tavora organizes: ${ORGANIZE_TYPES.join(", ")}`;
+  }
+  return new Set(types).size === types.length ? null : "types lists a file type twice";
+}
+
+/** Why a `permissions.organize` entry is not one, next to the module's `permissions.folders`, or null when it is. */
+export function organizeAccessProblem(value: unknown, folders: readonly FolderAccess[]): string | null {
+  const problem = organizeShapeProblem(value);
+  if (problem) return problem;
+  const { path, types } = value as OrganizeAccess;
+  const folder = folders.find((entry) => entry.path === path);
+  if (!folder) return "path must be one of permissions.folders, written the same way";
+  return types.every((type) => folder.read?.includes(type)) ? null : "types may only list extensions that folder has in read";
+}
+
+/** What the user grants for an entry: its path and its types, sorted. Never a folderKey, so a grant to read never counts. */
+export function organizeKey(entry: OrganizeAccess): string {
+  return `${entry.path}|${[...entry.types].sort().join(",")}`;
+}
+
+/** The entry an organizeKey stands for, or null when it is not one. */
+export function parseOrganizeKey(key: unknown): OrganizeAccess | null {
+  if (typeof key !== "string") return null;
+  const parts = key.split("|");
+  if (parts.length !== 2) return null;
+  const entry: OrganizeAccess = { path: parts[0]!, types: parts[1]!.split(",") };
+  return organizeShapeProblem(entry) === null && organizeKey(entry) === key ? entry : null;
+}
+
 /** Most languages one manifest may translate into. */
 export const MAX_TRANSLATIONS = 32;
 /** The last Tavora that refuses an `overlay` without the `stream-overlay` connector. */
@@ -996,6 +1053,8 @@ export const LAST_TAVORA_WITHOUT_FOLDER_FILES = "1.0.0";
 export const LAST_TAVORA_WITHOUT_APPDATA_FOLDERS = LAST_TAVORA_WITHOUT_FOLDER_FILES;
 /** The last Tavora that refuses Steam cloud in `permissions.folders`: the same one. */
 export const LAST_TAVORA_WITHOUT_STEAM_CLOUD_FOLDERS = LAST_TAVORA_WITHOUT_FOLDER_FILES;
+/** The last Tavora that refuses `permissions.organize`; a manifest with it needs a newer `minTavora`. */
+export const LAST_TAVORA_WITHOUT_ORGANIZE = "1.0.9";
 /** How many rows and columns a `panelLayout` may hold inside each other (the outer one counts), and the most a part's `size` may be. */
 export const MAX_PANEL_LAYOUT_DEPTH = 3;
 export const MAX_PANEL_LAYOUT_SIZE = 10_000;
@@ -1469,7 +1528,7 @@ export function validateManifest(input: unknown): ManifestResult {
     }
   }
   if (isRecord(permissions)) {
-    const unsupported = Object.keys(permissions).filter((key) => key !== "network" && key !== "connectors" && key !== "onRequest" && key !== "webAssembly" && key !== "folders");
+    const unsupported = Object.keys(permissions).filter((key) => key !== "network" && key !== "connectors" && key !== "onRequest" && key !== "webAssembly" && key !== "folders" && key !== "organize");
     if (unsupported.length > 0) errors.push(`unsupported permissions: ${unsupported.join(", ")}`);
     if ("folders" in permissions) {
       const folders = permissions.folders;
@@ -1504,6 +1563,19 @@ export function validateManifest(input: unknown): ManifestResult {
           !needsNewerTavora({ minTavora: typeof input.minTavora === "string" ? input.minTavora : "" }, LAST_TAVORA_WITHOUT_STEAM_CLOUD_FOLDERS)
         ) {
           errors.push(`${STEAM_CLOUD_ROOT} in permissions.folders needs a minTavora newer than ${LAST_TAVORA_WITHOUT_STEAM_CLOUD_FOLDERS}, because older Tavoras refuse it`);
+        }
+      }
+    }
+    if ("organize" in permissions) {
+      const { organize } = permissions;
+      const folders = Array.isArray(permissions.folders) ? permissions.folders.filter(isFolderAccess) : [];
+      if (!Array.isArray(organize) || organize.length === 0 || organize.length > MAX_FOLDERS) errors.push(`permissions.organize must list 1 to ${MAX_FOLDERS} folders`);
+      else {
+        const problems = organize.map((entry) => organizeAccessProblem(entry, folders)).map((problem, index) => (problem ? `permissions.organize[${index}] ${problem}` : null)).filter((problem) => problem !== null);
+        if (problems.length > 0) errors.push(...problems.slice(0, 3));
+        else if (new Set(organize.map((entry) => (entry as OrganizeAccess).path)).size !== organize.length) errors.push("permissions.organize lists a folder twice");
+        else if (!officialId(input) && !needsNewerTavora({ minTavora: typeof input.minTavora === "string" ? input.minTavora : "" }, LAST_TAVORA_WITHOUT_ORGANIZE)) {
+          errors.push(`permissions.organize needs a minTavora newer than ${LAST_TAVORA_WITHOUT_ORGANIZE}, because older Tavoras refuse it`);
         }
       }
     }

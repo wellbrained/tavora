@@ -1,0 +1,54 @@
+{
+  "empty": {
+    "read": {
+      "since": null,
+      "automatic": []
+    },
+    "files": {
+      "organize/local/local.replays/organize.json": "{\"version\":1,\"automatic\":{\"Saved Games/My Game|sc2replay\":1796140000000},\"handled\":[],\"batches\":[]}"
+    },
+    "told": 0
+  },
+  "sample": {
+    "read": {
+      "since": 1796110000000,
+      "automatic": [
+        "Documents/StarCraft II|sc2replay"
+      ]
+    },
+    "files": {
+      "organize/local/local.replays/organize.json": "{\"version\":1,\"automatic\":{\"Documents/StarCraft II|sc2replay\":1796110000000,\"Saved Games/My Game|sc2replay\":1796140000000},\"handled\":[{\"id\":\"1:42\",\"modifiedAt\":1796120000000}],\"batches\":[]}"
+    },
+    "told": 0
+  },
+  "newer": {
+    "read": {
+      "since": 1796110000000,
+      "automatic": [
+        "Documents/StarCraft II|sc2replay"
+      ]
+    },
+    "files": {
+      "organize/local/local.replays/organize.json": "{\"version\":1,\"automatic\":{\"Documents/StarCraft II|sc2replay\":1796110000000,\"Saved Games/My Game|sc2replay\":1796140000000},\"handled\":[{\"id\":\"1:42\",\"modifiedAt\":1796120000000}],\"batches\":[]}",
+      "organize/local/local.replays/organize.json.from-version-2": "{\n  \"version\": 2,\n  \"automatic\": {\n    \"Documents/StarCraft II|sc2replay\": 1796110000000\n  },\n  \"handled\": [\n    {\n      \"id\": \"1:42\",\n      \"modifiedAt\": 1796120000000\n    }\n  ],\n  \"batches\": [\n    {\n      \"id\": \"0123456789abcdef\",\n      \"at\": 1796120010000,\n      \"automatic\": true,\n      \"folder\": \"Documents/StarCraft II\",\n      \"base\": \"%USERDATA%/StarCraft II\",\n      \"open\": false,\n      \"files\": [\n        {\n          \"from\": \"Accounts/1/2-S2-1-9/Replays/Multiplayer/Rainfall LE (2).SC2Replay\",\n          \"home\": \"Accounts/1/2-S2-1-9/Replays/Multiplayer\",\n          \"folders\": [\n            \"Ladder\"\n          ],\n          \"name\": \"Win\",\n          \"extension\": \".SC2Replay\",\n          \"id\": \"1:42\",\n          \"modifiedAt\": 1796120000000,\n          \"to\": \"Accounts/1/2-S2-1-9/Replays/Multiplayer/Ladder/Win.SC2Replay\"\n        }\n      ]\n    }\n  ],\n  \"somethingNew\": {\n    \"kept\": true\n  }\n}\n"
+    },
+    "told": 0
+  },
+  "damaged": {
+    "read": {
+      "since": null,
+      "automatic": []
+    },
+    "files": {
+      "organize/local/local.replays/organize.json": "{\"version\":1,\"automatic\":{\"Saved Games/My Game|sc2replay\":1796140000000},\"handled\":[],\"batches\":[]}",
+      "organize/local/local.replays/organize.json.corrupt-<time>": "{ damaged"
+    },
+    "told": 1
+  },
+  "held": {
+    "outcome": "changed",
+    "files": {
+      "organize/local/local.replays/organize.json": "{\"version\":1,\"automatic\":{\"Saved Games/My Game|sc2replay\":1796140000000},\"handled\":[],\"batches\":[]}"
+    }
+  }
+}

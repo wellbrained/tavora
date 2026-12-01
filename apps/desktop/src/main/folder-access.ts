@@ -47,7 +47,7 @@ export const BROWSER_PROFILE_FOLDERS: readonly string[] = ["ebwebview", "local s
 const PROFILE_MARKER = "Local State";
 /** Whether one of these folders starts with a dot (.git, .aws): they hold other programs' settings and sign-ins. */
 const hasDotFolder = (folders: readonly string[]) => folders.some((folder) => folder.startsWith("."));
-const isProfileName = (name: string) => BROWSER_PROFILE_FOLDERS.includes(name.toLowerCase());
+export const isProfileName = (name: string) => BROWSER_PROFILE_FOLDERS.includes(name.toLowerCase());
 
 /** Whether a folder directly holds PROFILE_MARKER (anything but a folder by that name). */
 async function holdsProfileMarker(dir: string): Promise<boolean> {
@@ -75,7 +75,7 @@ export async function isBrowserProfile(folder: string): Promise<boolean> {
  * Whether `folders` below the granted folder `base` lead into a browser profile: a name like one, or PROFILE_MARKER in
  * `base` (it may have come after the folder was found) or a folder on the way.
  */
-async function inBrowserProfile(base: string, folders: readonly string[]): Promise<boolean> {
+export async function inBrowserProfile(base: string, folders: readonly string[]): Promise<boolean> {
   if (folders.some(isProfileName)) return true;
   for (let depth = 0; depth <= folders.length; depth++) if (await holdsProfileMarker(path.join(base, ...folders.slice(0, depth)))) return true;
   return false;
@@ -312,6 +312,23 @@ export async function findFolder(entry: FolderAccess, chosen: ChosenFolders, pla
   }
 }
 
+/**
+ * Whether files may be organized in a real folder (organize-host.ts), now and when it is undone: one a module may read,
+ * still exactly there, and never anywhere in AppData or Steam's cloud saves. A folder of Documents the user showed Tavora
+ * may be a game's in LocalLow, which is fine to read only.
+ */
+export async function isOrganizableFolder(folder: string, places: FolderPlaces): Promise<boolean> {
+  const real = await realpath(folder).catch(() => null);
+  if (!real || same(real) !== same(path.resolve(folder)) || !(await stat(real).catch(() => null))?.isDirectory()) return false;
+  const appData = [
+    ...forms(places.home).map((home) => path.join(home, "AppData")),
+    ...(["AppData/LocalLow", "AppData/Local", "AppData/Roaming"] as const).flatMap((root) => appDataPlaces(root, places)),
+  ].flatMap(forms);
+  if (appData.some((place) => isInsideOrSame(real, place))) return false;
+  if (allSteamUserdata(places).some((userdata) => isInsideOrSame(real, userdata) || isInsideOrSame(userdata, real))) return false;
+  return !isRefusedFolder(real, places) && !(await isBrowserProfile(real));
+}
+
 /** Whether `files` lists this name (never a path), by name or by pattern; never one that can hold a secret. */
 function isListedName(name: string, entry: FolderAccess): boolean {
   return entry.files?.some((item) => folderFileMatches(item, name)) === true;
@@ -499,7 +516,7 @@ export function insidePath(relative: unknown): string[] | null {
  * Windows short name (PASSWO~1.TXT for passwords.txtbackup), a link or a junction is never a way to another file.
  * Null when it isn't there or isn't that.
  */
-async function exactly(base: string, parts: string[]): Promise<string | null> {
+export async function exactly(base: string, parts: string[]): Promise<string | null> {
   const full = path.join(base, ...parts);
   const real = await realpath(full).catch(() => null);
   return real && same(real) === same(full) && isInside(real, base) ? real : null;

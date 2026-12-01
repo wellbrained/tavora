@@ -4,7 +4,7 @@ import { computed, nextTick, onBeforeUnmount, ref, shallowRef, watch, type Compo
 import { handleUndoKey, setWindowBehind, toast, undoable } from "@tavora/official-ui/components/ui/toast";
 import { layers, openDialogLayers } from "@tavora/official-ui/lib/layers";
 import { EMPTY_INBOX, type InboxView } from "../shared/conversations";
-import type { AccountView, ActionResult, ReleaseCopy, ReleaseStatus, ModuleConnector, AiUsageView, CloudCopyView, DeveloperKeysView, DiscordView, HostAction, PairingView, HostShortcut, HostViewState, ModuleMenu, PanelBounds, PanelDialog, PanelPicture, PublishView } from "../shared/host-api";
+import type { AccountView, ActionResult, ReleaseCopy, ReleaseStatus, ModuleConnector, AiUsageView, CloudCopyView, DeveloperKeysView, DiscordView, HostAction, PairingView, HostShortcut, HostViewState, ModuleMenu, PanelBounds, PanelDialog, OrganizeQuestionView, PanelPicture, PublishView } from "../shared/host-api";
 import { keyInput, shortcutForKey } from "../shared/shortcuts";
 import { noteShortcut } from "./shortcut-origin";
 import { SETTING_SECTIONS, type SettingsPlace, type SettingsSection } from "./components/settings/settings-index";
@@ -229,6 +229,7 @@ export const hiddenSettingIds = computed<ReadonlySet<string>>(
       ...(asksFor("leaderboards") ? [] : ["leaderboards"]),
       // Until an installed module asks to run while its game runs.
       ...(state.value?.modules.some((module) => module.permissions.asks.withGame) ? [] : ["with-game"]),
+      ...(state.value?.modules.some((module) => module.permissions.asks.organize?.length) ? [] : ["organize-files"]),
       ...(state.value?.gameOverlays.supported ? [] : GAME_OVERLAY_SETTINGS),
       // Panel styles belong to Classic; in another style the row is hidden, so search doesn't lead there.
       ...(state.value && state.value.appearance.styleId !== CLASSIC_STYLE ? ["panel-style"] : []),
@@ -341,6 +342,12 @@ export interface LinkChoiceRequest {
   url: string;
 }
 
+/** Tavora's question before it organizes files for a module, or does so automatically (HostViewState.pendingOrganize). */
+export interface OrganizeRequest {
+  kind: "organize";
+  question: OrganizeQuestionView;
+}
+
 /** A game of the library just started and the user chose to be asked (HostViewState.pendingGameSwitch). */
 export interface GameSwitchRequest {
   kind: "game-switch";
@@ -387,6 +394,7 @@ export type DialogRequest =
   | { kind: "steam-import" }
   | AddModuleRequest
   | GrantRequest
+  | OrganizeRequest
   /** The developer onboarding; `then` is the module whose Publish opened it, reviewed once it is done. */
   | { kind: "developer-start"; then?: string }
   /** Signed in on a PC without the account's recovery key: unlock the cloud copy and publisher keys here. */
@@ -484,6 +492,8 @@ const dialogQueue = createDialogQueue(
     switch (request.kind) {
       case "grant":
         return request.onRequest ? 4 : undefined;
+      case "organize":
+        return 3.5;
       case "navigation-choice":
         return 3;
       case "link-choice":
@@ -525,6 +535,16 @@ watch(
   (url) => {
     if (url) dialogQueue.request({ kind: "link-choice", url });
     else dropRequest("link-choice");
+  },
+);
+
+// Tavora asks before it organizes files. By its id: each question is one of its own, kept as it was asked.
+watch(
+  () => state.value?.pendingOrganize?.id ?? null,
+  () => {
+    dropRequest("organize");
+    const question = state.value?.pendingOrganize;
+    if (question) dialogQueue.request({ kind: "organize", question });
   },
 );
 
@@ -750,7 +770,7 @@ export function stopUpdateAsks(): void {
 
 /** Whether the module asks for something the user has not granted yet. */
 export function needsGrant(module: ModuleState): boolean {
-  return module.permissions.missing.network.length > 0 || module.permissions.missing.connectors.length > 0 || module.permissions.missing.folders.length > 0 || module.permissions.missing.withGame === true;
+  return module.permissions.missing.network.length > 0 || module.permissions.missing.connectors.length > 0 || module.permissions.missing.folders.length > 0 || !!module.permissions.missing.organize?.length || module.permissions.missing.withGame === true;
 }
 
 /**

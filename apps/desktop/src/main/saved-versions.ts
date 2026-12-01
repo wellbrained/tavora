@@ -33,7 +33,8 @@ export const SUPPORTED_VERSIONS = {
   "library.json": 2,
   "workspace.json": 3,
   "profile.json": 1,
-  "grants.json": 1,
+  /** 2 adds `organize` and `organizeOff`: an older Tavora leaves them out, so the module asks again. */
+  "grants.json": 2,
   "hotkeys.json": 2,
   "overlays.json": 2,
   "game-overlays.json": 5,
@@ -58,6 +59,8 @@ export const STORE_VERSIONS = {
   document: 1,
   /** folder-access/<owner>/<module>/folders.json: the version sits next to the folders, which are never called "version". */
   chosenFolders: 1,
+  /** organize/<owner>/<module>/organize.json: what Tavora organized for a module, so it never takes a file as new again. */
+  organize: 1,
   /**
    * read-only-files/<owner>/<module>/<game>/sources.json: the version is on each entry, as Tavora 0.24 refuses a file
    * with anything but entries in it.

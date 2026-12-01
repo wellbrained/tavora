@@ -70,6 +70,11 @@ export const GATED_CALLS = {
   "folders.watch": { grant: "folders", grantAfterParams: true },
   "folders.choose": { grant: "folders", grantAfterParams: true, ...windowed },
   "folders.showInFolder": { grant: "folders", grantAfterParams: true, ...windowed },
+  // Organizing files: its own grant. organize.state needs nothing: it says whether the module may.
+  "organize.run": { grant: "organize", grantAfterParams: true, ...windowed },
+  "organize.runNew": { grant: "organize", grantAfterParams: true },
+  // Only turning it on asks, in Tavora's window.
+  "organize.setAutomatic": { grant: "organize", grantAfterParams: true, inSight: true, window: "when-it-opens-one", press: true },
   // Files the user linked: no grant, the pick is the user's.
   "files.pickReadOnly": windowed,
   "files.showInFolder": windowed,
@@ -143,7 +148,7 @@ export function checkGrant(call: GrantedCall, granted: ReadonlySet<Capability>):
 export const grantAfterParams = (call: GrantedCall): boolean => needsOf(call)!.grantAfterParams === true;
 
 /** What the user has granted a module's owner now, as capabilities (grants.ts): each asked again on every call. */
-export function grantedCapabilities(granted: { networkHosts(): ReadonlySet<string>; connectors(): ReadonlySet<string>; folders?: { granted(): boolean } }): ReadonlySet<Capability> {
+export function grantedCapabilities(granted: { networkHosts(): ReadonlySet<string>; connectors(): ReadonlySet<string>; folders?: { granted(): boolean }; organize?: { granted(): boolean } }): ReadonlySet<Capability> {
   const capabilities = new Set<Capability>();
   if (granted.networkHosts().size > 0) capabilities.add("network");
   const connectors = granted.connectors();
@@ -154,6 +159,7 @@ export function grantedCapabilities(granted: { networkHosts(): ReadonlySet<strin
   if (connectors.has("discord")) capabilities.add("discord");
   if (connectors.has("stream-overlay")) capabilities.add("overlay");
   if (granted.folders?.granted()) capabilities.add("folders");
+  if (granted.organize?.granted()) capabilities.add("organize");
   return capabilities;
 }
 

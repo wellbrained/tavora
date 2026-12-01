@@ -43,6 +43,9 @@ const BEFORE = {
   "media.watch": { grant: "media", grantFirst: true, systemMonitor: false, inSight: false, window: "never", press: "never" },
   "network.fetch": { grant: "network", grantFirst: true, systemMonitor: false, inSight: false, window: "never", press: "never" },
   "network.readPage": { grant: "network", grantFirst: true, systemMonitor: false, inSight: false, window: "never", press: "never" },
+  "organize.run": { grant: "organize", grantFirst: false, systemMonitor: false, inSight: true, window: "always", press: "always" },
+  "organize.runNew": { grant: "organize", grantFirst: false, systemMonitor: false, inSight: false, window: "never", press: "never" },
+  "organize.setAutomatic": { grant: "organize", grantFirst: false, systemMonitor: false, inSight: true, window: "when-it-opens-one", press: "always" },
   "overlay.copyLink": { grant: null, grantFirst: null, systemMonitor: false, inSight: true, window: "when-it-opens-one", press: "always" },
   "overlay.openPage": { grant: null, grantFirst: null, systemMonitor: false, inSight: true, window: "always", press: "always" },
   "overlay.preview": { grant: null, grantFirst: null, systemMonitor: false, inSight: true, window: "always", press: "always" },
@@ -71,6 +74,8 @@ const EVENTS_BEFORE = {
   "discord.state": { grant: "discord", livePageOnly: true, stopsWatch: false },
   "folders.changed": { grant: "folders", livePageOnly: true, stopsWatch: true },
   "media.changed": { grant: "media", livePageOnly: true, stopsWatch: true },
+  // New with organizing files: its history or Automatic changed. It has no watch to stop.
+  "organize.changed": { grant: "organize", livePageOnly: true, stopsWatch: false },
   "systemInfo.connectionChanged": { grant: "systemInfo", livePageOnly: true, stopsWatch: false },
   "systemInfo.drivesChanged": { grant: "systemInfo", livePageOnly: true, stopsWatch: false },
   "systemInfo.snapshot": { grant: "systemInfo", livePageOnly: true, stopsWatch: true },

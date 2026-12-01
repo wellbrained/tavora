@@ -28,13 +28,14 @@ import type { MediaConnector, MediaSubscription } from "./media";
 import { moduleFetch, type TestHosts } from "./network";
 import { moduleReadPage } from "./page-import";
 import { grantedCapabilities, PanelGate, type GatePage, type PanelGateOptions } from "./panel-gate";
+import type { OrganizeHost } from "./organize-host";
 import type { ReadOnlyFiles } from "./read-only-files";
 import type { InstalledModule } from "./registry";
 import { saveDialogDirectory } from "./save-dialog-folder";
 import type { SystemMonitor, SystemSubscription } from "./system-info";
 
 /** What the bridge reaches of the connectors and pickers; the session makes it for each port (`connect`). */
-export type SessionContext = Pick<BridgeContext, "capabilities" | "fetch" | "readPage" | "aiUsage" | "leaderboards" | "systemInfo" | "media" | "discord" | "folders" | "readOnlyFiles" | "overlay" | "clipboard" | "hotkeys">;
+export type SessionContext = Pick<BridgeContext, "capabilities" | "fetch" | "readPage" | "aiUsage" | "leaderboards" | "systemInfo" | "media" | "discord" | "folders" | "organize" | "readOnlyFiles" | "overlay" | "clipboard" | "hotkeys">;
 
 /** The connectors of the module as this panel uses them, from the host (host.ts createView). The session gates them. */
 export interface PanelConnectors {
@@ -44,6 +45,11 @@ export interface PanelConnectors {
   connectors(): ReadonlySet<string>;
   /** The module's folders on this PC (permissions.folders), the grant asked on every call; none for a host without them. */
   folders?: FolderHost & { granted(): boolean };
+  /**
+   * Files Tavora organizes for the module (permissions.organize), the grant asked on every call and before every file;
+   * a question ends with this panel. None for a host without them.
+   */
+  organize?: Pick<OrganizeHost, "state" | "organize" | "organizeNew" | "setAutomatic"> & { granted(): boolean; onChanged(listener: () => void): () => void };
   /** The ai-usage connector, for a module granted it. */
   aiUsage: BridgeContext["aiUsage"];
   /** The leaderboards connector for this module (leaderboards.ts); `show` asks the user in this panel. */
@@ -106,6 +112,8 @@ export interface PanelSessionOptions extends Omit<PanelGateOptions, "module" | "
 
 /** A panel's session (see the top of this file). Lives as long as the panel's view. */
 export class PanelSession {
+  /** Ends what tells this panel's page about organized files. */
+  private stopOrganize: (() => void) | undefined;
   /** What this panel's page may call now: the grant, the press, where the panel is, and its live page. */
   readonly gate: PanelGate;
   /** This panel's watch of the PC (system-info.ts), once it asked to watch something. */
@@ -170,6 +178,7 @@ export class PanelSession {
       media: this.mediaFor(page),
       discord: this.discordFor(page),
       ...(connectors.folders ? { folders: this.foldersFor(page, connectors.folders) } : {}),
+      ...(connectors.organize ? { organize: this.organizeFor(page, connectors.organize) } : {}),
       readOnlyFiles: this.readOnlyFilesFor(page),
       overlay: this.overlayFor(),
       clipboard: {
@@ -203,6 +212,8 @@ export class PanelSession {
     this.stopSystemWatch();
     this.stopMediaWatch();
     this.stopFolderWatches();
+    this.stopOrganize?.();
+    this.stopOrganize = undefined;
     this.options.connectors.discord.release(this.options.instanceId);
   }
 
@@ -251,6 +262,28 @@ export class PanelSession {
         if (!target || !this.gate.live(page(), "folders")) return;
         // Only ever selected in its own folder, also the folder a gone file was in: nothing is launched or opened.
         this.options.showItemInFolder(target.path);
+      },
+    };
+  }
+
+  /**
+   * Organizing files as this panel uses it. Its page hears of every change, its own too, while the grant lasts (like
+   * folders.changed, also while the panel is hidden).
+   */
+  private organizeFor(page: () => GatePage, organize: NonNullable<PanelConnectors["organize"]>): NonNullable<BridgeContext["organize"]> {
+    this.stopOrganize?.();
+    this.stopOrganize = organize.onChanged(() => void this.gate.send(page(), "organize", "organize.changed", null));
+    return {
+      state: (folder) => organize.state(folder),
+      run: async (folder, files) => {
+        // Tavora's dialog with every file; one click opens it once, and not while the panel is over the game.
+        await this.gate.enter("organize.run");
+        return organize.organize(folder, files);
+      },
+      runNew: (folder, files) => organize.organizeNew(folder, files),
+      setAutomatic: async (folder, on, example) => {
+        await this.gate.enter("organize.setAutomatic", { opensWindow: on });
+        return organize.setAutomatic(folder, on, example);
       },
     };
   }

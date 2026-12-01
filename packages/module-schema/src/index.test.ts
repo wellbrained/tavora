@@ -2,7 +2,7 @@ import { glob, readFile } from "node:fs/promises";
 import { Ajv } from "ajv";
 import { describe, expect, it } from "vitest";
 import schema from "../schema/tavora.module.schema.json" with { type: "json" };
-import { isSecretFileName, isSteamCloudGameFolder, LAST_TAVORA_WITHOUT_STEAM_CLOUD_FOLDERS, STEAM_CLOUD_REFUSED_APPS, allowsPersonalWorkspaces, APPDATA_REFUSED_FOLDERS, folderFileMatches, isAppDataGameFolder, isConfirmedFolder, isFolderFilePattern, LAST_TAVORA_WITHOUT_APPDATA_FOLDERS, LOCALLOW_REFUSED_FOLDERS, BLOCKED_LOCAL_PORTS, catalogListingProblem, MAX_VERSION_DIGITS, MAX_LISTED_GAMES, MAX_LISTED_VERSION, folderAccessProblem, folderKey, isFolderFileName, isFolderName, isFolderPath, isTavoraOwnFolder, isWindowsDeviceName, isLocalLowGameFolder, isLocalPort, LAST_TAVORA_WITHOUT_FOLDER_FILES, LAST_TAVORA_WITHOUT_LOCAL_PORTS, LAST_TAVORA_WITHOUT_LOCALLOW_FOLDERS, parseFolderKey, splitFolderPath, localPortOf, CHANGELOG_LIMITS, connectorsAtAdd, continuingPanelType, firstKeyOf, isOfficialSigner, manifestFiles, validateChangelog, isGameId, isModuleId, isOwnerId, isReleaseVersion, LAST_TAVORA_WITHOUT_GAME_OVERLAYS, LAST_TAVORA_WITHOUT_BOARD_NAMES, LAST_TAVORA_WITHOUT_LEADERBOARDS, LAST_TAVORA_WITHOUT_MODULE_IN_GAME, LAST_TAVORA_WITHOUT_PANEL_LAYOUT, LAST_TAVORA_WITHOUT_PERSONAL_WORKSPACES, LAST_TAVORA_WITHOUT_TRANSLATIONS, LAST_TAVORA_WITHOUT_WIDE_LAYOUT, LAST_TAVORA_WITHOUT_WITH_GAME_PANELS, needsNewerTavora, panelTypes, withGamePanelType, translateManifest, validateManifest, type ModuleManifest } from "./index";
+import { LAST_TAVORA_WITHOUT_ORGANIZE, organizeKey, parseOrganizeKey, isSecretFileName, isSteamCloudGameFolder, LAST_TAVORA_WITHOUT_STEAM_CLOUD_FOLDERS, STEAM_CLOUD_REFUSED_APPS, allowsPersonalWorkspaces, APPDATA_REFUSED_FOLDERS, folderFileMatches, isAppDataGameFolder, isConfirmedFolder, isFolderFilePattern, LAST_TAVORA_WITHOUT_APPDATA_FOLDERS, LOCALLOW_REFUSED_FOLDERS, BLOCKED_LOCAL_PORTS, catalogListingProblem, MAX_VERSION_DIGITS, MAX_LISTED_GAMES, MAX_LISTED_VERSION, folderAccessProblem, folderKey, isFolderFileName, isFolderName, isFolderPath, isTavoraOwnFolder, isWindowsDeviceName, isLocalLowGameFolder, isLocalPort, LAST_TAVORA_WITHOUT_FOLDER_FILES, LAST_TAVORA_WITHOUT_LOCAL_PORTS, LAST_TAVORA_WITHOUT_LOCALLOW_FOLDERS, parseFolderKey, splitFolderPath, localPortOf, CHANGELOG_LIMITS, connectorsAtAdd, continuingPanelType, firstKeyOf, isOfficialSigner, manifestFiles, validateChangelog, isGameId, isModuleId, isOwnerId, isReleaseVersion, LAST_TAVORA_WITHOUT_GAME_OVERLAYS, LAST_TAVORA_WITHOUT_BOARD_NAMES, LAST_TAVORA_WITHOUT_LEADERBOARDS, LAST_TAVORA_WITHOUT_MODULE_IN_GAME, LAST_TAVORA_WITHOUT_PANEL_LAYOUT, LAST_TAVORA_WITHOUT_PERSONAL_WORKSPACES, LAST_TAVORA_WITHOUT_TRANSLATIONS, LAST_TAVORA_WITHOUT_WIDE_LAYOUT, LAST_TAVORA_WITHOUT_WITH_GAME_PANELS, needsNewerTavora, panelTypes, withGamePanelType, translateManifest, validateManifest, type ModuleManifest } from "./index";
 
 const valid = {
   id: "community.example.campaign-companion",
@@ -37,6 +37,43 @@ describe("catalogListingProblem", () => {
     expect(validateManifest({ ...valid, games: games(MAX_LISTED_GAMES + 1) }).ok).toBe(true);
     expect(validateManifest({ ...valid, version: `1.0.${"1".repeat(MAX_LISTED_VERSION)}` }).ok).toBe(true);
     expect(validateManifest({ ...valid, version: "1.9007199254740993.0" }).ok).toBe(true);
+  });
+});
+
+describe("permissions.organize", () => {
+  const read = { path: "Documents/StarCraft II", read: ["sc2replay"], names: ["lnk"] };
+  const organize = { path: "Documents/StarCraft II", types: ["sc2replay"] };
+  const manifest = (folders: unknown[] | undefined, list: unknown[], minTavora = "1.0.10") => ({ ...valid, minTavora, permissions: { network: [], ...(folders ? { folders } : {}), organize: list } });
+
+  it("needs a folder the module reads, written the same way, with the type in read", () => {
+    expect(validateManifest(manifest([read], [organize])).ok).toBe(true);
+    const missing = { ok: false, errors: ["permissions.organize[0] path must be one of permissions.folders, written the same way"] };
+    expect(validateManifest(manifest(undefined, [organize]))).toEqual(missing);
+    expect(validateManifest(manifest([{ ...read, path: "Documents/Other" }], [organize]))).toEqual(missing);
+    expect(validateManifest(manifest([read], [{ ...organize, path: "Documents/starcraft ii" }]))).toEqual(missing);
+    expect(validateManifest(manifest([{ path: read.path, names: ["sc2replay"] }], [organize]))).toEqual({
+      ok: false,
+      errors: ["permissions.organize[0] types may only list extensions that folder has in read"],
+    });
+    expect(validateManifest(manifest([read], [organize, organize]))).toEqual({ ok: false, errors: ["permissions.organize lists a folder twice"] });
+  });
+
+  it("needs a newer Tavora than the last one without it", () => {
+    expect(validateManifest(manifest([read], [organize], LAST_TAVORA_WITHOUT_ORGANIZE))).toEqual({
+      ok: false,
+      errors: [`permissions.organize needs a minTavora newer than ${LAST_TAVORA_WITHOUT_ORGANIZE}, because older Tavoras refuse it`],
+    });
+  });
+
+  it("has keys of its own: a key to read a folder is never one to organize it, nor the other way round", () => {
+    const key = organizeKey(organize);
+    expect(key).toBe("Documents/StarCraft II|sc2replay");
+    expect(parseOrganizeKey(key)).toEqual(organize);
+    expect(parseFolderKey(key)).toBeNull();
+    expect(parseOrganizeKey(folderKey(read))).toBeNull();
+    for (const wrong of ["", "Documents/StarCraft II", "Documents/StarCraft II|", "Documents/StarCraft II|exe", "Documents|sc2replay", "AppData/Roaming/Game|sc2replay", "Documents/../x|sc2replay", "Documents/Tavora|sc2replay", "Documents/Game|sc2replay,sc2replay", null, 1]) {
+      expect(parseOrganizeKey(wrong), String(wrong)).toBeNull();
+    }
   });
 });
 
@@ -665,6 +702,18 @@ const cases: [string, unknown, boolean][] = [
   ["panel withGame", { ...valid, minTavora: "0.24.131", panels: [{ id: "history", name: "History", withGame: true }] }, true],
   ["panel withGame false", { ...valid, panels: [{ id: "history", name: "History", withGame: false }] }, true],
   ["panel withGame as a string", { ...valid, minTavora: "0.24.131", panels: [{ id: "history", name: "History", withGame: "yes" }] }, false],
+  ["files to organize", { ...valid, minTavora: "1.0.10", permissions: { network: [], folders: [{ path: "Documents/StarCraft II", read: ["sc2replay"], names: ["lnk"] }], organize: [{ path: "Documents/StarCraft II", types: ["sc2replay"] }] } }, true],
+  ["files to organize in Saved Games", { ...valid, minTavora: "1.0.10", permissions: { network: [], folders: [{ path: "Saved Games/My Game", read: ["sc2replay"] }], organize: [{ path: "Saved Games/My Game", types: ["sc2replay"] }] } }, true],
+  ["files to organize in AppData", { ...valid, minTavora: "1.0.10", permissions: { network: [], folders: [{ path: "AppData/LocalLow/Company/Game", read: ["sc2replay"] }], organize: [{ path: "AppData/LocalLow/Company/Game", types: ["sc2replay"] }] } }, false],
+  ["files to organize in Steam's cloud saves", { ...valid, minTavora: "1.0.10", permissions: { network: [], folders: [{ path: "Steam cloud/892970", read: ["sc2replay"] }], organize: [{ path: "Steam cloud/892970", types: ["sc2replay"] }] } }, false],
+  ["files to organize in Tavora's own folder", { ...valid, minTavora: "1.0.10", permissions: { network: [], folders: [{ path: "Documents/StarCraft II", read: ["sc2replay"], names: ["lnk"] }], organize: [{ path: "Documents/tavora", types: ["sc2replay"] }] } }, false],
+  ["files to organize in a dot-folder", { ...valid, minTavora: "1.0.10", permissions: { network: [], folders: [{ path: "Documents/StarCraft II", read: ["sc2replay"], names: ["lnk"] }], organize: [{ path: "Documents/.git", types: ["sc2replay"] }] } }, false],
+  ["a file type Tavora doesn't organize", { ...valid, minTavora: "1.0.10", permissions: { network: [], folders: [{ path: "Documents/My Game", read: ["sav"] }], organize: [{ path: "Documents/My Game", types: ["sav"] }] } }, false],
+  ["a file type to organize in capitals", { ...valid, minTavora: "1.0.10", permissions: { network: [], folders: [{ path: "Documents/StarCraft II", read: ["sc2replay"], names: ["lnk"] }], organize: [{ path: "Documents/StarCraft II", types: ["SC2Replay"] }] } }, false],
+  ["a file type to organize twice", { ...valid, minTavora: "1.0.10", permissions: { network: [], folders: [{ path: "Documents/StarCraft II", read: ["sc2replay"], names: ["lnk"] }], organize: [{ path: "Documents/StarCraft II", types: ["sc2replay", "sc2replay"] }] } }, false],
+  ["nothing to organize", { ...valid, minTavora: "1.0.10", permissions: { network: [], folders: [{ path: "Documents/StarCraft II", read: ["sc2replay"], names: ["lnk"] }], organize: [] } }, false],
+  ["a folder to organize without types", { ...valid, minTavora: "1.0.10", permissions: { network: [], folders: [{ path: "Documents/StarCraft II", read: ["sc2replay"], names: ["lnk"] }], organize: [{ path: "Documents/StarCraft II" }] } }, false],
+  ["a folder to organize with an unknown field", { ...valid, minTavora: "1.0.10", permissions: { network: [], folders: [{ path: "Documents/StarCraft II", read: ["sc2replay"], names: ["lnk"] }], organize: [{ path: "Documents/StarCraft II", types: ["sc2replay"], write: true }] } }, false],
   ["a folder to read", { ...valid, minTavora: "0.23.113", permissions: { network: [], folders: [{ path: "Documents/StarCraft II", read: ["sc2replay"], names: ["lnk"] }] } }, true],
   ["a folder in Saved Games, names only", { ...valid, minTavora: "0.23.113", permissions: { network: [], folders: [{ path: "Saved Games/My Game/Saves", names: ["sav"] }] } }, true],
   ["a folder in AppData", { ...valid, minTavora: "0.23.113", permissions: { network: [], folders: [{ path: "AppData/Roaming/Discord", read: ["ldb"] }] } }, false],

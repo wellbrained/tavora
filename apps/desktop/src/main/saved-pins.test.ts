@@ -17,6 +17,7 @@ import { DocumentStore } from "./documents";
 import { ChosenFolders } from "./folder-access";
 import { GameOverlayStore } from "./game-overlays";
 import { GrantStore } from "./grants";
+import { OrganizeStore } from "./organize-store";
 import { HotkeyStore } from "./hotkeys";
 import { forgetOwner, readOwnerRecords } from "./installer";
 import { onUnreadableFileKept, unreadableFilesKept } from "./json";
@@ -107,7 +108,7 @@ const STORES: Pinned[] = [
   {
     name: "grants",
     file: ["grants.json"],
-    sample: "grants.v1.json",
+    sample: "grants.v2.json",
     open: () => GrantStore.load(dir, () => NOW),
     read: (store: GrantStore) => store.get(KEY, "community.someone.tracker") ?? null,
     change: (store: GrantStore) => store.grant(GRANT),
@@ -233,6 +234,14 @@ const STORES: Pinned[] = [
     open: async () => new DocumentStore(at("documents")),
     read: (store: DocumentStore) => store.get("build-1"),
     change: (store: DocumentStore) => store.put({ id: "build-1", title: "Lightning Arrow", data: { class: "Ranger", level: 93 } }),
+  },
+  {
+    name: "organize",
+    file: ["organize", "local", "local.replays", "organize.json"],
+    sample: "organize.v1.json",
+    open: async () => new OrganizeStore(dir, "local", "local.replays", async () => "unknown", () => 1_796_140_000_000),
+    read: async (store: OrganizeStore) => ({ since: await store.since("Documents/StarCraft II|sc2replay"), automatic: await store.automatic() }),
+    change: (store: OrganizeStore) => store.setAutomatic("Saved Games/My Game|sc2replay", true),
   },
   {
     name: "chosen-folders",

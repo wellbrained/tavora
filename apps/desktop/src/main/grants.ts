@@ -4,7 +4,7 @@
 // A grant only covers what the module's current manifest still asks for, and every gated call
 // checks it again, so revoking takes effect at once.
 import path from "node:path";
-import { connectorsAtAdd, folderKey, isConnector, isModuleId, isNetworkEntry, isOwnerId, parseFolderKey, withGamePanelType, type Connector, type ModuleManifest } from "@tavora/module-schema";
+import { connectorsAtAdd, folderKey, isConnector, isModuleId, isNetworkEntry, isOwnerId, organizeKey, parseFolderKey, parseOrganizeKey, withGamePanelType, type Connector, type ModuleManifest } from "@tavora/module-schema";
 import { SAVED_FILES, SavedFile } from "./saved-file";
 
 export const GRANTS_FILE = "grants.json";
@@ -17,6 +17,11 @@ export interface Permissions {
   connectors: Connector[];
   /** Folders on this PC to read, each as its folderKey (path and both extension lists). */
   folders: string[];
+  /**
+   * Files Tavora organizes for the module, each as its organizeKey (path and types); left out when there are none.
+   * Never a folderKey: a yes to read a folder is none to organize it.
+   */
+  organize?: string[];
   /**
    * Running a panel hidden while the module's game runs (a panel type's `withGame`). In what is asked, missing or
    * allowed it is true or left out; in a stored grant, false means the user switched it off in Settings, which counts
@@ -35,6 +40,18 @@ export interface Grant extends Permissions {
    * asked again, as when it first brought `withGame`.
    */
   withGameFor?: string[];
+  /**
+   * What of `organize` the user took back: an answer too, so the module goes on reading and isn't asked again. The
+   * user allows it again in Settings.
+   */
+  organizeOff?: string[];
+  /**
+   * When each key of `organize` last became one the module may use (ISO time): granted, allowed again, or its folder
+   * readable again. Automatic counts only when it was turned on after that (organize-host.ts), so it never comes back by
+   * itself after the grant was gone: a module removed and added again, a folder taken back, or a grants file an older
+   * Tavora wrote.
+   */
+  organizeAt?: Record<string, string>;
 }
 
 /** The module a grant is for: who publishes it and what it asks for. */
@@ -54,9 +71,13 @@ function asked(manifest: GrantSubject["manifest"]): Permissions {
     network: manifest.permissions.network,
     connectors: manifest.permissions.connectors ?? [],
     folders: (manifest.permissions.folders ?? []).map(folderKey),
+    ...organizePart((manifest.permissions.organize ?? []).map(organizeKey)),
     ...(asksWithGame(manifest) ? { withGame: true } : {}),
   };
 }
+
+/** `organize` of Permissions, left out when there is nothing in it. */
+const organizePart = (keys: string[]): { organize?: string[] } => (keys.length > 0 ? { organize: keys } : {});
 
 /** Whether the module asks to run a panel while its game runs (one of its panel types has `withGame`). */
 export function asksWithGame(manifest: Pick<ModuleManifest, "panels">): boolean {
@@ -72,7 +93,7 @@ function withGameCovers(manifest: GrantSubject["manifest"], grant: Grant | undef
 
 function sanitizeGrant(value: unknown): Grant | null {
   if (typeof value !== "object" || value === null) return null;
-  const { version, grantedAt, network, connectors = [], folders = [], withGame, withGameFor } = value as Record<string, unknown>;
+  const { version, grantedAt, network, connectors = [], folders = [], organize, organizeOff, organizeAt, withGame, withGameFor } = value as Record<string, unknown>;
   if (typeof version !== "string" || typeof grantedAt !== "string" || !Array.isArray(network) || !Array.isArray(connectors) || !Array.isArray(folders)) return null;
   return {
     version,
@@ -80,10 +101,28 @@ function sanitizeGrant(value: unknown): Grant | null {
     network: [...new Set(network.filter(isNetworkEntry))],
     connectors: [...new Set(connectors.filter(isConnector))],
     folders: [...new Set(folders.filter((key): key is string => parseFolderKey(key) !== null))],
+    ...organizePart(organizeKeys(organize)),
+    ...organizeOffPart(organizeKeys(organizeOff)),
+    // A key granted before its time was kept counts from the grant's time, fixed now, so a later grant of something
+    // else (which moves grantedAt) doesn't turn its automatic off.
+    ...organizeAtPart({ ...Object.fromEntries(organizeKeys(organize).map((key) => [key, grantedAt])), ...organizeTimes(organizeAt) }),
     // Anything but true or false is as if never answered.
     ...(typeof withGame === "boolean" ? { withGame } : {}),
     ...(withGame === true && Array.isArray(withGameFor) ? { withGameFor: [...new Set(withGameFor.filter((game): game is string => typeof game === "string"))] } : {}),
   };
+}
+
+/** The organizeKeys in a saved list, each once; none when it is no list. */
+function organizeKeys(list: unknown): string[] {
+  return Array.isArray(list) ? [...new Set(list.filter((key): key is string => parseOrganizeKey(key) !== null))] : [];
+}
+const organizeOffPart = (keys: string[]): { organizeOff?: string[] } => (keys.length > 0 ? { organizeOff: keys } : {});
+const organizeAtPart = (times: Record<string, string>): { organizeAt?: Record<string, string> } => (Object.keys(times).length > 0 ? { organizeAt: times } : {});
+
+/** The saved times of organizeAt: only organizeKeys with a time that can be read. */
+function organizeTimes(value: unknown): Record<string, string> {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return {};
+  return Object.fromEntries(Object.entries(value).filter((entry): entry is [string, string] => parseOrganizeKey(entry[0]) !== null && typeof entry[1] === "string" && !Number.isNaN(Date.parse(entry[1]))));
 }
 
 /** Reads grants.json, keeping only well-formed entries; anything else is as if never granted. */
@@ -112,10 +151,13 @@ export function missingPermissions(manifest: GrantSubject["manifest"], grant: Gr
   const hosts = new Set(grant?.network ?? []);
   const connectors = new Set(grant?.connectors ?? []);
   const folders = new Set(grant?.folders ?? []);
+  // Taken back in Settings is an answer too.
+  const organize = new Set([...(grant?.organize ?? []), ...(grant?.organizeOff ?? [])]);
   return {
     network: ask.network.filter((host) => !hosts.has(host)),
     connectors: ask.connectors.filter((name) => !connectors.has(name)),
     folders: ask.folders.filter((key) => !folders.has(key)),
+    ...organizePart((asked(manifest).organize ?? []).filter((key) => !organize.has(key))),
     // Switched off in Settings is an answer too; a yes for other games than the module is made for now is not.
     ...(asksWithGame(manifest) && (grant?.withGame === undefined || (grant.withGame === true && !withGameCovers(manifest, grant))) ? { withGame: true } : {}),
   };
@@ -128,10 +170,15 @@ export function effectivePermissions(manifest: GrantSubject["manifest"], grant: 
   const hosts = new Set(grant.network);
   const connectors = new Set(grant.connectors);
   const folders = new Set(grant.folders);
+  // Only in a folder it may read now, with the lists it has now; one taken back is never allowed.
+  const off = new Set(grant.organizeOff ?? []);
+  const readable = new Set((manifest.permissions.folders ?? []).filter((entry) => folders.has(folderKey(entry))).map((entry) => entry.path));
+  const organize = new Set((grant.organize ?? []).filter((key) => !off.has(key) && readable.has(parseOrganizeKey(key)?.path ?? "")));
   return {
     network: ask.network.filter((host) => hosts.has(host)),
     connectors: ask.connectors.filter((name) => connectors.has(name)),
     folders: ask.folders.filter((key) => folders.has(key)),
+    ...organizePart((ask.organize ?? []).filter((key) => organize.has(key))),
     ...(ask.withGame && withGameCovers(manifest, grant) ? { withGame: true } : {}),
   };
 }
@@ -158,6 +205,14 @@ export class GrantStore {
     return effectivePermissions(subject.manifest, this.get(subject.owner, subject.manifest.id));
   }
 
+  /** When the module could last start to use an organize key it may use now (ms since 1970), or null when it may not. */
+  organizeSince(subject: GrantSubject, key: string): number | null {
+    const grant = this.get(subject.owner, subject.manifest.id);
+    if (!effectivePermissions(subject.manifest, grant).organize?.includes(key)) return null;
+    // Granted by a Tavora that didn't keep the time yet: from when the module was last granted something.
+    return Date.parse(grant?.organizeAt?.[key] ?? grant!.grantedAt);
+  }
+
   /** What the module asks for and the user has not granted. */
   missing(subject: GrantSubject): Permissions {
     return missingPermissions(subject.manifest, this.get(subject.owner, subject.manifest.id));
@@ -175,14 +230,24 @@ export class GrantStore {
       const network = [...new Set([...(previous?.network ?? []), ...what.network.filter((host) => ask.network.includes(host))])];
       const connectors = [...new Set([...(previous?.connectors ?? []), ...what.connectors.filter((name) => ask.connectors.includes(name))])];
       const folders = [...new Set([...(previous?.folders ?? []), ...what.folders.filter((key) => ask.folders.includes(key))])];
+      // A yes puts away what was taken back of the same.
+      const newOrganize = (what.organize ?? []).filter((key) => ask.organize?.includes(key));
+      const organize = [...new Set([...(previous?.organize ?? []), ...newOrganize])];
+      const organizeOff = (previous?.organizeOff ?? []).filter((key) => !newOrganize.includes(key));
       // Granted when asked and shown, for the games it is made for now; else what the user answered before stays (a
       // switch turned off too).
       const answer: Pick<Grant, "withGame" | "withGameFor"> =
         what.withGame === true && ask.withGame === true
           ? { withGame: true, withGameFor: [...(manifest.games ?? [])] }
           : { ...(previous?.withGame !== undefined ? { withGame: previous.withGame } : {}), ...(previous?.withGameFor ? { withGameFor: previous.withGameFor } : {}) };
+      const grantedAt = this.now().toISOString();
+      const next: Grant = { version: manifest.version, grantedAt, network, connectors, folders, ...organizePart(organize), ...organizeOffPart(organizeOff), ...answer };
+      // A key the module may use now and couldn't before starts anew: automatic is off for it (organizeAt).
+      const before = new Set(effectivePermissions(manifest, previous).organize ?? []);
+      const times = { ...(previous?.organizeAt ?? {}) };
+      for (const key of effectivePermissions(manifest, next).organize ?? []) if (!before.has(key)) times[key] = grantedAt;
       if (!this.owners.has(owner)) this.owners.set(owner, new Map());
-      this.owners.get(owner)!.set(manifest.id, { version: manifest.version, grantedAt: this.now().toISOString(), network, connectors, folders, ...answer });
+      this.owners.get(owner)!.set(manifest.id, { ...next, ...organizeAtPart(times) });
       return () => this.restore(owner, manifest.id, previous);
     });
   }
@@ -234,12 +299,16 @@ export class GrantStore {
     const network = previous.network.filter((host) => !takenHosts.has(host));
     const connectors = previous.connectors.filter((name) => !takenConnectors.has(name));
     const folders = previous.folders.filter((key) => !takenFolders.has(key));
+    // Taken back on its own, organizing stays answered (off), so the module goes on and isn't asked again.
+    const takenOrganize = what?.organize ?? [];
+    const organize = (previous.organize ?? []).filter((key) => !takenOrganize.includes(key));
+    const organizeOff = [...new Set([...(previous.organizeOff ?? []), ...(previous.organize ?? []).filter((key) => takenOrganize.includes(key))])];
     // Taken back on its own, running with the game stays answered (off), so it isn't asked again.
     const off = what?.withGame === true && previous.withGame !== undefined;
     const withGame = off ? false : previous.withGame;
-    if (what && (network.length + connectors.length + folders.length > 0 || withGame !== undefined)) {
-      const { withGameFor, ...kept } = previous;
-      this.owners.get(owner)!.set(moduleId, { ...kept, network, connectors, folders, ...(withGame !== undefined ? { withGame } : {}), ...(!off && withGameFor ? { withGameFor } : {}) });
+    if (what && (network.length + connectors.length + folders.length + organize.length + organizeOff.length > 0 || withGame !== undefined)) {
+      const { withGameFor, organize: _organize, organizeOff: _off, ...kept } = previous;
+      this.owners.get(owner)!.set(moduleId, { ...kept, network, connectors, folders, ...organizePart(organize), ...organizeOffPart(organizeOff), ...(withGame !== undefined ? { withGame } : {}), ...(!off && withGameFor ? { withGameFor } : {}) });
     }
     else this.owners.get(owner)!.delete(moduleId);
     if (this.owners.get(owner)!.size === 0) this.owners.delete(owner);

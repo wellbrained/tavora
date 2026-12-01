@@ -421,6 +421,28 @@ The UI Playground (Tavora features > Settings) shows one page, several pages and
   as a hidden panel nobody sees. Keep the work that must go on there (watching a folder, saving runs) apart from what
   needs the user: it can't open a dialog, menu, picker or link then (`PERMISSION_DENIED`), and a toast there is never
   seen. Save as you go, so a crash (it starts once more) or the game closing loses nothing.
+- **Organizing files** (`permissions.organize`, `sdk.organize`): Tavora renames and moves the files; the module only
+  suggests a name and folders, and never has a path on the PC. Use only the `organize.*` calls: no other way to rename,
+  move or delete (there isn't one), and no asking the user to do it by hand. The module must:
+  - offer **by hand** as a button that calls `organize.run` from its click, for older files or after a pattern change.
+    Tavora's dialog lists every change; the module doesn't repeat the list or ask again. A `null` answer is "no": say
+    nothing and change nothing.
+  - turn **Automatic** on only with `organize.setAutomatic(folder, true, example)` from the user's own click on a
+    switch, passing one of their files as `example`, and never on its own, at the first start or with another setting.
+    Automatic is off at first, and the module shows its real state from `organize.state`, not from what it asked for:
+    the user may say no, or turn it off in Settings (`organize.onChange`).
+  - run new files with `organize.runNew` after each finished file (a panel that runs with its game too), only while
+    Automatic is on, and try again later for `in-use` and `not-finished` instead of looping.
+  - **show what happened**: how many files moved, and the skipped ones with a reason in words ("In use", "Name taken"),
+    never silently. There is no undo: say so before the user turns Automatic on or organizes by hand.
+  - **recognise a file by what is in it**, not by its name or path (they change), and keep the match when a file
+    moves or is renamed outside Tavora. Any saved id that is also a path needs its own saved path.
+  - read old data and new: what the module saves about organized files stays readable by the previous version
+    (see Built-in modules in `CLAUDE.md`), and nothing is lost when an older copy sees a file under a new name.
+  - check `sdk.supports("organize.run")` or set `minTavora` newer than `LAST_TAVORA_WITHOUT_ORGANIZE`
+    (`@tavora/module-schema`), and list the same folder in `permissions.folders` with the type in `read`.
+  - say what it does in the module's own words before it asks: Tavora's questions name only the module, the type and
+    the files.
 - **Data**: bundled with the module, loaded once and shared between panels. Modules reach the network only through the hosts the user granted (`permissions.network`, `network.fetch`), and a program on this PC, such as a game's local API, only read-only as `localhost:<port>`. A folder on this PC, such as a game's replays or saves, is read only through `permissions.folders` and `folders` once the user allowed it (by file type, or by exact name or pattern in `files` for game files without an extension, the narrowest that works; never a name that starts with a dot or often holds secrets), and never anything in a folder that starts with a dot (`.git`); a game's folder in `AppData/Local`, `AppData/Roaming` or Steam's cloud saves (`Steam cloud/<your game's Steam app id>`, never another game's) is also chosen by the user in the folder dialog, so handle `folders.state` saying `missing`; for a single file the user picks, use `files.pickReadOnly`. A file input (`<input type="file">`) and the browser's file pickers open nothing in a panel ([security model](../apps/docs/guide/security.md#the-systems-file-picker)): pick with `files.pickReadOnly` (`near: { folder }` starts it in one of your `permissions.folders`) and read with `files.read` (`files.forget` after it when the module keeps its own copy), or `files.open` / `files.openJson`.
 - **Accessibility**: icon-only buttons have a label, everything works by keyboard, a tree or list with a role also has
   its arrow keys, state is never shown by colour alone. In component tests, `ariaProblems(root)` from
@@ -475,6 +497,7 @@ Before you say it is done, check each item and name in your summary any you coul
 - [ ] Each flow keeps one status value (no flags that can disagree); async work uses `useTask` or a run counter.
 - [ ] Empty, loading and error states exist and use the kit; what loads is a `Skeleton` over the real template, a late picture a `FadeImage`.
 - [ ] Menus and tooltips anchor to their element; no hover-only actions.
+- [ ] A module that organizes files only uses `organize.*`, offers by hand from a click, turns Automatic on only from the user's click with an example, shows moved and skipped files with reasons, and recognises files by their content (see [Behaviour](#4-behaviour), Organizing files).
 - [ ] Where a user would wonder why a control is off, it has a `disabled-reason`; no reason squeezed into a label.
 - [ ] Motion uses the kit's tokens, animates only `transform` and `opacity` (colours may fade), and leaves out anything a key starts; game motion only on a board or overlay and looks right with reduced motion.
 - [ ] A row of tools is a `Toolbar`: the strip at the top of a panel and a search and filter header are `variant="bar"` (with `below` for the rows under the tools), a bar over a map or canvas `variant="floating"`; the tools in a bar are `ghost` and one size, except one filled `Button` (`variant="default"`, same height) for the panel's main action.

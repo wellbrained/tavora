@@ -4,7 +4,7 @@
 // the `publisher` field in the service's name form (C13), and a zip counts only once its SHA-256
 // matches the listing. After that the zip goes through the same installer as Install from zip, which
 // checks the publisher signature itself.
-import { apiReason, isConnector, MAX_FOLDERS, parseFolderKey, isGameId, isHomepage, isLanguageCode, isSupportEmail, isSupportLink, isModuleId, isNetworkEntry, MAX_LISTED_GAMES, MAX_LISTED_VERSION, MAX_NETWORK_HOSTS, MAX_README_BYTES, MAX_SCREENSHOT_BYTES, MAX_SCREENSHOTS, MAX_TRANSLATIONS, OFFICIAL_PINS, officialOn, translationsFor, type ApiReason, type Connector } from "@tavora/module-schema";
+import { apiReason, isConnector, MAX_FOLDERS, parseFolderKey, parseOrganizeKey, isGameId, isHomepage, isLanguageCode, isSupportEmail, isSupportLink, isModuleId, isNetworkEntry, MAX_LISTED_GAMES, MAX_LISTED_VERSION, MAX_NETWORK_HOSTS, MAX_README_BYTES, MAX_SCREENSHOT_BYTES, MAX_SCREENSHOTS, MAX_TRANSLATIONS, OFFICIAL_PINS, officialOn, translationsFor, type ApiReason, type Connector } from "@tavora/module-schema";
 import { ZIP_LIMITS } from "@tavora/pack";
 import type { CatalogListResult, CatalogModuleView, CatalogOwnReview, CatalogRating } from "../shared/host-api";
 import { isWebUrl } from "./browser-url";
@@ -259,6 +259,9 @@ export function parseCatalogEntry(raw: unknown): CatalogEntry | null {
   // A service from before folders sends none.
   const folders = asks.folders ?? [];
   if (!Array.isArray(folders) || folders.length > MAX_FOLDERS || !folders.every((key) => parseFolderKey(key) !== null)) return null;
+  // Left out when the module organizes nothing, and by a service from before it.
+  const organize = asks.organize ?? [];
+  if (!Array.isArray(organize) || organize.length > MAX_FOLDERS || !organize.every((key) => parseOrganizeKey(key) !== null)) return null;
   const file = (typeof zip === "object" && zip !== null ? zip : {}) as Record<string, unknown>;
   if (typeof file.sha256 !== "string" || !SHA256.test(file.sha256)) return null;
   if (typeof file.size !== "number" || !Number.isSafeInteger(file.size) || file.size <= 0 || file.size > ZIP_LIMITS.maxArchiveBytes) return null;
@@ -271,7 +274,7 @@ export function parseCatalogEntry(raw: unknown): CatalogEntry | null {
     games: [...games],
     gameInfo: parseGameInfo(entry.gameInfo, games),
     personalWorkspaces: personalWorkspaces !== false,
-    permissions: { network: [...new Set(network as string[])], connectors: [...new Set(connectors as Connector[])], folders: [...new Set(folders as string[])] },
+    permissions: { network: [...new Set(network as string[])], connectors: [...new Set(connectors as Connector[])], folders: [...new Set(folders as string[])], ...(organize.length > 0 ? { organize: [...new Set(organize as string[])] } : {}) },
     owner,
     // Only the name the service gives for the key's account, never a name the listing claims elsewhere.
     publisher: isPublisherName(publisher) ? publisher : null,

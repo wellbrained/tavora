@@ -3,7 +3,7 @@ import { closeSync, createReadStream, fstatSync, mkdirSync, openSync, readFileSy
 import { open, stat, type FileHandle } from "node:fs/promises";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { allowsPersonalWorkspaces, catalogListingProblem, folderKey, isGameId, isReleaseVersion, LOCAL_OWNER, manifestFiles, MAX_README_BYTES, MAX_SCREENSHOT_BYTES, MAX_SCREENSHOT_PIXELS, validateChangelog, validateManifest, type LeaderboardBoard, type ModuleManifest } from "@tavora/module-schema";
+import { allowsPersonalWorkspaces, catalogListingProblem, folderKey, organizeKey, isGameId, isReleaseVersion, LOCAL_OWNER, manifestFiles, MAX_README_BYTES, MAX_SCREENSHOT_BYTES, MAX_SCREENSHOT_PIXELS, validateChangelog, validateManifest, type LeaderboardBoard, type ModuleManifest } from "@tavora/module-schema";
 import { MANIFEST_FILE, privateKeyFile, readZip, SIGNATURE_FILE, signedHash, verifyFiles, ZIP_LIMITS, zipDirectory, zipDirectoryAt, ZipError, zipFiles, type ZipFile } from "@tavora/pack";
 import { writeFileAtomicSync } from "./fs-atomic.ts";
 import { inspectPng, isWebp } from "./png.ts";
@@ -317,8 +317,11 @@ export interface CatalogEntry {
   games: string[];
   /** Whether it may be added to a personal workspace (only modules for any game can be). */
   personalWorkspaces: boolean;
-  /** `folders`: permissions.folders as grant keys (folderKey); Tavora 0.23.112 and older ignore it. */
-  permissions: { network: string[]; connectors: string[]; folders: string[] };
+  /**
+   * `folders`: permissions.folders as grant keys (folderKey); Tavora 0.23.112 and older ignore it. `organize`:
+   * permissions.organize as grant keys (organizeKey), left out when there are none; Tavora 1.0.9 and older ignore it.
+   */
+  permissions: { network: string[]; connectors: string[]; folders: string[]; organize?: string[] };
   /** The fingerprint of the publisher key that signed this version: the module's first key, or its successor. */
   owner: string;
   zip: { sha256: string; size: number };
@@ -437,7 +440,7 @@ function entryOf(row: VersionSql): CatalogEntry {
     minTavora: manifest.minTavora ?? null,
     games: manifest.games,
     personalWorkspaces: allowsPersonalWorkspaces(manifest),
-    permissions: { network: manifest.permissions.network, connectors: manifest.permissions.connectors ?? [], folders: (manifest.permissions.folders ?? []).map(folderKey) },
+    permissions: { network: manifest.permissions.network, connectors: manifest.permissions.connectors ?? [], folders: (manifest.permissions.folders ?? []).map(folderKey), ...(manifest.permissions.organize ? { organize: manifest.permissions.organize.map(organizeKey) } : {}) },
     owner: row.owner,
     zip: { sha256: row.sha256, size: row.size },
     publishedAt: row.published_at,

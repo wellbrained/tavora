@@ -2,7 +2,7 @@ import { EventEmitter } from "node:events";
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { LIMITS, type Capability } from "@tavora/sdk/protocol";
+import { LIMITS, METHOD_INFO, type Capability } from "@tavora/sdk/protocol";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { BridgeSession, grantedCalls, MAX_IN_FLIGHT_BYTES, newBridgeBudget, type BridgeContext } from "./bridge";
 import { GATED_CALLS, grantAfterParams, type CallNeeds, type GrantedCall } from "./panel-gate";
@@ -729,6 +729,55 @@ describe("asking for a new port", () => {
     await flush();
     expect(asked).toEqual([]);
     expect(session.budget.inFlight).toBe(0);
+  });
+});
+
+describe("organize", () => {
+  const FOLDER = "Documents/StarCraft II";
+  const FILES = [{ path: "Replays/Multiplayer/a.SC2Replay", name: "b", folders: ["1v1"] }];
+  /** A panel whose organizing records every call, granted or not. */
+  const organizing = (calls: unknown[][], granted = true) =>
+    connected({
+      ...makeContext(),
+      capabilities: () => new Set(granted ? (["organize"] as const) : []),
+      organize: {
+        state: async (...args) => (calls.push(["state", ...args]), { allowed: granted, automatic: false, undo: [] }),
+        run: async (...args) => (calls.push(["run", ...args]), []),
+        runNew: async (...args) => (calls.push(["runNew", ...args]), []),
+        setAutomatic: async (...args) => (calls.push(["setAutomatic", ...args]), args[1]),
+      },
+    });
+
+  it("has a handler for every organize call the SDK knows", async () => {
+    const calls: unknown[][] = [];
+    const p = await organizing(calls);
+    const params: Record<string, unknown> = {
+      "organize.state": { folder: FOLDER },
+      "organize.run": { folder: FOLDER, files: FILES },
+      "organize.runNew": { folder: FOLDER, files: FILES },
+      "organize.setAutomatic": { folder: FOLDER, on: false },
+    };
+    const names = Object.keys(METHOD_INFO).filter((name) => name.startsWith("organize."));
+    expect(names.sort()).toEqual(Object.keys(params).sort());
+    for (const name of names) expect(await call(p, name, params[name]), name).toMatchObject({ ok: true });
+    expect(calls.map(([what]) => what).sort()).toEqual(["run", "runNew", "setAutomatic", "state"]);
+  });
+
+  it("answers whether it may without the grant, and moves nothing without it", async () => {
+    const calls: unknown[][] = [];
+    const p = await organizing(calls, false);
+    expect(await call(p, "organize.state", { folder: FOLDER })).toMatchObject({ ok: true, result: { allowed: false } });
+    expect(await call(p, "organize.run", { folder: FOLDER, files: FILES })).toMatchObject({ ok: false, error: { code: "PERMISSION_DENIED" } });
+    expect(calls.map(([what]) => what)).toEqual(["state"]);
+  });
+
+  it("refuses a folder that is not a manifest path, before the host hears of it", async () => {
+    const calls: unknown[][] = [];
+    const p = await organizing(calls);
+    for (const name of ["organize.state", "organize.run", "organize.runNew", "organize.setAutomatic"]) {
+      expect(await call(p, name, { folder: "C:/Users", files: FILES, on: false }), name).toMatchObject({ ok: false, error: { code: "INVALID_PARAMS" } });
+    }
+    expect(calls).toEqual([]);
   });
 });
 
