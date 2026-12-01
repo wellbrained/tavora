@@ -1,5 +1,5 @@
 import { TavoraError } from "./index.js";
-import { LIMITS, supportsCall, type MenuEntry, type MenuRequest, type TooltipAnchor, type TooltipBlock, type TooltipContent, type TooltipEffectRun, type TooltipRequest, type TooltipSkin } from "./protocol.js";
+import { LIMITS, supportsCall, type MenuEntry, type MenuRequest, type PickNear, type TooltipAnchor, type TooltipBlock, type TooltipContent, type TooltipEffectRun, type TooltipRequest, type TooltipSkin } from "./protocol.js";
 
 /** What a menu or tooltip is for: an element (its box is read when you call) or a box you measured yourself. */
 export type AnchorTarget = Element | { x: number; y: number; width?: number; height?: number };
@@ -36,6 +36,12 @@ export function menuParams(request: MenuOptions, hostVersion: string): MenuReque
   const params = supportsCall(hostVersion, "ui.showMenu.disabledReason") ? rest : { ...rest, items: withoutReasons(rest.items) };
   if (anchor) return { ...params, at: box(anchor) };
   return at ? { ...params, at } : missing();
+}
+
+/** files.pickReadOnly's params for a Tavora of this version: without `near` when it names a folder and the Tavora doesn't know that yet. */
+export function pickReadOnlyParams<T extends { near?: PickNear }>(options: T, version: string): T {
+  const near = options?.near;
+  return near?.folder === undefined || supportsCall(version, "files.pickInFolder") ? options : { ...options, near: undefined };
 }
 
 /** For a Tavora without reasons on menu items: each reason becomes the hint of a switched-off item that has none. */

@@ -262,15 +262,17 @@ export class PanelSession {
 
   /**
    * Files the user linked to the module (files.pickReadOnly): Tavora's open dialog, after a click, starting next to a
-   * linked file or where the game keeps its files. A pick is all or nothing, and the page that asked must still be the
+   * linked file, in one of the manifest's folders, or where the game keeps its files. A pick is all or nothing, and the page that asked must still be the
    * panel's once the user chose.
    */
   private readOnlyFilesFor(page: () => GatePage): NonNullable<BridgeContext["readOnlyFiles"]> {
     const { readOnlyFiles } = this.options;
     return {
       pick: async (extensions, multiple, near?: PickNear) => {
+        // A folder the manifest doesn't list is refused before the click is taken; nothing is looked up until after.
+        const start = this.pickStart(near);
         await this.gate.enter("files.pickReadOnly");
-        const selected = await this.pickReadOnly(extensions, multiple, near);
+        const selected = await this.pickReadOnly(extensions, multiple, start, near?.folder !== undefined);
         if (!selected.length || !this.gate.live(page())) return [];
         const files = readOnlyFiles();
         const picked: ReadOnlyFile[] = [];
@@ -293,12 +295,29 @@ export class PanelSession {
     };
   }
 
-  /** Tavora's open dialog for files.pickReadOnly: next to `near` (up to three folders higher), else where the game keeps its files. */
-  private async pickReadOnly(extensions: string[], multiple: boolean, near: PickNear | undefined): Promise<string[]> {
+  /** Looks up the folder `near` asks for: next to a linked file (up to three folders higher), or one of the manifest's; undefined without one. */
+  private pickStart(near: PickNear | undefined): () => Promise<string | undefined> {
+    if (!near) return async () => undefined;
+    if (near.folder === undefined) return () => this.options.readOnlyFiles().directoryNear(near.file, near.up ?? 0);
+    const { folders } = this.options.connectors;
+    if (!folders) throw new HostError("BAD_REQUEST", "near.folder isn't one of the manifest's permissions.folders.");
+    return folders.pickerStart(near);
+  }
+
+  /**
+   * Tavora's open dialog for files.pickReadOnly: where `near` says (pickStart), else where the game keeps its files.
+   * For a manifest folder both are always looked up, so how soon the dialog opens doesn't tell the module whether the
+   * folder is there. Next to a linked file (which files.check already answers) the usual place is looked up only when needed.
+   */
+  private async pickReadOnly(extensions: string[], multiple: boolean, pickStart: () => Promise<string | undefined>, both: boolean): Promise<string[]> {
     const pick = this.options.pickReadOnly;
     if (!pick) return [];
-    const files = this.options.readOnlyFiles();
-    const start = (near ? await files.directoryNear(near.file, near.up ?? 0) : undefined) ?? (await saveDialogDirectory(files, this.options.pickGame()));
+    const usual = () => saveDialogDirectory(this.options.readOnlyFiles(), this.options.pickGame());
+    let start: string | undefined;
+    if (both) {
+      const [near, place] = await Promise.all([pickStart(), usual()]);
+      start = near ?? place;
+    } else start = (await pickStart()) ?? (await usual());
     return pick({ extensions, multiple, ...(start ? { start } : {}) });
   }
 

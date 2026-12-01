@@ -919,7 +919,14 @@ export type HotkeySetResult = "set" | "removed" | "cancelled";
 /** Request methods and their params/result types. */
 export interface ReadOnlyFile { id: string; name: string; size: number }
 /** Where files.pickReadOnly starts: in the folder of a file this module linked, `up` folders higher (0 to 3). */
-export interface PickNear { file: string; up?: number }
+export interface PickNearFile { file: string; up?: number; folder?: never }
+/**
+ * Where files.pickReadOnly starts: in a folder of the manifest's `permissions.folders`, named by its `path` exactly as
+ * there, granted or not, or in `path` below it (`"characters"`, `"worlds/old"`). It only chooses where the picker
+ * starts. Needs PICK_IN_FOLDER_TAVORA.
+ */
+export interface PickNearFolder { folder: string; path?: string; file?: never }
+export type PickNear = PickNearFile | PickNearFolder;
 /**
  * What files.check found. `found`: the file is where it was, with its size in bytes and when it last changed (ms since
  * 1970). `gone`: it was deleted, moved or renamed. `unlinked`: this PC has no link for the id (another PC made it, or
@@ -1530,7 +1537,17 @@ export function checkFileReference(value: unknown): ParamCheck<string> {
   return typeof value === "string" && /^[a-f0-9]{32}$/.test(value) ? accept(value) : refuse("Invalid file reference.");
 }
 
-/** files.pickReadOnly's params: 1 to 10 lowercase extensions without the dot, `multiple`, and where the picker starts (`near`). */
+/** Whether `value` names folders inside another one (`near.path`): up to 8 names joined by `/`, none starting with a dot. */
+export function isPathInFolder(value: unknown): value is string {
+  if (typeof value !== "string" || value.length > 2600) return false;
+  const names = value.split("/");
+  return names.length <= 8 && names.every((name) => isFolderName(name, 255) && !name.startsWith("."));
+}
+
+/**
+ * files.pickReadOnly's params: 1 to 10 lowercase extensions without the dot, `multiple`, and where the picker starts
+ * (`near`). Whether the manifest lists `near.folder` is Tavora's to check.
+ */
 export function checkPickReadOnly(value: unknown): ParamCheck<{ extensions: string[]; multiple: boolean; near?: PickNear }> {
   if (!isPlainObject(value)) return refuse("params must be an object");
   const { extensions, multiple, near } = value;
@@ -1540,6 +1557,12 @@ export function checkPickReadOnly(value: unknown): ParamCheck<{ extensions: stri
   if (multiple !== undefined && typeof multiple !== "boolean") return refuse("multiple must be true or false.");
   if (near === undefined) return accept({ extensions: [...extensions] as string[], multiple: multiple === true });
   if (!isPlainObject(near)) return refuse("params must be an object");
+  if (near.folder !== undefined) {
+    if (near.file !== undefined || near.up !== undefined) return refuse("near takes a file or a folder, not both.");
+    if (typeof near.folder !== "string" || near.folder.length === 0 || near.folder.length > 400) return refuse("near.folder must be a path of the manifest's permissions.folders.");
+    if (near.path !== undefined && !isPathInFolder(near.path)) return refuse("near.path must name folders inside near.folder joined by /, none starting with a dot.");
+    return accept({ extensions: [...extensions] as string[], multiple: multiple === true, near: { folder: near.folder, ...(near.path === undefined ? {} : { path: near.path }) } });
+  }
   const up = near.up ?? 0;
   if (typeof near.file !== "string" || !/^[a-f0-9]{32}$/.test(near.file)) return refuse("near.file must be a linked file id.");
   if (typeof up !== "number" || !Number.isInteger(up) || up < 0 || up > 3) return refuse("near.up must be 0 to 3.");
@@ -2253,6 +2276,23 @@ export function isWindowsDeviceName(name: string): boolean {
   return WINDOWS_DEVICE.test(name);
 }
 
+/**
+ * One folder name a path may hold: 1 to `max` (64) characters that Windows allows in a name, not `.` or `..`, not
+ * starting or ending with a space, not ending with a dot and not a name Windows keeps for devices (CON, NUL, COM1...).
+ * One rule for the folders in a manifest and in a path a module sends (`@tavora/module-schema` passes it on).
+ */
+export function isFolderName(value: string, max = 64): boolean {
+  return (
+    value.length >= 1 &&
+    value.length <= max &&
+    !/[<>:"/\\|?*\u0000-\u001f\u007f]/.test(value) &&
+    value !== "." &&
+    value !== ".." &&
+    !/^\s|\s$|\.$/.test(value) &&
+    !isWindowsDeviceName(value)
+  );
+}
+
 /** The first Tavora that refuses the document ids `newDocumentIdProblem` names; an older one takes them. */
 export const DOCUMENT_ID_RULE_TAVORA = "0.24.73";
 /** The first Tavora that refuses `com0` and `lpt0` as document ids too; from `DOCUMENT_ID_RULE_TAVORA` up to it, they are taken. */
@@ -2441,6 +2481,12 @@ export const FOLDER_APPDATA_TAVORA = FOLDER_FILES_TAVORA;
 /** The first Tavora with Steam cloud in `permissions.folders`: the same one. */
 export const FOLDER_STEAM_CLOUD_TAVORA = FOLDER_FILES_TAVORA;
 /**
+ * The first Tavora whose file picker can start in a folder of the manifest's `permissions.folders` (`near.folder` in
+ * files.pickReadOnly): the one place that number is written. Set it to the version the pull request merges as, right
+ * before merging. Too low, and the SDK sends an older Tavora a `near` it refuses, and with it the whole call.
+ */
+export const PICK_IN_FOLDER_TAVORA = "1.0.3";
+/**
  * The first Tavora that tells a panel whether it is over the game (`panel.isOverGame` and the `panel.overGame` event):
  * the one place that number is written. Set it to the version the pull request merges as, right before merging, then
  * run `pnpm --filter @tavora/docs protocol`. Too low, and a module asks an older Tavora, which answers UNKNOWN_METHOD.
@@ -2612,7 +2658,7 @@ const SDK_CALLS = { "panel.openDialog": "panel.setDialog", "panel.closeDialog": 
  * `folders.appdata` and `folders.steamCloud` are about the manifest's `permissions.folders` (`files`, and paths in
  * AppData/Local, AppData/Roaming and Steam cloud), which the SDK never sends.
  */
-export const FIELD_SINCE = { "ui.tooltip.pinnable": "0.23.91", "ui.tooltip.skin": ITEM_CARD_TAVORA, "ui.tooltip.per": ITEM_CARD_PER_TAVORA, "ui.tooltip.boxBorder": ITEM_CARD_BOX_BORDER_TAVORA, "ui.tooltip.propertyIcon": ITEM_CARD_ICON_TAVORA, "ui.tooltip.anchorBox": TOOLTIP_ANCHOR_BOX_TAVORA, "ui.tooltip.unit": UNIT_CARD_TAVORA, "ui.tooltip.columns": ITEM_CARD_COLUMNS_TAVORA, "ui.tooltip.artTags": ITEM_CARD_ART_TAGS_TAVORA, "ui.showMenu.disabledReason": MENU_DISABLED_REASON_TAVORA, "ui.tooltip.formatting": TOOLTIP_FORMATTING_TAVORA, "folders.files": FOLDER_FILES_TAVORA, "folders.appdata": FOLDER_APPDATA_TAVORA, "folders.steamCloud": FOLDER_STEAM_CLOUD_TAVORA } as const;
+export const FIELD_SINCE = { "ui.tooltip.pinnable": "0.23.91", "ui.tooltip.skin": ITEM_CARD_TAVORA, "ui.tooltip.per": ITEM_CARD_PER_TAVORA, "ui.tooltip.boxBorder": ITEM_CARD_BOX_BORDER_TAVORA, "ui.tooltip.propertyIcon": ITEM_CARD_ICON_TAVORA, "ui.tooltip.anchorBox": TOOLTIP_ANCHOR_BOX_TAVORA, "ui.tooltip.unit": UNIT_CARD_TAVORA, "ui.tooltip.columns": ITEM_CARD_COLUMNS_TAVORA, "ui.tooltip.artTags": ITEM_CARD_ART_TAGS_TAVORA, "ui.showMenu.disabledReason": MENU_DISABLED_REASON_TAVORA, "ui.tooltip.formatting": TOOLTIP_FORMATTING_TAVORA, "folders.files": FOLDER_FILES_TAVORA, "folders.appdata": FOLDER_APPDATA_TAVORA, "folders.steamCloud": FOLDER_STEAM_CLOUD_TAVORA, "files.pickInFolder": PICK_IN_FOLDER_TAVORA } as const;
 
 /** A protocol call, a param or manifest field only newer Tavoras know (`ui.tooltip.pinnable`, `folders.files`), or one of the SDK calls named differently on the wire (`panel.openDialog`). */
 export type SupportedCall = CallName | keyof typeof SDK_CALLS | keyof typeof FIELD_SINCE;

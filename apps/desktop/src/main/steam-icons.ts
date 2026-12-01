@@ -108,8 +108,19 @@ function windowsRegistryPath(): Promise<string | null> {
   });
 }
 
+/** The Steam client's folder; `guessed`: one in a usual place, as the registry named none that is there. */
+export interface SteamDir {
+  dir: string;
+  guessed: boolean;
+}
+
 /** The folder of the Steam client on this PC, or null when there is none. */
 export async function findSteamDir(options: SteamDirOptions = {}): Promise<string | null> {
+  return (await lookUpSteamDir(options))?.dir ?? null;
+}
+
+/** findSteamDir, with how sure it is: the registry can be too busy to answer, and an old copy in Program Files turns up. */
+export async function lookUpSteamDir(options: SteamDirOptions = {}): Promise<SteamDir | null> {
   const platform = options.platform ?? process.platform;
   const env = options.env ?? process.env;
   const home = options.home ?? os.homedir();
@@ -127,8 +138,9 @@ export async function findSteamDir(options: SteamDirOptions = {}): Promise<strin
   // Paths follow the platform being asked about, so tests can stand in for another OS.
   const p = platform === "win32" ? path.win32 : path.posix;
   const candidates: string[] = [];
+  let fromRegistry: string | null = null;
   if (platform === "win32") {
-    const fromRegistry = await (options.registry ?? windowsRegistryPath)();
+    fromRegistry = await (options.registry ?? windowsRegistryPath)();
     if (fromRegistry) candidates.push(fromRegistry);
     for (const base of [env["ProgramFiles(x86)"], env.ProgramFiles, "C:\\Program Files (x86)"]) {
       if (base) candidates.push(p.join(base, "Steam"));
@@ -144,7 +156,7 @@ export async function findSteamDir(options: SteamDirOptions = {}): Promise<strin
   }
   for (const candidate of candidates) {
     const dir = p.normalize(candidate);
-    if (await exists(p.join(dir, "appcache", "appinfo.vdf"))) return dir;
+    if (await exists(p.join(dir, "appcache", "appinfo.vdf"))) return { dir, guessed: candidate !== fromRegistry };
   }
   return null;
 }

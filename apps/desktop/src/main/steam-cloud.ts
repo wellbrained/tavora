@@ -7,6 +7,7 @@ import { readdir, realpath, stat } from "node:fs/promises";
 import path from "node:path";
 import { isSteamCloudGameFolder, splitFolderPath, STEAM_CLOUD_ROOT, type FolderAccess } from "@tavora/module-schema";
 import { isInside } from "./path-inside";
+import type { SteamDir } from "./steam-icons";
 
 /** A Steam account's folder in userdata: its account number. Anything else there (`0`, `anonymous`) is no account. */
 const ACCOUNT = /^[1-9][0-9]{0,9}$/;
@@ -31,15 +32,21 @@ export function isSteamCloudPlace(entry: Pick<FolderAccess, "path">, real: strin
   return ACCOUNT.test(account!) && same(rest.join(path.sep)) === same(below.join(path.sep));
 }
 
+/** An entry's folder in one account, and when Steam last synced the game there. */
+export interface SteamCloudPlace {
+  folder: string;
+  syncedAt: number;
+}
+
 /**
  * The entry's folder in each account that has it, the account that used the game last first (by when Steam last
  * synced it). Only folders really there: never one a link or junction leads to. `userdata` is a real path.
  */
-export async function steamCloudPlaces(entry: Pick<FolderAccess, "path">, userdata: string): Promise<string[]> {
+export async function steamCloudPlaces(entry: Pick<FolderAccess, "path">, userdata: string): Promise<SteamCloudPlace[]> {
   const below = belowAccount(entry);
   if (!below) return [];
   const accounts = (await readdir(userdata).catch(() => [])).filter((name) => ACCOUNT.test(name)).slice(0, MAX_ACCOUNTS);
-  const found: { folder: string; syncedAt: number }[] = [];
+  const found: SteamCloudPlace[] = [];
   for (const account of accounts) {
     const folder = path.join(userdata, account, ...below);
     const real = await realpath(folder).catch(() => null);
@@ -49,10 +56,10 @@ export async function steamCloudPlaces(entry: Pick<FolderAccess, "path">, userda
     const synced = await stat(path.join(userdata, account, below[0]!, "remotecache.vdf")).catch(() => info);
     found.push({ folder: real, syncedAt: synced.mtimeMs });
   }
-  return found.sort((a, b) => b.syncedAt - a.syncedAt).map(({ folder }) => folder);
+  return found.sort((a, b) => b.syncedAt - a.syncedAt);
 }
 
-/** How long a Steam folder found counts before it is looked up again, and how long "not found" does. */
+/** How long a Steam folder the registry named counts before it is looked up again, and how long "not found" or a guess does. */
 const FOUND_MS = 5 * 60_000;
 const NOT_FOUND_MS = 60_000;
 
@@ -63,13 +70,14 @@ export interface SteamFolders {
 }
 
 /**
- * Looks up Steam's folder with `find`, not on every call. When a later lookup finds none (the registry didn't answer),
- * the one found before still counts. Every folder found since Tavora started stays in `seen`, also when a lookup finds
- * another (an old copy in Program Files, or Steam moved), so the userdata of each stays shut for other entries
- * (folder-access.ts).
+ * Looks up Steam's folder with `find`, not on every call. When a later lookup finds none or only guesses (the registry
+ * didn't answer), the one the registry named before still counts. A guess is looked up again as soon as "not found" is,
+ * so an old copy in Program Files doesn't hide the real folder for long. Every folder found since Tavora started stays
+ * in `seen`, also when a lookup finds another (that old copy, or Steam moved), so the userdata of each stays shut for
+ * other entries (folder-access.ts).
  */
-export function steamFolderFinder(find: () => Promise<string | null>): () => Promise<SteamFolders> {
-  let known: string | null = null;
+export function steamFolderFinder(find: () => Promise<SteamDir | null>): () => Promise<SteamFolders> {
+  let known: SteamDir | null = null;
   const seen = new Map<string, string>();
   let asking: Promise<SteamFolders> | undefined;
   let until = 0;
@@ -80,10 +88,11 @@ export function steamFolderFinder(find: () => Promise<string | null>): () => Pro
       .catch(() => null)
       .then((found) => {
         if (found) {
-          known = found;
-          seen.set(same(path.resolve(found)), found);
-        } else until = Math.min(until, Date.now() + NOT_FOUND_MS);
-        return { current: known, seen: [...seen.values()] };
+          if (!found.guessed || !known || known.guessed) known = found;
+          seen.set(same(path.resolve(found.dir)), found.dir);
+        }
+        if (!found || found.guessed) until = Math.min(until, Date.now() + NOT_FOUND_MS);
+        return { current: known?.dir ?? null, seen: [...seen.values()] };
       });
     return asking;
   };

@@ -3,7 +3,7 @@
 // For tests of a real panel in a browser it also has `mountPanel` (the module's page on a memory host), Tavora's own
 // themes (`themeOf`) and layout and Tab checks (`inspectLayout`, `checkFocus`…): see testing/. Not for use in a
 // module's shipped code. Nothing here needs vitest, Playwright or a framework.
-import { menuParams, skinParams, tooltipParams, tooltipShowParams } from "./anchor.js";
+import { menuParams, pickReadOnlyParams, skinParams, tooltipParams, tooltipShowParams } from "./anchor.js";
 import { SDK_VERSION, TavoraError, type KeyValueStore, type TavoraSDK } from "./index.js";
 import {
   APP_BLOB_PATH,
@@ -70,6 +70,7 @@ import {
   type PanelLaunch,
   type PanelOpenManyResult,
   type PanelOpenResult,
+  type PickNear,
   type TavoraDocument,
   type TavoraStyle,
   type TabOverflow,
@@ -1320,7 +1321,7 @@ export function createMemoryHost(options: MemoryHostOptions = {}): { sdk: Tavora
       showInFolder: async (folder, path) => void (await call("folders.showInFolder", { folder, path })),
     },
     files: {
-      pickReadOnly: ((opts: { extensions: string[]; multiple?: boolean }) => call("files.pickReadOnly", opts)) as TavoraSDK["files"]["pickReadOnly"],
+      pickReadOnly: ((opts: { extensions: string[]; multiple?: boolean; near?: PickNear }) => call("files.pickReadOnly", pickReadOnlyParams(opts, shared.version))) as TavoraSDK["files"]["pickReadOnly"],
       read: (id) => call("files.read", { id }),
       forget: async (id) => void (await call("files.forget", { id })),
       check: (id) => call("files.check", { id }),

@@ -1,6 +1,6 @@
 // @tavora/sdk: thin typed client for modules running inside Tavora Desktop.
 // The host enforces every check; this package only marshals typed calls.
-import { menuParams, skinParams, tooltipParams, tooltipShowParams, type MenuOptions, type TooltipMoveOptions, type TooltipShowOptions } from "./anchor.js";
+import { menuParams, pickReadOnlyParams, skinParams, tooltipParams, tooltipShowParams, type MenuOptions, type TooltipMoveOptions, type TooltipShowOptions } from "./anchor.js";
 import { takeTestSdk } from "./test-slot.js";
 import type { TooltipSkin } from "./tooltip-types.js";
 export type { TooltipAnchor, TooltipRequest, TooltipContent, TooltipSkin, TooltipEffectRun, TooltipTextRun, TooltipBlock, TooltipIcon, TooltipArtTag } from "./tooltip-types.js";
@@ -110,6 +110,8 @@ export type {
   FolderListing,
   FolderState,
   PickNear,
+  PickNearFile,
+  PickNearFolder,
   ReadOnlyFile,
   ReadOnlyFileState,
   LeaderboardMine,
@@ -467,6 +469,11 @@ export interface TavoraSDK {
      * Opens Tavora's native picker after a real click and remembers read-only access on this PC. `near` opens it in
      * the folder of a file this module linked, `up` folders higher (0 to 3), such as the save next to one picked
      * before; it only chooses where the picker starts and grants nothing. Tavora 0.23.30+; older ones ignore it.
+     * `near` can also name a folder of the manifest's `permissions.folders`, exactly as there, with an optional `path`
+     * below it: `{ folder: "Steam cloud/892970", path: "characters" }`. The user needn't have allowed it. When it isn't
+     * there or can't be used, the picker starts where it would without `near`, and you get the same answer. A folder
+     * the manifest doesn't list is BAD_REQUEST. Set `minTavora` to `PICK_IN_FOLDER_TAVORA` or check
+     * `sdk.supports("files.pickInFolder")`; the SDK leaves it out for an older Tavora.
      */
     pickReadOnly(options: { extensions: string[]; multiple?: false; near?: PickNear }): Promise<ReadOnlyFile | null>;
     /** The same, letting the user pick several files; an empty list when the dialog was closed. Tavora 0.23.6+. */
@@ -1270,7 +1277,7 @@ async function createClient(port: MessagePort, requestTimeoutMs: number): Promis
       showInFolder: async (folder, path) => void (await call("folders.showInFolder", { folder, path })),
     },
     files: {
-      pickReadOnly: ((options: { extensions: string[]; multiple?: boolean; near?: PickNear }) => call('files.pickReadOnly',options,MENU_TIMEOUT_MS)) as TavoraSDK['files']['pickReadOnly'],
+      pickReadOnly: ((options: { extensions: string[]; multiple?: boolean; near?: PickNear }) => call('files.pickReadOnly',pickReadOnlyParams(options,host.host.version),MENU_TIMEOUT_MS)) as TavoraSDK['files']['pickReadOnly'],
       forget: async id => { await call('files.forget',{id}); },
       check: id => call('files.check',{id}),
       showInFolder: async id => { await call('files.showInFolder',{id}); },

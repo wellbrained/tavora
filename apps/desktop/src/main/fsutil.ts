@@ -28,8 +28,7 @@ export async function openChecked(file: string, inPlace: () => Promise<boolean>)
     try {
       const opened = await handle.stat({ bigint: true });
       if (!(await inPlace())) return "moved";
-      // A volume's number can come with 32 or 64 bits, depending on the Windows call behind it: its low 32 always match.
-      if (opened.ino === before.ino && BigInt.asUintN(32, opened.dev) === BigInt.asUintN(32, before.dev)) {
+      if (sameFileId(opened, before)) {
         kept = true;
         return handle;
       }
@@ -38,6 +37,26 @@ export async function openChecked(file: string, inPlace: () => Promise<boolean>)
     }
   }
   return "changing";
+}
+
+/** What tells a file or folder apart from others, whatever its path: its volume and its id there (`stat` with `bigint`). */
+export interface FileId {
+  dev: bigint;
+  ino: bigint;
+}
+
+/** Whether an id tells anything: a drive without ids gives 0 for every file, and all ones when its own id doesn't fit (ReFS). */
+export function isFileId(id: FileId): boolean {
+  const bits = BigInt.asUintN(64, id.ino);
+  return bits !== 0n && bits !== 0xffff_ffff_ffff_ffffn;
+}
+
+/**
+ * Whether two ids are the same file or folder, as far as they tell any apart (isFileId). A volume's number can come with
+ * 32 or 64 bits, depending on the Windows call behind it: its low 32 always match.
+ */
+export function sameFileId(a: FileId, b: FileId): boolean {
+  return a.ino === b.ino && BigInt.asUintN(32, a.dev) === BigInt.asUintN(32, b.dev);
 }
 
 /** null for a file that isn't there (any more); other errors stay errors. */
