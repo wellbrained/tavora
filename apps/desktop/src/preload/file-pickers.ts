@@ -10,7 +10,7 @@
 //   into a file input during its own click is caught too.
 // - `lockPickersInMainWorld`, in the page's own world before any of its scripts, covers what never reaches the window:
 //   showPicker(), and click() or a click dispatchEvent on an input or a label that is not in this document. It also
-//   takes away the File System Access pickers.
+//   takes away the File System Access pickers, which are off in Chromium for every page already (main/index.ts).
 // Dropped files stay allowed (the user picked exactly those); a drop that carries a folder is refused, and the page
 // hears a `dragleave` instead, so its "drop here" hint goes.
 

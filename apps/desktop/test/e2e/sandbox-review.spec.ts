@@ -8,7 +8,7 @@ import { readdir, stat } from "node:fs/promises";
 import type { AddressInfo } from "node:net";
 import path from "node:path";
 import { expect, test, type ElectronApplication } from "@playwright/test";
-import { expectModuleText, HOSTILE, inModule, launch, openModule, panels, realClick, VANILLA, waitForShown } from "./harness";
+import { expectModuleText, FILE_SYSTEM_PICKERS, type FoundPickers, HOSTILE, inModule, launch, openModule, panels, realClick, VANILLA, waitForShown } from "./harness";
 
 async function hostileReady(app: ElectronApplication): Promise<void> {
   await expect.poll(() => inModule(app, HOSTILE, "typeof window.flood").catch(() => null)).toBe("function");
@@ -151,5 +151,7 @@ test("a module page can't open the system's file or folder picker (security.md, 
   expect(tried.turnsIntoFile).toEqual(["click:ahead", "DOMActivate:cancelled"]);
   expect(tried.showPicker).toBe("NotAllowedError");
   expect(tried.fileSystemPickers).toEqual([]);
+  // The File System Access pickers are off in Chromium itself, so a frame of the page's own doesn't have them either.
+  expect(await inModule<FoundPickers>(app, HOSTILE, FILE_SYSTEM_PICKERS)).toEqual({ secure: true, page: [], frame: [] });
   await app.close();
 });
