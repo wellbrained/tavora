@@ -1,4 +1,4 @@
-import { ChosenFolders, confirmFolders, findFolder, folderHost, isOrganizableFolder, type FolderHost, type FolderPicker, type FolderPlaces } from './folder-access';
+import { ChosenFolders, chooseFolder, confirmFolders, findFolder, folderChoice, folderHost, isOrganizableFolder, type FolderHost, type FolderPicker, type FolderPlaces } from './folder-access';
 import { showInBackground, windowLook, type WindowStart } from "./background-window";
 import { randomUUID } from "node:crypto";
 import { appendFileSync, existsSync } from "node:fs";
@@ -837,7 +837,9 @@ export class Host {
         this.previews.closeModule(moduleId, owner);
         this.tooltips?.forgetModule(moduleId);
       },
-      confirmFolders: (module, folders) => confirmFolders(folders, this.folderPicker(module, true)),
+      confirmFolders: (module, folders, picked) => confirmFolders(folders, this.folderPicker(module, true), picked),
+      folderChoice: async (module, folder) => folderChoice(folder, this.chosenFolders(module), await this.folderPicker(module).places()),
+      chooseFolder: (module, folder) => chooseFolder(folder, this.folderPicker(module, true)),
       keepFolders: async (module, folders) => {
         const chosen = this.chosenFolders(module);
         for (const [folder, place] of folders) await chosen.set(folder, place);
@@ -2276,6 +2278,13 @@ export class Host {
         (await this.lifecycle.grant({ owner: action.owner, id: action.moduleId }, action.network, action.connectors, action.folders ?? [], action.withGame === true, action.organize ?? []))
           ? { ok: true }
           : { ok: true, cancelled: true },
+      "grant-folder-choices": async (action) => ({
+        ok: true,
+        folderChoices: await this.lifecycle.folderChoices({ owner: action.owner, id: action.moduleId }, action.folders, action.update),
+      }),
+      "forget-grant-folders": (action) => this.lifecycle.forgetGrantFolders({ owner: action.owner, id: action.moduleId }),
+      "choose-grant-folder": async (action) =>
+        (await this.lifecycle.chooseGrantFolder({ owner: action.owner, id: action.moduleId }, action.folder, action.update)) ? { ok: true } : { ok: true, cancelled: true },
       "set-module-with-game": (action) => this.lifecycle.setWithGame({ owner: action.owner, id: action.moduleId }, action.on),
       "choose-module-folder": async (action) => {
         // Only for the owner Settings showed; another owner's copy under the id answers as a module that went.

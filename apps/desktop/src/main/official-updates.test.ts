@@ -533,6 +533,8 @@ describe("the module lifecycle", () => {
       official,
       panels: { reload: (id) => steps.push(`reload ${id}`), close: (id) => steps.push(`close ${id}`) },
       confirmFolders: async () => new Map(),
+      folderChoice: async () => "found",
+      chooseFolder: async () => null,
       keepFolders: async () => undefined,
       trash: async () => undefined,
       // Like the host: a module now loaded from another folder has its panels started again here.

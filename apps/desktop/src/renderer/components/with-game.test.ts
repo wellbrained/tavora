@@ -117,7 +117,9 @@ describe("the consent dialog", () => {
     expect(find("grant-folder-confirm")).not.toBeNull();
     find("grant-allow")!.click();
     await settle();
-    expect(bridge.act.mock.calls[0]![0]).toMatchObject({ type: "grant-module", folders });
+    // Nothing to choose in the folder step (main says none is there), so Allow asks main to grant at once.
+    expect(bridge.act.mock.calls.map(([action]) => action.type)).toEqual(["grant-folder-choices", "grant-module"]);
+    expect(bridge.act.mock.calls[1]![0]).toMatchObject({ type: "grant-module", folders });
     expect(dialog.value).toEqual(request);
     expect(root.querySelector("[role=alert]")).toBeNull();
     // Confirmed this time: it closes.

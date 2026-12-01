@@ -20,3 +20,13 @@ export const folderPathLabel = (path: string): string => folderLabel(`${path}||`
 export function foldersOf(keys: readonly string[]): FolderView[] {
   return keys.map(folderView).filter((view): view is FolderView => view !== null);
 }
+
+/**
+ * Where a folder the user chooses is, as the folder step shows it: for Steam's cloud saves the way through Steam's own
+ * folder, with the account as a placeholder (Steam\userdata\<your Steam account>\892970\remote); others as folderLabel.
+ */
+export function choosePlaceLabel(view: FolderView): string {
+  if (view.root !== "Steam cloud") return folderLabel(view);
+  const [app, ...below] = view.names;
+  return ["Steam", "userdata", t("grant.folderStep.account"), app ?? "", "remote", ...below].join(separator);
+}

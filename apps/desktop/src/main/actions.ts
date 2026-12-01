@@ -44,6 +44,7 @@ const CHECKS: HostChecks = {
   organizeKeys: check(
     (value) => Array.isArray(value) && value.length <= MAX_FOLDERS && value.every((key) => parseOrganizeKey(key) !== null) && new Set(value).size === value.length,
   ),
+  folderKey: check((value) => parseFolderKey(value) !== null),
   organizeKey: check((value) => parseOrganizeKey(value) !== null),
   folderPath: check(isFolderPath),
   connector: check(isConnector),

@@ -3,7 +3,7 @@ import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { folderKey, LOCAL_OWNER, type FolderAccess } from "@tavora/module-schema";
+import { folderKey, isConfirmedFolder, LOCAL_OWNER, type FolderAccess } from "@tavora/module-schema";
 import { fingerprint, signFiles, writeZip, type ZipFile } from "@tavora/pack";
 import { describe, expect, it } from "vitest";
 import type { CatalogEntry } from "./catalog-client";
@@ -78,6 +78,9 @@ async function setup(tavoraVersion = TAVORA) {
     asked: [] as string[],
     kept: [] as Array<{ owner: string; id: string; folders: Record<string, string | null> }>,
     answer: async (entries: readonly FolderAccess[]): Promise<ReadonlyMap<string, string | null> | null> => new Map(entries.map((entry) => [entry.path, `picked ${entry.path}`])),
+    // What the folder step's dialog brings back for one folder, and what a grant found already chosen.
+    choose: async (entry: FolderAccess): Promise<string | null> => `stepped ${entry.path}`,
+    picked: [] as Array<Record<string, string>>,
   };
   const publish = (entry: CatalogEntry, zip: Buffer) => {
     catalog.index = [entry];
@@ -122,10 +125,13 @@ async function setup(tavoraVersion = TAVORA) {
         state.onClose(moduleId);
       },
     },
-    confirmFolders: async (_module, entries) => {
+    confirmFolders: async (_module, entries, picked) => {
+      folders.picked.push(Object.fromEntries(picked));
       folders.asked.push(...entries.map((entry) => entry.path));
       return folders.answer(entries);
     },
+    folderChoice: async (_module, entry) => (isConfirmedFolder(entry) ? "choose" : "found"),
+    chooseFolder: async (_module, entry) => folders.choose(entry),
     keepFolders: async (module, picked) => {
       steps.push("keep folders");
       folders.kept.push({ owner: module.owner, id: module.manifest.id, folders: Object.fromEntries(picked) });
@@ -292,6 +298,56 @@ describe("ModuleLifecycle", () => {
       expect(steps).toEqual(["keep folders", `reload panels ${ID}`]);
     });
 
+    it("says where each folder stands in the folder step, and only for folders the copy asks for", async () => {
+      const { lifecycle, shown } = await installed(documents, stardew);
+      const other = folderKey({ path: "Documents/Other", read: ["sav"] });
+      expect(await lifecycle.folderChoices(shown, [...keys(documents, stardew), other])).toEqual([
+        { key: folderKey(documents), choice: "found" },
+        { key: folderKey(stardew), choice: "choose" },
+      ]);
+      await expect(lifecycle.chooseGrantFolder(shown, folderKey(documents))).rejects.toThrow();
+      await expect(lifecycle.chooseGrantFolder(shown, other)).rejects.toThrow();
+      await expect(lifecycle.folderChoices({ owner: LOCAL_OWNER, id: ID }, keys(stardew))).rejects.toThrow();
+    });
+
+    it("takes a folder chosen in the folder step for the grant, then forgets it", async () => {
+      const { lifecycle, folders, shown } = await installed(stardew, pal);
+      expect(await lifecycle.chooseGrantFolder(shown, folderKey(stardew))).toBe(true);
+      expect(await lifecycle.folderChoices(shown, keys(stardew, pal))).toEqual([
+        { key: folderKey(stardew), choice: "chosen" },
+        { key: folderKey(pal), choice: "choose" },
+      ]);
+      expect(await lifecycle.grant(shown, [], [], keys(stardew, pal))).toBe(true);
+      expect(folders.picked).toEqual([{ [stardew.path]: `stepped ${stardew.path}` }]);
+      expect((await lifecycle.folderChoices(shown, keys(stardew)))[0]?.choice).toBe("choose");
+    });
+
+    it("forgets the folders chosen when the question is cancelled, access is taken back or the module removed", async () => {
+      const { lifecycle, folders, shown, key, zipFile } = await installed(stardew);
+      const choice = async () => (await lifecycle.folderChoices(shown, keys(stardew)))[0]?.choice;
+      expect(await lifecycle.chooseGrantFolder(shown, folderKey(stardew))).toBe(true);
+      lifecycle.forgetGrantFolders(shown);
+      expect(await choice()).toBe("choose");
+      expect(await lifecycle.chooseGrantFolder(shown, folderKey(stardew))).toBe(true);
+      await lifecycle.revoke(shown);
+      expect(await choice()).toBe("choose");
+      expect(await lifecycle.chooseGrantFolder(shown, folderKey(stardew))).toBe(true);
+      await lifecycle.remove(ID);
+      // Installed again under the same id: nothing chosen before counts, and Allow asks again.
+      await lifecycle.installFile(await zipFile(zipOf("1.0.0", key, ["api.example.com"], [stardew])));
+      expect(await choice()).toBe("choose");
+      expect(await lifecycle.grant(shown, [], [], keys(stardew))).toBe(true);
+      expect(folders.picked).toEqual([{}]);
+      expect(folders.asked).toEqual([stardew.path]);
+    });
+
+    it("keeps nothing when the folder step's dialog was closed", async () => {
+      const { lifecycle, folders, shown } = await installed(stardew);
+      folders.choose = async () => null;
+      expect(await lifecycle.chooseGrantFolder(shown, folderKey(stardew))).toBe(false);
+      expect((await lifecycle.folderChoices(shown, keys(stardew)))[0]?.choice).toBe("choose");
+    });
+
     it("asks nothing when there is none", async () => {
       const { lifecycle, folders, grants, shown } = await installed(documents);
       expect(await lifecycle.grant(shown, [], [], keys(documents))).toBe(true);
@@ -360,6 +416,15 @@ describe("ModuleLifecycle", () => {
       expect(modules().get(ID)?.manifest.version).toBe("1.0.0");
       expect([grants.get(owner, ID), folders.kept, steps]).toEqual([undefined, [], []]);
       expect(lifecycle.updates.pending(ID)?.version).toBe("2.0.0");
+    });
+
+    it("takes a folder chosen in the folder step for the update it shows", async () => {
+      const { lifecycle, folders, owner } = await waiting();
+      expect(await lifecycle.folderChoices({ owner, id: ID }, keys(stardew), "2.0.0")).toEqual([{ key: folderKey(stardew), choice: "choose" }]);
+      await expect(lifecycle.folderChoices({ owner, id: ID }, keys(stardew), "3.0.0")).rejects.toThrow();
+      expect(await lifecycle.chooseGrantFolder({ owner, id: ID }, folderKey(stardew), "2.0.0")).toBe(true);
+      expect(await lifecycle.applyUpdate(ID, "2.0.0")).toBe(ID);
+      expect(folders.picked).toEqual([{ [stardew.path]: `stepped ${stardew.path}` }]);
     });
 
     it("installs an update once its folder is confirmed, then keeps the folder and grants it", async () => {

@@ -53,6 +53,8 @@ export interface HostChecks {
   networkHosts: Field<string[]>;
   /** Grant keys of permissions.folders (module-schema folderKey). */
   folderKeys: Field<string[]>;
+  /** One grant key of permissions.folders. */
+  folderKey: Field<string>;
   /** Grant keys of permissions.organize (module-schema organizeKey). */
   organizeKeys: Field<string[]>;
   organizeKey: Field<string>;
@@ -409,6 +411,15 @@ export function hostActionTable(c: HostChecks) {
      * asks for is granted, and nothing while another owner's copy holds the id).
      */
     "grant-module": { owner: c.ownerId, moduleId: c.moduleId, network: c.networkHosts, connectors: list(c.connector, { max: Infinity, unique: true }), folders: optional(c.folderKeys), organize: optional(c.organizeKeys), withGame: optional(bool) },
+    /**
+     * The consent dialog's folder step: where each of these folders of the owner's copy (or, with `update`, of that
+     * pending version) stands (ActionResult.folderChoices).
+     */
+    "grant-folder-choices": { owner: c.ownerId, moduleId: c.moduleId, folders: c.folderKeys, update: optional(filled(64)) },
+    /** The folder step's Choose: the system's folder dialog for one folder the user confirms; cancelled when none was chosen. */
+    "choose-grant-folder": { owner: c.ownerId, moduleId: c.moduleId, folder: c.folderKey, update: optional(filled(64)) },
+    /** The consent dialog was cancelled or closed: the folders chosen in its folder step are forgotten. */
+    "forget-grant-folders": { owner: c.ownerId, moduleId: c.moduleId },
     /** Settings > Connections: whether a module's panel runs while its game runs (only for one that asks for it). */
     "set-module-with-game": { owner: c.ownerId, moduleId: c.moduleId, on: bool },
     /** The answer in Tavora's question before it organizes files (HostViewState.pendingOrganize). */
