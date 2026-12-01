@@ -121,6 +121,17 @@ export interface BridgeContext {
     choose(folder: string): Promise<boolean>;
     showInFolder(folder: string, path: string): Promise<void>;
   };
+  /**
+   * Files Tavora organizes for the module (main/organize-host.ts). Each call that moves files asks the user's grant
+   * again; undo works without it. None of them ever says where a folder is.
+   */
+  organize?: {
+    state(folder: string): Promise<import('@tavora/sdk/protocol').OrganizeState>;
+    run(folder: string, files: unknown): Promise<import('@tavora/sdk/protocol').OrganizeResult[] | null>;
+    runNew(folder: string, files: unknown): Promise<import('@tavora/sdk/protocol').OrganizeResult[]>;
+    setAutomatic(folder: string, on: boolean, example?: unknown): Promise<boolean>;
+    undo(id: string): Promise<import('@tavora/sdk/protocol').OrganizeUndoResult[]>;
+  };
   /** Files the user linked to the module (files.pickReadOnly), as the panel's session keeps them (panel-session.ts). */
   readOnlyFiles: {
     pick(extensions: string[], multiple: boolean, near?: import('@tavora/sdk/protocol').PickNear): Promise<import('@tavora/sdk/protocol').ReadOnlyFile[]>;
@@ -334,6 +345,17 @@ function folderParam(params: unknown): string {
   return folder;
 }
 
+/** The host's organizing of files, or UNKNOWN_METHOD from a host that has none. */
+function organizeContext(s: BridgeSession): NonNullable<BridgeContext["organize"]> {
+  if (!s.context.organize) throw new HostError('UNKNOWN_METHOD','Update Tavora to organize files.');
+  return s.context.organize;
+}
+
+/** A folder and its files; organize-host.ts checks each file. */
+function organizeParams(params: unknown): { folder: string; files: unknown } {
+  return { folder: folderParam(params), files: object(params).files };
+}
+
 /**
  * A call the user grants (panel-gate.ts GATED_CALLS `grant`): its params, checked, and what it does with them. The
  * session asks the grant before the params or after them, as the table says (`BridgeSession.granted`); no handler asks
@@ -366,6 +388,16 @@ const grantedHandlers: { readonly [K in GrantedCall]: GrantedHandler<unknown> } 
     },
   ),
   "folders.choose": granted(folderParam, (s, folder) => folderContext(s).choose(folder)),
+  "organize.run": granted(organizeParams, (s, { folder, files }) => organizeContext(s).run(folder, files)),
+  "organize.runNew": granted(organizeParams, (s, { folder, files }) => organizeContext(s).runNew(folder, files)),
+  "organize.setAutomatic": granted(
+    (params) => {
+      const folder = folderParam(params), on = object(params).on;
+      if (typeof on !== 'boolean') throw new HostError('INVALID_PARAMS','on must be true or false.');
+      return { folder, on, example: object(params).example };
+    },
+    (s, { folder, on, example }) => organizeContext(s).setAutomatic(folder, on, example),
+  ),
   "folders.showInFolder": granted(
     (params) => {
       const folder = folderParam(params), file = object(params).path;

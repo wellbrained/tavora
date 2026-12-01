@@ -102,7 +102,7 @@ const { BLOB_PATH, CLIPBOARD_PATH, FILE_OPEN_PATH, FILE_SAVE_PATH, JSON_EXPORT_P
 const over = (takesInput: boolean, look: Partial<OverGame> = {}): OverGame => ({ takesInput, opacity: 100, zoom: 1, ...look });
 
 /** What ModuleViewOptions groups: the connectors the session gates, and Tavora's dialogs. A test names them flat. */
-const CONNECTOR_KEYS = new Set(["networkHosts", "connectors", "folders", "aiUsage", "leaderboards", "systemInfo", "connection", "media", "discord", "overlay", "clipboard", "hotkeys", "testHosts"]);
+const CONNECTOR_KEYS = new Set(["networkHosts", "connectors", "folders", "organize", "aiUsage", "leaderboards", "systemInfo", "connection", "media", "discord", "overlay", "clipboard", "hotkeys", "testHosts"]);
 const FILE_KEYS = new Set(["savePicture", "saveJson", "openJson", "saveFile", "openFile", "pickReadOnly"]);
 
 function make(extra: Record<string, unknown> = {}) {
@@ -982,6 +982,9 @@ describe("guarded calls", () => {
     discordCommand: vi.fn(async () => ({})),
     clearLog: vi.fn(),
     setSettings: vi.fn(() => ({})),
+    organizeRun: vi.fn(async () => []),
+    organizeAutomatic: vi.fn(async () => true),
+    organizeUndo: vi.fn(async () => []),
   });
   const ROWS: Row[] = [
     { name: "links.open", overGame: true, call: (c) => c.openLink("https://example.com/") },
@@ -1004,6 +1007,9 @@ describe("guarded calls", () => {
     { name: "folders.choose", overGame: true, call: (c) => c.folders.choose("Documents/Game") },
     { name: "folders.showInFolder", overGame: true, call: (c) => c.folders.showInFolder("Documents/Game", "a.txt") },
     { name: "media.control", overGame: false, call: (c) => c.media.control("session-1", "play") },
+    { name: "organize.run", overGame: true, call: (c) => c.organize!.run("Documents/Game", []) },
+    { name: "organize.setAutomatic", overGame: true, call: (c) => c.organize!.setAutomatic("Documents/Game", true) },
+    { name: "organize.undo", overGame: false, call: (c) => c.organize!.undo("0123456789abcdef") },
     { name: "discord.connect", overGame: false, call: (c) => c.discord.connect() },
     { name: "discord.allowControl", overGame: false, call: (c) => c.discord.allowControl() },
     { name: "discord.command", overGame: false, call: (c) => c.discord.command("SELECT_VOICE_CHANNEL", { channel_id: null }) },
@@ -1038,6 +1044,15 @@ describe("guarded calls", () => {
       hotkeys: { list: () => [], set: spies.setHotkey, remove: () => undefined },
       clipboard: { writeText: () => undefined },
       folders: { granted: () => true, state: async () => ({ found: true }), list: async () => ({ files: [], truncated: false }), read: async () => Buffer.alloc(0), watch: async () => null, choose: spies.choose, reveal: spies.reveal },
+      organize: {
+        granted: () => true,
+        onChanged: () => () => undefined,
+        state: async () => ({ allowed: true, automatic: false, undo: [] }),
+        organize: spies.organizeRun,
+        organizeNew: async () => [],
+        setAutomatic: spies.organizeAutomatic,
+        undo: spies.organizeUndo,
+      },
       onOpenLink: spies.openLink,
       tooltip: { show: spies.tooltip, move: () => undefined, close: () => undefined, defineSkin: async () => undefined },
       media: { subscribe: () => ({ state: () => null, control: spies.mediaControl, close: () => undefined }) },

@@ -1,7 +1,7 @@
 import type { KeyObject } from "node:crypto";
 import { lstat, readdir, readFile } from "node:fs/promises";
 import path from "node:path";
-import { catalogUploadProblem, CHANGELOG_LIMITS, folderKey, isReleaseVersion, manifestFiles, MAX_README_BYTES, MAX_SCREENSHOT_BYTES, MAX_SCREENSHOT_PIXELS, validateChangelog, validateManifest, type CatalogUploadProblem, type ModuleManifest } from "@tavora/module-schema";
+import { catalogUploadProblem, CHANGELOG_LIMITS, folderKey, isReleaseVersion, manifestFiles, MAX_README_BYTES, MAX_SCREENSHOT_BYTES, MAX_SCREENSHOT_PIXELS, organizeKey, validateChangelog, validateManifest, type CatalogUploadProblem, type ModuleManifest } from "@tavora/module-schema";
 import { MANIFEST_FILE, packModule, PackError, PrivateKeyError, readZip, type Published } from "@tavora/pack";
 import type { AccountView, PrefixState, PublishProblem, PublishView, ReadmeBlock } from "../shared/host-api";
 import { suggestPrefix } from "../shared/id-prefix";
@@ -158,7 +158,7 @@ export class ModulePublisher {
     }
     const { id, name, version } = manifest;
     view.module = { id, name, version, icon: this.options.icon(id) };
-    view.asks = { network: [...manifest.permissions.network], connectors: [...(manifest.permissions.connectors ?? [])], folders: (manifest.permissions.folders ?? []).map(folderKey) };
+    view.asks = { network: [...manifest.permissions.network], connectors: [...(manifest.permissions.connectors ?? [])], folders: (manifest.permissions.folders ?? []).map(folderKey), ...(manifest.permissions.organize ? { organize: manifest.permissions.organize.map(organizeKey) } : {}) };
     view.readme = await readReadme(project, manifest);
     view.notes = (await readProjectChangelog(project, manifest.changelog)).find((entry) => entry.version === version)?.notes ?? [];
 

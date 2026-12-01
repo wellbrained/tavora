@@ -33,6 +33,10 @@ import {
   type FolderChange,
   type FolderListing,
   type FolderState,
+  type OrganizeFile,
+  type OrganizeResult,
+  type OrganizeState,
+  type OrganizeUndoResult,
   type PickNear,
   type ReadOnlyFile,
   type ReadOnlyFileState,
@@ -109,6 +113,12 @@ export type {
   FolderEntry,
   FolderListing,
   FolderState,
+  OrganizeBatch,
+  OrganizeFile,
+  OrganizeResult,
+  OrganizeSkip,
+  OrganizeState,
+  OrganizeUndoResult,
   PickNear,
   PickNearFile,
   PickNearFolder,
@@ -561,6 +571,38 @@ export interface TavoraSDK {
      * nothing either way, so the module learns nothing back, and never where the folder is. Needs Tavora 0.23.116 or newer: check `sdk.supports("folders.showInFolder")`.
      */
     showInFolder(folder: string, path: string): Promise<void>;
+  };
+  /**
+   * Files Tavora organizes for the module: it renames them and moves them into folders, and never changes what is in
+   * them (manifest `permissions.organize`, such as `{ "path": "Documents/StarCraft II", "types": ["sc2replay"] }`, next
+   * to the same folder in `permissions.folders`). The user allows it apart from reading the folder. Tavora never replaces
+   * a file, and every change can be undone for 7 days. Paths are inside the folder, as `folders.list` gives them; tell a
+   * file by what is in it, not by its path, since it changes. Needs Tavora 1.0.9 or newer: check `sdk.supports("organize.run")`.
+   */
+  organize: {
+    /** Whether the user allows it and has automatic on, and what can be undone, newest first. Works without the grant. */
+    state(folder: string): Promise<OrganizeState>;
+    /**
+     * Organizes files, old ones too: the user sees every new name and folder in Tavora's dialog first. Null when they
+     * said no. At most 2,000 files. Call it from a click or key press. Needs capability `organize`.
+     */
+    run(folder: string, files: OrganizeFile[]): Promise<OrganizeResult[] | null>;
+    /**
+     * Organizes new files without asking, while the user has automatic on (PERMISSION_DENIED otherwise). A file that
+     * changed less than 10 seconds ago or is in use is left (`not-finished`, `in-use`): try again a little later. Needs no
+     * click, and works in a panel that runs with its game. Needs capability `organize`.
+     */
+    runNew(folder: string, files: OrganizeFile[]): Promise<OrganizeResult[]>;
+    /**
+     * Turns automatic on, after the user's yes in Tavora's question, or off; resolves with whether it is on. `example`: one
+     * of the user's files as it would be organized, shown in the question (nothing moves). Call it from a click or key
+     * press. Needs capability `organize`.
+     */
+    setAutomatic(folder: string, on: boolean, example?: OrganizeFile): Promise<boolean>;
+    /** Puts the files of a batch of `state().undo` back. Call it from a click or key press. Works without the grant. */
+    undo(id: string): Promise<OrganizeUndoResult[]>;
+    /** Calls `fn` when something was organized or undone, or automatic changed, anywhere; returns a function that stops it. */
+    onChange(fn: () => void): () => void;
   };
   pictures: {
     /**
@@ -1275,6 +1317,15 @@ async function createClient(port: MessagePort, requestTimeoutMs: number): Promis
       },
       choose: (folder) => call("folders.choose", { folder }, MENU_TIMEOUT_MS),
       showInFolder: async (folder, path) => void (await call("folders.showInFolder", { folder, path })),
+    },
+    organize: {
+      state: (folder) => call("organize.state", { folder }),
+      // Many files, or the user's answer, can take a while.
+      run: (folder, files) => call("organize.run", { folder, files }, MENU_TIMEOUT_MS),
+      runNew: (folder, files) => call("organize.runNew", { folder, files }, MENU_TIMEOUT_MS),
+      setAutomatic: (folder, automatic, example) => call("organize.setAutomatic", { folder, on: automatic, ...(example ? { example } : {}) }, MENU_TIMEOUT_MS),
+      undo: (id) => call("organize.undo", { id }, MENU_TIMEOUT_MS),
+      onChange: (fn) => on("organize.changed", () => fn()),
     },
     files: {
       pickReadOnly: ((options: { extensions: string[]; multiple?: boolean; near?: PickNear }) => call('files.pickReadOnly',pickReadOnlyParams(options,host.host.version),MENU_TIMEOUT_MS)) as TavoraSDK['files']['pickReadOnly'],

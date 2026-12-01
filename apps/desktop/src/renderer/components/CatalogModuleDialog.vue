@@ -22,7 +22,8 @@ import { ProgressButton, type ProgressButtonStatus } from "@tavora/official-ui/c
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@tavora/official-ui/components/ui/dialog";
 import { Toggle } from "@tavora/official-ui/components/ui/toggle";
 import { formatDate, t } from "../i18n";
-import { folderLabel, foldersOf } from "../folder-label";
+import { folderLabel, folderPathLabel, foldersOf } from "../folder-label";
+import { organizeEntries, organizeText } from "../../shared/organize-type";
 import { openGameFirst } from "../lib/module-games";
 import { ArrowUpRight, X } from "@lucide/vue";
 import AddPanelsButtons from "./AddPanelsButtons.vue";
@@ -118,6 +119,7 @@ const access = computed(() => [
   ...module.value.permissions.network.map((host) => (host.startsWith("localhost:") ? t("catalog.accessProgram", { port: host.slice("localhost:".length) }) : t("catalog.accessHost", { host }))),
   ...module.value.permissions.connectors.map((id) => t(`catalog.accessConnector.${id}`)),
   ...foldersOf(module.value.permissions.folders).map((folder) => t("catalog.accessFolder", { folder: folderLabel(folder) })),
+  ...organizeEntries(module.value.permissions.organize).map((entry) => t(`catalog.accessOrganize.${organizeText(entry.types)}`, { folder: folderPathLabel(entry.path) })),
 ]);
 /** Every game it is made for, the open workspace's first. */
 const gameNames = computed(() => {

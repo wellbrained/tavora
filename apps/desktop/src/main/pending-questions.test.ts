@@ -184,7 +184,7 @@ describe("queued kinds", () => {
 
 describe("snapshot", () => {
   it("is empty without questions", () => {
-    expect(questionsWith().snapshot()).toEqual({ pendingLink: null, pendingNavigation: null, pendingGameSwitch: null, pendingConnector: null, pendingLeaderboard: null });
+    expect(questionsWith().snapshot()).toEqual({ pendingLink: null, pendingNavigation: null, pendingGameSwitch: null, pendingConnector: null, pendingLeaderboard: null, pendingOrganize: null });
   });
 
   it("has the shape of the host view fields, per kind", () => {
@@ -194,12 +194,15 @@ describe("snapshot", () => {
     questions.ask("gameSwitch", { workspace: "g1" }, { gameId: "g1" });
     const connectorAsk = questions.ask("connector", { module: "m" }, connector);
     const board = questions.ask("leaderboard", { panel: "p1" }, { moduleId: "m", question: consent });
+    const files = [{ from: "a.SC2Replay", folder: ["1v1"], name: "b.SC2Replay" }];
+    const organize = questions.ask("organize", { module: "m" }, { moduleId: "m", owner: "local", question: { type: "sc2replay", files } });
     expect(questions.snapshot()).toEqual({
       pendingLink: "https://example.com",
       pendingNavigation: { panel: "Viewer", content: "Build" },
       pendingGameSwitch: "g1",
       pendingConnector: { id: connectorAsk.id, moduleId: "m", connectors: ["stream-overlay"] },
       pendingLeaderboard: { id: board.id, instanceId: "p1", moduleId: "m", kind: "consent", name: "Ann" },
+      pendingOrganize: { id: organize.id, moduleId: "m", type: "sc2replay", files },
     });
   });
 

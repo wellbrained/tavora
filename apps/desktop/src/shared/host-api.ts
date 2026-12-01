@@ -902,6 +902,8 @@ export interface HostViewState {
     permissions: { asks: ModulePermissions; granted: ModulePermissions; missing: ModulePermissions };
     /** For a module that runs with its game (`permissions.asks.withGame`) made for one game: that game's name in the library, for the consent dialog. */
     gameName?: string;
+    /** For a module that asks to organize files: what Settings shows; null until it was read. */
+    organize: OrganizeView | null;
     /** Workspaces (ids in the library) with a panel of this module, for the dialogs that remove them. */
     usedIn: string[];
     /** The newest version the module's patch notes cover (null without any), and whether some are new to the user. */
@@ -1007,6 +1009,11 @@ export interface HostViewState {
    * `consent` whether to show the user's name (`name`, as the boards will show it) and results; `sign-in` to sign in
    * first. The host UI answers with leaderboard-answer.
    */
+  /**
+   * Tavora's question before it organizes files for a module (`files`: where each one is below its home, and the folders
+   * and name it gets) or does so automatically. `type`: the files' type (an extension of ORGANIZE_TYPES), or "" for several.
+   */
+  pendingOrganize: OrganizeQuestionView | null;
   pendingLeaderboard: { id: number; instanceId: string; moduleId: string; kind: "consent"; name: string } | { id: number; instanceId: string; moduleId: string; kind: "sign-in" } | null;
 }
 
@@ -1076,6 +1083,22 @@ export interface HotkeyRequestView {
   current: string | null;
   /** Why the last key was refused, in the user's language. */
   error: string | null;
+}
+
+/** A file in Tavora's question before it organizes: where it is below its home, and the folders and name it gets. */
+export interface OrganizeFileView {
+  from: string;
+  folder: string[];
+  name: string;
+}
+
+export type OrganizeQuestionView = { id: number; moduleId: string; type: string } & ({ files: OrganizeFileView[] } | { automatic: true; example: OrganizeFileView | null });
+
+/** What Tavora organizes for a module: the grant keys it does automatically, and what can be undone, newest first. */
+export interface OrganizeView {
+  automatic: string[];
+  /** `folder`: as the manifest names it. Times are ms since 1970. */
+  undo: { id: string; folder: string; at: number; automatic: boolean; files: number; until: number }[];
 }
 
 /** What a module may do as far as grants decide it (main/grants.ts): hosts for network.fetch and connectors. */

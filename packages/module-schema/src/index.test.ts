@@ -43,7 +43,7 @@ describe("catalogListingProblem", () => {
 describe("permissions.organize", () => {
   const read = { path: "Documents/StarCraft II", read: ["sc2replay"], names: ["lnk"] };
   const organize = { path: "Documents/StarCraft II", types: ["sc2replay"] };
-  const manifest = (folders: unknown[] | undefined, list: unknown[], minTavora = "1.0.8") => ({ ...valid, minTavora, permissions: { network: [], ...(folders ? { folders } : {}), organize: list } });
+  const manifest = (folders: unknown[] | undefined, list: unknown[], minTavora = "1.0.9") => ({ ...valid, minTavora, permissions: { network: [], ...(folders ? { folders } : {}), organize: list } });
 
   it("needs a folder the module reads, written the same way, with the type in read", () => {
     expect(validateManifest(manifest([read], [organize])).ok).toBe(true);
@@ -702,18 +702,18 @@ const cases: [string, unknown, boolean][] = [
   ["panel withGame", { ...valid, minTavora: "0.24.131", panels: [{ id: "history", name: "History", withGame: true }] }, true],
   ["panel withGame false", { ...valid, panels: [{ id: "history", name: "History", withGame: false }] }, true],
   ["panel withGame as a string", { ...valid, minTavora: "0.24.131", panels: [{ id: "history", name: "History", withGame: "yes" }] }, false],
-  ["files to organize", { ...valid, minTavora: "1.0.8", permissions: { network: [], folders: [{ path: "Documents/StarCraft II", read: ["sc2replay"], names: ["lnk"] }], organize: [{ path: "Documents/StarCraft II", types: ["sc2replay"] }] } }, true],
-  ["files to organize in Saved Games", { ...valid, minTavora: "1.0.8", permissions: { network: [], folders: [{ path: "Saved Games/My Game", read: ["sc2replay"] }], organize: [{ path: "Saved Games/My Game", types: ["sc2replay"] }] } }, true],
-  ["files to organize in AppData", { ...valid, minTavora: "1.0.8", permissions: { network: [], folders: [{ path: "AppData/LocalLow/Company/Game", read: ["sc2replay"] }], organize: [{ path: "AppData/LocalLow/Company/Game", types: ["sc2replay"] }] } }, false],
-  ["files to organize in Steam's cloud saves", { ...valid, minTavora: "1.0.8", permissions: { network: [], folders: [{ path: "Steam cloud/892970", read: ["sc2replay"] }], organize: [{ path: "Steam cloud/892970", types: ["sc2replay"] }] } }, false],
-  ["files to organize in Tavora's own folder", { ...valid, minTavora: "1.0.8", permissions: { network: [], folders: [{ path: "Documents/StarCraft II", read: ["sc2replay"], names: ["lnk"] }], organize: [{ path: "Documents/tavora", types: ["sc2replay"] }] } }, false],
-  ["files to organize in a dot-folder", { ...valid, minTavora: "1.0.8", permissions: { network: [], folders: [{ path: "Documents/StarCraft II", read: ["sc2replay"], names: ["lnk"] }], organize: [{ path: "Documents/.git", types: ["sc2replay"] }] } }, false],
-  ["a file type Tavora doesn't organize", { ...valid, minTavora: "1.0.8", permissions: { network: [], folders: [{ path: "Documents/My Game", read: ["sav"] }], organize: [{ path: "Documents/My Game", types: ["sav"] }] } }, false],
-  ["a file type to organize in capitals", { ...valid, minTavora: "1.0.8", permissions: { network: [], folders: [{ path: "Documents/StarCraft II", read: ["sc2replay"], names: ["lnk"] }], organize: [{ path: "Documents/StarCraft II", types: ["SC2Replay"] }] } }, false],
-  ["a file type to organize twice", { ...valid, minTavora: "1.0.8", permissions: { network: [], folders: [{ path: "Documents/StarCraft II", read: ["sc2replay"], names: ["lnk"] }], organize: [{ path: "Documents/StarCraft II", types: ["sc2replay", "sc2replay"] }] } }, false],
-  ["nothing to organize", { ...valid, minTavora: "1.0.8", permissions: { network: [], folders: [{ path: "Documents/StarCraft II", read: ["sc2replay"], names: ["lnk"] }], organize: [] } }, false],
-  ["a folder to organize without types", { ...valid, minTavora: "1.0.8", permissions: { network: [], folders: [{ path: "Documents/StarCraft II", read: ["sc2replay"], names: ["lnk"] }], organize: [{ path: "Documents/StarCraft II" }] } }, false],
-  ["a folder to organize with an unknown field", { ...valid, minTavora: "1.0.8", permissions: { network: [], folders: [{ path: "Documents/StarCraft II", read: ["sc2replay"], names: ["lnk"] }], organize: [{ path: "Documents/StarCraft II", types: ["sc2replay"], write: true }] } }, false],
+  ["files to organize", { ...valid, minTavora: "1.0.9", permissions: { network: [], folders: [{ path: "Documents/StarCraft II", read: ["sc2replay"], names: ["lnk"] }], organize: [{ path: "Documents/StarCraft II", types: ["sc2replay"] }] } }, true],
+  ["files to organize in Saved Games", { ...valid, minTavora: "1.0.9", permissions: { network: [], folders: [{ path: "Saved Games/My Game", read: ["sc2replay"] }], organize: [{ path: "Saved Games/My Game", types: ["sc2replay"] }] } }, true],
+  ["files to organize in AppData", { ...valid, minTavora: "1.0.9", permissions: { network: [], folders: [{ path: "AppData/LocalLow/Company/Game", read: ["sc2replay"] }], organize: [{ path: "AppData/LocalLow/Company/Game", types: ["sc2replay"] }] } }, false],
+  ["files to organize in Steam's cloud saves", { ...valid, minTavora: "1.0.9", permissions: { network: [], folders: [{ path: "Steam cloud/892970", read: ["sc2replay"] }], organize: [{ path: "Steam cloud/892970", types: ["sc2replay"] }] } }, false],
+  ["files to organize in Tavora's own folder", { ...valid, minTavora: "1.0.9", permissions: { network: [], folders: [{ path: "Documents/StarCraft II", read: ["sc2replay"], names: ["lnk"] }], organize: [{ path: "Documents/tavora", types: ["sc2replay"] }] } }, false],
+  ["files to organize in a dot-folder", { ...valid, minTavora: "1.0.9", permissions: { network: [], folders: [{ path: "Documents/StarCraft II", read: ["sc2replay"], names: ["lnk"] }], organize: [{ path: "Documents/.git", types: ["sc2replay"] }] } }, false],
+  ["a file type Tavora doesn't organize", { ...valid, minTavora: "1.0.9", permissions: { network: [], folders: [{ path: "Documents/My Game", read: ["sav"] }], organize: [{ path: "Documents/My Game", types: ["sav"] }] } }, false],
+  ["a file type to organize in capitals", { ...valid, minTavora: "1.0.9", permissions: { network: [], folders: [{ path: "Documents/StarCraft II", read: ["sc2replay"], names: ["lnk"] }], organize: [{ path: "Documents/StarCraft II", types: ["SC2Replay"] }] } }, false],
+  ["a file type to organize twice", { ...valid, minTavora: "1.0.9", permissions: { network: [], folders: [{ path: "Documents/StarCraft II", read: ["sc2replay"], names: ["lnk"] }], organize: [{ path: "Documents/StarCraft II", types: ["sc2replay", "sc2replay"] }] } }, false],
+  ["nothing to organize", { ...valid, minTavora: "1.0.9", permissions: { network: [], folders: [{ path: "Documents/StarCraft II", read: ["sc2replay"], names: ["lnk"] }], organize: [] } }, false],
+  ["a folder to organize without types", { ...valid, minTavora: "1.0.9", permissions: { network: [], folders: [{ path: "Documents/StarCraft II", read: ["sc2replay"], names: ["lnk"] }], organize: [{ path: "Documents/StarCraft II" }] } }, false],
+  ["a folder to organize with an unknown field", { ...valid, minTavora: "1.0.9", permissions: { network: [], folders: [{ path: "Documents/StarCraft II", read: ["sc2replay"], names: ["lnk"] }], organize: [{ path: "Documents/StarCraft II", types: ["sc2replay"], write: true }] } }, false],
   ["a folder to read", { ...valid, minTavora: "0.23.113", permissions: { network: [], folders: [{ path: "Documents/StarCraft II", read: ["sc2replay"], names: ["lnk"] }] } }, true],
   ["a folder in Saved Games, names only", { ...valid, minTavora: "0.23.113", permissions: { network: [], folders: [{ path: "Saved Games/My Game/Saves", names: ["sav"] }] } }, true],
   ["a folder in AppData", { ...valid, minTavora: "0.23.113", permissions: { network: [], folders: [{ path: "AppData/Roaming/Discord", read: ["ldb"] }] } }, false],

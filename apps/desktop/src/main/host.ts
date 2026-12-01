@@ -1,4 +1,4 @@
-import { ChosenFolders, confirmFolders, folderHost, type FolderHost, type FolderPicker, type FolderPlaces } from './folder-access';
+import { ChosenFolders, confirmFolders, findFolder, folderHost, isOrganizableFolder, type FolderHost, type FolderPicker, type FolderPlaces } from './folder-access';
 import { showInBackground, windowLook, type WindowStart } from "./background-window";
 import { randomUUID } from "node:crypto";
 import { appendFileSync, existsSync } from "node:fs";
@@ -41,6 +41,7 @@ import { UndoGoneError, UndoShelf } from "./undo-shelf";
 import { WorkspaceLibrary } from "./workspace-library";
 import { PanelDialogs } from "./panel-dialogs";
 import { ConnectorQuestions } from "./panel-gate";
+import { OrganizeService } from "./organize-service";
 import { PanelQuestions } from "./panel-questions";
 import type { PanelConnectors } from "./panel-session";
 import { UserProfile } from "./user-profile";
@@ -743,7 +744,10 @@ export class Host {
       start: (record, workspace, openedAt) => this.createView(record, workspace, openedAt),
       close: (instanceId) => this.closeView(instanceId),
       forgetTooltips: (moduleId) => this.tooltips?.forgetModule(moduleId),
-      ownerChanged: (moduleId) => this.connectorQuestions.ownerChanged(moduleId),
+      ownerChanged: (moduleId) => {
+        this.connectorQuestions.ownerChanged(moduleId);
+        this.organize.ownerChanged(moduleId);
+      },
       modulesChanged: async (restarted) => {
         // A module removed, blocked, replaced by another publisher's or updated without the connector ends its open OBS pages now.
         this.streaming?.recheckStreams();
@@ -785,6 +789,7 @@ export class Host {
         this.data.forgetModule(owner, moduleId);
         this.streaming.forgetModule(owner, moduleId);
         this.gameOverlays.forgetModule(moduleId, owner);
+        this.organize.forget(owner, moduleId);
       },
       clearSession: (partition) => clearSession(session.fromPartition(partition)),
       restart: () => this.options.restart(),
@@ -2279,7 +2284,20 @@ export class Host {
         // The module's pages start again, so they find the folder where the user said.
         if (await this.folderHostOf(module).choose(action.folder)) this.modulePanels.reloadViews(action.moduleId);
       },
-      "revoke-module": (action) => this.lifecycle.revoke({ owner: action.owner, id: action.moduleId }),
+      "organize-answer": (action) => this.organize.answer(action.id, action.yes),
+      "set-organize-automatic": (action) => this.organize.setAutomatic({ owner: action.owner, id: action.moduleId }, action.key, action.on),
+      "revoke-organize": (action) => this.organize.takeBack({ owner: action.owner, id: action.moduleId }, action.key),
+      "allow-organize": async (action) => void (await this.lifecycle.grant({ owner: action.owner, id: action.moduleId }, [], [], [], false, [action.key])),
+      "undo-organize": async (action) => {
+        const results = await this.organize.undo({ owner: action.owner, id: action.moduleId }, action.batch);
+        const left = results.filter((result) => "skipped" in result).length;
+        if (left > 0) this.notice = translate(this.language, "organize.undoLeft", { count: left });
+        this.pushState();
+      },
+      "revoke-module": async (action) => {
+        await this.lifecycle.revoke({ owner: action.owner, id: action.moduleId });
+        await this.organize.revoked(action.owner, action.moduleId);
+      },
       "leaderboards-hide": (action) => this.moduleBoards.leave(action.moduleId),
       "install-module": () => this.modulesFolder.installZip(),
       "install-catalog-module": (action) => this.lifecycle.installFromCatalog(action.moduleId),
@@ -3249,6 +3267,7 @@ export class Host {
       networkHosts: () => this.networkHostsOf(module),
       connectors: () => this.connectorsOf(module),
       folders: this.folderHostOf(module),
+      organize: this.organize.of(module, { panel: record.instanceId }),
       leaderboards: this.moduleBoards.of(module, (question) => this.panelQuestions.askLeaderboard(record.instanceId, record.moduleId, question)),
       aiUsage: { accounts: () => this.aiUsage.accountInfos(), read: (accountId) => this.aiUsage.read(accountId) },
       discord: this.discord,
@@ -3465,6 +3484,28 @@ export class Host {
     });
     return { ...host, granted: () => allowed().size > 0 };
   }
+
+  /** Files Tavora organizes for modules (organize-service.ts), for every panel and Settings. */
+  private readonly organize = new OrganizeService({
+    userData: app.getPath("userData"),
+    modules: () => this.modules,
+    grants: () => this.grants,
+    questions: this.questions,
+    find: async (module, entry) => {
+      const places = await this.folderPicker(module).places();
+      const found = await findFolder(entry, this.chosenFolders(module), places);
+      return found && (await isOrganizableFolder(found, places)) ? found : null;
+    },
+    usable: async (base) => {
+      const steam = await this.steamFolder();
+      return isOrganizableFolder(base, { ...this.folderPlaces(), steam: steam.current, steamSeen: steam.seen });
+    },
+    changed: () => this.pushStateSoon(),
+    grantChanged: (moduleId) => {
+      this.modulePanels.reloadViews(moduleId);
+      this.pushState();
+    },
+  });
 
   /** The folders the user chose for this owner's module, kept on this PC. */
   private chosenFolders(module: InstalledModule): ChosenFolders {
@@ -3937,6 +3978,7 @@ export class Host {
           missing: this.grants.missing(module),
         },
         ...((name) => (name ? { gameName: name } : {}))(this.withGameName(module)),
+        organize: this.organize.view(module),
         usedIn: this.workspacesUsing(module.manifest.id),
         notes: this.notesSeen.view(module),
         update: ((pending) =>

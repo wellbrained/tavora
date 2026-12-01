@@ -287,18 +287,23 @@ export const ADD_DIALOG_MS = 10_000;
 const MAX_PANEL_TYPES = 16;
 
 /** Every capability, what the memory host grants unless a test says otherwise. */
-const ALL_CAPABILITIES: Capability[] = ["network", "aiUsage", "discord", "overlay", "systemInfo", "media", "leaderboards", "folders", "files", "clipboard", "sharedData"];
+const ALL_CAPABILITIES: Capability[] = ["network", "aiUsage", "discord", "overlay", "systemInfo", "media", "leaderboards", "folders", "organize", "files", "clipboard", "sharedData"];
 
 /** Calls that answer with nothing when nobody scripted them. */
 const SILENT = new Set<CallName>([
   "files.forget", "files.showInFolder", "files.check", "links.open", "ui.tooltip.show", "ui.tooltip.move", "ui.tooltip.hide", "ui.tooltip.close", "ui.tooltip.defineSkin", "ui.showMenu",
   "systemInfo.watch", "systemInfo.clearConnectionLog", "media.watch", "media.control", "discord.connect", "discord.allowControl",
   "discord.subscribe", "discord.unsubscribe", "overlay.resetLink", "overlay.preview", "clipboard.writeImage", "clipboard.writeText", "files.pickReadOnly",
-  "files.openJson", "files.open", "discord.image", "folders.watch", "folders.choose", "folders.showInFolder", "hotkeys.set", "overlay.copyLink", "overlay.showOverGame", "overlay.openPage", "panel.navigated",
+  "files.openJson", "files.open", "discord.image", "folders.watch", "folders.choose", "folders.showInFolder", "organize.state", "organize.run", "organize.runNew", "organize.setAutomatic", "organize.undo", "hotkeys.set", "overlay.copyLink", "overlay.showOverGame", "overlay.openPage", "panel.navigated",
 ]);
 const SILENT_ANSWER: Partial<Record<CallName, unknown>> = {
   "files.check": { found: false, reason: "unlinked" },
   "folders.choose": false,
+  "organize.state": { allowed: true, automatic: false, undo: [] },
+  "organize.run": null,
+  "organize.runNew": [],
+  "organize.setAutomatic": false,
+  "organize.undo": [],
   "ui.tooltip.show": true,
   "media.control": true,
   "hotkeys.set": "set",
@@ -1319,6 +1324,14 @@ export function createMemoryHost(options: MemoryHostOptions = {}): { sdk: Tavora
       },
       choose: (folder) => call("folders.choose", { folder }),
       showInFolder: async (folder, path) => void (await call("folders.showInFolder", { folder, path })),
+    },
+    organize: {
+      state: (folder) => call("organize.state", { folder }),
+      run: (folder, files) => call("organize.run", { folder, files }),
+      runNew: (folder, files) => call("organize.runNew", { folder, files }),
+      setAutomatic: (folder, automatic, example) => call("organize.setAutomatic", { folder, on: automatic, ...(example ? { example } : {}) }),
+      undo: (id) => call("organize.undo", { id }),
+      onChange: (fn) => on("organize.changed", () => fn()),
     },
     files: {
       pickReadOnly: ((opts: { extensions: string[]; multiple?: boolean; near?: PickNear }) => call("files.pickReadOnly", pickReadOnlyParams(opts, shared.version))) as TavoraSDK["files"]["pickReadOnly"],

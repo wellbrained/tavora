@@ -1054,7 +1054,7 @@ export const LAST_TAVORA_WITHOUT_APPDATA_FOLDERS = LAST_TAVORA_WITHOUT_FOLDER_FI
 /** The last Tavora that refuses Steam cloud in `permissions.folders`: the same one. */
 export const LAST_TAVORA_WITHOUT_STEAM_CLOUD_FOLDERS = LAST_TAVORA_WITHOUT_FOLDER_FILES;
 /** The last Tavora that refuses `permissions.organize`; a manifest with it needs a newer `minTavora`. */
-export const LAST_TAVORA_WITHOUT_ORGANIZE = "1.0.7";
+export const LAST_TAVORA_WITHOUT_ORGANIZE = "1.0.8";
 /** How many rows and columns a `panelLayout` may hold inside each other (the outer one counts), and the most a part's `size` may be. */
 export const MAX_PANEL_LAYOUT_DEPTH = 3;
 export const MAX_PANEL_LAYOUT_SIZE = 10_000;

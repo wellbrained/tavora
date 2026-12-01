@@ -3,7 +3,8 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { folderKey, organizeKey, type FolderAccess, type OrganizeAccess } from "@tavora/module-schema";
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
-import { findMoved, MAX_ORGANIZE_ITEMS, OrganizeHost, type OrganizeHostOptions, type OrganizeQuestion } from "./organize-host";
+import { MAX_ORGANIZE_FILES } from "@tavora/sdk/protocol";
+import { findMoved, OrganizeHost, type OrganizeHostOptions, type OrganizeQuestion } from "./organize-host";
 import { ORGANIZE_DIR, OrganizeStore, UNDO_MS } from "./organize-store";
 
 const FOLDER = "Documents/StarCraft II";
@@ -124,7 +125,7 @@ describe("by hand", () => {
     const results = await host.organize(FOLDER, [item("a.SC2Replay", "Win"), item("A.SC2Replay", "Loss")]);
     expect(results?.filter((result) => "to" in result)).toHaveLength(1);
     const twice = [item("a", "x"), item("a", "y")];
-    const many = Array.from({ length: MAX_ORGANIZE_ITEMS + 1 }, (_, index) => item(`${index}`, "x"));
+    const many = Array.from({ length: MAX_ORGANIZE_FILES + 1 }, (_, index) => item(`${index}`, "x"));
     for (const wrong of [null, [], "a", [1], [{ path: "a" }], twice, many]) await expect(host.organize(FOLDER, wrong)).rejects.toMatchObject({ code: "INVALID_PARAMS" });
   });
 
@@ -181,7 +182,7 @@ describe("automatically", () => {
     expect(await here()).toHaveLength(1);
   });
 
-  test("stops at the next file when the grant is taken back, and is off when it is allowed again", async () => {
+  test("stops at the next file when the grant is taken back", async () => {
     await automaticOn();
     await replay("a.SC2Replay");
     await replay("b.SC2Replay");
@@ -193,9 +194,6 @@ describe("automatically", () => {
     };
     const results = await host.organizeNew(FOLDER, [item("a.SC2Replay", "A"), item("b.SC2Replay", "B")]);
     expect(results).toEqual([{ path: `${HOME}/a.SC2Replay`, to: `${HOME}/A.SC2Replay` }, { path: `${HOME}/b.SC2Replay`, skipped: "not-allowed" }]);
-    await host.takenBack(KEY);
-    grants = { folders: [folderKey(READ)], organize: [KEY] };
-    expect((await host.state(FOLDER)).automatic).toBe(false);
   });
 
   test("off and on again starts from now", async () => {

@@ -66,7 +66,7 @@ function moduleZip(key: KeyObject, options: ZipOptions = {}): Buffer {
     ...(notes ? { changelog: "changelog.json" } : {}),
     ...(icon ? { icon: "icon.png" } : {}),
     ...(screenshots.length ? { screenshots: screenshots.map((_, index) => `shot${index}.png`) } : {}),
-    ...(folders || organize ? { minTavora: "1.0.8" } : {}),
+    ...(folders || organize ? { minTavora: "1.0.9" } : {}),
     permissions: { network, ...(connectors ? { connectors } : {}), ...(folders ? { folders } : {}), ...(organize ? { organize } : {}) },
   };
   const files: ZipFile[] = [

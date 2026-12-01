@@ -11,14 +11,15 @@
 // panel when it is added or still misses access, or the running panel that asks for a connector on request. Cancel then
 // closes the panels that wait for the answer; Allow lets the host start them (main/host.ts questionOf).
 // Running while its game runs (a panel type's `withGame`, main/with-game.ts) is asked here too, with the rest.
-import { Cpu, Folder, Gamepad2, Gauge, Globe, Headphones, Monitor, Music, Radio, ShieldCheck, Trophy } from "@lucide/vue";
+import { Cpu, Folder, FolderPen, Gamepad2, Gauge, Globe, Headphones, Monitor, Music, Radio, ShieldCheck, Trophy } from "@lucide/vue";
 import { computed, ref, watch } from "vue";
 import { TextLink } from "@tavora/official-ui/components/ui/text-link";
 import { DialogButton, DialogFooter } from "@tavora/official-ui/components/ui/dialog";
 import { act, aiUsage, closeDialog, dialog, discord, nextUpdateAsk, openPanels, openSettings, state, stopUpdateAsks, type GrantRequest } from "../host";
 import { t } from "../i18n";
 import { extensionList, type FolderView } from "../../shared/folder-keys";
-import { folderLabel, foldersOf } from "../folder-label";
+import { folderLabel, folderPathLabel, foldersOf } from "../folder-label";
+import { organizeEntries, organizeExtensions, organizeText } from "../../shared/organize-type";
 import ModalDialog from "./ModalDialog.vue";
 import ModuleIcon from "./ModuleIcon.vue";
 import ModuleNotes from "./settings/ModuleNotes.vue";
@@ -65,6 +66,12 @@ function steamGame(folder: FolderView): string | null {
   if (folder.steamAppId === null) return null;
   return Object.values(state.value?.library.workspaces ?? {}).find((workspace) => workspace.steamAppId === folder.steamAppId)?.name ?? null;
 }
+/** Files Tavora organizes for it (permissions.organize): asked apart from reading the folder. */
+const organize = computed(() => organizeEntries(asks.value?.organize));
+/** The words for what it organizes: those for its type, or for any file when there are several. */
+const organizeWords = computed(() => organizeText([...new Set(organize.value.flatMap((entry) => entry.types))]));
+/** Whether files in a folder it reads may be organized too: then nothing says they can't change. */
+const organizes = computed(() => organize.value.length > 0 || (module.value?.permissions.granted.organize?.length ?? 0) > 0);
 /** Running a panel out of sight while the module's game runs. */
 const withGame = computed(() => asks.value?.withGame === true);
 const aiAccounts = computed(() => aiUsage.value?.accounts ?? []);
@@ -90,9 +97,9 @@ function close(request: GrantRequest = props.request) {
 // The module went away, or has nothing left to ask: nothing to answer (also once an answer that came too late is back).
 // One from Update all goes on with the next update in the queue, as an answer would, instead of leaving it behind.
 watch(
-  [module, hosts, connectors, folders, withGame, busy],
+  [module, hosts, connectors, folders, organize, withGame, busy],
   () => {
-    if (props.inPanel || busy.value || (module.value && hosts.value.length + connectors.value.length + folders.value.length + (withGame.value ? 1 : 0) > 0)) return;
+    if (props.inPanel || busy.value || (module.value && hosts.value.length + connectors.value.length + folders.value.length + organize.value.length + (withGame.value ? 1 : 0) > 0)) return;
     if (props.request.backToUpdates && dialog.value === props.request) nextUpdateAsk();
     else closeDialog(props.request);
   },
@@ -122,6 +129,8 @@ const title = computed(() => {
   if (!current) return "";
   if (update.value) return t("grant.updateTitle", { name: current.name, version: update.value.version });
   if (props.request.review) return t("grant.reviewTitle", { name: current.name });
+  if (organize.value.length && !connectors.value.length && !hosts.value.length && !folders.value.length && !withGame.value) return t(`grant.ask.organize.${organizeWords.value}`, { name: current.name });
+  if (organize.value.length) return t("grant.title", { name: current.name });
   if (withGame.value && !connectors.value.length && !hosts.value.length && !folders.value.length) return t("grant.ask.withGame", { name: current.name });
   if (!connectors.value.length && !hosts.value.length && folders.value.length) return t("grant.ask.folder", { name: current.name });
   const only = connectors.value.length === 1 && !hosts.value.length && !folders.value.length ? (ASK as Record<string, (typeof ASK)[keyof typeof ASK]>)[connectors.value[0]!] : undefined;
@@ -168,7 +177,7 @@ async function allow() {
   }
   // Exactly what this dialog shows: the main process grants only what the module still asks for.
   const result = await act(
-    { type: "grant-module", owner: current.owner, moduleId: current.id, network: [...hosts.value], connectors: [...connectors.value], folders: folders.value.map((folder) => folder.key), ...(withGame.value ? { withGame: true } : {}) },
+    { type: "grant-module", owner: current.owner, moduleId: current.id, network: [...hosts.value], connectors: [...connectors.value], folders: folders.value.map((folder) => folder.key), ...(organize.value.length ? { organize: organize.value.map((entry) => entry.key) } : {}), ...(withGame.value ? { withGame: true } : {}) },
     { quiet: true },
   ).finally(() => (busy.value = false));
   if (!result.ok) {
@@ -271,7 +280,17 @@ async function allow() {
           <span v-if="folder.confirmed" data-testid="grant-folder-confirm">{{ t("grant.folderConfirm") }}</span>
         </li>
       </ul>
-      <p class="text-muted-foreground text-sm">{{ t("grant.foldersNote") }}</p>
+      <p class="text-muted-foreground text-sm">{{ t(organizes ? "grant.foldersNoteOrganize" : "grant.foldersNote") }}</p>
+    </section>
+    <section v-if="organize.length" class="flex flex-col gap-2" :aria-label="t(`grant.organize.${organizeWords}`)" data-testid="grant-organize">
+      <h3 class="flex items-center gap-2 font-medium"><FolderPen class="size-4" /> {{ t(`grant.organize.${organizeWords}`) }}</h3>
+      <ul class="bg-muted flex flex-col gap-2 rounded-md px-3 py-2 text-sm">
+        <li v-for="entry in organize" :key="entry.key" class="flex flex-col gap-0.5">
+          <span class="font-mono break-all">{{ folderPathLabel(entry.path) }}</span>
+          <span class="text-muted-foreground">{{ t("grant.organizeTypes", { types: organizeExtensions(entry.types) }) }}</span>
+        </li>
+      </ul>
+      <p class="text-muted-foreground text-sm">{{ t("grant.organizeNote") }}</p>
     </section>
     <section v-if="withGame" class="flex flex-col gap-2" :aria-label="module.gameName ? t('grant.withGame', { game: module.gameName }) : t('grant.withGameAny')" data-testid="grant-with-game">
       <h3 class="flex items-center gap-2 font-medium"><Gamepad2 class="size-4" /> {{ module.gameName ? t("grant.withGame", { game: module.gameName }) : t("grant.withGameAny") }}</h3>

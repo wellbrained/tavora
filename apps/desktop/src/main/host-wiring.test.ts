@@ -62,7 +62,10 @@ describe("host.ts", () => {
     expect(body(/"choose-module-folder": async \(action\) => \{/)).toContain("sameOwner({ owner: action.owner, manifest: { id: action.moduleId } }, this.modules)");
     // A connector question ends when its module's panels start again as another owner's, and Tavora's window shows it
     // only while the asking owner's copy is installed (panel-gate.ts ConnectorQuestions, pending-questions.ts).
-    expect(body(/this\.modulePanels = new ModulePanels\(\{/)).toContain("ownerChanged: (moduleId) => this.connectorQuestions.ownerChanged(moduleId),");
+    const panels = body(/this\.modulePanels = new ModulePanels\(\{/);
+    expect(panels).toContain("this.connectorQuestions.ownerChanged(moduleId);");
+    // Its questions about organizing files end too (organize-service.ts).
+    expect(panels).toContain("this.organize.ownerChanged(moduleId);");
     expect(host).toContain("new PendingQuestions({ installedOwner: (moduleId) => this.modules.get(moduleId)?.owner })");
     // The open module pages are the ones a look at the modules restarts or reloads.
     expect(body(/this\.modulePanels = new ModulePanels\(\{/)).toContain("views: () => this.moduleViews(),");

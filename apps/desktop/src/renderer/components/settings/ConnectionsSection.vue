@@ -2,10 +2,10 @@
 // Settings > Connections: everything a module may reach outside its panel, one row each: websites, Discord, the AI
 // accounts, system info, media and leaderboards. A row says how much it is used; opened, it lists the modules
 // allowed to use it, each with Take back, and what there is to set up. Discord, AI accounts and Leaderboards show
-// only once an installed module asks for them (hiddenSettingIds). A search result opens its row. Running while its
+// only once an installed module asks for them (hiddenSettingIds), and so does Organize files. A search result opens its row. Running while its
 // game runs (main/with-game.ts) is a switch per module instead: off is kept as an answer, so the module doesn't ask
 // again, and on starts it at once if its game runs.
-import { Cpu, Folder, Gamepad2, Globe, Headphones, Music, Sparkles, Trophy } from "@lucide/vue";
+import { Cpu, Folder, FolderPen, Gamepad2, Globe, Headphones, Music, Sparkles, Trophy } from "@lucide/vue";
 import { computed, reactive, watch } from "vue";
 import { AnimatedList } from "@tavora/official-ui/components/ui/animated-list";
 import { Button } from "@tavora/official-ui/components/ui/button";
@@ -16,6 +16,7 @@ import { t } from "../../i18n";
 import ModuleIcon from "../ModuleIcon.vue";
 import AiUsageAccounts from "./AiUsageAccounts.vue";
 import GrantedModules from "./GrantedModules.vue";
+import OrganizeModules from "./OrganizeModules.vue";
 import { folderLabel } from "../../folder-label";
 import { revokeModule, type ModuleView } from "./grants";
 import SettingExpand from "./SettingExpand.vue";
@@ -41,6 +42,8 @@ const usedBy = (count: number) => (count ? t("connections.usedBy", { count }) : 
 
 const websites = computed(() => modules.value.filter((module) => module.permissions.granted.network.length > 0).length);
 const folderModules = computed(() => modules.value.filter((module) => module.permissions.granted.folders.length > 0).length);
+
+const organizing = computed(() => modules.value.filter((module) => (module.permissions.granted.organize?.length ?? 0) > 0).length);
 
 const DISCORD_STATUS = {
   off: "discord.status.off",
@@ -122,6 +125,20 @@ function leaveBoards(module: ModuleView) {
           </Button>
         </template>
       </GrantedModules>
+    </SettingExpand>
+
+    <SettingExpand
+      v-if="!hiddenSettingIds.has('organize-files')"
+      v-model:open="open['organize-files']"
+      :label="t('settings.organize-files.label')"
+      :description="organizing ? t('connections.organize', { count: organizing }) : t('connections.unused')"
+      :details="t('settings.organize-files.description')"
+      setting="organize-files"
+      :highlighted="highlight === 'organize-files'"
+      testid="connection-organize"
+    >
+      <template #lead><span class="module-tile size-9" aria-hidden="true"><FolderPen class="size-4" /></span></template>
+      <OrganizeModules />
     </SettingExpand>
 
     <SettingExpand

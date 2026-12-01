@@ -15,6 +15,7 @@
 import { lstat, mkdir } from "node:fs/promises";
 import path from "node:path";
 import { isFolderName, isSecretFileName, type FolderAccess, type OrganizeAccess } from "@tavora/module-schema";
+import type { OrganizeFile, OrganizeSkip } from "@tavora/sdk/protocol";
 import { exactly, insidePath, kindOf, inBrowserProfile, MAX_FOLDER_LEVELS } from "./folder-access";
 import { isFileId, sameFileId, type FileId } from "./fsutil";
 import { renameNew } from "./rename-new";
@@ -38,20 +39,6 @@ export const MAX_ORGANIZE_PATH = 250;
 /** The highest number put behind a taken name, as in "name (2)". */
 export const MAX_NUMBER = 99;
 
-/** What a module asks for one file: its path in the folder, the new name without the extension, and the folders below its home. */
-export interface OrganizeItem {
-  path: string;
-  name: string;
-  folders: string[];
-}
-
-/**
- * Why a file wasn't organized. `missing`: not there, or not exactly the file named. `in-use`: another program uses it.
- * `not-finished`: changed a moment ago. `not-allowed`: not a file, a type or a place Tavora organizes. `bad-name`: the
- * new name or a folder can't be used. `name-taken`: every number behind the name is taken too. `unchanged`: it is
- * there already.
- */
-export type OrganizeSkip = "missing" | "in-use" | "not-finished" | "not-allowed" | "bad-name" | "name-taken" | "unchanged";
 
 /** A file as it may be organized: where it is and goes, as names inside the folder, and which file it is. */
 export interface PlannedMove {
@@ -80,7 +67,7 @@ function isNewName(value: unknown, longest: number): value is string {
 }
 
 /** What a module sent, when it is an item at all; its names are checked by planMove. */
-export function isOrganizeItem(value: unknown): value is OrganizeItem {
+export function isOrganizeItem(value: unknown): value is OrganizeFile {
   if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
   const item = value as Record<string, unknown>;
   return typeof item.path === "string" && typeof item.name === "string" && Array.isArray(item.folders) && item.folders.every((folder) => typeof folder === "string");
@@ -114,7 +101,7 @@ async function fileAt(base: string, parts: string[], read: FolderAccess, organiz
 export const typeOf = (parts: readonly string[]): string => path.extname(parts.at(-1) ?? "").slice(1).toLowerCase();
 
 /** Checks what a module asks for a file and finds it, without changing anything. */
-export async function planMove(base: string, item: OrganizeItem, read: FolderAccess, organize: OrganizeAccess, now = Date.now()): Promise<PlannedMove | OrganizeSkip> {
+export async function planMove(base: string, item: OrganizeFile, read: FolderAccess, organize: OrganizeAccess, now = Date.now()): Promise<PlannedMove | OrganizeSkip> {
   const parts = insidePath(item.path);
   if (!parts || read.path !== organize.path) return "not-allowed";
   if (item.folders.length > MAX_ORGANIZE_FOLDERS || !item.folders.every((folder) => isNewName(folder, MAX_ORGANIZE_FOLDER_NAME))) return "bad-name";

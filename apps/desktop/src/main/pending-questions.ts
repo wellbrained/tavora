@@ -2,6 +2,7 @@ import type { Connector } from "@tavora/module-schema";
 import type { HostViewState } from "../shared/host-api";
 import type { PanelDialogSize } from "./bridge";
 import type { LeaderboardQuestion } from "./leaderboards";
+import type { AutomaticQuestion, OrganizeQuestion } from "./organize-host";
 import type { PanelContent } from "./panel-content";
 import type { InstalledModule } from "./registry";
 
@@ -20,6 +21,8 @@ interface QuestionKinds {
   connector: { payload: { moduleId: string; owner: string; connector: Connector }; answer: boolean };
   /** A module's question about its leaderboards, shown in the panel that asked; yes or no. */
   leaderboard: { payload: { moduleId: string; question: LeaderboardQuestion }; answer: boolean };
+  /** Tavora's question before it organizes files for a module, or does so automatically; yes or no. `owner`: whose copy asked. */
+  organize: { payload: { moduleId: string; owner: string; question: OrganizeQuestion | AutomaticQuestion }; answer: boolean };
   /**
    * A dialog a panel asked for before it was in its slot (in the in-game layer, or just added and not placed yet),
    * waiting for it to be there; true once it opened. `byClick`: a click opened it, so a click beside it closes it.
@@ -40,6 +43,7 @@ const NO_ANSWER: { [K in QuestionKind]: QuestionAnswer<K> } = {
   gameSwitch: "cancel",
   connector: false,
   leaderboard: false,
+  organize: false,
   dialog: false,
   menu: null,
 };
@@ -52,7 +56,7 @@ export interface OpenQuestion<K extends QuestionKind> {
 }
 
 /** The view fields the host UI derives from the open questions (a menu and a waiting dialog are not among them). */
-export type PendingQuestionsView = Pick<HostViewState, "pendingLink" | "pendingNavigation" | "pendingGameSwitch" | "pendingConnector" | "pendingLeaderboard">;
+export type PendingQuestionsView = Pick<HostViewState, "pendingLink" | "pendingNavigation" | "pendingGameSwitch" | "pendingConnector" | "pendingLeaderboard" | "pendingOrganize">;
 
 export interface PendingQuestionsOptions {
   /**
@@ -148,12 +152,15 @@ export class PendingQuestions {
     // Matched by owner and id: a question another owner's copy asked under this id is not shown for this one.
     const connector = asked && this.installedOwner(asked.payload.moduleId) === asked.payload.owner ? asked : undefined;
     const board = this.peek("leaderboard");
+    const organizing = this.peek("organize");
+    const organize = organizing && this.installedOwner(organizing.payload.moduleId) === organizing.payload.owner ? organizing : undefined;
     return {
       pendingLink: this.peek("link")?.payload.url ?? null,
       pendingNavigation: navigation ? { panel: navigation.panelName, content: navigation.content.title } : null,
       pendingGameSwitch: this.peek("gameSwitch")?.payload.gameId ?? null,
       pendingConnector: connector ? { id: connector.id, moduleId: connector.payload.moduleId, connectors: [connector.payload.connector] } : null,
       pendingLeaderboard: board ? { id: board.id, instanceId: "panel" in board.scope ? board.scope.panel : "", moduleId: board.payload.moduleId, ...board.payload.question } : null,
+      pendingOrganize: organize ? { id: organize.id, moduleId: organize.payload.moduleId, ...organize.payload.question } : null,
     };
   }
 

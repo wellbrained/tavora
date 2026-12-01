@@ -55,6 +55,7 @@ export interface HostChecks {
   folderKeys: Field<string[]>;
   /** Grant keys of permissions.organize (module-schema organizeKey). */
   organizeKeys: Field<string[]>;
+  organizeKey: Field<string>;
   /** A permissions.folders path, such as Documents/My Game. */
   folderPath: Field<string>;
   connector: Field<ModuleConnector>;
@@ -410,6 +411,16 @@ export function hostActionTable(c: HostChecks) {
     "grant-module": { owner: c.ownerId, moduleId: c.moduleId, network: c.networkHosts, connectors: list(c.connector, { max: Infinity, unique: true }), folders: optional(c.folderKeys), organize: optional(c.organizeKeys), withGame: optional(bool) },
     /** Settings > Connections: whether a module's panel runs while its game runs (only for one that asks for it). */
     "set-module-with-game": { owner: c.ownerId, moduleId: c.moduleId, on: bool },
+    /** The answer in Tavora's question before it organizes files (HostViewState.pendingOrganize). */
+    "organize-answer": { id: check<number>((value) => Number.isSafeInteger(value)), yes: bool },
+    /** Settings > Connections, Organize files: automatically or not, for the owner it showed. Turning it on asks first. */
+    "set-organize-automatic": { owner: c.ownerId, moduleId: c.moduleId, key: c.organizeKey, on: bool },
+    /** Takes back organizing only: the module goes on reading, and what was done can still be undone. */
+    "revoke-organize": { owner: c.ownerId, moduleId: c.moduleId, key: c.organizeKey },
+    /** Allows organizing again after it was taken back, for the owner Settings showed. */
+    "allow-organize": { owner: c.ownerId, moduleId: c.moduleId, key: c.organizeKey },
+    /** Puts the files of one entry of the history back. */
+    "undo-organize": { owner: c.ownerId, moduleId: c.moduleId, batch: check<string>((value) => typeof value === "string" && /^[0-9a-f]{16}$/.test(value)) },
     /** Settings: shows the system's folder dialog so the user can say where one of a module's granted folders is (for the owner Settings showed). */
     "choose-module-folder": { owner: c.ownerId, moduleId: c.moduleId, folder: c.folderPath },
     /** Takes back everything granted to a module's owner Settings showed, after removing its panels in every workspace; its data stays. */

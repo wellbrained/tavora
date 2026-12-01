@@ -13,6 +13,9 @@ export function folderLabel(folder: FolderView | string): string {
   return [t(`folders.root.${view.root}` as MessageKey), ...view.names].join(separator);
 }
 
+/** The same for a path as the manifest names it, such as Documents/My Game. */
+export const folderPathLabel = (path: string): string => folderLabel(`${path}||`) || path;
+
 /** The folders of a list of grant keys, leaving out any that can't be one. */
 export function foldersOf(keys: readonly string[]): FolderView[] {
   return keys.map(folderView).filter((view): view is FolderView => view !== null);

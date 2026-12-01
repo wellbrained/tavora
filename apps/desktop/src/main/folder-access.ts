@@ -312,6 +312,23 @@ export async function findFolder(entry: FolderAccess, chosen: ChosenFolders, pla
   }
 }
 
+/**
+ * Whether files may be organized in a real folder (organize-host.ts), now and when it is undone: one a module may read,
+ * still exactly there, and never anywhere in AppData or Steam's cloud saves. A folder of Documents the user showed Tavora
+ * may be a game's in LocalLow, which is fine to read only.
+ */
+export async function isOrganizableFolder(folder: string, places: FolderPlaces): Promise<boolean> {
+  const real = await realpath(folder).catch(() => null);
+  if (!real || same(real) !== same(path.resolve(folder)) || !(await stat(real).catch(() => null))?.isDirectory()) return false;
+  const appData = [
+    ...forms(places.home).map((home) => path.join(home, "AppData")),
+    ...(["AppData/LocalLow", "AppData/Local", "AppData/Roaming"] as const).flatMap((root) => appDataPlaces(root, places)),
+  ].flatMap(forms);
+  if (appData.some((place) => isInsideOrSame(real, place))) return false;
+  if (allSteamUserdata(places).some((userdata) => isInsideOrSame(real, userdata) || isInsideOrSame(userdata, real))) return false;
+  return !isRefusedFolder(real, places) && !(await isBrowserProfile(real));
+}
+
 /** Whether `files` lists this name (never a path), by name or by pattern; never one that can hold a secret. */
 function isListedName(name: string, entry: FolderAccess): boolean {
   return entry.files?.some((item) => folderFileMatches(item, name)) === true;

@@ -9,6 +9,7 @@
 import { randomBytes } from "node:crypto";
 import path from "node:path";
 import { isModuleId, isOwnerId, parseOrganizeKey } from "@tavora/module-schema";
+import type { OrganizeBatch } from "@tavora/sdk/protocol";
 import { insidePath } from "./folder-access";
 import type { FileId } from "./fsutil";
 import type { PlannedMove } from "./organize-files";
@@ -197,6 +198,16 @@ export class OrganizeStore {
   /** Since when Tavora organizes a key's new files automatically, or null when it doesn't. */
   async since(key: string): Promise<number | null> {
     return (await this.state()).automatic.get(key) ?? null;
+  }
+
+  /** The keys Tavora organizes automatically. */
+  async automatic(): Promise<string[]> {
+    return [...(await this.state()).automatic.keys()];
+  }
+
+  /** The batches that can still be undone, as the host UI and modules see them: never where the folder is on the PC. */
+  async views(): Promise<(OrganizeBatch & { folder: string })[]> {
+    return (await this.batches()).map(({ id, at, automatic, folder, files }) => ({ id, at, automatic, folder, files: files.length, until: at + UNDO_MS }));
   }
 
   /** Turns automatic on (from now: what is there already isn't new) or off. On again while it is on changes nothing. */

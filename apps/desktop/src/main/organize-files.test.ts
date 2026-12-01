@@ -1,9 +1,10 @@
 import { link, lstat, mkdir, mkdtemp, readdir, readFile, realpath, rename, rm, stat, symlink, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import type { OrganizeFile } from "@tavora/sdk/protocol";
 import { ORGANIZE_TYPES, type FolderAccess, type OrganizeAccess } from "@tavora/module-schema";
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
-import { homeOf, isOrganizeItem, MAX_ORGANIZE_FOLDERS, moveBack, moveFile, ORGANIZE_KINDS, planMove, SETTLED_MS, type OrganizeItem, type PlannedMove } from "./organize-files";
+import { homeOf, isOrganizeItem, MAX_ORGANIZE_FOLDERS, moveBack, moveFile, ORGANIZE_KINDS, planMove, SETTLED_MS, type PlannedMove } from "./organize-files";
 
 const READ: FolderAccess = { path: "Documents/StarCraft II", read: ["sc2replay", "txt"], names: ["lnk"] };
 const ORGANIZE: OrganizeAccess = { path: "Documents/StarCraft II", types: ["sc2replay"] };
@@ -13,7 +14,7 @@ const OTHER = ["Accounts", "1", "2-S2-1-10", "Replays", "Multiplayer"];
 let dir: string;
 let base: string;
 const at = (...names: string[]) => path.join(base, ...HOME, ...names);
-const item = (file: string, name: string, folders: string[] = []): OrganizeItem => ({ path: [...HOME, file].join("/"), name, folders });
+const item = (file: string, name: string, folders: string[] = []): OrganizeFile => ({ path: [...HOME, file].join("/"), name, folders });
 
 /** A replay that is finished: not changed for a while. */
 async function replay(file: string, content = file, age = 60_000): Promise<void> {
@@ -23,13 +24,13 @@ async function replay(file: string, content = file, age = 60_000): Promise<void>
   await utimes(at(file), when, when);
 }
 
-const plan = (what: OrganizeItem) => planMove(base, what, READ, ORGANIZE);
-async function planned(what: OrganizeItem): Promise<PlannedMove> {
+const plan = (what: OrganizeFile) => planMove(base, what, READ, ORGANIZE);
+async function planned(what: OrganizeFile): Promise<PlannedMove> {
   const result = await plan(what);
   if (typeof result === "string") throw new Error(`skipped: ${result}`);
   return result;
 }
-async function move(what: OrganizeItem, { before, allowed = () => true }: { before?: (to: string[]) => Promise<void>; allowed?: () => boolean } = {}) {
+async function move(what: OrganizeFile, { before, allowed = () => true }: { before?: (to: string[]) => Promise<void>; allowed?: () => boolean } = {}) {
   return moveFile(base, await planned(what), READ, ORGANIZE, allowed, before);
 }
 

@@ -86,7 +86,7 @@ export class ModulePanels {
     const module = this.options.installed.get(moduleId);
     if (!module || module.builtIn) return false;
     const missing = this.options.grants.missing(module);
-    return missing.network.length > 0 || missing.connectors.length > 0 || missing.folders.length > 0 || missing.withGame === true;
+    return missing.network.length > 0 || missing.connectors.length > 0 || missing.folders.length > 0 || !!missing.organize?.length || missing.withGame === true;
   }
 
   /**
