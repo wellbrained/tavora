@@ -2,6 +2,13 @@
 
 What changed in `@tavora/module-schema`, newest first.
 
+## 0.2.10
+
+- `FOLDER_ROOTS` adds `Game` (`GAME_ROOT`), a game's install folder, which can be anywhere on a local drive: `{ "path": "Game/StarCraft II", "files": [".build.info", "SC2Data/config/**", "SC2Data/data/*.idx", "SC2Data/data/data.###"] }`. The path names exactly one folder, the game's name as Windows' list of installed programs has it. The entry is `{ path, files }` only, never `read` or `names`. The user confirms the folder (`isConfirmedFolder`; `isGameInstall` tells such an entry).
+- In such an entry, `files` are paths inside the folder (`isInstallFilePath`): up to 16, joined by `/`, at most `MAX_INSTALL_FOLDER_LEVELS` (8) folders and `MAX_INSTALL_FILE_PATH` (200) characters. A name has letters (A to Z), digits, spaces, `_`, `.` and `-`, `#` for one digit and up to `MAX_INSTALL_NAME_WILDCARDS` (2) `*`; a last `**` is every file in every folder below, never alone. Only the file's own name may start with a dot, written out exactly, and never one of `SECRET_DOT_NAMES` (`.env`, `.env.*`, `.npmrc`, `.git-credentials`...); shortcuts, key files and `SECRET_FILE_NAMES` are refused as elsewhere. At least one path names a file exactly (`isExactInstallPath`), so Tavora can tell the folder is the game's. Each path once, case aside.
+- `installFileMatches(item, parts)` says whether a path of `files` matches a file (any case), never a name that holds secrets, a dot name a pattern matched or anything in a dot-folder; `installFolderLeads(files, folders)` whether a folder leads toward one of them.
+- It needs a `minTavora` newer than `LAST_TAVORA_WITHOUT_GAME_FOLDERS` (1.0.11), except Tavora's own modules. The JSON Schema checks the shape, the paths and that one is exact, but not secret names beyond the dot ones or the same path in another case.
+
 ## 0.2.9
 
 - `permissions.organize`: files a module asks Tavora to organize, renaming them and moving them into folders, such as `{ "path": "Documents/StarCraft II", "types": ["sc2replay"] }`. 1 to `MAX_FOLDERS` (4) entries, each `{ path, types }` and nothing else. `path` must be one of the module's `permissions.folders`, written the same way, and starts at `Documents` or `Saved Games` (`ORGANIZE_ROOTS`), never at `AppData` or `Steam cloud`; a folder is listed once. `types` lists each file type once from `ORGANIZE_TYPES` (`sc2replay` only, so far; Tavora's own list, a new type is the maintainer's decision), and each must be in that folder's `read`. `OrganizeAccess` is the entry's type and `organizeAccessProblem(entry, folders)` says what is wrong with one, or null.

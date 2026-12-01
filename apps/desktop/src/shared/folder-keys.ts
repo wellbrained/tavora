@@ -14,7 +14,7 @@ export const KEY_EXTENSIONS: readonly string[] = ["pem", "key", "p12", "pfx", "p
  * Where a folder may start (module-schema FOLDER_ROOTS). Written out here: the host UI type-checks packages from their
  * builds, which aren't there yet when CI type-checks. A root may have two parts (AppData/LocalLow).
  */
-export const FOLDER_ROOT_NAMES: readonly string[] = ["Documents", "Saved Games", "AppData/LocalLow", "AppData/Local", "AppData/Roaming", "Steam cloud"];
+export const FOLDER_ROOT_NAMES: readonly string[] = ["Documents", "Saved Games", "AppData/LocalLow", "AppData/Local", "AppData/Roaming", "Steam cloud", "Game"];
 
 export interface FolderView {
   key: string;
@@ -39,6 +39,10 @@ export interface FolderView {
   confirmed: boolean;
   /** The Steam app id a folder in Steam's cloud saves is for, else null. */
   steamAppId: number | null;
+  /** The game a game's install folder (`Game/<game>`) is for, else null. Its `files` are paths inside it (`paths`). */
+  game: string | null;
+  /** The paths inside a game's install folder it may read, with `*`, `#` and `**` (module-schema isInstallFilePath). */
+  paths: string[];
 }
 
 export function folderView(key: string): FolderView | null {
@@ -49,7 +53,8 @@ export function folderView(key: string): FolderView | null {
   const names = root ? path.slice(root.length + 1).split("/") : [];
   const list = (text: string) => (text ? text.split(",") : []);
   const files = list(parts[3] ?? "");
-  const anyFile = files.includes("*");
+  const game = root === "Game" ? (names[0] ?? null) : null;
+  const anyFile = game === null && files.includes("*");
   const asked = list(parts[1]!);
   const isKey = (extension: string) => KEY_EXTENSIONS.includes(extension);
   return {
@@ -59,11 +64,13 @@ export function folderView(key: string): FolderView | null {
     names,
     read: asked.filter((extension) => !isKey(extension)),
     nameOnly: [...list(parts[2]!), ...asked.filter(isKey)],
-    files: files.filter((file) => !file.includes("*")),
-    patterns: anyFile ? [] : files.filter((file) => file.includes("*")),
+    files: game === null ? files.filter((file) => !file.includes("*")) : [],
+    patterns: anyFile || game !== null ? [] : files.filter((file) => file.includes("*")),
     anyFile,
-    confirmed: root === "AppData/Local" || root === "AppData/Roaming" || root === "Steam cloud",
+    confirmed: root === "AppData/Local" || root === "AppData/Roaming" || root === "Steam cloud" || root === "Game",
     steamAppId: root === "Steam cloud" ? Number(names[0]) : null,
+    game,
+    paths: game === null ? [] : files,
   };
 }
 
@@ -73,6 +80,7 @@ export function folderView(key: string): FolderView | null {
  */
 export function folderPlace(path: string): string {
   const [root, app, ...below] = path.split("/");
+  if (root === "Game") return app ?? path;
   return root === "Steam cloud" ? ["Steam", "userdata", "…", app, "remote", ...below].join("/") : path;
 }
 

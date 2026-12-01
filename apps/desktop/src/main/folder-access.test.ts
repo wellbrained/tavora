@@ -5,9 +5,9 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { FOLDER_ROOTS, folderKey, isConfirmedFolder, KEY_EXTENSIONS, type FolderAccess } from "@tavora/module-schema";
-import type { FolderChange } from "@tavora/sdk/protocol";
+import { FOLDER_READ_BUDGET_BYTES, MAX_FOLDER_RANGE_BYTES, type FolderChange } from "@tavora/sdk/protocol";
 import { FOLDER_ROOT_NAMES, folderView, KEY_EXTENSIONS as HOST_UI_KEY_EXTENSIONS } from "../shared/folder-keys";
-import { ChosenFolders, confirmFolders, findFolder, folderChoice, folderHost, FolderWatch, insidePath, isRefusedFolder, kindOf, listFolder, MAX_FOLDER_LEVELS, readFolderFile, revealTarget, serveFolderFile, type FolderPlaces } from "./folder-access";
+import { chooseFolder, ChosenFolders, confirmFolders, findFolder, folderChoice, folderHost, folderRange, FolderWatch, guessInstall, holdsInstallFiles, insidePath, isLauncherRefused, isRefusedFolder, isRefusedInstall, kindOf, listFolder, MAX_FOLDER_LEVELS, readFolderFile, resetReadBudgets, revealTarget, serveFolderFile, spendReadBudget, type FolderPlaces } from "./folder-access";
 import { steamFolderFinder } from "./steam-cloud";
 import type { SteamDir } from "./steam-icons";
 
@@ -1842,5 +1842,184 @@ describe("watching", () => {
         await vi.waitFor(() => expect(changes.some((change) => change.rescan)).toBe(true), { timeout: 5000 });
       }),
     );
+  });
+});
+
+describe("a game's install folder", () => {
+  const files = [".build.info", "SC2Data/config/**", "SC2Data/data/*.idx", "SC2Data/data/data.###"];
+  const sc2: FolderAccess = { path: "Game/StarCraft II", files };
+  const games = (...names: string[]) => path.join(root, "Games", ...names);
+  const install = (...names: string[]) => games("StarCraft II", ...names);
+  const programs = (...names: string[]) => path.join(root, "Program Files", ...names);
+  const real = (folder: string) => realpathSync.native(folder);
+  let chosen: ChosenFolders;
+  let refused: ReturnType<typeof vi.fn<(entry: FolderAccess) => void>>;
+  let starts: (string | undefined)[];
+  let installed: string | undefined;
+
+  beforeEach(async () => {
+    chosen = new ChosenFolders(places.userData, "local", "local.sc2");
+    refused = vi.fn<(entry: FolderAccess) => void>();
+    starts = [];
+    places.programFiles = [programs()];
+    await mkdir(install("SC2Data", "config", "1d", "23"), { recursive: true });
+    await mkdir(install("SC2Data", "data"), { recursive: true });
+    await mkdir(install("Versions", "Base1"), { recursive: true });
+    await writeFile(install(".build.info"), "Branch!STRING:0|Active!DEC:1\neu|1");
+    await writeFile(install(".env"), "TOKEN=secret");
+    await writeFile(install("SC2Data", "config", "1d", "23", "1d231af5"), "config");
+    await writeFile(install("SC2Data", "config", ".secret"), "secret");
+    await writeFile(install("SC2Data", "data", "0a00000025.idx"), "index");
+    await writeFile(install("SC2Data", "data", "data.000"), "0123456789");
+    await writeFile(install("SC2Data", "data", "shmem"), "memory");
+    await writeFile(install("Versions", "Base1", "SC2.exe"), "program");
+    installed = install();
+  });
+
+  afterEach(() => resetReadBudgets());
+
+  const picker = (...answers: (string | undefined)[]) => ({
+    places: () => places,
+    pick: async (start: string | undefined) => {
+      starts.push(start);
+      return answers.shift();
+    },
+    refused,
+    installFolder: async () => installed,
+  });
+  const host = (entry: FolderAccess, ...answers: (string | undefined)[]) =>
+    folderHost({ folders: () => [entry], allowed: () => new Set([folderKey(entry)]), chosen, scope: "local/local.sc2", ...picker(...answers) });
+
+  it("is anywhere on a local drive, never a drive, Program Files itself, Windows' folders there, AppData or the user's own folders", () => {
+    for (const fine of [install(), programs("StarCraft II"), path.join(places.home, "Games", "StarCraft II")]) expect(isRefusedInstall(fine, places), fine).toBe(false);
+    const shut = [
+      path.parse(root).root, programs(), programs("WindowsApps", "Game"), programs("Common Files", "Game"), programs("microsoft", "Game"), places.home, places.roots.Documents,
+      path.join(places.home, "AppData"), path.join(places.home, "AppData", "Local", "Game"), path.join(places.home, "AppData", "LocalLow", "Company", "Game"), path.join(places.home, ".games", "x"),
+      path.join(root, "ProgramData", "Game"), path.join(root, "Windows", "Game"), places.userData,
+    ];
+    for (const folder of shut) expect(isRefusedInstall(folder, places), folder).toBe(true);
+  });
+
+  it("is never a launcher's own folder, only a game's folder in its games folder", async () => {
+    const steam = path.join(root, "Steam");
+    await mkdir(path.join(steam, "steamapps", "common", "Path of Exile 2"), { recursive: true });
+    await mkdir(path.join(steam, "config"), { recursive: true });
+    await writeFile(path.join(steam, "Steam.exe"), "steam");
+    const battle = programs("Battle.net");
+    await mkdir(path.join(battle, "x"), { recursive: true });
+    await writeFile(path.join(battle, "Battle.net.exe"), "launcher");
+    await mkdir(programs("Epic Games", "Launcher", "Portal"), { recursive: true });
+    await mkdir(programs("Epic Games", "Fortnite"), { recursive: true });
+    for (const folder of [steam, path.join(steam, "config"), path.join(steam, "steamapps"), path.join(steam, "steamapps", "common"), battle, path.join(battle, "x"), programs("Epic Games", "Launcher", "Portal")]) {
+      expect(await isLauncherRefused(folder), folder).toBe(true);
+    }
+    for (const folder of [path.join(steam, "steamapps", "common", "Path of Exile 2"), programs("Epic Games", "Fortnite"), install()]) expect(await isLauncherRefused(folder), folder).toBe(false);
+    // Steam's folder as Tavora knows it, its userdata too.
+    const known = { ...places, steam };
+    expect(isRefusedInstall(steam, known)).toBe(true);
+    expect(isRefusedInstall(path.join(steam, "userdata", "1", "730"), known)).toBe(true);
+    expect(isRefusedInstall(path.join(steam, "steamapps", "common", "Path of Exile 2"), known)).toBe(false);
+  });
+
+  it("is the game's only when it holds every file the entry names exactly", async () => {
+    expect(await holdsInstallFiles(install(), sc2)).toBe(true);
+    expect(await holdsInstallFiles(install("SC2Data"), sc2)).toBe(false);
+    expect(await holdsInstallFiles(install(), { ...sc2, files: [".build.info", "SC2Data/missing.txt"] })).toBe(false);
+    // Only patterns: no file says it is the game's.
+    expect(await holdsInstallFiles(install(), { ...sc2, files: ["SC2Data/data/*.idx"] })).toBe(false);
+  });
+
+  it("finds the folder a launcher names, or the one chosen before, only when it is usable", async () => {
+    expect(await guessInstall(sc2, chosen, picker())).toBe(real(install()));
+    installed = install("SC2Data");
+    expect(await guessInstall(sc2, chosen, picker())).toBeNull();
+    installed = programs();
+    expect(await guessInstall(sc2, chosen, picker())).toBeNull();
+    installed = undefined;
+    expect(await guessInstall(sc2, chosen, picker())).toBeNull();
+    await chosen.set(sc2.path, real(install()));
+    expect(await guessInstall(sc2, chosen, picker())).toBe(real(install()));
+    // Not for any other root.
+    expect(await guessInstall(replays, chosen, picker())).toBeNull();
+  });
+
+  it("reads nothing until the user confirmed the folder, which is never taken without them", async () => {
+    expect(await findFolder(sc2, chosen, places)).toBeNull();
+    expect(await folderChoice(sc2, chosen, places)).toBe("missing");
+    // Without a folder from the folder step there is nothing to grant it, and no dialog opens.
+    expect(await confirmFolders([sc2], picker(install()))).toEqual(new Map([[sc2.path, null]]));
+    expect(starts).toEqual([]);
+    expect(await confirmFolders([sc2], picker(), new Map([[sc2.path, real(install())]]))).toEqual(new Map([[sc2.path, real(install())]]));
+    // One that isn't the game's anymore counts for nothing.
+    expect(await confirmFolders([sc2], picker(), new Map([[sc2.path, real(install("SC2Data"))]]))).toEqual(new Map([[sc2.path, null]]));
+  });
+
+  it("takes the game's folder for one picked inside it, and says when a pick isn't the game's", async () => {
+    expect(await chooseFolder(sc2, picker(install("SC2Data", "data")))).toBe(real(install()));
+    expect(starts).toEqual([undefined]);
+    expect(await chooseFolder(sc2, picker(install("SC2Data")), real(install()))).toBe(real(install()));
+    expect(starts.at(-1)).toBe(real(install()));
+    expect(refused).not.toHaveBeenCalled();
+    expect(await chooseFolder(sc2, picker(games()))).toBeNull();
+    expect(refused).toHaveBeenCalledWith(sc2);
+    await expect(chooseFolder(sc2, picker(programs()))).resolves.toBeNull();
+  });
+
+  it("lists and reads only the paths it names: no secret, dot file or other folder, and stops reading when it isn't the game's", async () => {
+    await chosen.set(sc2.path, real(install()));
+    expect(await folderChoice(sc2, chosen, places)).toBe("found");
+    const granted = host(sc2);
+    expect(await granted.state(sc2.path)).toEqual({ found: true });
+    expect((await granted.list(sc2.path)).files.map((file) => file.path).sort()).toEqual([".build.info", "SC2Data/config/1d/23/1d231af5", "SC2Data/data/0a00000025.idx", "SC2Data/data/data.000"]);
+    expect((await granted.read(sc2.path, ".build.info")).toString()).toContain("Branch");
+    for (const other of [".env", "SC2Data/config/.secret", "SC2Data/data/shmem", "Versions/Base1/SC2.exe"]) await expect(granted.read(sc2.path, other), other).rejects.toMatchObject({ code: "PERMISSION_DENIED" });
+    // A launcher's folder inside it shows nothing.
+    await mkdir(install("SC2Data", "config", "ab"), { recursive: true });
+    await writeFile(install("SC2Data", "config", "ab", "steam.exe"), "steam");
+    await writeFile(install("SC2Data", "config", "ab", "token"), "secret");
+    expect((await granted.list(sc2.path)).files.map((file) => file.path)).not.toContain("SC2Data/config/ab/token");
+    await expect(granted.read(sc2.path, "SC2Data/config/ab/token")).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    // Once the game's file is gone, it isn't the game's folder.
+    await rm(install(".build.info"));
+    expect(await granted.state(sc2.path)).toEqual({ found: false, reason: "missing" });
+  });
+
+  it("reads part of a file, within the file and 16 MB, and says when the file changed", async () => {
+    await chosen.set(sc2.path, real(install()));
+    const granted = host(sc2);
+    const data = "SC2Data/data/data.000";
+    const listed = (await granted.list(sc2.path)).files.find((file) => file.path === data)!;
+    expect((await granted.readRange(sc2.path, data, { offset: 2, length: 3 })).toString()).toBe("234");
+    expect((await granted.readRange(sc2.path, data, { offset: 8, length: 100, ifModified: listed.modifiedAt })).toString()).toBe("89");
+    expect((await granted.readRange(sc2.path, data, { offset: 10, length: 1 })).length).toBe(0);
+    await expect(granted.readRange(sc2.path, data, { offset: 11, length: 1 })).rejects.toMatchObject({ code: "INVALID_PARAMS" });
+    await expect(granted.readRange(sc2.path, data, { offset: 0, length: 1, ifModified: listed.modifiedAt - 1000 })).rejects.toMatchObject({ code: "CONFLICT" });
+    await expect(granted.readRange(sc2.path, ".env", { offset: 0, length: 1 })).rejects.toMatchObject({ code: "PERMISSION_DENIED" });
+    for (const range of [{ offset: -1, length: 1 }, { offset: 0.5, length: 1 }, { offset: 0, length: 0 }, { offset: "0", length: 1 }, { offset: 0, length: 1, ifModified: "x" }]) {
+      expect(() => folderRange(range), JSON.stringify(range)).toThrow(expect.objectContaining({ code: "INVALID_PARAMS" }));
+    }
+    expect(() => folderRange({ offset: 0, length: MAX_FOLDER_RANGE_BYTES + 1 })).toThrow(expect.objectContaining({ code: "QUOTA_EXCEEDED" }));
+    expect(folderRange({ offset: 0, length: MAX_FOLDER_RANGE_BYTES })).toEqual({ offset: 0, length: MAX_FOLDER_RANGE_BYTES });
+  });
+
+  it("serves part of a file over HTTP, with CONFLICT and QUOTA_EXCEEDED as their own answers", async () => {
+    await chosen.set(sc2.path, real(install()));
+    const granted = host(sc2);
+    const post = (body: object) => new Request("tavora-module://local.sc2/_folders/read", { method: "POST", body: JSON.stringify(body) });
+    const ok = await serveFolderFile(post({ folder: sc2.path, path: "SC2Data/data/data.000", offset: 1, length: 2 }), granted);
+    expect(ok.status).toBe(200);
+    expect(await ok.text()).toBe("12");
+    expect((await serveFolderFile(post({ folder: sc2.path, path: "SC2Data/data/data.000", offset: 0, length: 1, ifModified: 1 }), granted)).status).toBe(409);
+    expect((await serveFolderFile(post({ folder: sc2.path, path: "SC2Data/data/data.000", offset: 0, length: MAX_FOLDER_RANGE_BYTES + 1 }), granted)).status).toBe(429);
+    expect((await serveFolderFile(post({ folder: sc2.path, path: "SC2Data/data/data.000", length: 1 }), granted)).status).toBe(400);
+  });
+
+  it("counts every module's reads against its own budget per minute", () => {
+    spendReadBudget("a", FOLDER_READ_BUDGET_BYTES - 10, 1_000);
+    expect(() => spendReadBudget("a", 11, 2_000)).toThrow(expect.objectContaining({ code: "QUOTA_EXCEEDED" }));
+    spendReadBudget("b", 11, 2_000);
+    spendReadBudget("a", 10, 3_000);
+    expect(() => spendReadBudget("a", 1, 60_999)).toThrow(expect.objectContaining({ code: "QUOTA_EXCEEDED" }));
+    spendReadBudget("a", FOLDER_READ_BUDGET_BYTES, 61_000);
   });
 });

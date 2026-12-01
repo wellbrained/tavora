@@ -2,7 +2,7 @@ import { glob, readFile } from "node:fs/promises";
 import { Ajv } from "ajv";
 import { describe, expect, it } from "vitest";
 import schema from "../schema/tavora.module.schema.json" with { type: "json" };
-import { LAST_TAVORA_WITHOUT_ORGANIZE, organizeKey, parseOrganizeKey, isSecretFileName, isSteamCloudGameFolder, LAST_TAVORA_WITHOUT_STEAM_CLOUD_FOLDERS, STEAM_CLOUD_REFUSED_APPS, allowsPersonalWorkspaces, APPDATA_REFUSED_FOLDERS, folderFileMatches, isAppDataGameFolder, isConfirmedFolder, isFolderFilePattern, LAST_TAVORA_WITHOUT_APPDATA_FOLDERS, LOCALLOW_REFUSED_FOLDERS, BLOCKED_LOCAL_PORTS, catalogListingProblem, MAX_VERSION_DIGITS, MAX_LISTED_GAMES, MAX_LISTED_VERSION, folderAccessProblem, folderKey, isFolderFileName, isFolderName, isFolderPath, isTavoraOwnFolder, isWindowsDeviceName, isLocalLowGameFolder, isLocalPort, LAST_TAVORA_WITHOUT_FOLDER_FILES, LAST_TAVORA_WITHOUT_LOCAL_PORTS, LAST_TAVORA_WITHOUT_LOCALLOW_FOLDERS, parseFolderKey, splitFolderPath, localPortOf, CHANGELOG_LIMITS, connectorsAtAdd, continuingPanelType, firstKeyOf, isOfficialSigner, manifestFiles, validateChangelog, isGameId, isModuleId, isOwnerId, isReleaseVersion, LAST_TAVORA_WITHOUT_GAME_OVERLAYS, LAST_TAVORA_WITHOUT_BOARD_NAMES, LAST_TAVORA_WITHOUT_LEADERBOARDS, LAST_TAVORA_WITHOUT_MODULE_IN_GAME, LAST_TAVORA_WITHOUT_PANEL_LAYOUT, LAST_TAVORA_WITHOUT_PERSONAL_WORKSPACES, LAST_TAVORA_WITHOUT_TRANSLATIONS, LAST_TAVORA_WITHOUT_WIDE_LAYOUT, LAST_TAVORA_WITHOUT_WITH_GAME_PANELS, needsNewerTavora, panelTypes, withGamePanelType, translateManifest, validateManifest, type ModuleManifest } from "./index";
+import { GAME_ROOT, installFileMatches, installFolderLeads, isExactInstallPath, isGameInstall, isInstallFilePath, LAST_TAVORA_WITHOUT_GAME_FOLDERS, LAST_TAVORA_WITHOUT_ORGANIZE, organizeKey, parseOrganizeKey, isSecretFileName, isSteamCloudGameFolder, LAST_TAVORA_WITHOUT_STEAM_CLOUD_FOLDERS, STEAM_CLOUD_REFUSED_APPS, allowsPersonalWorkspaces, APPDATA_REFUSED_FOLDERS, folderFileMatches, isAppDataGameFolder, isConfirmedFolder, isFolderFilePattern, LAST_TAVORA_WITHOUT_APPDATA_FOLDERS, LOCALLOW_REFUSED_FOLDERS, BLOCKED_LOCAL_PORTS, catalogListingProblem, MAX_VERSION_DIGITS, MAX_LISTED_GAMES, MAX_LISTED_VERSION, folderAccessProblem, folderKey, isFolderFileName, isFolderName, isFolderPath, isTavoraOwnFolder, isWindowsDeviceName, isLocalLowGameFolder, isLocalPort, LAST_TAVORA_WITHOUT_FOLDER_FILES, LAST_TAVORA_WITHOUT_LOCAL_PORTS, LAST_TAVORA_WITHOUT_LOCALLOW_FOLDERS, parseFolderKey, splitFolderPath, localPortOf, CHANGELOG_LIMITS, connectorsAtAdd, continuingPanelType, firstKeyOf, isOfficialSigner, manifestFiles, validateChangelog, isGameId, isModuleId, isOwnerId, isReleaseVersion, LAST_TAVORA_WITHOUT_GAME_OVERLAYS, LAST_TAVORA_WITHOUT_BOARD_NAMES, LAST_TAVORA_WITHOUT_LEADERBOARDS, LAST_TAVORA_WITHOUT_MODULE_IN_GAME, LAST_TAVORA_WITHOUT_PANEL_LAYOUT, LAST_TAVORA_WITHOUT_PERSONAL_WORKSPACES, LAST_TAVORA_WITHOUT_TRANSLATIONS, LAST_TAVORA_WITHOUT_WIDE_LAYOUT, LAST_TAVORA_WITHOUT_WITH_GAME_PANELS, needsNewerTavora, panelTypes, withGamePanelType, translateManifest, validateManifest, type ModuleManifest } from "./index";
 
 const valid = {
   id: "community.example.campaign-companion",
@@ -240,6 +240,49 @@ describe("validateManifest", () => {
     expect(isSteamCloudGameFolder([])).toBe(false);
     expect(folderKey({ path: "Steam cloud/892970", read: ["fch"] })).toBe("Steam cloud/892970|fch|");
     expect(parseFolderKey("Steam cloud/892970|fch|")).toEqual({ path: "Steam cloud/892970", read: ["fch"] });
+  });
+
+  it("takes a game's install folder by the game's name, with paths inside it, only from a minTavora that knows it", () => {
+    expect(LAST_TAVORA_WITHOUT_GAME_FOLDERS).toBe("1.0.11");
+    const files = [".build.info", "SC2Data/config/**", "SC2Data/data/*.idx", "SC2Data/data/data.###"];
+    const sc2 = { ...valid, permissions: { network: [], folders: [{ path: "Game/StarCraft II", files }] } };
+    expect(validateManifest({ ...sc2, minTavora: "1.0.12" }).ok).toBe(true);
+    expect(validateManifest({ ...sc2, minTavora: "1.0.11" })).toEqual({ ok: false, errors: ["Game/ in permissions.folders needs a minTavora newer than 1.0.11, because older Tavoras refuse it"] });
+    expect(splitFolderPath("Game/StarCraft II")).toEqual({ root: GAME_ROOT, names: ["StarCraft II"] });
+    expect(isConfirmedFolder({ path: "Game/StarCraft II" })).toBe(true);
+    expect(isGameInstall({ path: "Game/StarCraft II" })).toBe(true);
+    expect(isGameInstall({ path: "Documents/Game" })).toBe(false);
+    expect(folderKey({ path: "Game/StarCraft II", files })).toBe("Game/StarCraft II|||.build.info,SC2Data/config/**,SC2Data/data/*.idx,SC2Data/data/data.###");
+    expect(parseFolderKey("Game/StarCraft II|||.build.info,SC2Data/data/*.idx")).toEqual({ path: "Game/StarCraft II", files: [".build.info", "SC2Data/data/*.idx"] });
+    expect(folderAccessProblem({ path: "Game/StarCraft II", read: ["idx"], files })).toBe("a Game/ folder lists paths in files only, never read or names");
+    expect(folderAccessProblem({ path: "Game/StarCraft II", files: ["SC2Data/data/*.idx"] })).toBe("files must name at least one file exactly (no *, # or **), so Tavora can tell the folder is the game's");
+    expect(folderAccessProblem({ path: "Game/StarCraft II", files: ["a.txt", "A.TXT"] })).toBe("files lists a path twice (case doesn't count)");
+    for (const path of ["Game", "Game/", "Game/A/B", "Game/.hidden", "Game/..", "Game/a\\b", "game/StarCraft II"]) expect(folderAccessProblem({ path, files: ["a.txt"] }), path).not.toBeNull();
+  });
+
+  it("knows which paths a game's install folder may list, and what they match", () => {
+    for (const path of [".build.info", "SC2Data/config/**", "SC2Data/data/*.idx", "SC2Data/data/data.###", "a/b/c/d/e/f/g/h/file.txt", "a/.hidden", "Data/*_old*", "x"]) expect(isInstallFilePath(path), path).toBe(true);
+    for (const path of ["", "**", "*/**/x", "a/**/b", ".git/config", "a/../b", "./a", "a//b", "a/b/", ".env", ".ENV.local", ".npmrc", ".git-credentials", ".cookies", "x.pem", "a/game.lnk", "Cookies", "a/***", "a/*b*c*d", "a/b/c/d/e/f/g/h/i/file.txt", "con/x.txt", "a\\b", "x".repeat(201)]) expect(isInstallFilePath(path), path).toBe(false);
+    expect(isExactInstallPath(".build.info")).toBe(true);
+    expect(isExactInstallPath("data/data.###")).toBe(false);
+    const matches = (item: string, path: string) => installFileMatches(item, path.split("/"));
+    expect(matches("SC2Data/config/**", "SC2Data/config/1d/23/1d231af579faf03e61a364722a3b87b4")).toBe(true);
+    expect(matches("SC2Data/config/**", "SC2Data/config")).toBe(false);
+    expect(matches("SC2Data/data/data.###", "sc2data/DATA/data.025")).toBe(true);
+    expect(matches("SC2Data/data/data.###", "SC2Data/data/data.0251")).toBe(false);
+    expect(matches("SC2Data/data/*.idx", "SC2Data/data/0a00000025.IDX")).toBe(true);
+    expect(matches(".build.info", ".BUILD.INFO")).toBe(true);
+    expect(matches(".build.info", "x/.build.info")).toBe(false);
+    // A pattern never matches a name starting with a dot, one that holds secrets, a shortcut or a key, or goes through a dot-folder.
+    for (const path of ["SC2Data/config/.env", "SC2Data/config/.build.info", "SC2Data/config/Cookies", "SC2Data/config/a.lnk", "SC2Data/config/id.pem", "SC2Data/config/.git/x", "SC2Data/data/.idx"]) {
+      expect(matches(path.startsWith("SC2Data/data") ? "SC2Data/data/*.idx" : "SC2Data/config/**", path), path).toBe(false);
+    }
+    const files = [".build.info", "SC2Data/config/**", "SC2Data/data/*.idx"];
+    expect(installFolderLeads(files, ["SC2Data"])).toBe(true);
+    expect(installFolderLeads(files, ["SC2Data", "config", "1d", "23"])).toBe(true);
+    expect(installFolderLeads(files, ["sc2data", "DATA"])).toBe(true);
+    expect(installFolderLeads(files, ["SC2Data", "data", "x"])).toBe(false);
+    expect(installFolderLeads(files, ["Versions"])).toBe(false);
   });
 
   it("knows the names that often hold a secret, with an extension too", () => {
@@ -804,6 +847,21 @@ const cases: [string, unknown, boolean][] = [
     { ...valid, minTavora: "1.0.1", permissions: { network: [], folders: [{ path: `Steam cloud${below}`, read: ["sav"] }] } },
     false,
   ]),
+  ["a game's install folder", { ...valid, minTavora: "1.0.12", permissions: { network: [], folders: [{ path: "Game/StarCraft II", files: [".build.info", "SC2Data/config/**", "SC2Data/data/*.idx", "SC2Data/data/data.###"] }] } }, true],
+  ["a game's install folder next to its saves", { ...valid, minTavora: "1.0.12", permissions: { network: [], folders: [{ path: "Documents/StarCraft II", read: ["sc2hotkeys"] }, { path: "Game/Battlefield™ 6", files: ["Data/version.txt"] }] } }, true],
+  ...[
+    ["**"],
+    ["*.idx"],
+    [".env"],
+    [".npmrc", "x.txt"],
+    [".git/config", "x.txt"],
+    ["a/../b.txt"],
+    ["x.pem"],
+    ["a/**/b.txt", "x.txt"],
+    ["a/***.x", "x.txt"],
+  ].map((files): [string, unknown, boolean] => [`the game folder files ${JSON.stringify(files)}`, { ...valid, minTavora: "1.0.12", permissions: { network: [], folders: [{ path: "Game/StarCraft II", files }] } }, false]),
+  ...["Game", "Game/", "Game/A/B", "Game/.hidden", "game/StarCraft II"].map((path): [string, unknown, boolean] => [`the game folder path ${JSON.stringify(path)}`, { ...valid, minTavora: "1.0.12", permissions: { network: [], folders: [{ path, files: ["x.txt"] }] } }, false]),
+  ["a game folder with read", { ...valid, minTavora: "1.0.12", permissions: { network: [], folders: [{ path: "Game/StarCraft II", read: ["idx"], files: ["x.txt"] }] } }, false],
   ["Steam cloud in lowercase", { ...valid, minTavora: "1.0.1", permissions: { network: [], folders: [{ path: "steam cloud/892970", read: ["sav"] }] } }, false],
   ["a pattern", { ...valid, minTavora: "1.0.1", permissions: { network: [], folders: [{ path: "Documents/Game", files: ["cacheMinimap*"] }] } }, true],
   ["patterns of every kind next to names", { ...valid, minTavora: "1.0.1", permissions: { network: [], folders: [{ path: "Documents/Game", files: ["*", "Farm_*", "*_old", "a*b*c", "*mid*", "x -*", "map.dat", "map"] }] } }, true],

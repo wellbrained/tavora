@@ -1,4 +1,4 @@
-import { ChosenFolders, chooseFolder, confirmFolders, findFolder, folderChoice, folderHost, isOrganizableFolder, type FolderHost, type FolderPicker, type FolderPlaces } from './folder-access';
+import { ChosenFolders, chooseFolder, confirmFolders, findFolder, folderChoice, folderHost, guessInstall, isOrganizableFolder, type FolderHost, type FolderPicker, type FolderPlaces } from './folder-access';
 import { showInBackground, windowLook, type WindowStart } from "./background-window";
 import { randomUUID } from "node:crypto";
 import { appendFileSync, existsSync } from "node:fs";
@@ -6,7 +6,7 @@ import os from "node:os";
 import { mkdir, readdir, readFile, realpath, rm, stat } from "node:fs/promises";
 import path from "node:path";
 import { Worker } from "node:worker_threads";
-import { allowsPersonalWorkspaces, continuingPanelType, folderKey, isModuleId, OFFICIAL_PINS, officialOn, organizeKey, panelTypes, translateManifest, withGamePanelType, type ModuleManifest } from "@tavora/module-schema";
+import { allowsPersonalWorkspaces, continuingPanelType, folderKey, isGameInstall, isModuleId, OFFICIAL_PINS, officialOn, organizeKey, panelTypes, splitFolderPath, translateManifest, withGamePanelType, type ModuleManifest } from "@tavora/module-schema";
 import {
   app,
   BrowserWindow,
@@ -141,7 +141,7 @@ import { GameWatcher, unlistedToOffer } from "./game-watch";
 import { moveToWorkspaces } from "./workspace-move";
 import { Streaming } from "./streaming";
 import { unpackedPath } from "./unpacked";
-import { findInstalledGames, type InstalledGame } from "./launcher-games";
+import { findInstalledGames, matchInstalled, type InstalledGame } from "./launcher-games";
 import { GamesSeen } from "./games-seen";
 import { gameKey } from "./installed-list";
 import { steamFolderFinder } from "./steam-cloud";
@@ -839,7 +839,8 @@ export class Host {
       },
       confirmFolders: (module, folders, picked) => confirmFolders(folders, this.folderPicker(module, true), picked),
       folderChoice: async (module, folder) => folderChoice(folder, this.chosenFolders(module), await this.folderPicker(module).places()),
-      chooseFolder: (module, folder) => chooseFolder(folder, this.folderPicker(module, true)),
+      chooseFolder: (module, folder, start) => chooseFolder(folder, this.folderPicker(module, true), start),
+      guessInstall: (module, folder) => guessInstall(folder, this.chosenFolders(module), this.folderPicker(module)),
       keepFolders: async (module, folders) => {
         const chosen = this.chosenFolders(module);
         for (const [folder, place] of folders) await chosen.set(folder, place);
@@ -3519,11 +3520,28 @@ export class Host {
         return { ...this.folderPlaces(), steam: steam.current, steamSeen: steam.seen };
       },
       pick: (start, entry) => this.fileDialogs.pickFolder(this.shown(module.manifest).name, entry.path, start, confirm),
-      refused: () => {
-        this.notice = translate(this.language, "folders.refused");
+      refused: (entry) => {
+        const game = isGameInstall(entry) ? splitFolderPath(entry.path)?.names[0] : undefined;
+        this.notice = game ? translate(this.language, "folders.notTheGame", { game }) : translate(this.language, "folders.refused");
         this.pushState();
       },
+      installFolder: (game) => this.installFolderOf(game),
     };
+  }
+
+  /** The games installed on this PC, as launchers name them, looked up at most once a minute for install folders. */
+  private installedForFolders: { at: number; games: Promise<InstalledGame[]> } | null = null;
+
+  /**
+   * Where a launcher says a game is installed, by the game's name (launcher-games.ts matchInstalled): only where
+   * Tavora starts looking for a game's install folder, which the user then confirms.
+   */
+  private async installFolderOf(game: string): Promise<string | undefined> {
+    if (!this.installedForFolders || Date.now() - this.installedForFolders.at > 60_000) {
+      const test = this.options.testInstalled;
+      this.installedForFolders = { at: Date.now(), games: test ? Promise.resolve(test) : findSteamDir().then((steamDir) => findInstalledGames({ steamDir })).catch(() => []) };
+    }
+    return matchInstalled(game, await this.installedForFolders.games)?.folder;
   }
 
   /** Steam's folder on this PC for folder calls (steam-cloud.ts). Only Windows has its cloud saves. */
@@ -3559,6 +3577,8 @@ export class Host {
       }
     };
     const own = [tavora(documentsFolder), tavora(picturesFolder), tavora(exportsFolder), this.files.root(), this.copySync.view().folder];
+    // A game's install folder may be inside them, never one of them (folder-access.ts isRefusedInstall).
+    const programFiles = [env("ProgramFiles"), env("ProgramFiles(x86)"), env("ProgramW6432")];
     return {
       roots: {
         Documents: documents,
@@ -3574,6 +3594,7 @@ export class Host {
       known: known.filter((place): place is string => place !== null),
       closed: closed.filter((place): place is string => place !== null),
       own: own.filter((place): place is string => place !== null),
+      programFiles: programFiles.filter((place): place is string => place !== null),
     };
   }
 

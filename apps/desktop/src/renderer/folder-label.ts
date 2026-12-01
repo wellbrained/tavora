@@ -10,6 +10,7 @@ export function folderLabel(folder: FolderView | string): string {
   const view = typeof folder === "string" ? folderView(folder) : folder;
   if (!view) return "";
   if (!view.root) return view.path;
+  if (view.game !== null) return t("folders.game", { game: view.game });
   return [t(`folders.root.${view.root}` as MessageKey), ...view.names].join(separator);
 }
 

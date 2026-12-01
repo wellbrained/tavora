@@ -1,7 +1,9 @@
 // Folders on this PC a module may read (manifest permissions.folders, the decision log of 2026-11-05). The manifest
 // names a folder below Documents, Saved Games, AppData\LocalLow (a game's own folder there, 2026-11-13), or AppData\Local
-// and Roaming or Steam's cloud saves (one game's folder, which the user confirms in the folder dialog, 2026-11-30), and
-// the files it may see, by extension, exact name or pattern; the user grants it like any other permission (grants.ts). The module may
+// and Roaming or Steam's cloud saves (one game's folder, which the user confirms in the folder dialog, 2026-11-30), or
+// a game's install folder anywhere on a local drive (`Game/<game>`, found in Windows' list of installed programs or
+// chosen, and confirmed by the user, 2026-12-01), and the files it may see, by extension, exact name or pattern (in an
+// install folder, by paths inside it); the user grants it like any other permission (grants.ts). The module may
 // list it (subfolders too), read the files of its `read` extensions and the ones named in `files`, see the files of its
 // `names` extensions by name, and hear about changes, never in a folder that starts with a dot (.git) and never a file
 // whose name often holds a secret (isSecretFileName). It never writes,
@@ -10,14 +12,17 @@
 // it is, in the system's own folder dialog; that choice stays on this PC (outside backups and cloud copies), per
 // publisher and module.
 
-import { realpathSync, watch, type FSWatcher } from "node:fs";
-import { lstat, readdir, realpath, stat } from "node:fs/promises";
+import { realpathSync, watch, type FSWatcher, type Stats } from "node:fs";
+import { lstat, readdir, realpath, stat, type FileHandle } from "node:fs/promises";
 import path from "node:path";
 import {
-  folderFileMatches, folderKey, isAppDataGameFolder, isAppDataRoot, isConfirmedFolder, isFolderName, isLocalLowGameFolder, isModuleId, isOwnerId, isSecretFileName,
-  KEY_EXTENSIONS, splitFolderPath, STEAM_CLOUD_ROOT, type FolderAccess, type FolderRoot,
+  folderFileMatches, folderKey, GAME_ROOT, installFileMatches, installFolderLeads, isAppDataGameFolder, isAppDataRoot, isConfirmedFolder, isExactInstallPath, isFolderName, isGameInstall,
+  isLocalLowGameFolder, isModuleId, isOwnerId, isSecretFileName, KEY_EXTENSIONS, splitFolderPath, STEAM_CLOUD_ROOT, type FolderAccess, type FolderRoot,
 } from "@tavora/module-schema";
-import { isPathInFolder, type FolderChange, type FolderEntry, type FolderListing, type FolderState, type PickNearFolder } from "@tavora/sdk/protocol";
+import {
+  FOLDER_READ_BUDGET_BYTES, FOLDER_READ_WINDOW_MS, isPathInFolder, MAX_FOLDER_RANGE_BYTES, type FolderChange, type FolderEntry, type FolderListing, type FolderRange, type FolderState,
+  type PickNearFolder,
+} from "@tavora/sdk/protocol";
 import { readBody } from "./clipboard-http";
 import { HostError } from "./errors";
 import { isFileId, openChecked, sameFileId, type FileId } from "./fsutil";
@@ -49,6 +54,36 @@ const PROFILE_MARKER = "Local State";
 const hasDotFolder = (folders: readonly string[]) => folders.some((folder) => folder.startsWith("."));
 export const isProfileName = (name: string) => BROWSER_PROFILE_FOLDERS.includes(name.toLowerCase());
 
+/**
+ * The programs that make a folder a game launcher's own (Steam, Battle.net, GOG Galaxy, the EA app, Ubisoft Connect,
+ * the Epic Games Launcher), each with the folder inside it where it installs games, when it has one (`steamapps/common`).
+ * A launcher's folder keeps its sign-ins and settings: no module reads in it, under any root, but a game's install folder
+ * inside its games folder (isLauncherRefused). Lowercase; compared without regard to case.
+ */
+export const LAUNCHER_PROGRAMS: Readonly<Record<string, readonly string[] | null>> = {
+  "steam.exe": ["steamapps", "common"],
+  "battle.net.exe": null,
+  "battle.net launcher.exe": null,
+  "galaxyclient.exe": ["games"],
+  "eadesktop.exe": null,
+  "upc.exe": ["games"],
+  "ubisoftconnect.exe": ["games"],
+  "epicgameslauncher.exe": null,
+};
+/** The Epic Games Launcher's own folder, by the names on its path: its program lies deep inside, in Portal\Binaries. */
+const EPIC_LAUNCHER = ["epic games", "launcher"];
+
+/** The launcher program a folder directly holds (LAUNCHER_PROGRAMS), or null. */
+async function launcherIn(dir: string): Promise<string | null> {
+  const items = await readdir(dir, { withFileTypes: true }).catch(() => []);
+  return items.find((item) => !item.isDirectory() && item.name.toLowerCase() in LAUNCHER_PROGRAMS)?.name.toLowerCase() ?? null;
+}
+
+/** Whether a folder's own items mark it as one no module reads in: a browser profile (PROFILE_MARKER) or a launcher's folder. */
+function isClosedListing(items: readonly { name: string; isDirectory(): boolean }[]): boolean {
+  return items.some((item) => !item.isDirectory() && (item.name.toLowerCase() === PROFILE_MARKER.toLowerCase() || item.name.toLowerCase() in LAUNCHER_PROGRAMS));
+}
+
 /** Whether a folder directly holds PROFILE_MARKER (anything but a folder by that name). */
 async function holdsProfileMarker(dir: string): Promise<boolean> {
   const info = await lstat(path.join(dir, PROFILE_MARKER)).catch(() => null);
@@ -72,17 +107,47 @@ export async function isBrowserProfile(folder: string): Promise<boolean> {
 }
 
 /**
- * Whether `folders` below the granted folder `base` lead into a browser profile: a name like one, or PROFILE_MARKER in
- * `base` (it may have come after the folder was found) or a folder on the way.
+ * Whether `folders` below the granted folder `base` lead into a browser profile or a game launcher's folder: a name like
+ * a profile's, or PROFILE_MARKER or a launcher's program (LAUNCHER_PROGRAMS) in `base` (it may have come after the
+ * folder was found) or a folder on the way. A launcher's folder above `base` is isLauncherRefused's to say.
  */
 export async function inBrowserProfile(base: string, folders: readonly string[]): Promise<boolean> {
   if (folders.some(isProfileName)) return true;
-  for (let depth = 0; depth <= folders.length; depth++) if (await holdsProfileMarker(path.join(base, ...folders.slice(0, depth)))) return true;
+  for (let depth = 0; depth <= folders.length; depth++) {
+    const dir = path.join(base, ...folders.slice(0, depth));
+    if (await holdsProfileMarker(dir)) return true;
+    if (await launcherIn(dir)) return true;
+  }
   return false;
 }
 
-/** A root that is one folder on this PC. Steam's cloud saves have one per account (steam-cloud.ts). */
-type PlaceRoot = Exclude<FolderRoot, typeof STEAM_CLOUD_ROOT>;
+/**
+ * Whether a real folder is, or lies in, a game launcher's own folder (LAUNCHER_PROGRAMS, the Epic Games Launcher's):
+ * only one inside the launcher's games folder (`Steam\steamapps\common\<game>`) may be read, never the launcher's
+ * folder itself or anything else in it.
+ */
+export async function isLauncherRefused(folder: string): Promise<boolean> {
+  const resolved = path.resolve(folder);
+  const names = path.relative(path.parse(resolved).root, resolved).split(path.sep).map((name) => name.toLowerCase());
+  for (let at = 0; at + EPIC_LAUNCHER.length <= names.length; at++) if (EPIC_LAUNCHER.every((name, index) => names[at + index] === name)) return true;
+  for (let dir = resolved; ; ) {
+    const program = await launcherIn(dir);
+    if (program) {
+      const games = LAUNCHER_PROGRAMS[program];
+      const inside = path.relative(dir, resolved).split(path.sep).filter(Boolean).map((name) => name.toLowerCase());
+      if (!games || inside.length <= games.length || !games.every((name, index) => inside[index] === name)) return true;
+    }
+    const up = path.dirname(dir);
+    if (up === dir) return false;
+    dir = up;
+  }
+}
+
+/**
+ * A root that is one folder on this PC. Steam's cloud saves have one per account (steam-cloud.ts), and a game's install
+ * folder (GAME_ROOT) is wherever the game is.
+ */
+type PlaceRoot = Exclude<FolderRoot, typeof STEAM_CLOUD_ROOT | typeof GAME_ROOT>;
 
 /** Where things are on this PC, for finding and checking folders. */
 export interface FolderPlaces {
@@ -115,7 +180,22 @@ export interface FolderPlaces {
    * the cloud copy's folder. Nothing inside them or holding them may be read. A drive given here counts for nothing.
    */
   own?: string[];
+  /**
+   * Program Files and Program Files (x86): a game's install folder may be inside one (isRefusedInstall), never one of
+   * them or one of Windows' own folders there (PROGRAM_FILES_REFUSED).
+   */
+  programFiles?: string[];
 }
+
+/**
+ * Folders right inside Program Files that are Windows' or shared by every program, never a game's install folder nor
+ * one holding it. Lowercase; compared without regard to case.
+ */
+export const PROGRAM_FILES_REFUSED: readonly string[] = [
+  "windowsapps", "modifiablewindowsapps", "common files", "windows defender", "windows defender advanced threat protection", "windows mail", "windows media player", "windows nt",
+  "windows photo viewer", "windows portable devices", "windows security", "windows sidebar", "windowspowershell", "internet explorer", "microsoft", "microsoft update health tools",
+  "reference assemblies", "msbuild", "dotnet", "uninstall information",
+];
 
 const win = process.platform === "win32";
 const same = (a: string) => (win ? a.toLowerCase() : a);
@@ -173,10 +253,11 @@ function steamUserdata(places: FolderPlaces): string | null {
  * own folder and nothing else. So no other entry ever gets to these places, by a link or by a pick.
  */
 function isRefusedFor(entry: FolderAccess, real: string, places: FolderPlaces): boolean {
+  if (isGameInstall(entry)) return isRefusedInstall(real, places);
   if (isRefusedFolder(real, places)) return true;
   const { root, names } = splitFolderPath(entry.path) ?? { root: undefined, names: [] };
   if (confirmedPlaces(places).some((place) => isInsideOrSame(real, place))) {
-    const own = root && root !== STEAM_CLOUD_ROOT && isAppDataRoot(root) ? appDataPlaces(root, places) : [];
+    const own = root && root !== STEAM_CLOUD_ROOT && root !== GAME_ROOT && isAppDataRoot(root) ? appDataPlaces(root, places) : [];
     if (!own.some((place) => same(path.join(place, ...names)) === same(real))) return true;
   }
   const userdata = steamUserdata(places);
@@ -187,6 +268,54 @@ function isRefusedFor(entry: FolderAccess, real: string, places: FolderPlaces): 
 /** The userdata folder of Steam now and of every Steam folder found before (FolderPlaces.steamSeen), links resolved. */
 function allSteamUserdata(places: FolderPlaces): string[] {
   return [places.steam, ...(places.steamSeen ?? [])].flatMap((steam) => (steam ? forms(path.join(steam, "userdata")) : []));
+}
+
+/**
+ * Whether a real folder may never be a game's install folder (`Game/<game>`), as far as its place tells: what
+ * isRefusedFolder refuses, anything in AppData (none of its games' folders either), Program Files and Program Files (x86)
+ * themselves and Windows' own folders in them (PROGRAM_FILES_REFUSED), and Steam's folders (its own, as Steam knows
+ * it, and its userdata). A launcher's folder is isLauncherRefused's to say, as that needs the drive.
+ */
+export function isRefusedInstall(real: string, places: FolderPlaces): boolean {
+  if (isRefusedFolder(real, places)) return true;
+  const appData = [
+    ...forms(places.home).map((home) => path.join(home, "AppData")),
+    ...(["AppData/LocalLow", "AppData/Local", "AppData/Roaming"] as const).flatMap((root) => appDataPlaces(root, places)),
+  ].flatMap(forms);
+  if (appData.some((place) => isInsideOrSame(real, place))) return true;
+  for (const programs of (places.programFiles ?? []).flatMap(forms)) {
+    if (isInsideOrSame(programs, real)) return true;
+    if (isInside(real, programs) && PROGRAM_FILES_REFUSED.includes(path.relative(programs, real).split(path.sep)[0]!.toLowerCase())) return true;
+  }
+  if (allSteamUserdata(places).some((userdata) => isInsideOrSame(real, userdata) || isInsideOrSame(userdata, real))) return true;
+  const steam = [places.steam, ...(places.steamSeen ?? [])].flatMap((folder) => (folder ? forms(folder) : []));
+  return steam.some((folder) => isInsideOrSame(folder, real) || (isInside(real, folder) && !isInsideSteamGames(real, folder)));
+}
+
+/** Whether a real folder lies inside a Steam folder's games folder (`steamapps\common\<game>`), not just in Steam's. */
+function isInsideSteamGames(real: string, steam: string): boolean {
+  const inside = path.relative(steam, real).split(path.sep).map((name) => name.toLowerCase());
+  return inside.length > 2 && inside[0] === "steamapps" && inside[1] === "common";
+}
+
+/** Whether a real folder holds every file a game's install folder entry names exactly (isExactInstallPath), so it is that game's. */
+export async function holdsInstallFiles(real: string, entry: FolderAccess): Promise<boolean> {
+  const exact = (entry.files ?? []).filter(isExactInstallPath);
+  if (exact.length === 0) return false;
+  for (const item of exact) {
+    const file = await exactly(real, item.split("/"));
+    if (!file || !(await lstat(file).catch(() => null))?.isFile()) return false;
+  }
+  return true;
+}
+
+/**
+ * Whether a real folder may be an entry's game install folder now: not refused by its place (isRefusedInstall), no
+ * launcher's folder or browser profile, and holding the files the entry names exactly.
+ */
+async function isUsableInstall(entry: FolderAccess, real: string, places: FolderPlaces): Promise<boolean> {
+  if (isRefusedInstall(real, places) || (await isBrowserProfile(real)) || (await isLauncherRefused(real))) return false;
+  return holdsInstallFiles(real, entry);
 }
 
 /**
@@ -247,6 +376,8 @@ export function isRefusedFolder(folder: string, full: Partial<FolderPlaces> & Pi
  */
 async function defaultFolder(entry: FolderAccess, places: FolderPlaces, unlessTied = false): Promise<string | null> {
   const { root, names } = splitFolderPath(entry.path)!;
+  // A game's install folder has no place a manifest could name: the user confirms the one Tavora finds (guessInstall).
+  if (root === GAME_ROOT) return null;
   if (root !== STEAM_CLOUD_ROOT) return path.join(places.roots[root], ...names);
   const userdata = steamUserdata(places);
   const found = userdata ? await steamCloudPlaces(entry, userdata) : [];
@@ -306,6 +437,7 @@ export async function findFolder(entry: FolderAccess, chosen: ChosenFolders, pla
     const real = await realpath(place);
     if (isConfirmedFolder(entry) && same(real) !== same(path.resolve(place))) return null;
     if (!(await stat(real)).isDirectory() || isRefusedFor(entry, real, places) || (await isBrowserProfile(real))) return null;
+    if (isGameInstall(entry) && !(await isUsableInstall(entry, real, places))) return null;
     return real;
   } catch {
     return null;
@@ -340,8 +472,16 @@ export interface FolderPicker {
   places(): FolderPlaces | Promise<FolderPlaces>;
   /** The system's folder dialog, starting at `start`; the folder picked, or undefined when it was closed. */
   pick(start: string | undefined, entry: FolderAccess): Promise<string | undefined>;
-  /** Tells the user a folder they picked can't be used (a drive, their own folder, another program's, Tavora's data). */
-  refused(): void;
+  /**
+   * Tells the user a folder they picked can't be used (a drive, their own folder, another program's, Tavora's data), or
+   * for a game's install folder, that it isn't the game's.
+   */
+  refused(entry: FolderAccess): void;
+  /**
+   * Where a launcher says a game is installed (Windows' list of installed programs, Steam, Epic, GOG), by the game's name
+   * as a `Game/<game>` path names it; undefined when none does. Only a start for guessInstall, which checks it.
+   */
+  installFolder?(game: string): Promise<string | undefined>;
 }
 
 /** The manifest's own place of an entry, links resolved, when it is a folder now; else undefined. */
@@ -375,7 +515,24 @@ async function startFolder(entry: FolderAccess, inside: string[], chosen: Chosen
 /** Where the folder dialog starts when an entry's own folder isn't there: its root, or Steam's userdata. */
 function rootFolder(entry: FolderAccess, places: FolderPlaces): string | undefined {
   const { root } = splitFolderPath(entry.path)!;
+  if (root === GAME_ROOT) return undefined;
   return root === STEAM_CLOUD_ROOT ? (steamUserdata(places) ?? undefined) : places.roots[root];
+}
+
+/**
+ * A game's install folder Tavora found by itself, for the user to confirm (the folder step): the one they chose before
+ * (`chosen`), while it is still usable, else where a launcher says the game is (FolderPicker.installFolder), links
+ * resolved. Only one that could be chosen (isUsableInstall). Null when there is none.
+ */
+export async function guessInstall(entry: FolderAccess, chosen: ChosenFolders, picker: Pick<FolderPicker, "places" | "installFolder">): Promise<string | null> {
+  if (!isGameInstall(entry)) return null;
+  const places = await picker.places();
+  const before = await findFolder(entry, chosen, places);
+  if (before) return before;
+  const found = await picker.installFolder?.(splitFolderPath(entry.path)!.names[0]!).catch(() => undefined);
+  const real = found ? await realpath(found).catch(() => null) : null;
+  if (!real || !(await stat(real).catch(() => null))?.isDirectory()) return null;
+  return (await isUsableInstall(entry, real, places)) ? real : null;
 }
 
 /**
@@ -400,12 +557,16 @@ async function pickFolder(entry: FolderAccess, start: string | undefined, picker
       if (await mayChoose(entry, folder, places)) return folder;
     }
   }
-  picker.refused();
+  picker.refused(entry);
   return null;
 }
 
-/** Whether a real folder may be the entry's: not refused for it, no browser profile, and in AppData\Local or Roaming exactly the one the manifest names. */
+/**
+ * Whether a real folder may be the entry's: not refused for it, no browser profile, in AppData\Local or Roaming exactly
+ * the one the manifest names, and for a game's install folder, one that holds the game's files (isUsableInstall).
+ */
 async function mayChoose(entry: FolderAccess, real: string, places: FolderPlaces): Promise<boolean> {
+  if (isGameInstall(entry)) return isUsableInstall(entry, real, places);
   if (isRefusedFor(entry, real, places) || (await isBrowserProfile(real))) return false;
   return !isAppDataRoot(splitFolderPath(entry.path)?.root) || same(real) === same((await realDefault(entry, places)) ?? "");
 }
@@ -418,6 +579,8 @@ async function mayChoose(entry: FolderAccess, real: string, places: FolderPlaces
 export type FolderChoice = "found" | "choose" | "missing";
 
 export async function folderChoice(entry: FolderAccess, chosen: ChosenFolders, places: FolderPlaces): Promise<FolderChoice> {
+  // A game's install folder: the folder step shows the one Tavora found (guessInstall), or Choose.
+  if (isGameInstall(entry)) return (await findFolder(entry, chosen, places)) ? "found" : "missing";
   if (isConfirmedFolder(entry)) return (await usableDefault(entry, places)) ? "choose" : "missing";
   return (await findFolder(entry, chosen, places)) ? "found" : "missing";
 }
@@ -426,9 +589,9 @@ export async function folderChoice(entry: FolderAccess, chosen: ChosenFolders, p
  * The folder dialog for one entry in AppData\Local, Roaming or Steam's cloud saves, before its grant: starts where the
  * manifest says (or at its root, or Steam's userdata, when that isn't there). The real folder chosen, or null.
  */
-export async function chooseFolder(entry: FolderAccess, picker: FolderPicker): Promise<string | null> {
+export async function chooseFolder(entry: FolderAccess, picker: FolderPicker, start?: string): Promise<string | null> {
   const places = await picker.places();
-  return pickFolder(entry, (await usableDefault(entry, places)) ?? rootFolder(entry, places), picker);
+  return pickFolder(entry, start ?? (await usableDefault(entry, places)) ?? rootFolder(entry, places), picker);
 }
 
 /** The folders the user confirmed, by manifest path. Null: there was none to confirm, so any chosen before is forgotten. */
@@ -450,6 +613,12 @@ export async function confirmFolders(entries: readonly FolderAccess[], picker: F
     const real = before ? await realpath(before).catch(() => null) : null;
     if (real && same(real) === same(before!) && (await stat(real).catch(() => null))?.isDirectory() && (await mayChoose(entry, real, places))) {
       folders.set(entry.path, real);
+      continue;
+    }
+    // A game's install folder is the one the user saw in the folder step (found or chosen there), never one Tavora
+    // takes by itself now: without that, the module waits for it (folders.choose).
+    if (isGameInstall(entry)) {
+      folders.set(entry.path, null);
       continue;
     }
     // A folder there that the entry may never read (a link into another program's folder, one that looks like a
@@ -475,6 +644,8 @@ export async function confirmFolders(entries: readonly FolderAccess[], picker: F
  */
 export function kindOf(parts: readonly string[], entry: FolderAccess): "read" | "name" | null {
   if (hasDotFolder(parts.slice(0, -1))) return null;
+  // A game's install folder: only the paths of `files` (installFileMatches keeps out secrets, shortcuts and keys).
+  if (isGameInstall(entry)) return entry.files?.some((item) => installFileMatches(item, parts)) ? "read" : null;
   const name = parts.at(-1) ?? "";
   if (isSecretFileName(name)) return null;
   if (isListedName(name, entry)) return "read";
@@ -502,8 +673,8 @@ export async function listFolder(base: string, entry: FolderAccess): Promise<Fol
       break;
     }
     const items = await readdir(dir, { withFileTypes: true }).catch(() => []);
-    // A browser profile's folder shows nothing, as if it weren't there.
-    if (items.some((item) => !item.isDirectory() && item.name.toLowerCase() === PROFILE_MARKER.toLowerCase())) continue;
+    // A browser profile's folder, or a game launcher's, shows nothing, as if it weren't there.
+    if (isClosedListing(items)) continue;
     for (const item of items) {
       if (!isInsideName(item.name)) continue;
       let isDirectory = item.isDirectory();
@@ -517,7 +688,9 @@ export async function listFolder(base: string, entry: FolderAccess): Promise<Fol
         isFile = info.isFile();
       }
       if (isDirectory) {
-        if (rel.length < MAX_FOLDER_LEVELS && !isProfileName(item.name) && !hasDotFolder([item.name])) queue.push({ dir: path.join(dir, item.name), rel: [...rel, item.name] });
+        // In a game's install folder, only the folders on the way to a path of `files`, so a big install lists fast.
+        const leads = !isGameInstall(entry) || installFolderLeads(entry.files ?? [], [...rel, item.name]);
+        if (leads && rel.length < MAX_FOLDER_LEVELS && !isProfileName(item.name) && !hasDotFolder([item.name])) queue.push({ dir: path.join(dir, item.name), rel: [...rel, item.name] });
         continue;
       }
       if (!isFile) continue;
@@ -598,13 +771,35 @@ export async function revealTarget(base: string, entry: FolderAccess, relative: 
 const reading = new Map<string, number>();
 /** The listing running for each module and folder, shared by every panel of the module. */
 const listings = new Map<string, Promise<FolderListing>>();
+/** What each module read from its folders in the current minute (FOLDER_READ_BUDGET_BYTES), by `scope`. */
+const budgets = new Map<string, { since: number; bytes: number }>();
 
 /**
- * Reads one file a module may read in a folder: an extension of `read` or a name in `files`, inside the folder once
- * links are resolved, a file, at most MAX_FOLDER_READ_BYTES, unchanged while it was read. `scope` names the module, so
- * one module can't hold up the others: two reads at a time each.
+ * Counts `bytes` a module is about to read against its FOLDER_READ_BUDGET_BYTES per FOLDER_READ_WINDOW_MS, folders.read
+ * and folders.readRange together: QUOTA_EXCEEDED when they don't fit in this minute anymore.
  */
-export async function readFolderFile(base: string, entry: FolderAccess, relative: unknown, scope: string): Promise<Buffer> {
+export function spendReadBudget(scope: string, bytes: number, now = Date.now()): void {
+  let budget = budgets.get(scope);
+  if (!budget || now - budget.since >= FOLDER_READ_WINDOW_MS || now < budget.since) {
+    if (budgets.size > 200) budgets.clear();
+    budget = { since: now, bytes: 0 };
+    budgets.set(scope, budget);
+  }
+  if (budget.bytes + bytes > FOLDER_READ_BUDGET_BYTES) throw new HostError("QUOTA_EXCEEDED", "Read too much from folders this minute. Try again in a minute.");
+  budget.bytes += bytes;
+}
+
+/** Forgets what every module read (tests). */
+export function resetReadBudgets(): void {
+  budgets.clear();
+}
+
+/**
+ * Opens one file a module may read in a folder for `use`: an extension of `read`, a name in `files` or (in a game's
+ * install folder) a path in `files`, inside the folder once links are resolved, a file with one name, the one checked.
+ * `scope` names the module, so one module can't hold up the others: two reads at a time each.
+ */
+async function withFolderFile<T>(base: string, entry: FolderAccess, relative: unknown, scope: string, use: (handle: FileHandle, info: Stats) => Promise<T>): Promise<T> {
   const parts = insidePath(relative);
   if (!parts) throw new HostError("INVALID_PARAMS", "Not a file in this folder.");
   if (kindOf(parts, entry) !== "read") throw new HostError("PERMISSION_DENIED", "This module may not read this kind of file.");
@@ -625,16 +820,7 @@ export async function readFolderFile(base: string, entry: FolderAccess, relative
       if (!info.isFile()) throw new HostError("INVALID_PARAMS", "Not a file in this folder.");
       // A hard link can be a file outside the folder by another name: such a file is not read.
       if (info.nlink > 1) throw new HostError("BAD_REQUEST", "Can't find this file. It may have moved.");
-      if (info.size > MAX_FOLDER_READ_BYTES) throw new HostError("QUOTA_EXCEEDED", "This file is bigger than 50 MB.");
-      const bytes = Buffer.alloc(info.size + 1);
-      let size = 0;
-      while (size < bytes.length) {
-        const part = await handle.read(bytes, size, bytes.length - size, size);
-        if (!part.bytesRead) break;
-        size += part.bytesRead;
-      }
-      if (size !== info.size || (await handle.stat()).mtimeMs !== info.mtimeMs) throw new HostError("BAD_REQUEST", "The file changed while being read. Try again.");
-      return bytes.subarray(0, size);
+      return await use(handle, info);
     } finally {
       await handle.close();
     }
@@ -643,6 +829,61 @@ export async function readFolderFile(base: string, entry: FolderAccess, relative
     if (left) reading.set(scope, left);
     else reading.delete(scope);
   }
+}
+
+/** Reads `length` bytes from `offset` of an open file, fewer at its end. */
+async function readAt(handle: FileHandle, offset: number, length: number): Promise<Buffer> {
+  const bytes = Buffer.alloc(length);
+  let size = 0;
+  while (size < length) {
+    const part = await handle.read(bytes, size, length - size, offset + size);
+    if (!part.bytesRead) break;
+    size += part.bytesRead;
+  }
+  return bytes.subarray(0, size);
+}
+
+/**
+ * Reads one file a module may read in a folder (withFolderFile), at most MAX_FOLDER_READ_BYTES, unchanged while it was
+ * read, within the module's read budget (spendReadBudget).
+ */
+export async function readFolderFile(base: string, entry: FolderAccess, relative: unknown, scope: string): Promise<Buffer> {
+  return withFolderFile(base, entry, relative, scope, async (handle, info) => {
+    if (info.size > MAX_FOLDER_READ_BYTES) throw new HostError("QUOTA_EXCEEDED", "This file is bigger than 50 MB.");
+    spendReadBudget(scope, info.size);
+    const bytes = await readAt(handle, 0, info.size + 1);
+    if (bytes.length !== info.size || (await handle.stat()).mtimeMs !== info.mtimeMs) throw new HostError("BAD_REQUEST", "The file changed while being read. Try again.");
+    return bytes;
+  });
+}
+
+/** The range folders.readRange asks for, or why it isn't one: whole numbers, `length` 1 to MAX_FOLDER_RANGE_BYTES. */
+export function folderRange(value: { offset?: unknown; length?: unknown; ifModified?: unknown }): FolderRange {
+  const { offset, length, ifModified } = value;
+  if (typeof offset !== "number" || !Number.isSafeInteger(offset) || offset < 0) throw new HostError("INVALID_PARAMS", "offset must be a whole number of bytes, 0 or more.");
+  if (typeof length !== "number" || !Number.isSafeInteger(length) || length < 1) throw new HostError("INVALID_PARAMS", "length must be a whole number of bytes, 1 or more.");
+  if (length > MAX_FOLDER_RANGE_BYTES) throw new HostError("QUOTA_EXCEEDED", "Read at most 16 MB at a time.");
+  if (ifModified !== undefined && (typeof ifModified !== "number" || !Number.isSafeInteger(ifModified) || ifModified < 0)) throw new HostError("INVALID_PARAMS", "ifModified must be the file's modifiedAt from folders.list.");
+  return { offset, length, ...(ifModified !== undefined ? { ifModified } : {}) };
+}
+
+/**
+ * Reads part of one file a module may read in a folder (withFolderFile), of any size: `length` bytes from `offset`,
+ * fewer at its end; an offset past the end is INVALID_PARAMS. CONFLICT when the file isn't the one listed (`ifModified`,
+ * its modifiedAt as a listing gives it) or changed while it was read, such as a game's update: list again. Within the
+ * module's read budget (spendReadBudget).
+ */
+export async function readFolderRange(base: string, entry: FolderAccess, relative: unknown, range: FolderRange, scope: string): Promise<Buffer> {
+  return withFolderFile(base, entry, relative, scope, async (handle, info) => {
+    if (range.ifModified !== undefined && Math.floor(info.mtimeMs) !== range.ifModified) throw new HostError("CONFLICT", "The file changed. List the folder again.");
+    if (range.offset > info.size) throw new HostError("INVALID_PARAMS", "offset is past the end of the file.");
+    const length = Math.min(range.length, info.size - range.offset);
+    spendReadBudget(scope, length);
+    const bytes = await readAt(handle, range.offset, length);
+    const after = await handle.stat();
+    if (bytes.length !== length || after.mtimeMs !== info.mtimeMs || after.size !== info.size) throw new HostError("CONFLICT", "The file changed while being read. List the folder again.");
+    return bytes;
+  });
 }
 
 /** Where a folder is and whether a module may read it now, without saying where. */
@@ -784,6 +1025,8 @@ export interface FolderHost {
   state(folder: unknown): Promise<FolderState>;
   list(folder: unknown): Promise<FolderListing>;
   read(folder: unknown, relative: unknown): Promise<Buffer>;
+  /** Part of a file (readFolderRange). */
+  readRange(folder: unknown, relative: unknown, range: FolderRange): Promise<Buffer>;
   /** What folders.showInFolder shows for a file (revealTarget), the grant asked again; the caller opens it. */
   reveal(folder: unknown, relative: unknown): Promise<RevealTarget | null>;
   /** Starts watching a granted folder that is there; null when it isn't, or the system can't watch it. */
@@ -845,6 +1088,10 @@ export function folderHost(options: FolderHostOptions): FolderHost {
       const entry = need(folder);
       return readFolderFile(await base(entry), entry, relative, options.scope);
     },
+    readRange: async (folder, relative, range) => {
+      const entry = need(folder);
+      return readFolderRange(await base(entry), entry, relative, range, options.scope);
+    },
     reveal: async (folder, relative) => {
       const entry = need(folder);
       const target = await revealTarget(await base(entry), entry, relative);
@@ -876,7 +1123,9 @@ export function folderHost(options: FolderHostOptions): FolderHost {
     choose: async (folder) => {
       const entry = need(folder);
       const places = await options.places();
-      const found = (await findFolder(entry, options.chosen, places)) ?? (isConfirmedFolder(entry) ? await realDefault(entry, places) : undefined);
+      const found =
+        (await findFolder(entry, options.chosen, places)) ??
+        (isGameInstall(entry) ? ((await guessInstall(entry, options.chosen, options)) ?? undefined) : isConfirmedFolder(entry) ? await realDefault(entry, places) : undefined);
       // A grant taken back while the dialog was open takes nothing.
       const pick = async (start: string | undefined) => ((picked) => (granted(entry.path) ? picked : undefined))(await options.pick(start, entry));
       const real = await pickFolder(entry, found ?? rootFolder(entry, places), { ...options, pick });
@@ -900,13 +1149,16 @@ export function folderHost(options: FolderHostOptions): FolderHost {
   };
 }
 
-/** Answers folders.read from the module's own page: POST `{ folder, path }` as JSON, the file's bytes back. */
-export async function serveFolderFile(request: Request, folders: Pick<FolderHost, "read"> | undefined): Promise<Response> {
+/**
+ * Answers folders.read and folders.readRange from the module's own page: POST `{ folder, path }`, or with `offset` and
+ * `length` (and `ifModified`) for part of the file, as JSON; the bytes back.
+ */
+export async function serveFolderFile(request: Request, folders: Pick<FolderHost, "read" | "readRange"> | undefined): Promise<Response> {
   const headers = { "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", "Content-Security-Policy": "default-src 'none'; sandbox" };
   const fail = (code: string, message: string, status: number) => Response.json({ error: { code, message } }, { status, headers });
   if (request.method !== "POST") return new Response(null, { status: 405, headers });
   if (!folders) return fail("UNKNOWN_METHOD", "Update Tavora to read folders.", 400);
-  let body: { folder?: unknown; path?: unknown };
+  let body: { folder?: unknown; path?: unknown; offset?: unknown; length?: unknown; ifModified?: unknown };
   try {
     if (!request.body) throw Error();
     const text = (await readBody(request, 8192, "a folder request")).toString("utf8");
@@ -916,9 +1168,12 @@ export async function serveFolderFile(request: Request, folders: Pick<FolderHost
     return fail("INVALID_PARAMS", "Send { folder, path } as JSON.", 400);
   }
   try {
-    return new Response(new Uint8Array(await folders.read(body.folder, body.path)), { headers: { ...headers, "Content-Type": "application/octet-stream" } });
+    const ranged = "offset" in body || "length" in body || "ifModified" in body;
+    const bytes = ranged ? await folders.readRange(body.folder, body.path, folderRange(body)) : await folders.read(body.folder, body.path);
+    return new Response(new Uint8Array(bytes), { headers: { ...headers, "Content-Type": "application/octet-stream" } });
   } catch (error) {
     const known = error instanceof HostError;
-    return fail(known ? error.code : "INTERNAL", known ? error.message : "Could not read this file.", known && error.code === "BAD_REQUEST" ? 404 : known && error.code === "PERMISSION_DENIED" ? 403 : 400);
+    const status = !known ? 400 : error.code === "BAD_REQUEST" ? 404 : error.code === "PERMISSION_DENIED" ? 403 : error.code === "CONFLICT" ? 409 : error.code === "QUOTA_EXCEEDED" ? 429 : 400;
+    return fail(known ? error.code : "INTERNAL", known ? error.message : "Could not read this file.", status);
   }
 }

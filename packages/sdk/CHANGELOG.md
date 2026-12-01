@@ -1,3 +1,11 @@
+## 0.4.20
+
+A module can read a game's install folder (`Game/<game>` in `permissions.folders`, module-schema 0.2.10), and big files in it in parts. Both come with the next Tavora (`FOLDER_GAME_TAVORA` in `protocol.ts`, 1.0.12; the number is given when it merges), so `MIN_TAVORA` stays (Tavora 0.21.43). Tavora only ever reads files on the drive, never a running game.
+
+- `folders.readRange(folder, path, { offset, length, ifModified? })` reads `length` bytes from `offset` of a file the module may read, of any size, fewer at its end (`FolderRange`). At most 16 MB per call (`MAX_FOLDER_RANGE_BYTES`, QUOTA_EXCEEDED past it); an offset past the end is INVALID_PARAMS. Pass the file's `modifiedAt` from `folders.list` as `ifModified`: when the file changed since, or while it was read (the game updated), the call fails with CONFLICT, so list again. `folders.read` and `folders.readRange` together read at most 1 GB a minute per module (`FOLDER_READ_BUDGET_BYTES` per `FOLDER_READ_WINDOW_MS`; QUOTA_EXCEEDED, try again in a minute). It goes over the same address as `folders.read` (`FOLDER_READ_PATH`). On an older Tavora it fails with UNKNOWN_METHOD without asking; check `sdk.supports("folders.readRange")`.
+- `sdk.supports("folders.game")` tells whether the Tavora takes a game's install folder in the manifest. Every `folders` call works for it, with only the paths of its `files`. The user confirms the folder Tavora found, or chooses it, when allowing it; until then `folders.state` says `missing`, and `folders.choose` asks for it.
+- `@tavora/sdk/testing`: `folders.readRange` is scripted with `host.answer`, as `folders.read` is.
+
 ## 0.4.19
 
 Tavora can organize files for a module: rename them and move them into folders, in a folder of `permissions.organize`. There is no undo. It comes with Tavora 1.0.10 and newer, so `MIN_TAVORA` stays (Tavora 0.21.43). A module that uses it sets `minTavora` newer than 1.0.9 (module-schema 0.2.9) or checks `sdk.supports("organize.run")`.
