@@ -279,10 +279,10 @@ test("a question to save files lists every file with its changes, hides secrets 
     await expect(page.getByTestId("folder-save-changes")).toContainText("Stop/Marine=D");
     // The secret shows only after Show, and only in Tavora's dialog.
     await expect(page.getByTestId("folder-save-changes")).not.toContainText("hunter2");
-    await expect(page.getByTestId("folder-save-hidden")).toBeVisible();
+    await expect(dialog.locator('[data-slot="diff-hidden"]')).toBeVisible();
     if (process.env.TAVORA_SHOT_DIR) await dialog.screenshot({ path: path.join(process.env.TAVORA_SHOT_DIR, "folder-save-dialog.png") });
-    await page.getByTestId("folder-save-show").click();
-    await expect(page.getByTestId("folder-save-secret")).toHaveText("hunter2");
+    await dialog.locator('[data-slot="diff-show"]').click();
+    await expect(dialog.locator('[data-slot="diff-secret"]')).toHaveText("hunter2");
     // A file whose changes Tavora can't show says so, with its size.
     await page.getByTestId("folder-save-file").nth(1).click();
     await expect(page.getByTestId("folder-save-no-lines")).toBeVisible();
