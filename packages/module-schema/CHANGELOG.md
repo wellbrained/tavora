@@ -2,6 +2,12 @@
 
 What changed in `@tavora/module-schema`, newest first.
 
+## 0.2.9
+
+- `permissions.organize`: files a module asks Tavora to organize, renaming them and moving them into folders, such as `{ "path": "Documents/StarCraft II", "types": ["sc2replay"] }`. 1 to `MAX_FOLDERS` (4) entries, each `{ path, types }` and nothing else. `path` must be one of the module's `permissions.folders`, written the same way, and starts at `Documents` or `Saved Games` (`ORGANIZE_ROOTS`), never at `AppData` or `Steam cloud`; a folder is listed once. `types` lists each file type once from `ORGANIZE_TYPES` (`sc2replay` only, so far; Tavora's own list, a new type is the maintainer's decision), and each must be in that folder's `read`. `OrganizeAccess` is the entry's type and `organizeAccessProblem(entry, folders)` says what is wrong with one, or null.
+- It needs a `minTavora` newer than `LAST_TAVORA_WITHOUT_ORGANIZE` (1.0.8; it is set to the version of Tavora that has organizing when that merges), except Tavora's own modules, because an older Tavora refuses it. `validateManifest` checks all of this. The JSON Schema checks the shape, the path and the types, but not that the path is in `permissions.folders` or that the type is in its `read`.
+- `organizeKey(entry)` is what the user grants for an entry: its path and its types, sorted (`Documents/StarCraft II|sc2replay`). It is never a `folderKey`, so a yes to read a folder is none to organize it, and a new or changed entry asks the user again. `parseOrganizeKey(key)` reads one back, or gives null when it isn't one.
+
 ## 0.2.8
 
 - An entry of `permissions.folders` may list `files`: exact names and patterns of files the module may read, for game files without an extension, such as `{ "path": "AppData/LocalLow/Company/Game", "read": ["sav"], "files": ["cacheMinimapMask"] }`. 1 to `MAX_FOLDER_FILE_NAMES` (16) of them. A name is checked by the new `isFolderFileName`: 1 to 64 of `A` to `Z` in either case, digits, spaces, `_`, `.` and `-`, and what `isFolderName` refuses is refused here too. A name counts anywhere in the folder and in any case, so the same name in another case is refused as listed twice. Names that start with a dot (`.env`), shortcuts (`lnk`, `url`), key files (`KEY_EXTENSIONS`), SSH host keys (`ssh_host_rsa_key`, also with `.pub`) and the new `SECRET_FILE_NAMES` (a browser's sign-in files such as `Cookies` and `Login Data`, `credentials`, `_netrc`, SSH keys such as `id_rsa`) can't be named. An entry may have only `files`, without `read` or `names`.

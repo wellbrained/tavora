@@ -237,6 +237,39 @@ test("a consent asked for while a link question is shown goes first, and the lin
   }
 });
 
+/** Tavora's question before it organizes a replay for a module (main/organize-host.ts). */
+const ORGANIZE = {
+  id: 7,
+  moduleId: VANILLA,
+  type: "sc2replay",
+  files: [{ from: "Map (12).SC2Replay", folder: ["1v1"], name: "2026-12-01 18.30 - Brain (Z) vs Opponent (T) - Map - Win.SC2Replay" }],
+};
+
+test("a question to organize files hides the panels, lists every file, and goes before a link question", async () => {
+  const { app, page } = await withPanel();
+  try {
+    await holdState(app, page, { pendingLink: "https://example.com/queued" });
+    await expect(page.getByTestId("link-choice")).toBeVisible();
+    await holdState(app, page, { pendingOrganize: ORGANIZE });
+    await expect(page.getByTestId("organize-dialog")).toBeVisible();
+    await expect(page.getByTestId("link-choice")).toHaveCount(0);
+    // Tavora shows each new name and folder, and where the file is now.
+    await expect(page.getByTestId("organize-group")).toContainText("1v1");
+    await expect(page.getByTestId("organize-file")).toContainText("2026-12-01 18.30 - Brain (Z) vs Opponent (T) - Map - Win.SC2Replay");
+    await expect(page.getByTestId("organize-file")).toContainText("Map (12).SC2Replay");
+    await expect.poll(() => viewsOnScreen(app)).toBe(0);
+    // No: the dialog goes at once, and doesn't come back while the same question is still held.
+    await page.getByTestId("organize-cancel").click();
+    await expect(page.getByTestId("organize-dialog")).toHaveCount(0);
+    await release(app, page, "pendingOrganize");
+    await expect(page.getByTestId("link-choice-url")).toHaveText("https://example.com/queued");
+    await release(app, page, "pendingLink");
+    await expect.poll(() => viewsOnScreen(app)).toBeGreaterThan(0);
+  } finally {
+    await app.close();
+  }
+});
+
 test("a game to switch to waits behind a link question, and both show in turn", async () => {
   const { app, page } = await withPanel();
   try {

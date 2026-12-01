@@ -213,6 +213,41 @@ A module that lists folders in `permissions.folders` (Tavora 0.23.113 and newer)
 
 See [Security](../guide/security.md#folders-on-this-pc).
 
+### Organizing files
+
+A module that lists folders in `permissions.organize` (Tavora 1.0.9 and newer; set `minTavora` newer than `1.0.8` or check `sdk.supports("organize.run")`) can have Tavora rename files in them and move them into folders, once the user allowed it, with the `organize` capability. It is a grant of its own, apart from the one to read the folder, and the module also lists the same folder in `permissions.folders`. Tavora does the renaming and moving, never the module: there is no call to write, copy, replace or delete a file, the module never learns where the folder is, and what is in a file never changes. Every call names the folder by its manifest `path` and every file by its path inside it, as `folders.list` gives it. Tell a file by what is in it, not by its path or name, since both change.
+
+```ts
+type OrganizeFile = { path: string; name: string; folders: string[] };
+```
+
+`name` is the new name without the extension, which stays, and `folders` are the folders it goes into, one in the other, below the folder its kind lives in (for a replay, its own `Replays/Multiplayer`); none keeps it there. A name or folder Windows doesn't take as it is, one that starts with a dot or often holds a secret, more than 4 folders, a folder name over 64 characters or a name over 180 is `bad-name`. See [Security](../guide/security.md#organizing-files) for every rule.
+
+- `organize.state({ folder })`: `{ allowed, automatic, undo }`. `allowed`: Tavora may organize files in that folder for the module now. `automatic`: the user has Automatic on. `undo`: the batches that can still be undone, newest first, each `{ id, at, automatic, files, until }` (`at` and `until` in ms since 1970). It needs no grant, so the module can show the history after the user took organizing back.
+- `organize.run({ folder, files })`: organizes `files` (1 to 2,000, each path once), old ones too. After a real click or key press. Tavora's own dialog first lists every old and new name and folder, and nothing moves before the user's yes: the answer is `null` when they said no, otherwise one result per file. Not while the panel is over the game or runs out of sight with it.
+- `organize.runNew({ folder, files })`: organizes new files without a click or a dialog, only while the user has Automatic on (`PERMISSION_DENIED` otherwise) and only files that last changed after they turned it on, each once: a file from before, one organized before and one the user undid come back `not-new`. It works in a panel that runs with its game. One result per file.
+- `organize.setAutomatic({ folder, on, example? })`: after a real click or key press, turns Automatic on or off and answers whether it is on now. Turning it on opens Tavora's own question and answers `false` when the user says no. `example` is one of the user's files as it would be organized; Tavora checks it like any other and shows it in the question, and nothing moves. Turning it off needs no question. A panel that runs out of sight with its game can't call it, and over the game it can only turn it off.
+- `organize.undo({ id })`: after a real click or key press, puts the files of a batch of `organize.state` back, for 7 days. It needs no grant. A file the user moved, one whose old name is taken and one in use stay, and come back as skipped; they can be tried again. A batch that is gone or older than 7 days is `BAD_REQUEST`.
+
+A result is `{ path, to }`, where the file went inside the folder (a taken name gets a number, as in `name (2)`), or `{ path, skipped }` with a reason:
+
+| `skipped` | Meaning |
+| --- | --- |
+| `missing` | The file isn't there, or isn't exactly the file named (a link or a short name). |
+| `in-use` | Another program uses it. Try again later. |
+| `not-finished` | It changed less than 10 seconds ago. Try again later. |
+| `not-allowed` | Not a file, type or place Tavora organizes, or the user took the grant back. |
+| `bad-name` | The new name or a folder can't be used. |
+| `name-taken` | The name and every number behind it is taken. |
+| `unchanged` | The file is there already. |
+| `not-new` | `organize.runNew` only: from before Automatic was turned on, or organized before. |
+
+An undo result is `{ path, to }` or `{ path, skipped }` with `moved` (the user moved the file), `name-taken` or `in-use`. A call without the grant is `PERMISSION_DENIED` with `capability: "organize"`; a shape that isn't `{ path, name, folders }`, a path listed twice or more than 2,000 files is `INVALID_PARAMS`; a folder that isn't there is `BAD_REQUEST`; and `CONFLICT` means the grant or the folder changed while the user was asked: call again. The event `organize.changed` tells when something was organized or undone, or Automatic changed, here, in another panel or in Settings: ask `organize.state` again.
+
+The memory host of `@tavora/sdk/testing` grants `organize` like every capability. Unless a test scripts an answer, `organize.state` says `{ allowed: true, automatic: false, undo: [] }`, `organize.run` says `null`, `organize.runNew` and `organize.undo` say `[]` and `organize.setAutomatic` says `false`.
+
+See [Security](../guide/security.md#organizing-files).
+
 ### Isolated public pages
 
 `sdk.network.readPage(url)` is an optional public-page fallback when a source needs
@@ -331,7 +366,7 @@ When the user shows a panel in game (the [`inGame`](./manifest.md#panel-types) i
 
 A panel type with [`withGame`](./manifest.md#running-with-the-game) runs while one of the module's games runs, after the user allowed it: the panel of that type in the game's workspace, or a hidden one that is never placed in the layout. Its page loads and runs as usual (`getLaunch` says `restore`), is never shown and never paused (no `lifecycle.suspend`), also while Tavora's window is minimized. Chromium still slows timers of a page out of sight, so react to `folders.watch` events rather than polling. It ends with `lifecycle.dispose` when the game closes, like a closed panel.
 
-While it runs only for the game (the hidden panel, or the panel of a workspace not shown now), what needs the user fails with `PERMISSION_DENIED` ("… is not available while the panel runs with its game, out of sight") and nobody is told: every call that needs a click or key press (`links.open`, `panels.open`, `panels.openMany`, `panel.setMaximized`, `panel.openDialog`, `ui.showMenu`, `ui.tooltip.show`, `files.pickReadOnly`, `files.showInFolder`, `folders.choose`, `folders.showInFolder`, `hotkeys.set`, `overlay.copyLink`, `overlay.showOverGame`, `overlay.preview`, `overlay.openPage`, `clipboard.writeText`, `leaderboards.show`, …). The save, open and clipboard addresses (`pictures.save`, `files.saveJson`, `files.openJson`, `files.save`, `files.open`, `files.exportJson`, clipboard writes) fail too, even after a click in another panel of the module. Show a toast or ask only in a panel the user has open. A page that crashes, or stays unresponsive for 10 seconds, starts once more; a second time in the same game session leaves it off until the game starts again. Tavora 0.24.131 and newer (`minTavora` newer than `0.24.130`).
+While it runs only for the game (the hidden panel, or the panel of a workspace not shown now), what needs the user fails with `PERMISSION_DENIED` ("… is not available while the panel runs with its game, out of sight") and nobody is told: every call that needs a click or key press (`links.open`, `panels.open`, `panels.openMany`, `panel.setMaximized`, `panel.openDialog`, `ui.showMenu`, `ui.tooltip.show`, `files.pickReadOnly`, `files.showInFolder`, `folders.choose`, `folders.showInFolder`, `organize.run`, `organize.setAutomatic`, `organize.undo`, `hotkeys.set`, `overlay.copyLink`, `overlay.showOverGame`, `overlay.preview`, `overlay.openPage`, `clipboard.writeText`, `leaderboards.show`, …). The save, open and clipboard addresses (`pictures.save`, `files.saveJson`, `files.openJson`, `files.save`, `files.open`, `files.exportJson`, clipboard writes) fail too, even after a click in another panel of the module. `organize.runNew` is the exception: it works there, while the user has Automatic on. Show a toast or ask only in a panel the user has open. A page that crashes, or stays unresponsive for 10 seconds, starts once more; a second time in the same game session leaves it off until the game starts again. Tavora 0.24.131 and newer (`minTavora` newer than `0.24.130`).
 
 ### Overlay preview
 
@@ -496,6 +531,11 @@ A Tavora older than **Since** throws `UNKNOWN_METHOD` for the call; `sdk.support
 | `folders.choose` | 0.23.113 | `folders` | always |
 | `folders.showInFolder` | 0.23.116 | `folders` | always |
 | `folders.read` | 0.23.113 | `folders` |  |
+| `organize.state` | 1.0.9 |  |  |
+| `organize.run` | 1.0.9 | `organize` | always |
+| `organize.runNew` | 1.0.9 | `organize` |  |
+| `organize.setAutomatic` | 1.0.9 | `organize` | always |
+| `organize.undo` | 1.0.9 |  | always |
 | `files.exportJson` | 0.19.17 |  | always |
 | `files.saveJson` | 0.21.13 |  | always |
 | `files.openJson` | 0.21.13 |  | always |
@@ -519,6 +559,7 @@ A Tavora older than **Since** throws `UNKNOWN_METHOD` for the call; `sdk.support
 | `systemInfo.connectionChanged` | `SystemConnection` | the connection went down, changed kind or came back; only with the `systemInfo` capability, while the panel watches `connection` and is shown. Tavora 0.21.22+ |
 | `media.changed` | `MediaState` | what plays on the PC changed; only with the `media` capability, while the panel watches (also while hidden) |
 | `folders.changed` | `{ folder, changed, removed, rescan }` | files of the module's types changed in a folder the panel watches (`folders.watch`); only with the `folders` capability. Tavora 0.23.113+ |
+| `organize.changed` | `null` | files were organized or put back for the module, or Automatic was turned on or off, here, in another panel or in Settings; ask `organize.state` again. Only with the `organize` capability. Tavora 1.0.9+ |
 | `discord.state` | `DiscordState` | the connection to the Discord app changed; only with the `discord` capability, after `discord.state` was asked |
 | `discord.event` | `{ event, data }` | a Discord event the panel subscribed to; only with the `discord` capability |
 | `hotkeys.pressed` | `{ action, target }` | the user pressed a hotkey set for this module in the workspace shown now, or in a workspace whose item of the module shows over the game; sent to one panel of the module there, the one used last |
@@ -593,6 +634,7 @@ Some methods need a capability the user grants. A module asks for it in its mani
 | `leaderboards.*` | `leaderboards` | granted for the `leaderboards` connector, see [Connectors](#connectors) |
 | `overlay.copyLink`, `overlay.resetLink` | `overlay` | granted for the `stream-overlay` connector, see [Stream overlays](#stream-overlays). `overlay.publish`, `overlay.remove`, `overlay.showOverGame`, `overlay.preview` and `overlay.openPage` need none |
 | `folders.state`, `folders.list`, `folders.read`, `folders.watch`, `folders.choose`, `folders.showInFolder` | `folders` | granted per folder of `permissions.folders`, see [Folders](#folders) |
+| `organize.run`, `organize.runNew`, `organize.setAutomatic` | `organize` | granted per entry of `permissions.organize`, apart from `folders`, see [Organizing files](#organizing-files). `organize.state` and `organize.undo` need none |
 | `clipboard.readText` | `clipboard` | reserved |
 | `sharedData.publish`, `sharedData.read`, `sharedData.subscribe` | `sharedData` | reserved |
 
