@@ -1014,6 +1014,12 @@ export interface HostViewState {
    * and name it gets) or does so automatically. `type`: the files' type (an extension of ORGANIZE_TYPES), or "" for several.
    */
   pendingOrganize: OrganizeQuestionView | null;
+  /** Tavora's question before it saves files for a module (folders.save): every file, what changes in it, and where. */
+  pendingFolderSave: FolderSaveQuestionView | null;
+  /** A save Tavora just did for a module, for its message with Undo; `seq` tells one from the next. Null before the first. */
+  folderSaved: FolderSavedNotice | null;
+  /** The saves Tavora keeps the old files of, by module (installed or not), for Settings > Connections > Saved files. */
+  folderSaves: FolderSavesView[];
   pendingLeaderboard: { id: number; instanceId: string; moduleId: string; kind: "consent"; name: string } | { id: number; instanceId: string; moduleId: string; kind: "sign-in" } | null;
 }
 
@@ -1094,6 +1100,72 @@ export interface OrganizeFileView {
 
 export type OrganizeQuestionView = { id: number; moduleId: string; type: string } & ({ files: OrganizeFileView[] } | { automatic: true; example: OrganizeFileView | null });
 
+/**
+ * One line of a file's changes in Tavora's save dialog: kept (` `), taken out (`-`) or added (`+`), with its number
+ * in the old and the new file. `secrets`: where secret values are in `text` (from, to), each shown as •••• until Show.
+ */
+export interface SaveDiffLine {
+  kind: " " | "-" | "+";
+  old: number | null;
+  new: number | null;
+  text: string;
+  secrets?: [number, number][];
+}
+
+/**
+ * What changes in one file: its changed lines with a few around them (`gap`: unchanged lines left out; `more`: changed
+ * lines past what is shown), or only that it isn't text (`binary`), is too big to compare (`too-big`), changed a lot
+ * (`many`), stays as it is (`same`) or only changes its line endings or encoding (`format`).
+ */
+export type SaveDiffView = { kind: "lines"; changed: number; more: number; lines: (SaveDiffLine | { gap: number })[] } | { kind: "binary" | "too-big" | "many" | "same" | "format" };
+
+/** One file in Tavora's save dialog: its path inside the folder, the module's label, whether it replaces a file, its sizes, and its changes. */
+export interface FolderSaveFileView {
+  path: string;
+  label: string | null;
+  replaced: boolean;
+  sizeBefore: number | null;
+  sizeAfter: number;
+  diff: SaveDiffView;
+}
+
+/** Tavora's question before it saves files for a module: the folder as the manifest names it, the module's title, and every file. */
+export interface FolderSaveQuestionView {
+  id: number;
+  moduleId: string;
+  title: string | null;
+  folder: string;
+  files: FolderSaveFileView[];
+}
+
+/** A save Tavora did, as Settings lists it, while its old files are kept: `undone` once it was undone. */
+export interface FolderSaveEntryView {
+  id: string;
+  at: number;
+  title: string | null;
+  folder: string;
+  replaced: number;
+  created: number;
+  state: "saved" | "undone";
+}
+
+/** One module's saves Settings lists, newest first. */
+export interface FolderSavesView {
+  owner: string;
+  moduleId: string;
+  saves: FolderSaveEntryView[];
+}
+
+/** A save just done, for the message after it. */
+export interface FolderSavedNotice {
+  seq: number;
+  owner: string;
+  moduleId: string;
+  id: string;
+  files: number;
+  folder: string;
+}
+
 /** What Tavora organizes for a module: the grant keys it does automatically. */
 export interface OrganizeView {
   automatic: string[];
@@ -1156,7 +1228,7 @@ export interface GrantFolderChoice {
 }
 
 export type ActionResult =
-  | { ok: true; cancelled?: true; id?: string; shared?: number; limited?: true; added?: number; updated?: number; waiting?: number; restored?: true; existing?: true; folderChoices?: GrantFolderChoice[] }
+  | { ok: true; cancelled?: true; id?: string; shared?: number; limited?: true; added?: number; updated?: number; waiting?: number; restored?: true; existing?: true; folderChoices?: GrantFolderChoice[]; kept?: string[] }
   | { ok: false; error: string };
 
 /** A game installed on this PC, for the Add a game picker. Everything in it was read on this PC and stays on it. */

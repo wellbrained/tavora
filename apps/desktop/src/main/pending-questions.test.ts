@@ -184,7 +184,7 @@ describe("queued kinds", () => {
 
 describe("snapshot", () => {
   it("is empty without questions", () => {
-    expect(questionsWith().snapshot()).toEqual({ pendingLink: null, pendingNavigation: null, pendingGameSwitch: null, pendingConnector: null, pendingLeaderboard: null, pendingOrganize: null });
+    expect(questionsWith().snapshot()).toEqual({ pendingLink: null, pendingNavigation: null, pendingGameSwitch: null, pendingConnector: null, pendingLeaderboard: null, pendingOrganize: null, pendingFolderSave: null });
   });
 
   it("has the shape of the host view fields, per kind", () => {
@@ -196,6 +196,8 @@ describe("snapshot", () => {
     const board = questions.ask("leaderboard", { panel: "p1" }, { moduleId: "m", question: consent });
     const files = [{ from: "a.SC2Replay", folder: ["1v1"], name: "b.SC2Replay" }];
     const organize = questions.ask("organize", { module: "m" }, { moduleId: "m", owner: "local", question: { type: "sc2replay", files } });
+    const saveQuestion = { title: null, folder: "Documents/Game", files: [{ path: "a.ini", label: null, replaced: false, sizeBefore: null, sizeAfter: 1, diff: { kind: "same" as const } }] };
+    const save = questions.ask("folderSave", { panel: "p1" }, { moduleId: "m", owner: "local", question: saveQuestion });
     expect(questions.snapshot()).toEqual({
       pendingLink: "https://example.com",
       pendingNavigation: { panel: "Viewer", content: "Build" },
@@ -203,7 +205,20 @@ describe("snapshot", () => {
       pendingConnector: { id: connectorAsk.id, moduleId: "m", connectors: ["stream-overlay"] },
       pendingLeaderboard: { id: board.id, instanceId: "p1", moduleId: "m", kind: "consent", name: "Ann" },
       pendingOrganize: { id: organize.id, moduleId: "m", type: "sc2replay", files },
+      pendingFolderSave: { id: save.id, moduleId: "m", ...saveQuestion },
     });
+  });
+
+  it("shows the first save question whose module is installed, so one of a copy that went holds up none", () => {
+    const installed = new Map([["m", "local"], ["n", "local"]]);
+    const questions = new PendingQuestions({ installedOwner: (moduleId) => installed.get(moduleId), queued: ["folderSave"] });
+    const question = { title: null, folder: "Documents/Game", files: [] };
+    const first = questions.ask("folderSave", { panel: "p1" }, { moduleId: "m", owner: "local", question });
+    const second = questions.ask("folderSave", { panel: "p2" }, { moduleId: "n", owner: "local", question });
+    expect(questions.snapshot().pendingFolderSave?.id).toBe(first.id);
+    installed.delete("m");
+    expect(questions.snapshot().pendingFolderSave?.id).toBe(second.id);
+    expect(questions.shown("folderSave")?.id).toBe(second.id);
   });
 
   it("shows a connector question only while the copy installed under its id is the owner's that asked", () => {

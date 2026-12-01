@@ -1,7 +1,8 @@
 import { ReadOnlyFiles } from './read-only-files';
 import { serveReadOnlyFile } from './read-only-files-http';
-import { FOLDER_READ_PATH, READ_ONLY_FILE_PATH } from '@tavora/sdk/protocol';
+import { FOLDER_READ_PATH, FOLDER_SAVE_PATH, READ_ONLY_FILE_PATH } from '@tavora/sdk/protocol';
 import { serveFolderFile, type FolderHost } from './folder-access';
+import { serveFolderSave } from './folder-save-host';
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { app, BrowserWindow, clipboard, ClipboardItem, MessageChannelMain, session, shell, WebContentsView, type IpcMainEvent, type Session, type WebContents } from "electron";
@@ -287,6 +288,8 @@ function moduleSession(module: InstalledModule, workspace: TavoraWorkspace, blob
     if (url.host !== module.manifest.id) return new Response("Not found", { status: 404 });
     if (url.pathname.startsWith(READ_ONLY_FILE_PATH)) return serveReadOnlyFile(request,url.pathname.slice(READ_ONLY_FILE_PATH.length),new ReadOnlyFiles(app.getPath('userData'),module.owner,module.manifest.id,workspace.id));
     if (url.pathname === FOLDER_READ_PATH) return serveFolderFile(request, files.folders);
+    // The bytes of a save folders.saveStart began for this module in this workspace (folder-save-host.ts).
+    if (url.pathname.startsWith(FOLDER_SAVE_PATH)) return serveFolderSave(request, url.pathname.slice(FOLDER_SAVE_PATH.length), { owner: module.owner, moduleId: module.manifest.id, workspaceId: workspace.id });
     if (url.pathname.startsWith(BLOB_PATH)) return countWrite(ses, request, () => serveBlobs(blobs, request, url));
     if (url.pathname.startsWith(APP_BLOB_PATH)) return countWrite(ses, request, () => serveBlobs(appBlobs, request, url, APP_BLOB_PATH));
     if (url.pathname === CLIPBOARD_PATH) return serveClipboard(request, { ...pressCheck(gestureOf(ses)), write: writeClipboardPicture });

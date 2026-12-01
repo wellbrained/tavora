@@ -13,6 +13,7 @@ import { DocumentStore } from "./documents";
 import { ChosenFolders } from "./folder-access";
 import { ALL_GAMES, GameOverlayStore } from "./game-overlays";
 import { GrantStore } from "./grants";
+import { FolderSaveStore } from "./folder-save-store";
 import { OrganizeStore } from "./organize-store";
 import { HotkeyStore } from "./hotkeys";
 import { readOwnerRecords } from "./installer";
@@ -124,6 +125,15 @@ const SAMPLE_TESTS: Record<string, () => Promise<void>> = {
     const grants = await GrantStore.load(dir);
     expect(grants.get(KEY, "community.someone.tracker")).toMatchObject({ network: ["api.example.com"], folders: ["Documents/StarCraft II|sc2replay|lnk"], organize: ["Documents/StarCraft II|sc2replay"] });
     expect(grants.get(KEY, "community.someone.replays")).toMatchObject({ organizeOff: ["Documents/StarCraft II|sc2replay"] });
+  },
+  "saves.v1.json": async () => {
+    await place("saves.v1.json", "folder-saves", "local", "local.hotkeys", "saves.json");
+    const saves = await new FolderSaveStore(dir, "local", "local.hotkeys").list();
+    expect(saves.map((save) => [save.id, save.state, save.files.length, save.created])).toEqual([
+      ["0123456789abcdef", "saved", 2, []],
+      ["fedcba9876543210", "undone", 1, ["Accounts/1-S2-1-9/Hotkeys"]],
+    ]);
+    expect(saves[0]).toMatchObject({ title: "Save hotkey profile Nik", folder: "Documents/StarCraft II", files: [{ label: "EU · Nik", oldSize: 10 }, { label: null, oldSize: null }] });
   },
   "organize.v1.json": async () => {
     await place("organize.v1.json", "organize", "local", "local.replays", "organize.json");
@@ -316,6 +326,7 @@ describe("the sample files", () => {
       document: ["document"],
       chosenFolders: ["folders"],
       organize: ["organize"],
+      folderSaves: ["saves"],
       readOnlyFiles: ["sources"],
       cloudCopy: ["cloud-copy"],
       copyPlace: ["cloud-copy-place"],

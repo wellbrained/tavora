@@ -10,6 +10,7 @@ import GrantDialog from "./components/GrantDialog.vue";
 import HotkeyDialog from "./components/HotkeyDialog.vue";
 import LinkChoiceDialog from "./components/LinkChoiceDialog.vue";
 import NavigationChoiceDialog from "./components/NavigationChoiceDialog.vue";
+import FolderSaveDialog from "./components/FolderSaveDialog.vue";
 import OrganizeDialog from "./components/OrganizeDialog.vue";
 import WorkspaceRail from "./components/WorkspaceRail.vue";
 import GameSwitchDialog from "./components/GameSwitchDialog.vue";
@@ -108,6 +109,7 @@ watch(
     <ShareIconsDialog v-else-if="dialog?.kind === 'share-icons'" :request="dialog" />
     <PromptDialog v-else-if="dialog?.kind === 'prompt'" :key="dialog.title" :request="dialog" />
     <OrganizeDialog v-else-if="dialog?.kind === 'organize'" :key="dialog.question.id" :request="dialog" />
+    <FolderSaveDialog v-else-if="dialog?.kind === 'folder-save'" :key="dialog.question.id" :request="dialog" />
     <LinkChoiceDialog v-else-if="dialog?.kind === 'link-choice'" :url="dialog.url" />
     <NavigationChoiceDialog v-else-if="dialog?.kind === 'navigation-choice'" :panel="dialog.panel" :content="dialog.content" />
     <GameSwitchDialog v-else-if="dialog?.kind === 'game-switch'" :key="dialog.gameId" :game-id="dialog.gameId" />

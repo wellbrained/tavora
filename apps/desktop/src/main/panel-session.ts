@@ -45,6 +45,8 @@ export interface PanelConnectors {
   connectors(): ReadonlySet<string>;
   /** The module's folders on this PC (permissions.folders), the grant asked on every call; none for a host without them. */
   folders?: FolderHost & { granted(): boolean };
+  /** Saving files into the module's folders (folder-save-host.ts); a question ends with this panel. */
+  folderSaves?: { start(folder: unknown, files: unknown, title: unknown): Promise<{ upload: string }> };
   /**
    * Files Tavora organizes for the module (permissions.organize), the grant asked on every call and before every file;
    * a question ends with this panel. None for a host without them.
@@ -177,7 +179,7 @@ export class PanelSession {
       systemInfo: this.systemInfoFor(page),
       media: this.mediaFor(page),
       discord: this.discordFor(page),
-      ...(connectors.folders ? { folders: this.foldersFor(page, connectors.folders) } : {}),
+      ...(connectors.folders ? { folders: this.foldersFor(page, connectors.folders, connectors.folderSaves) } : {}),
       ...(connectors.organize ? { organize: this.organizeFor(page, connectors.organize) } : {}),
       readOnlyFiles: this.readOnlyFilesFor(page),
       overlay: this.overlayFor(),
@@ -222,7 +224,7 @@ export class PanelSession {
    * ends a watch at its next change at the latest, and closing the panel ends it at once); like media they keep coming
    * while the panel is hidden, since they are rare and an overlay over the game may need them.
    */
-  private foldersFor(page: () => GatePage, folders: FolderHost): NonNullable<BridgeContext["folders"]> {
+  private foldersFor(page: () => GatePage, folders: FolderHost, saves?: PanelConnectors["folderSaves"]): NonNullable<BridgeContext["folders"]> {
     return {
       state: (folder) => folders.state(folder),
       list: (folder) => folders.list(folder),
@@ -263,6 +265,15 @@ export class PanelSession {
         // Only ever selected in its own folder, also the folder a gone file was in: nothing is launched or opened.
         this.options.showItemInFolder(target.path);
       },
+      ...(saves
+        ? {
+            saveStart: async (folder: string, files: unknown, title: unknown) => {
+              // One click starts one save, and not while the panel is over the game: Tavora's dialog asks next.
+              await this.gate.enter("folders.saveStart");
+              return saves.start(folder, files, title);
+            },
+          }
+        : {}),
     };
   }
 

@@ -66,7 +66,7 @@ describe("host.ts", () => {
     expect(panels).toContain("this.connectorQuestions.ownerChanged(moduleId);");
     // Its questions about organizing files end too (organize-service.ts).
     expect(panels).toContain("this.organize.ownerChanged(moduleId);");
-    expect(host).toContain("new PendingQuestions({ installedOwner: (moduleId) => this.modules.get(moduleId)?.owner })");
+    expect(host).toContain('new PendingQuestions({ installedOwner: (moduleId) => this.modules.get(moduleId)?.owner, queued: ["folderSave"] })');
     // The open module pages are the ones a look at the modules restarts or reloads.
     expect(body(/this\.modulePanels = new ModulePanels\(\{/)).toContain("views: () => this.moduleViews(),");
   });

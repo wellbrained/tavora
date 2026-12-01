@@ -652,12 +652,19 @@ export function isNetworkEntry(value: unknown): value is string {
  *
  * Whatever the lists say, nothing in a folder that starts with a dot (`.git`) shows, `path` can't go through one, and no
  * file whose name often holds a secret (isSecretFileName) shows.
+ *
+ * `save` lists where the module may ask Tavora to save whole files (folders.save), as paths inside the folder
+ * (isSavePattern), such as `Accounts/*\/Hotkeys/*.SC2Hotkeys`. Tavora shows the user every file and saves only after
+ * their yes, each time; it keeps the files it replaces so the user can undo. Each pattern ends in one exact extension of
+ * SAVE_TYPES that `read` lists too, never one of REFUSED_SAVE_TYPES. Not in a game's install folder. Needs a `minTavora`
+ * newer than LAST_TAVORA_WITHOUT_FOLDER_SAVE.
  */
 export interface FolderAccess {
   path: string;
   read?: string[];
   names?: string[];
   files?: string[];
+  save?: string[];
 }
 
 /**
@@ -801,6 +808,130 @@ export function isFolderFilePattern(value: unknown): value is string {
 
 /** Lowercase A to Z only, so no other letter (the Kelvin sign) turns into one of them. */
 const asciiLower = (text: string) => text.replace(/[A-Z]+/g, (letters) => letters.toLowerCase());
+
+/**
+ * The file types a module may ask Tavora to save (FolderAccess.save), lowercase without the dot. This is the copy built
+ * into Tavora; the signed rules from the catalog may add types later, never one of REFUSED_SAVE_TYPES.
+ */
+export const SAVE_TYPES: readonly string[] = ["sc2hotkeys", "ini", "cfg", "json", "xml", "txt"];
+/**
+ * File types no module may ever save, whatever any list says: programs, libraries, scripts, installers, shortcuts and
+ * what Windows runs or merges by itself. A hard limit: data from the catalog can never allow one.
+ */
+export const REFUSED_SAVE_TYPES: readonly string[] = [
+  "exe", "dll", "sys", "com", "scr", "pif", "cpl", "ocx", "drv", "efi", "msi", "msix", "msixbundle", "appx", "appxbundle", "msp", "mst", "appref-ms",
+  "asi", "so", "dylib", "node", "jar", "class", "xll", "xla", "xlam", "wll", "vsto",
+  "bat", "cmd", "ps1", "psm1", "psd1", "ps1xml", "psc1", "vbs", "vbe", "js", "jse", "mjs", "cjs", "wsf", "wsh", "wsc", "hta", "py", "pyw", "pyc", "pyz", "sh", "bash", "rb", "pl", "php", "lua", "ahk",
+  "reg", "inf", "lnk", "url", "scf", "library-ms", "searchconnector-ms", "settingcontent-ms", "chm", "hlp", "gadget", "application", "manifest", "msc", "diagcab",
+  ...KEY_EXTENSIONS,
+];
+/**
+ * Words in a setting's name that mark its value as secret, so Tavora's save dialog shows it as •••• until the user
+ * presses Show: a name holding one of SECRET_KEY_WORDS anywhere, or ending in one of SECRET_KEY_ENDINGS, counts (compared
+ * lowercase, without spaces, `_`, `-` or `.`). Never a plain `key`, which every key binding has. The copy built into
+ * Tavora; the signed rules from the catalog may add words later.
+ */
+export const SECRET_KEY_WORDS: readonly string[] = ["password", "passwd", "passphrase", "secret", "token", "credential", "cookie", "session", "auth", "apikey", "privatekey", "licensekey", "accesskey", "secretkey", "serialkey", "productkey", "encryptionkey", "masterkey", "signingkey", "cdkey"];
+export const SECRET_KEY_ENDINGS: readonly string[] = ["pwd", "pass", "pin"];
+
+/** Whether a setting's name marks its value as secret (SECRET_KEY_WORDS, SECRET_KEY_ENDINGS). */
+export function isSecretKeyName(name: string): boolean {
+  const plain = asciiLower(name).replace(/[\s_.-]+/g, "");
+  if (plain.length === 0 || plain.length > 80) return false;
+  return SECRET_KEY_WORDS.some((word) => plain.includes(word)) || SECRET_KEY_ENDINGS.some((ending) => plain.endsWith(ending));
+}
+
+/** Names no module may ever save, in any folder: Windows reads them by itself. Lowercase. */
+export const REFUSED_SAVE_NAMES: readonly string[] = ["desktop.ini", "autorun.inf", "thumbs.db"];
+/** Most patterns one folder entry's `save` may list. */
+export const MAX_SAVE_PATTERNS = 16;
+/** Most folders a `save` pattern goes through before the file. */
+export const MAX_SAVE_FOLDER_LEVELS = 8;
+/** One folder of a `save` pattern: `*` for any one folder that is there already, or a folder name. */
+const isSaveFolder = (name: string) => name === "*" || (isFolderName(name) && !name.includes("*") && !name.startsWith("."));
+/** A save pattern's file name: 1 to 64 letters (A to Z), digits, spaces, `_`, `.` or `-` with up to 2 `*`, then `.` and the extension. */
+const SAVE_FILE_NAME = /^(?![ .])([A-Za-z0-9 _.*-]{1,64})\.([A-Za-z0-9]{1,16})$/;
+
+/** The file type a `save` pattern saves (lowercase, without the dot), or null when it isn't a pattern (isSavePattern). */
+export function savePatternType(pattern: string): string | null {
+  const name = pattern.split("/").at(-1) ?? "";
+  const match = SAVE_FILE_NAME.exec(name);
+  return match ? asciiLower(match[2]!) : null;
+}
+
+/**
+ * A pattern a folder entry's `save` may list: a path inside the folder joined by `/`, at most MAX_SAVE_FOLDER_LEVELS
+ * folders deep. A folder is a name or `*` (any one folder that is there already); the file's name has up to
+ * MAX_FOLDER_FILE_WILDCARDS `*`, not next to each other, and ends in one exact extension (`*.SC2Hotkeys`,
+ * `Config/GameUserSettings.ini`). Never a name starting with a dot, `**`, or a name Windows reads by itself.
+ */
+export function isSavePattern(value: unknown): value is string {
+  if (typeof value !== "string" || value.length === 0 || value.length > 400) return false;
+  const parts = value.split("/");
+  if (parts.length > MAX_SAVE_FOLDER_LEVELS + 1 || !parts.slice(0, -1).every(isSaveFolder)) return false;
+  const name = parts.at(-1)!;
+  if (!SAVE_FILE_NAME.test(name) || name.includes("**") || name.split("*").length - 1 > MAX_FOLDER_FILE_WILDCARDS) return false;
+  const exact = name.replace(/\*/g, "a");
+  return isFolderName(exact) && !isNeverNamed(exact) && !REFUSED_SAVE_NAMES.includes(asciiLower(name));
+}
+
+/** Whether a name matches a pattern's name with `*` for any run of characters, in any case (A to Z). */
+function nameMatches(pattern: string, name: string): boolean {
+  const parts = asciiLower(pattern).split("*");
+  const lower = asciiLower(name);
+  if (parts.length === 1) return parts[0] === lower;
+  let at = 0;
+  for (const [index, part] of parts.entries()) {
+    if (index === 0) {
+      if (!lower.startsWith(part)) return false;
+      at = part.length;
+    } else if (index === parts.length - 1) {
+      return lower.length - part.length >= at && lower.endsWith(part);
+    } else {
+      const found = lower.indexOf(part, at);
+      if (found === -1) return false;
+      at = found + part.length;
+    }
+  }
+  return false;
+}
+
+/**
+ * Which `save` pattern of an entry a path inside the folder (`parts`, the names joined by `/`) matches, or null: the
+ * same number of names, each folder the pattern's name or any one for `*`, and the file's name by the pattern's, in any
+ * case. Never a name starting with a dot, one that could hold a secret, or one of REFUSED_SAVE_NAMES or
+ * REFUSED_SAVE_TYPES, whatever the pattern says.
+ */
+export function saveMatch(save: readonly string[] | undefined, parts: readonly string[]): string | null {
+  const name = parts.at(-1);
+  if (!name || parts.some((part) => part.startsWith(".") || !isFolderName(part, 255))) return null;
+  if (isNeverNamed(name) || REFUSED_SAVE_NAMES.includes(asciiLower(name))) return null;
+  const dot = name.lastIndexOf(".");
+  if (dot <= 0 || REFUSED_SAVE_TYPES.includes(asciiLower(name.slice(dot + 1)))) return null;
+  for (const pattern of save ?? []) {
+    if (!isSavePattern(pattern)) continue;
+    const want = pattern.split("/");
+    if (want.length !== parts.length) continue;
+    if (want.every((part, index) => (index < want.length - 1 ? part === "*" || asciiLower(part) === asciiLower(parts[index]!) : nameMatches(part, name)))) return pattern;
+  }
+  return null;
+}
+
+/** Why an entry's `save` list is not one (types it may save, next to `read`), or null when it is. */
+function saveProblem(save: unknown, read: readonly string[], types: readonly string[]): string | null {
+  if (!Array.isArray(save) || save.length === 0 || save.length > MAX_SAVE_PATTERNS) return `save must list 1 to ${MAX_SAVE_PATTERNS} paths inside the folder`;
+  if (!save.every(isSavePattern)) {
+    return `save must list paths inside the folder joined by /, at most ${MAX_SAVE_FOLDER_LEVELS} folders deep, each a name or * for any one folder, ending in a file name with up to ${MAX_FOLDER_FILE_WILDCARDS} * and one exact extension, such as Config/*.ini; never a name starting with a dot or ${REFUSED_SAVE_NAMES.join(", ")}`;
+  }
+  if (new Set(save.map((item) => asciiLower(item))).size !== save.length) return "save lists a path twice (case doesn't count)";
+  for (const pattern of save) {
+    const type = savePatternType(pattern)!;
+    if (REFUSED_SAVE_TYPES.includes(type)) return `save can never write .${type} files: no programs, libraries, scripts or shortcuts`;
+    if (!types.includes(type)) return `save may only write file types Tavora saves: ${types.join(", ")}`;
+    if (!read.includes(type)) return `save may only write file types the folder lists in read too (.${type})`;
+  }
+  return null;
+}
 
 /**
  * Whether an entry of `files` matches a file's own name (never a path), in any case. A pattern only matches a name
@@ -1030,8 +1161,8 @@ export function folderAccessProblem(value: unknown): string | null {
 }
 
 /** What a folder entry must look like, without the rules the host also enforces on every folder (Tavora's own, key files). */
-function folderShapeProblem(value: unknown): string | null {
-  if (!isRecord(value) || Object.keys(value).some((key) => key !== "path" && key !== "read" && key !== "names" && key !== "files")) return "must be { path, read, names, files }";
+function folderShapeProblem(value: unknown, saveTypes: readonly string[] | null = SAVE_TYPES): string | null {
+  if (!isRecord(value) || Object.keys(value).some((key) => key !== "path" && key !== "read" && key !== "names" && key !== "files" && key !== "save")) return "must be { path, read, names, files, save }";
   if (typeof value.path === "string" && value.path.startsWith(`${GAME_ROOT}/`)) return installShapeProblem(value);
   // A path that is fine but for its AppData or Steam cloud rule or a dot-folder says so; any other fault gets the general message.
   const low = typeof value.path === "string" && value.path.length <= 400 ? splitFolderPath(value.path) : null;
@@ -1073,6 +1204,8 @@ function folderShapeProblem(value: unknown): string | null {
   if (read.length + names.length === 0 && files === undefined) return "must list extensions in read or names, or file names or patterns in files";
   if (read.some((item) => names.includes(item))) return "lists an extension in both read and names";
   if (read.some((item) => NAME_ONLY_EXTENSIONS.includes(item))) return `may list ${NAME_ONLY_EXTENSIONS.join(" and ")} only in names`;
+  // A grant's key is read with any type (null): the rules may have allowed one since; refused ones never.
+  if (value.save !== undefined) return saveProblem(value.save, read, saveTypes ?? (value.save as string[]).map((item) => savePatternType(String(item)) ?? ""));
   return null;
 }
 
@@ -1083,6 +1216,7 @@ function folderShapeProblem(value: unknown): string | null {
  */
 function installShapeProblem(value: Record<string, unknown>): string | null {
   if ("read" in value || "names" in value) return `a ${GAME_ROOT}/ folder lists paths in files only, never read or names`;
+  if ("save" in value) return `nothing can be saved in a ${GAME_ROOT}/ folder: it holds the game itself`;
   if (!isFolderPath(value.path)) return `path must be ${GAME_ROOT}/ and the game's name as one folder, such as ${GAME_ROOT}/StarCraft II`;
   const { files } = value;
   if (!Array.isArray(files) || files.length === 0 || files.length > MAX_FOLDER_FILE_NAMES) return `files must list 1 to ${MAX_FOLDER_FILE_NAMES} paths inside the game's folder`;
@@ -1106,6 +1240,8 @@ export function isFolderAccess(value: unknown): value is FolderAccess {
 export function folderKey(entry: FolderAccess): string {
   const list = (items: string[] | undefined) => [...(items ?? [])].sort().join(",");
   const key = `${entry.path}|${list(entry.read)}|${list(entry.names)}`;
+  // What it may save is a fifth part (the fourth empty without files), so a grant to read never covers saving.
+  if (entry.save?.length) return `${key}|${list(entry.files)}|${list(entry.save)}`;
   return entry.files?.length ? `${key}|${list(entry.files)}` : key;
 }
 
@@ -1113,14 +1249,15 @@ export function folderKey(entry: FolderAccess): string {
 export function parseFolderKey(key: unknown): FolderAccess | null {
   if (typeof key !== "string") return null;
   const parts = key.split("|");
-  if (parts.length !== 3 && parts.length !== 4) return null;
+  if (parts.length < 3 || parts.length > 5) return null;
   const entry: FolderAccess = { path: parts[0]! };
   if (parts[1]) entry.read = parts[1].split(",");
   if (parts[2]) entry.names = parts[2].split(",");
   if (parts[3]) entry.files = parts[3].split(",");
+  if (parts[4]) entry.save = parts[4].split(",");
   // Shape only: a grant or catalog entry made before the manifest refused Tavora's folder or key files in read still parses
   // (the host refuses the folder and serves key files by name only).
-  return folderShapeProblem(entry) === null && folderKey(entry) === key ? entry : null;
+  return folderShapeProblem(entry, null) === null && folderKey(entry) === key ? entry : null;
 }
 
 /**
@@ -1213,6 +1350,8 @@ export const LAST_TAVORA_WITHOUT_STEAM_CLOUD_FOLDERS = LAST_TAVORA_WITHOUT_FOLDE
 export const LAST_TAVORA_WITHOUT_ORGANIZE = "1.0.9";
 /** The last Tavora that refuses a game's install folder (`Game/<game>`) in `permissions.folders`; a manifest with one needs a newer `minTavora`. */
 export const LAST_TAVORA_WITHOUT_GAME_FOLDERS = "1.0.11";
+/** The last Tavora that refuses `save` in `permissions.folders`; a manifest with it needs a newer `minTavora`. */
+export const LAST_TAVORA_WITHOUT_FOLDER_SAVE = "1.0.12";
 /** How many rows and columns a `panelLayout` may hold inside each other (the outer one counts), and the most a part's `size` may be. */
 export const MAX_PANEL_LAYOUT_DEPTH = 3;
 export const MAX_PANEL_LAYOUT_SIZE = 10_000;
@@ -1727,6 +1866,12 @@ export function validateManifest(input: unknown): ManifestResult {
           !needsNewerTavora({ minTavora: typeof input.minTavora === "string" ? input.minTavora : "" }, LAST_TAVORA_WITHOUT_GAME_FOLDERS)
         ) {
           errors.push(`${GAME_ROOT}/ in permissions.folders needs a minTavora newer than ${LAST_TAVORA_WITHOUT_GAME_FOLDERS}, because older Tavoras refuse it`);
+        } else if (
+          folders.some((entry) => (entry as FolderAccess).save !== undefined) &&
+          !officialId(input) &&
+          !needsNewerTavora({ minTavora: typeof input.minTavora === "string" ? input.minTavora : "" }, LAST_TAVORA_WITHOUT_FOLDER_SAVE)
+        ) {
+          errors.push(`save in permissions.folders needs a minTavora newer than ${LAST_TAVORA_WITHOUT_FOLDER_SAVE}, because older Tavoras refuse it`);
         }
       }
     }

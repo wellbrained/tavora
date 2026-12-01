@@ -120,6 +120,8 @@ export interface BridgeContext {
     watch(folder: string, on: boolean): Promise<void>;
     choose(folder: string): Promise<boolean>;
     showInFolder(folder: string, path: string): Promise<void>;
+    /** Starts a save (folder-save-host.ts): the list checked, an upload id back. Absent from a host that can't save. */
+    saveStart?(folder: string, files: unknown, title: unknown): Promise<{ upload: string }>;
   };
   /**
    * Files Tavora organizes for the module (main/organize-host.ts). Each call that moves files asks the user's grant
@@ -387,6 +389,14 @@ const grantedHandlers: { readonly [K in GrantedCall]: GrantedHandler<unknown> } 
     },
   ),
   "folders.choose": granted(folderParam, (s, folder) => folderContext(s).choose(folder)),
+  "folders.saveStart": granted(
+    (params) => ({ folder: folderParam(params), files: object(params).files, title: object(params).title }),
+    (s, { folder, files, title }) => {
+      const { saveStart } = folderContext(s);
+      if (!saveStart) throw new HostError('UNKNOWN_METHOD','Update Tavora to save files.');
+      return saveStart(folder, files, title);
+    },
+  ),
   "organize.run": granted(organizeParams, (s, { folder, files }) => organizeContext(s).run(folder, files)),
   "organize.runNew": granted(organizeParams, (s, { folder, files }) => organizeContext(s).runNew(folder, files)),
   "organize.setAutomatic": granted(

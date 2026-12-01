@@ -41,6 +41,7 @@ import { UndoGoneError, UndoShelf } from "./undo-shelf";
 import { WorkspaceLibrary } from "./workspace-library";
 import { PanelDialogs } from "./panel-dialogs";
 import { ConnectorQuestions } from "./panel-gate";
+import { FolderSaveService } from "./folder-save-host";
 import { OrganizeService } from "./organize-service";
 import { PanelQuestions } from "./panel-questions";
 import type { PanelConnectors } from "./panel-session";
@@ -422,7 +423,8 @@ export class Host {
     ...(timingLog ? { log: timingLog } : {}),
   });
   /** Every open question to the user: link, navigation, game switch, connector, leaderboard, waiting panel dialog and module menu (pending-questions.ts). */
-  private readonly questions = new PendingQuestions({ installedOwner: (moduleId) => this.modules.get(moduleId)?.owner });
+  // A save waits for the one shown: a second module's save never takes its place under the user's cursor.
+  private readonly questions = new PendingQuestions({ installedOwner: (moduleId) => this.modules.get(moduleId)?.owner, queued: ["folderSave"] });
   /** A module's menus and a panel shown big in its dialog, drawn by the host page over the panels (panel-dialogs.ts). */
   private readonly panelDialogs = new PanelDialogs({
     questions: this.questions,
@@ -747,6 +749,7 @@ export class Host {
       ownerChanged: (moduleId) => {
         this.connectorQuestions.ownerChanged(moduleId);
         this.organize.ownerChanged(moduleId);
+        this.folderSaves.ownerChanged(moduleId);
       },
       modulesChanged: async (restarted) => {
         // A module removed, blocked, replaced by another publisher's or updated without the connector ends its open OBS pages now.
@@ -1296,6 +1299,8 @@ export class Host {
     await host.publisherNames.load();
     await host.gameNames.load();
     void host.refreshPublisherNames();
+    // Saves a crash left half done are put back, and old ones past what is kept go.
+    void host.folderSaves.recover().then(() => host.pushStateSoon());
     void host.refreshSafetyLists();
     setInterval(() => void host.refreshSafetyLists(), SAFETY_REFRESH_MS).unref();
     host.notesSeen.noteNew();
@@ -2295,6 +2300,8 @@ export class Host {
         if (await this.folderHostOf(module).choose(action.folder)) this.modulePanels.reloadViews(action.moduleId);
       },
       "organize-answer": (action) => this.organize.answer(action.id, action.yes),
+      "folder-save-answer": (action) => this.folderSaves.answer(action.id, action.yes),
+      "undo-folder-save": async (action) => ({ ok: true, kept: await this.folderSaves.undo({ owner: action.owner, id: action.moduleId }, action.id) }),
       "set-organize-automatic": (action) => this.organize.setAutomatic({ owner: action.owner, id: action.moduleId }, action.key, action.on),
       "revoke-organize": (action) => this.organize.takeBack({ owner: action.owner, id: action.moduleId }, action.key),
       "allow-organize": async (action) => void (await this.lifecycle.grant({ owner: action.owner, id: action.moduleId }, [], [], [], false, [action.key])),
@@ -3272,6 +3279,7 @@ export class Host {
       connectors: () => this.connectorsOf(module),
       folders: this.folderHostOf(module),
       organize: this.organize.of(module, { panel: record.instanceId }),
+      folderSaves: this.folderSaves.of(module, { panel: record.instanceId }, workspace.id),
       leaderboards: this.moduleBoards.of(module, (question) => this.panelQuestions.askLeaderboard(record.instanceId, record.moduleId, question)),
       aiUsage: { accounts: () => this.aiUsage.accountInfos(), read: (accountId) => this.aiUsage.read(accountId) },
       discord: this.discord,
@@ -3505,6 +3513,19 @@ export class Host {
       this.modulePanels.reloadViews(moduleId);
       this.pushState();
     },
+  });
+
+  /** Files Tavora saves for modules after the user's yes (folder-save-host.ts), for every panel and Settings. */
+  private readonly folderSaves = new FolderSaveService({
+    userData: app.getPath("userData"),
+    modules: () => this.modules,
+    grants: () => this.grants,
+    questions: this.questions,
+    find: async (module, entry) => {
+      const places = await this.folderPicker(module).places();
+      return findFolder(entry, this.chosenFolders(module), places);
+    },
+    changed: () => this.pushStateSoon(),
   });
 
   /** The folders the user chose for this owner's module, kept on this PC. */
@@ -4078,6 +4099,8 @@ export class Host {
       layoutEpoch: this.workspaces.epoch,
       opening: this.panels.opening,
       ...pending,
+      folderSaved: this.folderSaves.notice,
+      folderSaves: this.folderSaves.view(),
       runningGameId: this.running.filter((id) => id !== this.workspaceId && isLive(this.library, id)).at(-1) ?? null,
       workspaceRunning: this.workspaceId !== null && this.running.includes(this.workspaceId),
       unlistedGame: this.unlistedRunning.length ? unlistedToOffer(this.unlistedRunning, liveWorkspaces(this.library), this.running, this.library.gameStart) : null,

@@ -424,6 +424,10 @@ export function hostActionTable(c: HostChecks) {
     "set-module-with-game": { owner: c.ownerId, moduleId: c.moduleId, on: bool },
     /** The answer in Tavora's question before it organizes files (HostViewState.pendingOrganize). */
     "organize-answer": { id: check<number>((value) => Number.isSafeInteger(value)), yes: bool },
+    /** The answer in Tavora's question before it saves files for a module (HostViewState.pendingFolderSave). */
+    "folder-save-answer": { id: check<number>((value) => Number.isSafeInteger(value)), yes: bool },
+    /** Undoes a save Tavora did for a module (its message, or Settings > Connections > Saved files). */
+    "undo-folder-save": { owner: c.ownerId, moduleId: c.moduleId, id: matching(/^[0-9a-f]{16}$/) },
     /** Settings > Connections, Organize files: automatically or not, for the owner it showed. Turning it on asks first. */
     "set-organize-automatic": { owner: c.ownerId, moduleId: c.moduleId, key: c.organizeKey, on: bool },
     /** Takes back organizing only: the module goes on reading. */

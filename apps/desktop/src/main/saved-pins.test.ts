@@ -17,6 +17,7 @@ import { DocumentStore } from "./documents";
 import { ChosenFolders } from "./folder-access";
 import { GameOverlayStore } from "./game-overlays";
 import { GrantStore } from "./grants";
+import { FolderSaveStore } from "./folder-save-store";
 import { OrganizeStore } from "./organize-store";
 import { HotkeyStore } from "./hotkeys";
 import { forgetOwner, readOwnerRecords } from "./installer";
@@ -242,6 +243,14 @@ const STORES: Pinned[] = [
     open: async () => new OrganizeStore(dir, "local", "local.replays", async () => "unknown", () => 1_796_140_000_000),
     read: async (store: OrganizeStore) => ({ since: await store.since("Documents/StarCraft II|sc2replay"), automatic: await store.automatic() }),
     change: (store: OrganizeStore) => store.setAutomatic("Saved Games/My Game|sc2replay", true),
+  },
+  {
+    name: "folder-saves",
+    file: ["folder-saves", "local", "local.hotkeys", "saves.json"],
+    sample: "saves.v1.json",
+    open: async () => new FolderSaveStore(dir, "local", "local.hotkeys", () => 1_796_140_000_000),
+    read: (store: FolderSaveStore) => store.list(),
+    change: (store: FolderSaveStore) => store.settle("0123456789abcdef", "undone"),
   },
   {
     name: "chosen-folders",

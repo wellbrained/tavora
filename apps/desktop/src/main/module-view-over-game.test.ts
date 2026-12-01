@@ -102,7 +102,7 @@ const { BLOB_PATH, CLIPBOARD_PATH, FILE_OPEN_PATH, FILE_SAVE_PATH, JSON_EXPORT_P
 const over = (takesInput: boolean, look: Partial<OverGame> = {}): OverGame => ({ takesInput, opacity: 100, zoom: 1, ...look });
 
 /** What ModuleViewOptions groups: the connectors the session gates, and Tavora's dialogs. A test names them flat. */
-const CONNECTOR_KEYS = new Set(["networkHosts", "connectors", "folders", "organize", "aiUsage", "leaderboards", "systemInfo", "connection", "media", "discord", "overlay", "clipboard", "hotkeys", "testHosts"]);
+const CONNECTOR_KEYS = new Set(["networkHosts", "connectors", "folders", "organize", "folderSaves", "aiUsage", "leaderboards", "systemInfo", "connection", "media", "discord", "overlay", "clipboard", "hotkeys", "testHosts"]);
 const FILE_KEYS = new Set(["savePicture", "saveJson", "openJson", "saveFile", "openFile", "pickReadOnly"]);
 
 function make(extra: Record<string, unknown> = {}) {
@@ -983,6 +983,7 @@ describe("guarded calls", () => {
     clearLog: vi.fn(),
     setSettings: vi.fn(() => ({})),
     organizeRun: vi.fn(async () => []),
+    saveStart: vi.fn(async () => ({ upload: "u" })),
     organizeAutomatic: vi.fn(async () => true),
   });
   const ROWS: Row[] = [
@@ -1007,6 +1008,7 @@ describe("guarded calls", () => {
     { name: "folders.showInFolder", overGame: true, call: (c) => c.folders.showInFolder("Documents/Game", "a.txt") },
     { name: "media.control", overGame: false, call: (c) => c.media.control("session-1", "play") },
     { name: "organize.run", overGame: true, call: (c) => c.organize!.run("Documents/Game", []) },
+    { name: "folders.saveStart", overGame: true, call: (c) => c.folders.saveStart!("Documents/Game", [], undefined) },
     { name: "organize.setAutomatic", overGame: true, call: (c) => c.organize!.setAutomatic("Documents/Game", true) },
     { name: "discord.connect", overGame: false, call: (c) => c.discord.connect() },
     { name: "discord.allowControl", overGame: false, call: (c) => c.discord.allowControl() },
@@ -1042,6 +1044,7 @@ describe("guarded calls", () => {
       hotkeys: { list: () => [], set: spies.setHotkey, remove: () => undefined },
       clipboard: { writeText: () => undefined },
       folders: { granted: () => true, state: async () => ({ found: true }), list: async () => ({ files: [], truncated: false }), read: async () => Buffer.alloc(0), watch: async () => null, choose: spies.choose, reveal: spies.reveal },
+      folderSaves: { start: spies.saveStart },
       organize: {
         granted: () => true,
         onChanged: () => () => undefined,

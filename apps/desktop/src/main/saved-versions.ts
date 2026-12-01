@@ -61,6 +61,8 @@ export const STORE_VERSIONS = {
   chosenFolders: 1,
   /** organize/<owner>/<module>/organize.json: what Tavora organized for a module, so it never takes a file as new again. */
   organize: 1,
+  /** folder-saves/<owner>/<module>/saves.json: the files Tavora saved for a module, with what they replaced, for Undo. */
+  folderSaves: 1,
   /**
    * read-only-files/<owner>/<module>/<game>/sources.json: the version is on each entry, as Tavora 0.24 refuses a file
    * with anything but entries in it.

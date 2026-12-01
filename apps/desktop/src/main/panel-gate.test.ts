@@ -29,6 +29,7 @@ const BEFORE = {
   "folders.choose": { grant: "folders", grantFirst: false, systemMonitor: false, inSight: true, window: "always", press: "always" },
   "folders.list": { grant: "folders", grantFirst: false, systemMonitor: false, inSight: false, window: "never", press: "never" },
   "folders.showInFolder": { grant: "folders", grantFirst: false, systemMonitor: false, inSight: true, window: "always", press: "always" },
+  "folders.saveStart": { grant: "folders", grantFirst: false, systemMonitor: false, inSight: true, window: "always", press: "always" },
   "folders.state": { grant: "folders", grantFirst: false, systemMonitor: false, inSight: false, window: "never", press: "never" },
   "folders.watch": { grant: "folders", grantFirst: false, systemMonitor: false, inSight: false, window: "never", press: "never" },
   "hotkeys.set": { grant: null, grantFirst: null, systemMonitor: false, inSight: true, window: "always", press: "always" },

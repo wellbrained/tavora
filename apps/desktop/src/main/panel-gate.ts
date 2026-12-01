@@ -70,6 +70,8 @@ export const GATED_CALLS = {
   "folders.watch": { grant: "folders", grantAfterParams: true },
   "folders.choose": { grant: "folders", grantAfterParams: true, ...windowed },
   "folders.showInFolder": { grant: "folders", grantAfterParams: true, ...windowed },
+  // Saving files: the folder's grant, and Tavora's own dialog asks about every save.
+  "folders.saveStart": { grant: "folders", grantAfterParams: true, ...windowed },
   // Organizing files: its own grant. organize.state needs nothing: it says whether the module may.
   "organize.run": { grant: "organize", grantAfterParams: true, ...windowed },
   "organize.runNew": { grant: "organize", grantAfterParams: true },

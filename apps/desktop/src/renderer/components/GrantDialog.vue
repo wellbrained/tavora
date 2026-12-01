@@ -18,7 +18,7 @@
 // A game's install folder (`Game/<game>`) always shows the folder step: the folder Tavora found, with its place on this
 // PC, which Done takes, and Change to choose another; Choose when none was found, which doesn't hold up Done (decision
 // of 2026-12-01, Nik: picture A).
-import { Check, Cpu, Folder, FolderPen, FolderSearch, Gamepad2, Gauge, Globe, Headphones, Monitor, Music, Radio, ShieldCheck, Trophy } from "@lucide/vue";
+import { Check, Cpu, Folder, FolderPen, FolderSearch, Gamepad2, Gauge, Globe, Headphones, Monitor, Music, Radio, Save, ShieldCheck, Trophy } from "@lucide/vue";
 import { computed, ref, watch } from "vue";
 import { TextLink } from "@tavora/official-ui/components/ui/text-link";
 import { Button } from "@tavora/official-ui/components/ui/button";
@@ -88,6 +88,10 @@ function steamGame(folder: FolderView): string | null {
 const organize = computed(() => organizeEntries(asks.value?.organize));
 /** The words for what it organizes: those for its type, or for any file when there are several. */
 const organizeWords = computed(() => organizeText([...new Set(organize.value.flatMap((entry) => entry.types))]));
+/** Whether a folder it asks for lets it ask to save files: the note under the folders says how. */
+const saves = computed(() => folders.value.some((folder) => folder.save.length > 0));
+/** Where it may save, as paths in the folder the way Windows writes them. */
+const savePaths = (paths: readonly string[]) => paths.map((item) => item.split("/").join(separator)).join(", ");
 /** Whether files in a folder it reads may be organized too: then nothing says they can't change. */
 const organizes = computed(() => organize.value.length > 0 || (module.value?.permissions.granted.organize?.length ?? 0) > 0);
 /** Running a panel out of sight while the module's game runs. */
@@ -408,6 +412,7 @@ async function answer() {
           <span v-if="folder.game !== null" class="text-muted-foreground">{{ t("grant.folderFilesOnly") }}</span>
           <span v-if="steamGame(folder)" class="text-muted-foreground wrap-anywhere" data-testid="grant-folder-game">{{ t("grant.folderSteam", { game: steamGame(folder)! }) }}</span>
           <span v-if="folder.read.length" class="text-muted-foreground">{{ t("grant.folderRead", { types: extensionList(folder.read) }) }}</span>
+          <span v-if="folder.save.length" class="flex items-start gap-1.5 wrap-anywhere" data-testid="grant-folder-save"><Save class="mt-0.5 size-3.5 flex-none" aria-hidden="true" />{{ t("grant.folderSave", { paths: savePaths(folder.save) }) }}</span>
           <span v-if="folder.files.length" class="text-muted-foreground wrap-anywhere">{{ t("grant.folderFiles", { names: folder.files.join(", ") }) }}</span>
           <span v-if="folder.patterns.length" class="text-muted-foreground wrap-anywhere">{{ t("grant.folderPatterns", { names: folder.patterns.join(", ") }) }}</span>
           <span v-if="folder.anyFile" class="text-muted-foreground">{{ t("grant.folderAnyFile") }}</span>
@@ -415,7 +420,7 @@ async function answer() {
           <span v-if="folder.confirmed" data-testid="grant-folder-confirm">{{ folder.game !== null ? t("grant.folderConfirmGame") : t("grant.folderConfirm") }}</span>
         </li>
       </ul>
-      <p class="text-muted-foreground text-sm">{{ t(organizes ? "grant.foldersNoteOrganize" : "grant.foldersNote") }}</p>
+      <p class="text-muted-foreground text-sm">{{ t(saves ? "grant.foldersNoteSave" : organizes ? "grant.foldersNoteOrganize" : "grant.foldersNote") }}</p>
     </section>
     <section v-if="organize.length" class="flex flex-col gap-2" :aria-label="t(`grant.organize.${organizeWords}`)" data-testid="grant-organize">
       <h3 class="flex items-center gap-2 font-medium"><FolderPen class="size-4" /> {{ t(`grant.organize.${organizeWords}`) }}</h3>

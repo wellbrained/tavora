@@ -2,7 +2,7 @@ import { glob, readFile } from "node:fs/promises";
 import { Ajv } from "ajv";
 import { describe, expect, it } from "vitest";
 import schema from "../schema/tavora.module.schema.json" with { type: "json" };
-import { GAME_ROOT, installFileMatches, installFolderLeads, isExactInstallPath, isGameInstall, isInstallFilePath, LAST_TAVORA_WITHOUT_GAME_FOLDERS, LAST_TAVORA_WITHOUT_ORGANIZE, organizeKey, parseOrganizeKey, isSecretFileName, isSteamCloudGameFolder, LAST_TAVORA_WITHOUT_STEAM_CLOUD_FOLDERS, STEAM_CLOUD_REFUSED_APPS, allowsPersonalWorkspaces, APPDATA_REFUSED_FOLDERS, folderFileMatches, isAppDataGameFolder, isConfirmedFolder, isFolderFilePattern, LAST_TAVORA_WITHOUT_APPDATA_FOLDERS, LOCALLOW_REFUSED_FOLDERS, BLOCKED_LOCAL_PORTS, catalogListingProblem, MAX_VERSION_DIGITS, MAX_LISTED_GAMES, MAX_LISTED_VERSION, folderAccessProblem, folderKey, isFolderFileName, isFolderName, isFolderPath, isTavoraOwnFolder, isWindowsDeviceName, isLocalLowGameFolder, isLocalPort, LAST_TAVORA_WITHOUT_FOLDER_FILES, LAST_TAVORA_WITHOUT_LOCAL_PORTS, LAST_TAVORA_WITHOUT_LOCALLOW_FOLDERS, parseFolderKey, splitFolderPath, localPortOf, CHANGELOG_LIMITS, connectorsAtAdd, continuingPanelType, firstKeyOf, isOfficialSigner, manifestFiles, validateChangelog, isGameId, isModuleId, isOwnerId, isReleaseVersion, LAST_TAVORA_WITHOUT_GAME_OVERLAYS, LAST_TAVORA_WITHOUT_BOARD_NAMES, LAST_TAVORA_WITHOUT_LEADERBOARDS, LAST_TAVORA_WITHOUT_MODULE_IN_GAME, LAST_TAVORA_WITHOUT_PANEL_LAYOUT, LAST_TAVORA_WITHOUT_PERSONAL_WORKSPACES, LAST_TAVORA_WITHOUT_TRANSLATIONS, LAST_TAVORA_WITHOUT_WIDE_LAYOUT, LAST_TAVORA_WITHOUT_WITH_GAME_PANELS, needsNewerTavora, panelTypes, withGamePanelType, translateManifest, validateManifest, type ModuleManifest } from "./index";
+import { GAME_ROOT, isSavePattern, LAST_TAVORA_WITHOUT_FOLDER_SAVE, REFUSED_SAVE_TYPES, SAVE_TYPES, saveMatch, savePatternType, installFileMatches, installFolderLeads, isExactInstallPath, isGameInstall, isInstallFilePath, LAST_TAVORA_WITHOUT_GAME_FOLDERS, LAST_TAVORA_WITHOUT_ORGANIZE, organizeKey, parseOrganizeKey, isSecretFileName, isSteamCloudGameFolder, LAST_TAVORA_WITHOUT_STEAM_CLOUD_FOLDERS, STEAM_CLOUD_REFUSED_APPS, allowsPersonalWorkspaces, APPDATA_REFUSED_FOLDERS, folderFileMatches, isAppDataGameFolder, isConfirmedFolder, isFolderFilePattern, LAST_TAVORA_WITHOUT_APPDATA_FOLDERS, LOCALLOW_REFUSED_FOLDERS, BLOCKED_LOCAL_PORTS, catalogListingProblem, MAX_VERSION_DIGITS, MAX_LISTED_GAMES, MAX_LISTED_VERSION, folderAccessProblem, folderKey, isFolderFileName, isFolderName, isFolderPath, isTavoraOwnFolder, isWindowsDeviceName, isLocalLowGameFolder, isLocalPort, LAST_TAVORA_WITHOUT_FOLDER_FILES, LAST_TAVORA_WITHOUT_LOCAL_PORTS, LAST_TAVORA_WITHOUT_LOCALLOW_FOLDERS, parseFolderKey, splitFolderPath, localPortOf, CHANGELOG_LIMITS, connectorsAtAdd, continuingPanelType, firstKeyOf, isOfficialSigner, manifestFiles, validateChangelog, isGameId, isModuleId, isOwnerId, isReleaseVersion, LAST_TAVORA_WITHOUT_GAME_OVERLAYS, LAST_TAVORA_WITHOUT_BOARD_NAMES, LAST_TAVORA_WITHOUT_LEADERBOARDS, LAST_TAVORA_WITHOUT_MODULE_IN_GAME, LAST_TAVORA_WITHOUT_PANEL_LAYOUT, LAST_TAVORA_WITHOUT_PERSONAL_WORKSPACES, LAST_TAVORA_WITHOUT_TRANSLATIONS, LAST_TAVORA_WITHOUT_WIDE_LAYOUT, LAST_TAVORA_WITHOUT_WITH_GAME_PANELS, needsNewerTavora, panelTypes, withGamePanelType, translateManifest, validateManifest, type ModuleManifest } from "./index";
 
 const valid = {
   id: "community.example.campaign-companion",
@@ -260,6 +260,45 @@ describe("validateManifest", () => {
     for (const path of ["Game", "Game/", "Game/A/B", "Game/.hidden", "Game/..", "Game/a\\b", "game/StarCraft II"]) expect(folderAccessProblem({ path, files: ["a.txt"] }), path).not.toBeNull();
   });
 
+  it("takes save patterns on a folder it reads, only of types Tavora saves, from a minTavora that knows them", () => {
+    expect(LAST_TAVORA_WITHOUT_FOLDER_SAVE).toBe("1.0.12");
+    const entry = { path: "Documents/StarCraft II", read: ["sc2hotkeys"], save: ["Accounts/*/Hotkeys/*.SC2Hotkeys", "*.SC2Hotkeys"] };
+    const sc2 = { ...valid, permissions: { network: [], folders: [entry] } };
+    expect(validateManifest({ ...sc2, minTavora: "1.0.13" }).ok).toBe(true);
+    expect(validateManifest({ ...sc2, minTavora: "1.0.12" })).toEqual({ ok: false, errors: ["save in permissions.folders needs a minTavora newer than 1.0.12, because older Tavoras refuse it"] });
+    expect(folderAccessProblem(entry)).toBeNull();
+    expect(folderKey(entry)).toBe("Documents/StarCraft II|sc2hotkeys|||*.SC2Hotkeys,Accounts/*/Hotkeys/*.SC2Hotkeys");
+    expect(parseFolderKey(folderKey(entry))).toEqual({ ...entry, save: ["*.SC2Hotkeys", "Accounts/*/Hotkeys/*.SC2Hotkeys"] });
+    // A grant to read alone is another key, so it never covers saving.
+    expect(folderKey({ path: entry.path, read: entry.read })).not.toBe(folderKey(entry));
+    expect(folderAccessProblem({ ...entry, read: ["txt"] })).toBe("save may only write file types the folder lists in read too (.sc2hotkeys)");
+    expect(folderAccessProblem({ path: "Documents/Game", read: ["exe"], save: ["*.exe"] })).toBe("save can never write .exe files: no programs, libraries, scripts or shortcuts");
+    expect(folderAccessProblem({ path: "Documents/Game", read: ["sav"], save: ["*.sav"] })).toMatch(/^save may only write file types Tavora saves/);
+    expect(folderAccessProblem({ ...entry, save: ["*.SC2Hotkeys", "*.sc2hotkeys"] })).toBe("save lists a path twice (case doesn't count)");
+    expect(folderAccessProblem({ path: "Game/StarCraft II", files: [".build.info"], save: ["*.ini"] })).toBe("nothing can be saved in a Game/ folder: it holds the game itself");
+    // The rules may have allowed a type since a grant was made: its key still reads. A refused type never does.
+    expect(parseFolderKey("Documents/Game|sav|||*.sav")).toEqual({ path: "Documents/Game", read: ["sav"], save: ["*.sav"] });
+    expect(parseFolderKey("Documents/Game|dll|||*.dll")).toBeNull();
+    for (const type of ["exe", "dll", "ps1", "bat", "js", "lnk", "reg", "asi"]) expect(REFUSED_SAVE_TYPES, type).toContain(type);
+    for (const type of SAVE_TYPES) expect(REFUSED_SAVE_TYPES, type).not.toContain(type);
+  });
+
+  it("knows which save patterns there can be, and what they match", () => {
+    for (const item of ["*.ini", "Config/GameUserSettings.ini", "Accounts/*/Hotkeys/*.SC2Hotkeys", "a/b/c/d/e/f/g/h/x.txt", "Save*_*.json", "my file.v2.cfg"]) expect(isSavePattern(item), item).toBe(true);
+    for (const item of ["", "*", "*.*", "**.ini", "a/**/b.ini", "a**.ini", "*a*b*c.ini", ".env.ini", "a/.git/x.ini", "../x.ini", "a//x.ini", "a/x.ini/", "desktop.ini", "Desktop.INI", "a/b*c/x.ini", "x.ini ", "con.ini", "a\\x.ini","x.lnk", "id_rsa.txt.pem", "a/b/c/d/e/f/g/h/i/x.txt", "x.inï"]) expect(isSavePattern(item), item).toBe(false);
+    expect(savePatternType("Accounts/*/Hotkeys/*.SC2Hotkeys")).toBe("sc2hotkeys");
+    const save = ["Accounts/*/Hotkeys/*.SC2Hotkeys", "*.SC2Hotkeys", "Config/Game*.ini"];
+    const match = (path: string) => saveMatch(save, path.split("/"));
+    expect(match("Accounts/2-S2-1-4417781/Hotkeys/Nik.SC2Hotkeys")).toBe("Accounts/*/Hotkeys/*.SC2Hotkeys");
+    expect(match("accounts/x/HOTKEYS/nik.sc2hotkeys")).toBe("Accounts/*/Hotkeys/*.SC2Hotkeys");
+    expect(match("Nik.SC2Hotkeys")).toBe("*.SC2Hotkeys");
+    expect(match("config/GameUserSettings.ini")).toBe("Config/Game*.ini");
+    for (const path of ["Accounts/Hotkeys/Nik.SC2Hotkeys", "Accounts/x/y/Hotkeys/Nik.SC2Hotkeys", "Accounts/.x/Hotkeys/Nik.SC2Hotkeys", "Accounts/x/Hotkeys/.SC2Hotkeys", "Nik.SC2Hotkeys.exe", "Config/User.ini", "Config/desktop.ini", "Config/Game.ini.lnk", "Config/Game.ini:stream"]) expect(match(path), path).toBeNull();
+    expect(saveMatch(["*.ini"], ["desktop.ini"])).toBeNull();
+    expect(saveMatch(["*.txt"], ["credentials.txt"])).toBe("*.txt");
+    expect(saveMatch(["*.json"], ["logins.json"])).toBeNull();
+  });
+
   it("knows which paths a game's install folder may list, and what they match", () => {
     for (const path of [".build.info", "SC2Data/config/**", "SC2Data/data/*.idx", "SC2Data/data/data.###", "a/b/c/d/e/f/g/h/file.txt", "a/.hidden", "Data/*_old*", "x"]) expect(isInstallFilePath(path), path).toBe(true);
     for (const path of ["*/**", "a/*/**", "a/data.#/**", "*", "*.*", "a/#", "a/*.lnk", "a/*.ovpn", "a/*.KDBX", ".envrc", ".env_local", ".vault-token", ".terraformrc", "", "**", "*/**/x", "a/**/b", ".git/config", "a/../b", "./a", "a//b", "a/b/", ".env", ".ENV.local", ".npmrc", ".git-credentials", ".cookies", "x.pem", "a/game.lnk", "Cookies", "a/***", "a/*b*c*d", "a/b/c/d/e/f/g/h/i/file.txt", "con/x.txt", "a\\b", "x".repeat(201)]) expect(isInstallFilePath(path), path).toBe(false);
@@ -491,6 +530,8 @@ const layout = (panelLayout: unknown) => ({ ...palworld, panelLayout });
 // must agree, so editors flag exactly what Tavora refuses to load.
 const cases: [string, unknown, boolean][] = [
   ["minimal", valid, true],
+  ["a folder to save in", { ...valid, minTavora: "1.0.13", permissions: { network: [], folders: [{ path: "Documents/StarCraft II", read: ["sc2hotkeys"], save: ["Accounts/*/Hotkeys/*.SC2Hotkeys", "*.SC2Hotkeys"] }] } }, true],
+  ["a save pattern with **", { ...valid, minTavora: "1.0.13", permissions: { network: [], folders: [{ path: "Documents/Game", read: ["ini"], save: ["a**.ini"] }] } }, false],
   ["a panel layout", palworld, true],
   ["a panel layout as a column, sizes left out", layout({ column: [{ panel: "map" }, { panel: "bosses" }] }), true],
   ["a panel layout three deep", layout({ row: [{ panel: "map" }, { column: [{ panel: "bosses" }, { row: [{ panel: "paldeck" }, { panel: "breeding" }] }] }] }), true],

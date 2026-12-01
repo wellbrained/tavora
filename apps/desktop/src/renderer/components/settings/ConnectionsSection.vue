@@ -5,7 +5,7 @@
 // only once an installed module asks for them (hiddenSettingIds), and so does Organize files. A search result opens its row. Running while its
 // game runs (main/with-game.ts) is a switch per module instead: off is kept as an answer, so the module doesn't ask
 // again, and on starts it at once if its game runs.
-import { Cpu, Folder, FolderPen, Gamepad2, Globe, Headphones, Music, Sparkles, Trophy } from "@lucide/vue";
+import { Cpu, FileClock, Folder, FolderPen, Gamepad2, Globe, Headphones, Music, Sparkles, Trophy } from "@lucide/vue";
 import { computed, reactive, watch } from "vue";
 import { AnimatedList } from "@tavora/official-ui/components/ui/animated-list";
 import { Button } from "@tavora/official-ui/components/ui/button";
@@ -17,6 +17,7 @@ import ModuleIcon from "../ModuleIcon.vue";
 import AiUsageAccounts from "./AiUsageAccounts.vue";
 import GrantedModules from "./GrantedModules.vue";
 import OrganizeModules from "./OrganizeModules.vue";
+import SavedFilesModules from "./SavedFilesModules.vue";
 import { folderLabel } from "../../folder-label";
 import { revokeModule, type ModuleView } from "./grants";
 import SettingExpand from "./SettingExpand.vue";
@@ -44,6 +45,8 @@ const websites = computed(() => modules.value.filter((module) => module.permissi
 const folderModules = computed(() => modules.value.filter((module) => module.permissions.granted.folders.length > 0).length);
 
 const organizing = computed(() => modules.value.filter((module) => (module.permissions.granted.organize?.length ?? 0) > 0).length);
+/** Saves that can still be undone, of every module. */
+const undoable = computed(() => (state.value?.folderSaves ?? []).reduce((sum, group) => sum + group.saves.filter((save) => save.state === "saved").length, 0));
 
 const DISCORD_STATUS = {
   off: "discord.status.off",
@@ -139,6 +142,20 @@ function leaveBoards(module: ModuleView) {
     >
       <template #lead><span class="module-tile size-9" aria-hidden="true"><FolderPen class="size-4" /></span></template>
       <OrganizeModules />
+    </SettingExpand>
+
+    <SettingExpand
+      v-if="!hiddenSettingIds.has('saved-files')"
+      v-model:open="open['saved-files']"
+      :label="t('settings.saved-files.label')"
+      :description="undoable ? t('connections.saves', { count: undoable }) : t('folderSave.none')"
+      :details="t('settings.saved-files.description')"
+      setting="saved-files"
+      :highlighted="highlight === 'saved-files'"
+      testid="connection-saved-files"
+    >
+      <template #lead><span class="module-tile size-9" aria-hidden="true"><FileClock class="size-4" /></span></template>
+      <SavedFilesModules />
     </SettingExpand>
 
     <SettingExpand

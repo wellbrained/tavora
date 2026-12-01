@@ -67,6 +67,8 @@ const ACCEPTED: [{ type: string; [field: string]: unknown }][] = [
   [{ type: "connector-answer", id: 2, allow: true }],
   [{ type: "leaderboard-answer", id: 3, allow: false }],
   [{ type: "organize-answer", id: 4, yes: true }],
+  [{ type: "folder-save-answer", id: 5, yes: false }],
+  [{ type: "undo-folder-save", owner: "local", moduleId: "local.me.mine", id: "0123456789abcdef" }],
   [{ type: "hotkey-answer", id: 3, choice: "set", accelerator: "Ctrl+Alt+K" }],
   [{ type: "hotkey-answer", id: 3, choice: "cancel" }],
   [{ type: "remove-hotkey", owner: "official", moduleId: "tavora.clock-counter", workspaceId: "poe2", action: "start-pause", target: "item-1" }],

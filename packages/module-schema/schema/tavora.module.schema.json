@@ -686,6 +686,14 @@
                       { "type": "string", "pattern": "^(?=[^*]*\\*)(?!.*\\*\\*)(?!(?:[^*]*\\*){3})(?! )(?![Ss][Ss][Hh]_[Hh][Oo][Ss][Tt]_(?:.+_)?[Kk][Ee][Yy]$)[A-Za-z0-9 _*-]{0,63}[A-Za-z0-9_*-]$" }
                     ]
                   }
+                },
+                "save": {
+                  "type": "array",
+                  "minItems": 1,
+                  "maxItems": 16,
+                  "uniqueItems": true,
+                  "description": "Where the module may ask Tavora to save whole files (folders.save): paths inside the folder joined by /, such as Accounts/*/Hotkeys/*.SC2Hotkeys or Config/*.ini. A folder is a name or * for any one folder that is there already; the file's name has up to 2 * and ends in one exact extension, of a type Tavora saves (sc2hotkeys, ini, cfg, json, xml, txt) that read lists too. Never programs, libraries, scripts or shortcuts, names starting with a dot, desktop.ini, autorun.inf or thumbs.db. Tavora shows the user every file and saves only after their yes, each time, and keeps the files it replaces so they can undo. At most 8 folders deep, each once (case doesn't count). Not in a game's install folder. Needs a minTavora newer than 1.0.12.",
+                  "items": { "type": "string", "maxLength": 400, "pattern": "^(?:(?:\\*|(?![ .])[^<>:\"/\\|?*\\u0000-\\u001f\\u007f]{0,63}[^<>:\"/\\|?*\\u0000-\\u001f\\u007f. ])/){0,8}(?![ .])(?![^/]*\\*\\*)(?!(?:[^/]*\\*){3})[A-Za-z0-9 _.*-]{1,64}\\.[A-Za-z0-9]{1,16}$" }
                 }
               }
             },
