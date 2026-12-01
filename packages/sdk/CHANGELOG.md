@@ -1,3 +1,12 @@
+## 0.4.21
+
+A module can have Tavora save whole files into its folders: `save` in a folder entry of `permissions.folders` (module-schema 0.2.11) and `folders.save`. It comes with the next Tavora (`FOLDER_SAVE_TAVORA` in `protocol.ts`, 1.0.13; the number is given when it merges), so `MIN_TAVORA` stays (Tavora 0.21.43). Every save asks the user: there is no standing right to write.
+
+- `folders.save(folder, files, { title? })` saves files where the folder's `save` patterns allow. Each file is `{ path, text | bytes, ifModified, label? }` (`FolderSaveInput`): `ifModified` is the `modifiedAt` `folders.list` gave for the file it replaces, or `null` for a new one. Tavora shows the user every file, new or replaced, with what changes in it (worked out by Tavora, values of secret-looking settings hidden), and saves only after their yes, keeping the files it replaces so the user can undo the save in Tavora. It resolves with each file saved (`FolderSaved`: its path and whether it replaced one), or `null` when the user said no. Call it from a click or key press.
+- Nothing is saved unless every file can be: a file that changed since it was read, or a new one that is there by now, fails the whole save with CONFLICT, and `TavoraError.paths` lists them (`ErrorPayload.paths`). A folder a pattern's `*` stands for must be there already. At most `MAX_SAVE_FILES` (100) files, `MAX_SAVE_FILE_BYTES` (50 MB) each, `MAX_SAVE_BYTES` (200 MB) in all; `label` up to `MAX_SAVE_LABEL` (60) characters, `title` up to `MAX_SAVE_TITLE` (80).
+- On the wire it is two steps, which the SDK does for you: `folders.saveStart` lists the files and takes the click, then the page sends their bytes to `FOLDER_SAVE_PATH`. On an older Tavora `folders.save` fails with UNKNOWN_METHOD without asking; check `sdk.supports("folders.save")`.
+- `@tavora/sdk/testing`: `folders.save` is scripted with `host.answer`; unscripted it answers `null`, as if the user said no.
+
 ## 0.4.20
 
 A module can read a game's install folder (`Game/<game>` in `permissions.folders`, module-schema 0.2.10), and big files in it in parts. Both come with the next Tavora (`FOLDER_GAME_TAVORA` in `protocol.ts`, 1.0.12; the number is given when it merges), so `MIN_TAVORA` stays (Tavora 0.21.43). Tavora only ever reads files on the drive, never a running game.

@@ -2,6 +2,15 @@
 
 What changed in `@tavora/module-schema`, newest first.
 
+## 0.2.11
+
+- `save` in a `permissions.folders` entry: where the module may ask Tavora to save whole files (`folders.save`), such as `{ "path": "Documents/StarCraft II", "read": ["sc2hotkeys"], "save": ["Accounts/*/Hotkeys/*.SC2Hotkeys", "*.SC2Hotkeys"] }`. 1 to `MAX_SAVE_PATTERNS` (16) paths inside the folder (`isSavePattern`), at most `MAX_SAVE_FOLDER_LEVELS` (8) folders deep: a folder is a name or `*` (any one folder that is there already), and the file's name has up to 2 `*` and ends in one exact extension. Each once, case aside. Never in a game's install folder (`Game/<game>`).
+- A pattern's type must be one of `SAVE_TYPES` (`sc2hotkeys`, `ini`, `cfg`, `json`, `xml`, `txt`: the copy built into Tavora; the signed rules from the catalog may add more later) and in the entry's `read` too. `REFUSED_SAVE_TYPES` (programs, libraries, scripts, installers, shortcuts, `reg`, `inf`, key files...) and `REFUSED_SAVE_NAMES` (`desktop.ini`, `autorun.inf`, `thumbs.db`) are refused whatever any list says, and so are names starting with a dot and those that often hold secrets.
+- `saveMatch(save, parts)` tells which pattern a path inside the folder matches, or null; `savePatternType(pattern)` its type.
+- `folderKey` adds what an entry may save as a fifth part, so a grant to read never covers saving and an update that adds or changes `save` asks again; `parseFolderKey` reads it back. Keys without `save` stay as they were.
+- It needs a `minTavora` newer than `LAST_TAVORA_WITHOUT_FOLDER_SAVE` (1.0.12; it is set to the version of Tavora that saves files when that merges), except Tavora's own modules. `validateManifest` checks all of this; the JSON Schema checks each pattern's shape.
+- `SECRET_KEY_WORDS`, `SECRET_KEY_ENDINGS` and `isSecretKeyName(name)`: the setting names whose values Tavora's save dialog hides until the user presses Show (never a plain `key`, which every key binding has).
+
 ## 0.2.10
 
 - `FOLDER_ROOTS` adds `Game` (`GAME_ROOT`), a game's install folder, which can be anywhere on a local drive: `{ "path": "Game/StarCraft II", "files": [".build.info", "SC2Data/config/**", "SC2Data/data/*.idx", "SC2Data/data/data.###"] }`. The path names exactly one folder, the game's name as Windows' list of installed programs has it. The entry is `{ path, files }` only, never `read` or `names`. The user confirms the folder (`isConfirmedFolder`; `isGameInstall` tells such an entry).

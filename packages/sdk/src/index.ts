@@ -30,6 +30,13 @@ import {
   MAX_READ_ONLY_FILE_BYTES,
   checkFileReference,
   FOLDER_READ_PATH,
+  FOLDER_SAVE_PATH,
+  MAX_SAVE_BYTES,
+  MAX_SAVE_FILE_BYTES,
+  MAX_SAVE_FILES,
+  type FolderSaved,
+  type FolderSaveFile,
+  type FolderSaveInput,
   type FolderChange,
   type FolderListing,
   type FolderState,
@@ -111,6 +118,9 @@ import {
 export type {
   FolderChange,
   FolderEntry,
+  FolderSaved,
+  FolderSaveFile,
+  FolderSaveInput,
   FolderListing,
   FolderRange,
   FolderState,
@@ -235,6 +245,8 @@ export class TavoraError extends Error {
   readonly capability: Capability | undefined;
   /** Set for CONFLICT: the document's current revision. */
   readonly revision: number | undefined;
+  /** Set for CONFLICT from folders.save: the files that changed since they were read, as paths inside the folder. */
+  readonly paths: string[] | undefined;
 
   constructor(payload: ErrorPayload) {
     super(payload.message);
@@ -242,6 +254,7 @@ export class TavoraError extends Error {
     this.code = payload.code;
     this.capability = payload.capability;
     this.revision = payload.revision;
+    this.paths = Array.isArray(payload.paths) ? payload.paths.filter((item) => typeof item === "string") : undefined;
   }
 }
 
@@ -581,6 +594,19 @@ export interface TavoraSDK {
      * nothing either way, so the module learns nothing back, and never where the folder is. Needs Tavora 0.23.116 or newer: check `sdk.supports("folders.showInFolder")`.
      */
     showInFolder(folder: string, path: string): Promise<void>;
+    /**
+     * Saves whole files into the folder, where its `save` patterns allow (`"save": ["Config/*.ini"]`).
+     * Tavora shows the user every file, new or replaced, with what changes in it, and saves only after their yes; it
+     * keeps the files it replaces, so the user can undo the save in Tavora. Resolves with each file saved, or null when
+     * the user said no. Nothing is saved unless every file can be: a file that changed since the module read it (its
+     * `ifModified` isn't the `modifiedAt` folders.list gives now), or a new one (`ifModified: null`) that is there by
+     * now, fails the whole save with CONFLICT (`details.paths`); list again and ask again. A folder in a pattern's `*`
+     * must be there already; other folders Tavora makes. At most MAX_SAVE_FILES files, each up to 50 MB, 200 MB in all.
+     * `text` is saved as UTF-8, exactly as given. `label` (up to 60 characters) and `options.title` (up to 80) are
+     * shown next to the files, as the module's words. Call it from a click or key press. Needs Tavora 1.0.13 or newer:
+     * check `sdk.supports("folders.save")`. Tavora saves files on the drive only, never into a running game.
+     */
+    save(folder: string, files: FolderSaveInput[], options?: { title?: string }): Promise<FolderSaved[] | null>;
   };
   /**
    * Files Tavora organizes for the module: it renames them and moves them into folders, and never changes what is in
@@ -1083,6 +1109,36 @@ async function createClient(port: MessagePort, requestTimeoutMs: number): Promis
     });
   }
 
+  /** folders.save: the list through the bridge (which takes the click), then the bytes to FOLDER_SAVE_PATH, which answers once the user did. */
+  async function saveFolderFiles(folder: string, files: FolderSaveInput[], title: string | undefined): Promise<FolderSaved[] | null> {
+    if (!supportsCall(host.host.version, "folders.saveStart")) throw new TavoraError({ code: "UNKNOWN_METHOD", message: "Update Tavora to save files." });
+    if (!Array.isArray(files) || files.length === 0 || files.length > MAX_SAVE_FILES) throw new TavoraError({ code: "INVALID_PARAMS", message: `save 1 to ${MAX_SAVE_FILES} files` });
+    const encoder = new TextEncoder();
+    const parts: Uint8Array[] = [];
+    const list: FolderSaveFile[] = [];
+    let total = 0;
+    for (const file of files) {
+      const text = typeof file?.text === "string";
+      if (!file || typeof file.path !== "string" || (!text && !(file.bytes instanceof Uint8Array))) throw new TavoraError({ code: "INVALID_PARAMS", message: "each file needs a path and text or bytes" });
+      const bytes = text ? encoder.encode(file.text) : file.bytes!;
+      if (bytes.byteLength > MAX_SAVE_FILE_BYTES) throw new TavoraError({ code: "QUOTA_EXCEEDED", message: "a file may be at most 50 MB" });
+      total += bytes.byteLength;
+      if (total > MAX_SAVE_BYTES) throw new TavoraError({ code: "QUOTA_EXCEEDED", message: "the files may be at most 200 MB together" });
+      parts.push(bytes);
+      list.push({ path: file.path, size: bytes.byteLength, text, ifModified: file.ifModified ?? null, ...(file.label !== undefined ? { label: file.label } : {}) });
+    }
+    const { upload } = await call("folders.saveStart", { folder, files: list, ...(title !== undefined ? { title } : {}) }, MENU_TIMEOUT_MS);
+    let response: Response;
+    try {
+      response = await fetch(new URL(FOLDER_SAVE_PATH + encodeURIComponent(upload), window.location.href), { method: "POST", headers: { "Content-Type": "application/octet-stream" }, body: new Blob(parts as BlobPart[]) });
+    } catch {
+      throw new TavoraError({ code: "INTERNAL", message: "could not save the files" });
+    }
+    const answer = (await response.json().catch(() => null)) as { saved?: FolderSaved[] | null; error?: ErrorPayload } | null;
+    if (response.ok && answer && (answer.saved === null || Array.isArray(answer.saved))) return answer.saved ?? null;
+    throw new TavoraError(answer?.error ?? { code: "INTERNAL", message: `could not save the files (${response.status})` });
+  }
+
   /** folders.read and folders.readRange: a POST to the page's own FOLDER_READ_PATH, the bytes back. */
   async function readFolderFile(body: { folder: string; path: string } | ({ folder: string; path: string } & FolderRange)): Promise<Uint8Array> {
     let response: Response;
@@ -1334,6 +1390,7 @@ async function createClient(port: MessagePort, requestTimeoutMs: number): Promis
       },
       choose: (folder) => call("folders.choose", { folder }, MENU_TIMEOUT_MS),
       showInFolder: async (folder, path) => void (await call("folders.showInFolder", { folder, path })),
+      save: (folder, files, options) => saveFolderFiles(folder, files, options?.title),
     },
     organize: {
       state: (folder) => call("organize.state", { folder }),

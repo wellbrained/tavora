@@ -987,6 +987,35 @@ export const MAX_FOLDER_RANGE_BYTES = 16 * 1024 * 1024;
  */
 export const FOLDER_READ_BUDGET_BYTES = 1024 * 1024 * 1024;
 export const FOLDER_READ_WINDOW_MS = 60_000;
+/** Most files one folders.save may save at once. */
+export const MAX_SAVE_FILES = 100;
+/** The biggest file folders.save saves, and the most bytes of all files of one save together. */
+export const MAX_SAVE_FILE_BYTES = 50 * 1024 * 1024;
+export const MAX_SAVE_BYTES = 200 * 1024 * 1024;
+/** Most characters of the title of a save, and of the label of each file, as Tavora shows them. */
+export const MAX_SAVE_TITLE = 80;
+export const MAX_SAVE_LABEL = 60;
+/**
+ * One file folders.save is asked to save, as the protocol carries it (the SDK fills it in): its `path` inside the
+ * folder, joined by `/`, that one of the folder's `save` patterns matches; its size in bytes; whether it is `text`
+ * (UTF-8); `ifModified`, the `modifiedAt` folders.list gave for the file it replaces, or null for a new file; and an
+ * optional `label` Tavora shows next to it (`EU · Nik`).
+ */
+export interface FolderSaveFile { path: string; size: number; text: boolean; ifModified: number | null; label?: string }
+/**
+ * One file for folders.save: its `path` inside the folder, joined by `/`; its content as `text` (saved as UTF-8,
+ * exactly as given) or `bytes`; `ifModified`, the `modifiedAt` folders.list gave for the file it replaces, or null for
+ * a file that isn't there yet; and an optional `label` Tavora shows next to it, such as the account it is for.
+ */
+export type FolderSaveInput = { path: string; ifModified: number | null; label?: string } & ({ text: string; bytes?: never } | { bytes: Uint8Array; text?: never });
+/** A file folders.save saved: its path inside the folder, and whether it replaced one (false: it is new). */
+export interface FolderSaved { path: string; replaced: boolean }
+/**
+ * Where the SDK sends the files of a folders.save, after the call answered `{ upload }`: a POST to this path and the
+ * upload's id, with the files' bytes one after another in the order of the call as the body. The answer is
+ * `{ saved: FolderSaved[] }`, `{ saved: null }` when the user said no, or `{ error }`.
+ */
+export const FOLDER_SAVE_PATH = '/_folders/save/';
 /** What folders.readRange reads: `length` bytes from `offset`, fewer at the end of the file. */
 export interface FolderRange {
   /** Where to start, in bytes from the file's start: a whole number, at most the file's size. */
@@ -1018,6 +1047,13 @@ export interface Methods {
    * anything was shown, and tells the module nothing back. Tavora 0.23.116 and newer.
    */
   "folders.showInFolder": { params: { folder: string; path: string }; result: null };
+  /**
+   * Starts a save of whole files into a folder (its `save` patterns): Tavora checks the list and answers an `upload` id,
+   * where the files' bytes go next (FOLDER_SAVE_PATH). Tavora then shows the user every file, new or replaced, with what
+   * changes, and saves only after their yes, keeping the files it replaces so they can undo. Only right after a click.
+   * Use the SDK's folders.save, which does both steps. Tavora FOLDER_SAVE_TAVORA and newer.
+   */
+  "folders.saveStart": { params: { folder: string; title?: string; files: FolderSaveFile[] }; result: { upload: string } };
   /**
    * Whether Tavora organizes files of a folder for the module (permissions.organize), and automatically, also after
    * the user took the grant back. Tavora 1.0.10 and newer.
@@ -1404,6 +1440,8 @@ export interface ErrorPayload {
   capability?: Capability;
   /** Present for CONFLICT. */
   revision?: number;
+  /** For CONFLICT from folders.save: the files that changed since they were read (paths inside the folder). */
+  paths?: string[];
   /** Present for INCOMPATIBLE and BAD_REQUEST version errors. */
   supported?: number[];
 }
@@ -2438,6 +2476,7 @@ export interface HttpCalls {
   "files.read": { params: { id: string }; result: Uint8Array };
   "folders.read": { params: { folder: string; path: string }; result: Uint8Array };
   "folders.readRange": { params: { folder: string; path: string } & FolderRange; result: Uint8Array };
+  "folders.save": { params: { folder: string; files: FolderSaveInput[]; title?: string }; result: FolderSaved[] | null };
   "files.exportJson": { params: { value: JsonValue; name?: string }; result: { fileName: string } };
   "files.saveJson": { params: { value: JsonValue; name?: string }; result: { fileName: string } | null };
   "files.openJson": { params: undefined; result: { fileName: string; value: JsonValue } | null };
@@ -2558,6 +2597,12 @@ export const FOLDER_STEAM_CLOUD_TAVORA = FOLDER_FILES_TAVORA;
  * and `sdk.supports("folders.readRange")`. Set it to the version the pull request merges as, right before merging.
  */
 export const FOLDER_GAME_TAVORA = "1.0.12";
+/**
+ * The first Tavora that saves whole files into a folder after the user's yes (folders.save, `save` in a manifest's
+ * `permissions.folders`): the one place that number is written. Set it to the version the pull request merges as,
+ * right before merging. Too low, and a module asks an older Tavora, which answers UNKNOWN_METHOD.
+ */
+export const FOLDER_SAVE_TAVORA = "1.0.13";
 /**
  * The first Tavora whose file picker can start in a folder of the manifest's `permissions.folders` (`near.folder` in
  * files.pickReadOnly): the one place that number is written. Set it to the version the pull request merges as, right
@@ -2691,6 +2736,8 @@ export const METHOD_INFO: Readonly<Record<CallName, MethodInfo>> = {
   "folders.showInFolder": later("0.23.116", "folders", true),
   "folders.read": later("0.23.113", "folders"),
   "folders.readRange": later(FOLDER_GAME_TAVORA, "folders"),
+  "folders.saveStart": later(FOLDER_SAVE_TAVORA, "folders", true),
+  "folders.save": later(FOLDER_SAVE_TAVORA, "folders", true),
   "organize.state": later("1.0.10"),
   "organize.run": later("1.0.10", "organize", true),
   "organize.runNew": later("1.0.10", "organize"),
