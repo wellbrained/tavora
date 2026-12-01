@@ -32,7 +32,7 @@ export const PATCH_NOTES: readonly PatchNote[] = [
     date: "2026-12-01",
     title: "Safer file access in the Browser panel",
     notes: [
-      "Websites can't open or save files on your PC directly any more. Uploading files still works.",
+      "Websites can't open a save dialog that could empty the file you pick. Uploading files still works.",
     ],
     prs: [
       { number: 1090, title: "Turn off Chromium's file system pickers for every page" },
