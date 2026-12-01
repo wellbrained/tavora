@@ -169,7 +169,7 @@ A game's settings files often hold passwords, tokens or sign-ins next to everyth
 
 ## Knowing when a game runs
 
-A module can ask whether one of the games its manifest names in `games` runs now (`game.running`, Tavora 1.0.14 and newer), and hears when one starts or stops (`game.changed`). Tavora answers from the same watch it uses for panels that run with their game.
+A module can ask whether one of the games its manifest names in `games` runs now (`game.running`, Tavora 1.0.15 and newer), and hears when one starts or stops (`game.changed`). Tavora answers from the same watch it uses for panels that run with their game.
 
 - **Yes or no, and only its own games.** The answer is `true` or `false`. Never the game's process, window, memory or files, never another program, and never a game the manifest doesn't name: such an id is refused, and a module made for any game (an empty `games`) gets none.
 - **No permission of its own.** It is about the module's own game, so the Allow dialog only says it ("Know when StarCraft II is running", "Only whether it runs"). A module with websites could still tell its server when the user plays; the dialog says so plainly, and Settings shows the websites it may reach.

@@ -1,6 +1,6 @@
 ## 0.4.22
 
-A module can ask whether one of its games runs. It comes with the next Tavora (`GAME_RUNNING_TAVORA` in `protocol.ts`, 1.0.14; the number is given when it merges), so `MIN_TAVORA` stays (Tavora 0.21.43).
+A module can ask whether one of its games runs. It comes with the next Tavora (`GAME_RUNNING_TAVORA` in `protocol.ts`, 1.0.15; the number is given when it merges), so `MIN_TAVORA` stays (Tavora 0.21.43).
 
 - `game.running(game)`: `true` while `game`, an id of the manifest's `games`, runs, as Tavora sees it (the same as for panels that run with their game). Any other id, and every id for a module made for any game, is PERMISSION_DENIED. Yes or no only: nothing about the game's process, window or memory. Needs no permission. On an older Tavora it fails with UNKNOWN_METHOD; check `sdk.supports("game.running")`.
 - `game.onChange(fn)` hears the `game.changed` event (`GameChange`: `{ game, running }`) when one of the manifest's games starts or stops, in every panel of the module.

@@ -644,7 +644,7 @@ export interface TavoraSDK {
    * Whether the games the manifest names in `games` run now, as Tavora sees them (the same as for panels that run with
    * their game), and when they start or stop. Yes or no only: never anything about the game's process, window or memory,
    * and never a game the manifest doesn't name (a module made for any game gets none). Needs no permission. Needs Tavora
-   * 1.0.14 or newer: check `sdk.supports("game.running")`.
+   * 1.0.15 or newer: check `sdk.supports("game.running")`.
    */
   game: {
     /** Whether `game` (an id of the manifest's `games`) runs now. PERMISSION_DENIED for another game. */

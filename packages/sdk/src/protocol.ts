@@ -2617,7 +2617,7 @@ export const FOLDER_SAVE_TAVORA = "1.0.13";
  * one place that number is written. Set it to the version the pull request merges as, right before merging. Too low, and
  * a module asks an older Tavora, which answers UNKNOWN_METHOD.
  */
-export const GAME_RUNNING_TAVORA = "1.0.14";
+export const GAME_RUNNING_TAVORA = "1.0.15";
 /** A game the manifest names started (`running: true`) or stopped, by its id in Tavora as in the manifest's `games`. */
 export interface GameChange { game: string; running: boolean }
 /**
