@@ -75,7 +75,7 @@ export async function isBrowserProfile(folder: string): Promise<boolean> {
  * Whether `folders` below the granted folder `base` lead into a browser profile: a name like one, or PROFILE_MARKER in
  * `base` (it may have come after the folder was found) or a folder on the way.
  */
-async function inBrowserProfile(base: string, folders: readonly string[]): Promise<boolean> {
+export async function inBrowserProfile(base: string, folders: readonly string[]): Promise<boolean> {
   if (folders.some(isProfileName)) return true;
   for (let depth = 0; depth <= folders.length; depth++) if (await holdsProfileMarker(path.join(base, ...folders.slice(0, depth)))) return true;
   return false;
@@ -499,7 +499,7 @@ export function insidePath(relative: unknown): string[] | null {
  * Windows short name (PASSWO~1.TXT for passwords.txtbackup), a link or a junction is never a way to another file.
  * Null when it isn't there or isn't that.
  */
-async function exactly(base: string, parts: string[]): Promise<string | null> {
+export async function exactly(base: string, parts: string[]): Promise<string | null> {
   const full = path.join(base, ...parts);
   const real = await realpath(full).catch(() => null);
   return real && same(real) === same(full) && isInside(real, base) ? real : null;
