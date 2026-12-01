@@ -1,4 +1,4 @@
-import { existsSync, watch as watchFs } from "node:fs";
+import { existsSync, statSync, watch as watchFs } from "node:fs";
 import { readdir, realpath } from "node:fs/promises";
 import path from "node:path";
 import type { HostViewState } from "../shared/host-api";
@@ -11,6 +11,9 @@ import { buildFolderName, developmentProjects, isExampleModule, MANIFEST, mayHol
 
 /** How long a development folder's build must be quiet before its panels reload. */
 export const DEVELOPMENT_RELOAD_MS = 300;
+
+/** A file changed this recently counts as changed even when a reload came after it: clocks and drives round their times. */
+const JUST_CHANGED_MS = 10_000;
 
 /** Folders watched in one development folder for a new project, at most. */
 const MAX_DEVELOPMENT_SUBFOLDERS = 100;
@@ -32,6 +35,22 @@ export const watchFolder: WatchFolder = (dir, recursive, listener) => {
   watcher.on("error", () => watcher.close());
   return watcher;
 };
+
+/**
+ * Whether what the watcher named was only read, not changed since `since`. Windows also tells when a file's last access
+ * time moves, about once an hour per file: without this, a panel reading its own build (a map's next tiles) would reload
+ * itself. A read moves no other time, while writing, copying and renaming move the change or creation time, even where
+ * a copy keeps the old modified time. What is gone or can't be looked at counts as changed.
+ */
+function onlyRead(file: string, since: number): boolean {
+  try {
+    const { mtimeMs, ctimeMs, birthtimeMs } = statSync(file);
+    const newest = Math.max(mtimeMs, ctimeMs, birthtimeMs);
+    return newest <= since && Date.now() - newest > JUST_CHANGED_MS;
+  } catch {
+    return false;
+  }
+}
 
 export interface DevelopmentFoldersOptions {
   library: Library;
@@ -62,6 +81,8 @@ interface Watched {
   watchers: FolderWatch[];
   timer: ReturnType<typeof setTimeout> | undefined;
   rediscover: boolean;
+  /** When the watching started or its last reload did: what changed before then is no news. */
+  since: number;
 }
 
 /**
@@ -117,6 +138,7 @@ export class DevelopmentFolders {
    * not load looks for modules again, so a project added before its first build or a broken manifest that was fixed
    * loads by itself. A development folder that holds projects is watched too, with each folder directly in it, so a new
    * project made there later is found. Changes come in bursts while a build writes, so it waits for a quiet moment.
+   * A file that was only read is no change.
    */
   async watch(): Promise<void> {
     // Read everything first, so two calls at once cannot leave watchers of the older one behind.
@@ -160,7 +182,7 @@ export class DevelopmentFolders {
     const watcher = this.options.watch ?? watchFolder;
     const quietMs = this.options.quietMs ?? DEVELOPMENT_RELOAD_MS;
     const watched = (key: string) => {
-      const state: Watched = { watchers: [], timer: undefined, rediscover: false };
+      const state: Watched = { watchers: [], timer: undefined, rediscover: false, since: Date.now() };
       const changed = (rediscover: boolean) => {
         state.rediscover ||= rediscover;
         clearTimeout(state.timer);
@@ -168,12 +190,19 @@ export class DevelopmentFolders {
           state.timer = undefined;
           const again = state.rediscover;
           state.rediscover = false;
+          state.since = Date.now();
           void this.changed(key, again).catch((error: unknown) => console.error("[tavora] reloading a development module failed", error));
         }, quietMs);
       };
       const watchOne = (dir: string, recursive: boolean, listener: (name: string | null) => void) => {
         try {
-          state.watchers.push(watcher(dir, recursive, listener));
+          state.watchers.push(
+            watcher(dir, recursive, (name) => {
+              // While a reload waits, the rest of the burst only keeps it waiting: no need to look at each file.
+              if (state.timer === undefined && name !== null && onlyRead(path.join(dir, name), state.since)) return;
+              listener(name);
+            }),
+          );
         } catch (error) {
           if ((error as NodeJS.ErrnoException).code !== "ENOENT") console.warn(`[tavora] cannot watch the development folder ${dir}`, error);
         }
