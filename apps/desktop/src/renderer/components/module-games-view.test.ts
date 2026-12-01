@@ -135,6 +135,16 @@ describe("a module's game tags", () => {
     expect(row().title).toBe(LONG);
   });
 
+  it("have a stronger, opaque fill on a tinted card, the number too", () => {
+    const fills = () => [...row().querySelectorAll('[data-slot="badge"]')].map((tag) => [...tag.classList].filter((name) => name.startsWith("bg-")));
+    mount(ModuleGames, { games: [poe2, elden, valheim] });
+    expect(fills()).toEqual([["bg-secondary"], ["bg-secondary"], ["bg-secondary"]]);
+    app!.unmount();
+    mount(ModuleGames, { games: [poe2, elden, valheim], onTint: true });
+    const strong = ["bg-[color-mix(in_srgb,var(--foreground)_10%,var(--secondary))]"];
+    expect(fills()).toEqual([strong, strong, strong]);
+  });
+
   it("open the kit's tooltip with every game when the keyboard reaches them", async () => {
     vi.useFakeTimers();
     disposeTooltips = installTitleTooltips(document);

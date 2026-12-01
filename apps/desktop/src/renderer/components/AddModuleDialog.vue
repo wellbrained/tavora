@@ -407,7 +407,7 @@ const accounts = computed(() => account.value?.enabled === true);
                         class="-my-1 ml-auto"
                       />
                     </div>
-                    <ModuleGames v-if="view !== 'game'" :games="module.games" class="pt-2 pb-2.5" />
+                    <ModuleGames v-if="view !== 'game'" :games="module.games" :on-tint="openCount(module.id) > 0" class="pt-2 pb-2.5" />
                     <p v-if="module.description" class="text-muted-foreground mt-0.5 line-clamp-2 text-sm" :title="module.description">{{ module.description }}</p>
                   </div>
                 </div>
