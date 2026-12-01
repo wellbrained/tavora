@@ -56,7 +56,7 @@ app.enableSandbox();
 
 // No page has Chromium's own file system pickers (showOpenFilePicker, showSaveFilePicker, showDirectoryPicker), in any
 // window, view or frame: a module's files go through Tavora's dialogs (security.md, "The system's file picker"), and a
-// page in the Browser panel gets only file inputs. Set for the whole app rather than per view, so every page's process
+// page in the Browser panel gets only files you pick in a file input or drop on it. Set for the whole app rather than per view, so every page's process
 // gets it, whichever view it was started for. The e2e tests fail when Chromium stops knowing the feature by this name.
 app.commandLine.appendSwitch("disable-blink-features", "FileSystemAccessLocal");
 

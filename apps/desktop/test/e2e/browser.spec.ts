@@ -267,8 +267,8 @@ test("a page in the Browser panel has none of Chromium's file system pickers, no
   const control = await app.evaluate(
     async ({ app, BrowserWindow }, { url, script }) => {
       app.commandLine.removeSwitch("disable-blink-features");
-      // With a feature list of its own a window never takes a spare process, which still has the app's switch.
-      const window = new BrowserWindow({ show: false, webPreferences: { partition: "picker-control", sandbox: true, disableBlinkFeatures: "FileSystemObserver" } });
+      // A session of its own never reuses a process that started with the switch.
+      const window = new BrowserWindow({ show: false, webPreferences: { partition: "picker-control", sandbox: true } });
       await window.loadURL(url);
       const found: unknown = await window.webContents.executeJavaScript(script);
       window.destroy();
