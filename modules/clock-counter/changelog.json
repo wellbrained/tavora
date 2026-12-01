@@ -638,12 +638,5 @@
     "notes": [
       "Uses the font you pick in Tavora's settings."
     ]
-  },
-  {
-    "version": "0.1.31",
-    "date": "2026-11-15",
-    "notes": [
-      "The Delete key now shows in your language."
-    ]
   }
 ]
