@@ -7,7 +7,7 @@
 .tavora-tooltip.tavora-hover-card[data-state=closed]{animation:tavora-tooltip-out 100ms var(--ease-out-strong) forwards}
 @media (prefers-reduced-motion:reduce){.tavora-tooltip.tavora-hover-card[data-state=open]{animation:tavora-tooltip-fade 100ms linear!important}.tavora-tooltip.tavora-hover-card[data-state=closed]{animation:tavora-tooltip-fade-out 100ms linear forwards!important}}
 .tavora-hover-card[data-bare]{padding:0;border:0;background:transparent;box-shadow:none}
-.tavora-hover-card[data-bare]>[data-slot=item-card]:not([data-layout=unit]){box-shadow:inset 0 1px 0 #ffffff0a,0 8px 24px #000a,0 2px 6px #0006}
+.tavora-hover-card[data-bare]>[data-slot=item-card]:not([data-layout=unit]){box-shadow:var(--tavora-tooltip-shadow)}
 
 /* Pinned: a small plain X in the top right corner; the title keeps clear of it. */
 .tavora-hover-card-pinned .tavora-tooltip-head,.tavora-hover-card-pinned .tavora-item-card-name{padding-right:24px}

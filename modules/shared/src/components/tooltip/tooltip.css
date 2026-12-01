@@ -3,16 +3,21 @@
    copy of the rules. The hex fallbacks are for a page that has no theme yet; a connected module always has one. The
    sizes are the panel card's own (title 15, text 13, small 12): the shared tooltip's larger ones are
    --tavora-tooltip-*-size on :root (typography.ts), so these have their own names. The card is a clear step brighter than
-   the panels, with a fine light edge, so it stands out without leaving the theme. Its corners are the app's
-   (Settings > Appearance > Corner radius, else the style's or the theme's); a one-line hint's are 1 px less. */
+   the panels, with a fine light edge, so it stands out without leaving the theme. Its softer, accent and status text is
+   mixed toward the text colour, so every theme keeps 4.5:1 on that surface (scripts/kit-css.test.ts). Its corners are
+   the app's (Settings > Appearance > Corner radius, else the style's or the theme's); a one-line hint's are 1 px less.
+   Tavora's shared tooltip window draws the same surface, line, text and corners (tooltip-document.ts). */
 .tavora-tooltip{
   --tavora-tooltip-text:var(--popover-foreground,var(--foreground,#f2ece0));
   --tavora-tooltip-surface:color-mix(in srgb,var(--foreground,#f2ece0) 11%,var(--popover,#201c19));
   --tavora-tooltip-line:color-mix(in srgb,var(--foreground,#f2ece0) 20%,transparent);
   --tavora-tooltip-muted:color-mix(in srgb,var(--foreground,#f2ece0) 78%,var(--popover,#201c19));
-  --tavora-tooltip-subtle:color-mix(in srgb,var(--foreground,#f2ece0) 60%,var(--popover,#201c19));
+  --tavora-tooltip-subtle:color-mix(in srgb,var(--foreground,#f2ece0) 70%,var(--popover,#201c19));
   --tavora-tooltip-faint:color-mix(in srgb,var(--foreground,#f2ece0) 45%,var(--popover,#201c19));
-  --tavora-tooltip-accent:var(--primary,#e0a243);
+  --tavora-tooltip-accent:color-mix(in srgb,var(--primary,#e0a243) 75%,var(--foreground,#f2ece0));
+  --tavora-tooltip-success:color-mix(in srgb,var(--success,#8cbf7f) 75%,var(--foreground,#f2ece0));
+  --tavora-tooltip-warning:color-mix(in srgb,var(--warning,#e3c75f) 75%,var(--foreground,#f2ece0));
+  --tavora-tooltip-destructive:color-mix(in srgb,var(--destructive,#e5675a) 75%,var(--foreground,#f2ece0));
   --tavora-tooltip-box:color-mix(in srgb,var(--foreground,#f2ece0) 7%,transparent);
   --tavora-tooltip-band:color-mix(in srgb,var(--foreground,#f2ece0) 5%,transparent);
   --tavora-tooltip-badge-line:color-mix(in srgb,var(--foreground,#f2ece0) 22%,var(--popover,#201c19));
@@ -37,14 +42,15 @@
 /* The kit's outline Badge (ui/badge/index.ts), in plain CSS so the card needs no Tailwind (React and plain modules show
    it too). Keep the two alike. */
 .tavora-tooltip-badge{display:inline-flex;align-items:center;flex:none;box-sizing:border-box;padding:2px 6px;border:1px solid var(--tavora-tooltip-badge-line);border-radius:4px;font-size:var(--tavora-panel-tooltip-small-size);font-weight:500;line-height:16px;white-space:nowrap;color:var(--tavora-tooltip-text)}
-.tavora-tooltip[data-tone=warning] .tavora-tooltip-title{color:var(--warning,#e3c75f)}.tavora-tooltip:is([data-tone=destructive],[data-tone=danger]) .tavora-tooltip-title{color:var(--destructive,#e5675a)}
+.tavora-tooltip[data-tone=warning] .tavora-tooltip-title{color:var(--tavora-tooltip-warning)}.tavora-tooltip:is([data-tone=destructive],[data-tone=danger]) .tavora-tooltip-title{color:var(--tavora-tooltip-destructive)}
 
-/* The arrow: a square turned on its corner, half hidden behind the card's edge that faces the anchor. */
+/* The arrow: a square turned on its corner, half hidden behind the card's edge that faces the anchor. It keeps off the
+   card's rounded corners, which grow with the corner radius (geometry.ts keeps it only 12 px from the card's end). */
 .tavora-tooltip-arrow{position:absolute;width:8px;height:8px;background:var(--tavora-tooltip-surface);border:1px solid var(--tavora-tooltip-line);transform:rotate(45deg)}
-.tavora-tooltip[data-side=bottom] .tavora-tooltip-arrow{top:-5px;left:calc(var(--tavora-tooltip-arrow) - 5px);border-right:0;border-bottom:0}
-.tavora-tooltip[data-side=top] .tavora-tooltip-arrow{bottom:-5px;left:calc(var(--tavora-tooltip-arrow) - 5px);border-left:0;border-top:0}
-.tavora-tooltip[data-side=right] .tavora-tooltip-arrow{left:-5px;top:calc(var(--tavora-tooltip-arrow) - 5px);border-top:0;border-right:0}
-.tavora-tooltip[data-side=left] .tavora-tooltip-arrow{right:-5px;top:calc(var(--tavora-tooltip-arrow) - 5px);border-bottom:0;border-left:0}
+.tavora-tooltip[data-side=bottom] .tavora-tooltip-arrow{top:-5px;left:clamp(calc(var(--tavora-tooltip-radius) + 1px),calc(var(--tavora-tooltip-arrow) - 5px),calc(100% - var(--tavora-tooltip-radius) - 11px));border-right:0;border-bottom:0}
+.tavora-tooltip[data-side=top] .tavora-tooltip-arrow{bottom:-5px;left:clamp(calc(var(--tavora-tooltip-radius) + 1px),calc(var(--tavora-tooltip-arrow) - 5px),calc(100% - var(--tavora-tooltip-radius) - 11px));border-left:0;border-top:0}
+.tavora-tooltip[data-side=right] .tavora-tooltip-arrow{left:-5px;top:clamp(calc(var(--tavora-tooltip-radius) + 1px),calc(var(--tavora-tooltip-arrow) - 5px),calc(100% - var(--tavora-tooltip-radius) - 11px));border-top:0;border-right:0}
+.tavora-tooltip[data-side=left] .tavora-tooltip-arrow{right:-5px;top:clamp(calc(var(--tavora-tooltip-radius) + 1px),calc(var(--tavora-tooltip-arrow) - 5px),calc(100% - var(--tavora-tooltip-radius) - 11px));border-bottom:0;border-left:0}
 
 /* Shortcut keys: the kit's key caps, small. */
 .tavora-tooltip-keys{display:inline-flex;gap:3px;flex:none}
@@ -57,7 +63,7 @@
 .tavora-tooltip hr+.tavora-tooltip-rows,.tavora-tooltip [data-slot=separator]:not([data-orientation=vertical])+.tavora-tooltip-rows{margin-top:0}
 .tavora-tooltip-rows dt{color:var(--tavora-tooltip-muted)}
 .tavora-tooltip-rows dd{margin:0;text-align:right;font-variant-numeric:tabular-nums}
-.tavora-tooltip-rows dd[data-trend=better]{color:var(--success,#8cbf7f)}.tavora-tooltip-rows dd[data-trend=worse]{color:var(--destructive,#e5675a)}
+.tavora-tooltip-rows dd[data-trend=better]{color:var(--tavora-tooltip-success)}.tavora-tooltip-rows dd[data-trend=worse]{color:var(--tavora-tooltip-destructive)}
 /* Several values per row sit a little closer, under right-aligned headings; a unit hangs just after the values, left
    aligned, so "12 %" and "3.5 min" keep their numbers in line: its negative margin takes back all but 4 px of the
    column gap (16 px, 12 px with columns). A "–" (nothing there, no change) is faint. Each row is a div, so the grid

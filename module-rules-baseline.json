@@ -504,22 +504,23 @@
         "--tavora-tooltip-shadow:inset 0 1px 0 color-mix(in srgb,var(--foreground,#f2ece0) 10%,transparent),0 12px 32px #000c,0 2px 8px #0008;": 2
       },
       "color-fallback": {
-        "--tavora-tooltip-accent:var(--primary,#e0a243);": 1,
+        "--tavora-tooltip-accent:color-mix(in srgb,var(--primary,#e0a243) 75%,var(--foreground,#f2ece0));": 2,
         "--tavora-tooltip-badge-line:color-mix(in srgb,var(--foreground,#f2ece0) 22%,var(--popover,#201c19));": 2,
         "--tavora-tooltip-band:color-mix(in srgb,var(--foreground,#f2ece0) 5%,transparent);": 1,
         "--tavora-tooltip-box:color-mix(in srgb,var(--foreground,#f2ece0) 7%,transparent);": 1,
+        "--tavora-tooltip-destructive:color-mix(in srgb,var(--destructive,#e5675a) 75%,var(--foreground,#f2ece0));": 2,
         "--tavora-tooltip-faint:color-mix(in srgb,var(--foreground,#f2ece0) 45%,var(--popover,#201c19));": 2,
         "--tavora-tooltip-line:color-mix(in srgb,var(--foreground,#f2ece0) 20%,transparent);": 1,
         "--tavora-tooltip-muted:color-mix(in srgb,var(--foreground,#f2ece0) 78%,var(--popover,#201c19));": 2,
         "--tavora-tooltip-shadow:inset 0 1px 0 color-mix(in srgb,var(--foreground,#f2ece0) 10%,transparent),0 12px 32px #000c,0 2px 8px #0008;": 1,
-        "--tavora-tooltip-subtle:color-mix(in srgb,var(--foreground,#f2ece0) 60%,var(--popover,#201c19));": 2,
+        "--tavora-tooltip-subtle:color-mix(in srgb,var(--foreground,#f2ece0) 70%,var(--popover,#201c19));": 2,
+        "--tavora-tooltip-success:color-mix(in srgb,var(--success,#8cbf7f) 75%,var(--foreground,#f2ece0));": 2,
         "--tavora-tooltip-surface:color-mix(in srgb,var(--foreground,#f2ece0) 11%,var(--popover,#201c19));": 2,
         "--tavora-tooltip-text:var(--popover-foreground,var(--foreground,#f2ece0));": 1,
+        "--tavora-tooltip-warning:color-mix(in srgb,var(--warning,#e3c75f) 75%,var(--foreground,#f2ece0));": 2,
         ".tavora-tooltip kbd{font:12px/1 var(--tavora-font-mono,ui-monospace,monospace);color:color-mix(in srgb,var(--tavora-tooltip-text) 80%,transparent);background:color-mix(in srgb,var(--foreground,#f2ece0) 4%,var(--popover,#201c19));border:1px solid var(--tavora-tooltip-badge-line);border-bottom-width:2": 2,
         ".tavora-tooltip-close:focus-visible{outline:2px solid var(--ring,#e0a243);outline-offset:1px}": 1,
-        ".tavora-tooltip-rows dd[data-trend=better]{color:var(--success,#8cbf7f)}.tavora-tooltip-rows dd[data-trend=worse]{color:var(--destructive,#e5675a)}": 2,
-        ".tavora-tooltip[data-bare] .tavora-tooltip-close{background:color-mix(in srgb,var(--popover,#201c19) 75%,transparent)}": 1,
-        ".tavora-tooltip[data-tone=warning] .tavora-tooltip-title{color:var(--warning,#e3c75f)}.tavora-tooltip:is([data-tone=destructive],[data-tone=danger]) .tavora-tooltip-title{color:var(--destructive,#e5675a)}": 2
+        ".tavora-tooltip[data-bare] .tavora-tooltip-close{background:color-mix(in srgb,var(--popover,#201c19) 75%,transparent)}": 1
       },
       "motion": {
         ".tavora-tooltip[data-closing=true]{animation:tavora-tooltip-out 100ms var(--ease-out-strong,cubic-bezier(.23,1,.32,1)) forwards}": 1,
@@ -594,15 +595,9 @@
       }
     },
     "modules/shared/src/components/ui/hover-card/hover-card.css": {
-      "color": {
-        ".tavora-hover-card[data-bare]>[data-slot=item-card]:not([data-layout=unit]){box-shadow:inset 0 1px 0 #ffffff0a,0 8px 24px #000a,0 2px 6px #0006}": 3
-      },
       "motion": {
         ".tavora-tooltip.tavora-hover-card[data-state=closed]{animation:tavora-tooltip-out 100ms var(--ease-out-strong) forwards}": 1,
         "@media (prefers-reduced-motion:reduce){.tavora-tooltip.tavora-hover-card[data-state=open]{animation:tavora-tooltip-fade 100ms linear!important}.tavora-tooltip.tavora-hover-card[data-state=closed]{animation:tavora-tooltip-fade-out 100ms linear forwards!important}}": 2
-      },
-      "shadow": {
-        ".tavora-hover-card[data-bare]>[data-slot=item-card]:not([data-layout=unit]){box-shadow:inset 0 1px 0 #ffffff0a,0 8px 24px #000a,0 2px 6px #0006}": 1
       },
       "z-index": {
         ".tavora-tooltip.tavora-hover-card{position:relative;z-index:50;pointer-events:auto;outline:none;transform-origin:var(--reka-popper-transform-origin,center)}": 1
@@ -748,8 +743,8 @@
     "modules/shared/src/components/ui/toast/toast.css": {
       "color": {
         ".tavora-toast-icon[data-icon=\"error\"] { background: var(--destructive); color: #fff; }": 1,
-        "0 14px 34px color-mix(in srgb, black 80%, transparent),": 1,
-        "0 2px 8px color-mix(in srgb, black 53%, transparent);": 1
+        "0 2px 6px color-mix(in srgb, black 50%, transparent);": 1,
+        "0 8px 16px color-mix(in srgb, black 70%, transparent),": 1
       },
       "font-family": {
         "font-family: var(--font-sans, \"Inter Variable\", system-ui, sans-serif);": 1

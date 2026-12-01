@@ -192,7 +192,7 @@ const PAIRS: Pair[] = [
   ["input", "background", "non-text"],
   ["ring", "background", "non-text"],
   ["ring", "card", "non-text"],
-  ["toast-foreground", "toast", "text"],
+  // toast and toast-foreground are not checked: the kit's toast no longer draws with them (toast.css).
 ];
 
 /** Every pair below the ratio it needs, as sentences a theme author can act on. */
