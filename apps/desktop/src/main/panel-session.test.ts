@@ -55,7 +55,8 @@ describe("PanelSession: linking files (files.pickReadOnly)", () => {
   it("opens next to a linked file when asked to, else where the user last linked one", async () => {
     const near = session({ near: "/saves", picked: [] });
     await near.context.readOnlyFiles!.pick(["sav"], false, { file: "a".repeat(32), up: 1 });
-    expect(near.notes).toEqual([`near ${"a".repeat(32)} 1`, "last", 'dialog {"extensions":["sav"],"multiple":false,"start":"/saves"}']);
+    // Next to a linked file, the usual place isn't looked up once that folder is found.
+    expect(near.notes).toEqual([`near ${"a".repeat(32)} 1`, 'dialog {"extensions":["sav"],"multiple":false,"start":"/saves"}']);
 
     const last = session({ last: "/last", picked: [] });
     await last.context.readOnlyFiles!.pick(["sav"], true);

@@ -1692,6 +1692,47 @@ describe("watching", () => {
     }
   });
 
+  it("ends when the chosen link leads to the watched folder under a new name, and another folder took the old one", { timeout: 15_000 }, async () => {
+    // The user chose Link, which led to A. A is renamed to B, Link now leads to B, and a new A appears: the folder read
+    // is still the watched one, but the watch reads its changes at A, now another folder.
+    const changes: FolderChange[] = [];
+    const first = path.join(root, "A");
+    const renamed = path.join(root, "B");
+    const linked = path.join(root, "Link");
+    await mkdir(first);
+    await symlink(first, linked, "junction");
+    const chosen = new ChosenFolders(places.userData, "local", "local.game");
+    await chosen.set("Documents/Game", linked);
+    let calls = 0;
+    const host = folderHost({
+      folders: () => [replays],
+      allowed: () => new Set([folderKey(replays)]),
+      chosen,
+      places: async () => {
+        if (++calls === 2) {
+          await rename(first, renamed);
+          await rm(linked, { recursive: true });
+          await symlink(renamed, linked, "junction");
+          await mkdir(first);
+        }
+        return places;
+      },
+      pick: async () => undefined,
+      refused: () => undefined,
+      scope: "local/local.game",
+    });
+    const watcher = await host.watch(replays.path, (change) => changes.push(change));
+    expect(watcher).not.toBeNull();
+    try {
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      await writeFile(path.join(first, "New.SC2Replay"), "new");
+      await vi.waitFor(() => expect(watcher!.watching).toBe(false), { timeout: 5000 });
+      expect(changes).toEqual([]);
+    } finally {
+      watcher!.close();
+    }
+  });
+
   it("tells about new files the module may see, and nothing else", { timeout: 10_000 }, async () => {
     const changes: FolderChange[] = [];
     const watcher = new FolderWatch("Documents/Game", game, replays, (change) => changes.push(change));

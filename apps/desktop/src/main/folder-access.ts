@@ -718,7 +718,7 @@ const folderId = (folder: string): Promise<FileId | null> => stat(folder, { bigi
  * watch's own path must lead there too, as it reads the changes there. Where ids tell nothing, the path does.
  */
 async function stillWatched(now: string, watched: string, id: FileId): Promise<boolean> {
-  if (!isFileId(id)) return now === watched;
+  if (!isFileId(id)) return same(now) === same(watched);
   const ids = await Promise.all([folderId(now), folderId(watched)]);
   return ids.every((other) => other !== null && sameFileId(other, id));
 }
