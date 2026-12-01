@@ -1,8 +1,8 @@
-import { continuingPanelType, panelTypes, type ResolvedPanelType } from "@tavora/module-schema";
+import { continuingPanelType, panelTypes, type ResolvedPanelType, type FileRules } from "@tavora/module-schema";
 import type { TavoraWorkspace } from "@tavora/sdk/protocol";
 import { isVoicePaused } from "../shared/discord-voice";
 import { SerialQueue } from "./fsutil";
-import type { GrantStore } from "./grants";
+import { missingUnderRules, type GrantStore } from "./grants";
 import type { Installed, InstalledModules } from "./installed-modules";
 import { viewsOfAnotherOwner } from "./module-owner";
 import { movedModule } from "./moved-modules";
@@ -28,6 +28,8 @@ export interface ModulePanelsOptions {
   /** One look at the module folders (installed-modules.ts), with whatever else a look finds out. */
   load: () => Promise<InstalledModules>;
   grants: Pick<GrantStore, "missing">;
+  /** The file rules in force: organizing they allow none of is never waited on (grants.ts missingUnderRules). */
+  fileRules?: () => FileRules;
   workspaces: Pick<Workspaces, "panels" | "dropMissingModules" | "noteOwners" | "settlePanelTypes" | "save" | "saveSoon">;
   panels: Pick<PanelViews, "has" | "close" | "restart" | "setAwaiting" | "stopAwaiting" | "applyBounds">;
   /** The open module panels' pages. */
@@ -85,7 +87,8 @@ export class ModulePanels {
   needsAnswer(moduleId: string): boolean {
     const module = this.options.installed.get(moduleId);
     if (!module || module.builtIn) return false;
-    const missing = this.options.grants.missing(module);
+    const asked = this.options.grants.missing(module);
+    const missing = this.options.fileRules ? missingUnderRules(asked, this.options.fileRules()) : asked;
     return missing.network.length > 0 || missing.connectors.length > 0 || missing.folders.length > 0 || !!missing.organize?.length || missing.withGame === true;
   }
 

@@ -1458,6 +1458,7 @@ export const en = {
   "error.installRevoked": "{name} is signed with a publisher key its developer has revoked, so Tavora won't install it. Ask the developer for a version signed with their new key.",
   "error.installNotNewer": "{name} {installed} is already installed, and this zip has version {version}. An update needs a higher version.",
   "error.installNeedsNewer": "{name} needs Tavora {needed} or newer, and this is Tavora {current}. Update Tavora first, then install it again.",
+  "error.installFileTypes": "{name} wants to save or organize {types} files, and Tavora doesn't allow that yet.",
   "error.tooManyDevelopmentFolders": "Tavora loads at most 20 development folders. Remove one first.",
   "error.copyExists": "There's already a folder called {folder} there. Pick another name.",
   "error.copyIdTaken": "You already have a module with the id {id}. Pick another name.",

@@ -4,7 +4,7 @@
 // A grant only covers what the module's current manifest still asks for, and every gated call
 // checks it again, so revoking takes effect at once.
 import path from "node:path";
-import { connectorsAtAdd, folderKey, isConnector, isModuleId, isNetworkEntry, isOwnerId, organizeKey, parseFolderKey, parseOrganizeKey, withGamePanelType, type Connector, type ModuleManifest } from "@tavora/module-schema";
+import { connectorsAtAdd, folderKey, isConnector, isModuleId, isNetworkEntry, isOwnerId, organizeKey, parseFolderKey, parseOrganizeKey, withGamePanelType, type Connector, type ModuleManifest, allowedOrganizeTypes, type FileRules } from "@tavora/module-schema";
 import { SAVED_FILES, SavedFile } from "./saved-file";
 
 export const GRANTS_FILE = "grants.json";
@@ -355,4 +355,20 @@ export class GrantStore {
     for (const [owner, modules] of this.owners) owners[owner] = Object.fromEntries(modules);
     return this.file.write({ owners });
   }
+}
+
+/**
+ * What a module still asks the user for, without organizing the file rules in force allow none of: asking for it would
+ * do nothing, and the Allow dialog leaves it out. It is asked once the rules allow a type of it again. The same for
+ * the view (host.ts) and for whether its panels wait (module-panels.ts needsAnswer), so a panel never waits on a
+ * question with nothing in it.
+ */
+export function missingUnderRules(missing: Permissions, rules: FileRules): Permissions {
+  if (!missing.organize?.length) return missing;
+  const organize = missing.organize.filter((key) => {
+    const entry = parseOrganizeKey(key);
+    return entry !== null && allowedOrganizeTypes(entry, rules).length > 0;
+  });
+  const { organize: _, ...rest } = missing;
+  return organize.length > 0 ? { ...rest, organize } : rest;
 }

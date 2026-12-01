@@ -1,3 +1,4 @@
+import { BUILT_IN_FILE_RULES } from "@tavora/module-schema";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -23,6 +24,7 @@ const service = () =>
     find: async () => null,
     changed: () => void changes++,
     grantChanged: () => undefined,
+    rules: () => BUILT_IN_FILE_RULES,
   });
 const store = () => new OrganizeStore(dir, "local", "local.replays", findMoved);
 

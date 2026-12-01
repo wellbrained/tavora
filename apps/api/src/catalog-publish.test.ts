@@ -541,6 +541,26 @@ ${"A".repeat(64)}
     expect((await send(key, moduleZip(key, "wellbrained.timer", "1.0.1"))).status).toBe(201);
   });
 
+  it("refuses a module that saves a type Tavora's signed file rules don't allow (C17)", async () => {
+    const { catalog, clock, developer, send } = setup();
+    const { key } = developer("dev@example.com");
+    const saving = (version: string) => {
+      const manifest = { id: "wellbrained.atlas", name: "Atlas", version, apiVersion: "1", minTavora: "1.0.14", entry: "index.html", games: [], viewport: { minWidth: 200, minHeight: 150 }, permissions: { network: [], folders: [{ path: "Documents/Atlas", read: ["png"], save: ["*.png"] }] } };
+      const files: ZipFile[] = [{ name: "tavora.module.json", data: Buffer.from(JSON.stringify(manifest)) }, { name: "index.html", data: Buffer.from("<p>atlas</p>") }];
+      return writeZip([...files, signFiles(files, key)]);
+    };
+    const refused = await send(key, saving("1.0.0"));
+    expect(refused.status).toBe(400);
+    expect(((await refused.json()) as { error: string }).error).toMatch(/\.png files, which Tavora doesn't allow yet/);
+    // Rules signed by another key count for nothing.
+    const rules = [{ rule: "save", type: "png" }];
+    catalog.setList("rules", Buffer.from(signCatalogList(nextCatalogList("rules", rules, null, new Date(clock.now)), generateKeyPairSync("ed25519").privateKey)));
+    expect((await send(key, saving("1.0.0"))).status).toBe(400);
+    catalog.setList("rules", Buffer.from(signCatalogList(nextCatalogList("rules", rules, null, new Date(clock.now)), catalogue)));
+    // Allowed now; a first version that asks for a folder waits for a person, as before.
+    expect((await send(key, saving("1.0.0"))).status).toBe(202);
+  });
+
   it("refuses uploads signed by a key the account reported as leaked, until the request is turned down", async () => {
     const { store, clock, developer, send, reason } = setup();
     const { key, accountId } = developer("dev@example.com");

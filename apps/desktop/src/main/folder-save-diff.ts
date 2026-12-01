@@ -1,7 +1,7 @@
 // What Tavora's save dialog shows of each file (folder-save-host.ts): the lines that change, worked out by Tavora from
 // the file on the drive and the one the module sent, never by the module. Values of secret-looking settings are marked,
 // so the dialog hides them until the user presses Show.
-import { isSecretKeyName } from "@tavora/module-schema";
+import { isSecretKeyName, type FileRules } from "@tavora/module-schema";
 import type { SaveDiffLine, SaveDiffView } from "../shared/host-api";
 
 /** The biggest file whose lines are compared; past it the dialog only gives the sizes. */
@@ -131,8 +131,12 @@ const ATTRIBUTE = /([A-Za-z_][\w.-]{0,79})\s*=\s*(?:"([^"]*)(?:"|$)|'([^']*)(?:'
 /** `key="ApiToken" value="…"` (and `name=`): a setting named by one attribute, its value in the next. */
 const KEY_VALUE = /\b(?:key|name)\s*=\s*["']([^"']{1,80})["']\s+value\s*=\s*(?:"([^"]*)(?:"|$)|'([^']*)(?:'|$))/gi;
 
-/** Where the secret values are in a line (from, to), sorted, each to show as •••• until Show. None when it holds none. */
-export function secretSpans(line: string): [number, number][] {
+/**
+ * Where the secret values are in a line (from, to), sorted, each to show as •••• until Show. None when it holds none.
+ * `rules`: the file rules in force, whose secret words count on top of Tavora's own.
+ */
+export function secretSpans(line: string, rules?: Pick<FileRules, "secretWords" | "secretEndings">): [number, number][] {
+  const isSecretName = (name: string) => isSecretKeyName(name, rules);
   const spans: [number, number][] = [];
   const add = (start: number, end: number) => {
     if (end > start && !spans.some(([a, b]) => start < b && end > a)) spans.push([start, end]);
@@ -141,21 +145,21 @@ export function secretSpans(line: string): [number, number][] {
   if (!/^\s*[<{[]/.test(line)) {
     for (const pattern of [SETTING_LINE, SPACED_LINE]) {
       const match = pattern.exec(line);
-      if (match && isSecretKeyName(match[2]!)) add(match[1]!.length, match[1]!.length + match[3]!.length);
+      if (match && isSecretName(match[2]!)) add(match[1]!.length, match[1]!.length + match[3]!.length);
     }
   }
   for (const match of line.matchAll(JSON_PAIR)) {
-    if (isSecretKeyName(match[1]!)) add(match.index! + match[0].length - match[2]!.length, match.index! + match[0].length);
+    if (isSecretName(match[1]!)) add(match.index! + match[0].length - match[2]!.length, match.index! + match[0].length);
   }
   for (const match of line.matchAll(XML_ELEMENT)) {
-    if (isSecretKeyName(match[1]!)) add(match.index! + match[0].length - match[2]!.length, match.index! + match[0].length);
+    if (isSecretName(match[1]!)) add(match.index! + match[0].length - match[2]!.length, match.index! + match[0].length);
   }
   for (const match of line.matchAll(KEY_ELEMENT)) {
-    if (isSecretKeyName(match[1]!)) add(match.index! + match[0].length - match[2]!.length, match.index! + match[0].length);
+    if (isSecretName(match[1]!)) add(match.index! + match[0].length - match[2]!.length, match.index! + match[0].length);
   }
   // A quoted value: from after its opening quote, as long as it is.
   const quoted = (match: RegExpMatchArray, name: string, value: string) => {
-    if (!isSecretKeyName(name)) return;
+    if (!isSecretName(name)) return;
     const closed = /["']$/.test(match[0]) && match[0].length > 0 && value.length < match[0].length;
     const start = match.index! + match[0].length - value.length - (closed ? 1 : 0);
     add(start, start + value.length);
@@ -163,15 +167,15 @@ export function secretSpans(line: string): [number, number][] {
   for (const match of line.matchAll(KEY_VALUE)) quoted(match, match[1]!, match[2] ?? match[3] ?? "");
   for (const match of line.matchAll(ATTRIBUTE)) quoted(match, match[1]!, match[2] ?? match[3] ?? "");
   for (const match of line.matchAll(PAIR)) {
-    if (isSecretKeyName(match[1]!)) add(match.index! + match[0].length - match[2]!.length, match.index! + match[0].length);
+    if (isSecretName(match[1]!)) add(match.index! + match[0].length - match[2]!.length, match.index! + match[0].length);
   }
   return spans.sort((a, b) => a[0] - b[0]);
 }
 
-function lineView(kind: SaveDiffLine["kind"], text: string, old: number | null, next: number | null): SaveDiffLine {
+function lineView(kind: SaveDiffLine["kind"], text: string, old: number | null, next: number | null, rules?: Pick<FileRules, "secretWords" | "secretEndings">): SaveDiffLine {
   // Only as much as can show is looked at, so a long line costs little. A secret that reaches the cut moves the cut to
   // its start, so nothing of it shows.
-  const spans = secretSpans(text.slice(0, MAX_LINE_CHARS + 1));
+  const spans = secretSpans(text.slice(0, MAX_LINE_CHARS + 1), rules);
   let cut = text.length > MAX_LINE_CHARS ? MAX_LINE_CHARS : text.length;
   if (cut < text.length) for (const [start, end] of spans) if (end >= cut) cut = Math.min(cut, start);
   const kept = spans.filter(([, end]) => end <= cut);
@@ -184,7 +188,7 @@ function lineView(kind: SaveDiffLine["kind"], text: string, old: number | null, 
  * left out), a new file's first lines, or only the sizes for a file that isn't text, is too big, or changed a lot.
  * At most `room` lines; `more` counts the changed lines left out past it.
  */
-export function diffView(before: Uint8Array | null, after: Uint8Array, room = MAX_DIFF_LINES): SaveDiffView {
+export function diffView(before: Uint8Array | null, after: Uint8Array, room = MAX_DIFF_LINES, rules?: Pick<FileRules, "secretWords" | "secretEndings">): SaveDiffView {
   const next = textLines(after);
   const old = before === null ? [] : textLines(before);
   if (next === null || old === null) return { kind: Math.max(after.byteLength, before?.byteLength ?? 0) > MAX_DIFF_BYTES ? "too-big" : "binary" };
@@ -215,7 +219,7 @@ export function diffView(before: Uint8Array | null, after: Uint8Array, room = MA
     if (skipped > 0) lines.lines.push({ gap: skipped });
     skipped = 0;
     const text = edit.kind === "+" ? next[edit.new]! : old[edit.old]!;
-    lines.lines.push(lineView(edit.kind, text, edit.old >= 0 ? edit.old + 1 : null, edit.new >= 0 ? edit.new + 1 : null));
+    lines.lines.push(lineView(edit.kind, text, edit.old >= 0 ? edit.old + 1 : null, edit.new >= 0 ? edit.new + 1 : null, rules));
     shown++;
   }
   if (skipped > 0 && shown < room) lines.lines.push({ gap: skipped });

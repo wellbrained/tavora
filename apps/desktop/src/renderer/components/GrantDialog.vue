@@ -29,6 +29,7 @@ import { extensionList, type FolderView } from "../../shared/folder-keys";
 import type { GrantFolderChoice } from "../../shared/host-api";
 import { choosePlaceLabel, folderLabel, folderPathLabel, foldersOf, separator } from "../folder-label";
 import { organizeEntries, organizeExtensions, organizeText } from "../../shared/organize-type";
+import { allowedOrganizeTypes, allowedSaves } from "../../shared/file-rules";
 import ModalDialog from "./ModalDialog.vue";
 import ModuleIcon from "./ModuleIcon.vue";
 import ModuleNotes from "./settings/ModuleNotes.vue";
@@ -78,14 +79,17 @@ const sites = computed(() => hosts.value.filter((host) => !host.startsWith("loca
 const programs = computed(() => hosts.value.filter((host) => host.startsWith("localhost:")).map((host) => host.slice("localhost:".length)));
 const connectors = computed(() => asks.value?.connectors ?? []);
 /** Folders on this PC to read (permissions.folders), with what the module may see in each. */
-const folders = computed(() => foldersOf(asks.value?.folders ?? []));
+// Where it may save shows only what the file rules allow now; the grant still names the folder as the manifest asks.
+const folders = computed(() => foldersOf(asks.value?.folders ?? []).map((folder) => ({ ...folder, save: allowedSaves(folder.save, state.value?.fileRules, module.value?.development === true) })));
 /** The user's game that a Steam app id stands for, so its number says something; null for one not in the library. */
 function steamGame(folder: FolderView): string | null {
   if (folder.steamAppId === null) return null;
   return Object.values(state.value?.library.workspaces ?? {}).find((workspace) => workspace.steamAppId === folder.steamAppId)?.name ?? null;
 }
 /** Files Tavora organizes for it (permissions.organize): asked apart from reading the folder. */
-const organize = computed(() => organizeEntries(asks.value?.organize));
+// An entry the file rules allow none of now isn't asked for (grants.ts missingUnderRules); one they allow some of shows
+// every type it names, as the grant covers them all.
+const organize = computed(() => organizeEntries(asks.value?.organize).filter((entry) => allowedOrganizeTypes(entry, state.value?.fileRules).length > 0));
 /** The words for what it organizes: those for its type, or for any file when there are several. */
 const organizeWords = computed(() => organizeText([...new Set(organize.value.flatMap((entry) => entry.types))]));
 /** Whether a folder it asks for lets it ask to save files: the note under the folders says how. */

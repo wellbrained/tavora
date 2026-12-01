@@ -2,9 +2,9 @@ import { link, lstat, mkdir, mkdtemp, readdir, readFile, realpath, rename, rm, s
 import { tmpdir } from "node:os";
 import path from "node:path";
 import type { OrganizeFile } from "@tavora/sdk/protocol";
-import { ORGANIZE_TYPES, type FolderAccess, type OrganizeAccess } from "@tavora/module-schema";
+import { BUILT_IN_FILE_RULES, type FileRules, type FolderAccess, type OrganizeAccess } from "@tavora/module-schema";
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
-import { homeOf, isOrganizeItem, MAX_ORGANIZE_FOLDERS, moveFile, ORGANIZE_KINDS, planMove, SETTLED_MS, type PlannedMove } from "./organize-files";
+import { homeOf, isOrganizeItem, MAX_ORGANIZE_FOLDERS, moveFile, planMove, SETTLED_MS, type PlannedMove } from "./organize-files";
 
 const READ: FolderAccess = { path: "Documents/StarCraft II", read: ["sc2replay", "txt"], names: ["lnk"] };
 const ORGANIZE: OrganizeAccess = { path: "Documents/StarCraft II", types: ["sc2replay"] };
@@ -24,14 +24,15 @@ async function replay(file: string, content = file, age = 60_000): Promise<void>
   await utimes(at(file), when, when);
 }
 
-const plan = (what: OrganizeFile) => planMove(base, what, READ, ORGANIZE);
+const RULES = BUILT_IN_FILE_RULES;
+const plan = (what: OrganizeFile, rules: FileRules = RULES) => planMove(base, what, READ, ORGANIZE, rules);
 async function planned(what: OrganizeFile): Promise<PlannedMove> {
   const result = await plan(what);
   if (typeof result === "string") throw new Error(`skipped: ${result}`);
   return result;
 }
 async function move(what: OrganizeFile, { before, allowed = () => true }: { before?: (to: string[]) => Promise<void>; allowed?: () => boolean } = {}) {
-  return moveFile(base, await planned(what), READ, ORGANIZE, allowed, undefined, before);
+  return moveFile(base, await planned(what), READ, ORGANIZE, () => RULES, allowed, undefined, before);
 }
 
 beforeEach(async () => {
@@ -42,8 +43,15 @@ beforeEach(async () => {
 });
 afterEach(() => rm(dir, { recursive: true, force: true }));
 
-test("every type a manifest can name has its rules here, and the other way round", () => {
-  expect(Object.keys(ORGANIZE_KINDS).sort()).toEqual([...ORGANIZE_TYPES].sort());
+test("organizes only the types the file rules allow there, each in its rule's home", async () => {
+  await replay("a.SC2Replay");
+  expect(await plan(item("a.SC2Replay", "x"))).toMatchObject({ home: HOME });
+  // Taken out of the rules: skipped as not allowed, whatever the grant says.
+  expect(await plan(item("a.SC2Replay", "x"), { ...RULES, organize: [] })).toBe("not-allowed");
+  // Allowed only in Saved Games, and this folder is in Documents.
+  expect(await plan(item("a.SC2Replay", "x"), { ...RULES, organize: [{ type: "sc2replay", home: ["Replays", "Multiplayer"], roots: ["Saved Games"] }] })).toBe("not-allowed");
+  // Another home: this file isn't in it.
+  expect(await plan(item("a.SC2Replay", "x"), { ...RULES, organize: [{ type: "sc2replay", home: ["Replays", "Ladder"], roots: ["Documents"] }] })).toBe("not-allowed");
 });
 
 describe("planMove", () => {
@@ -66,8 +74,8 @@ describe("planMove", () => {
     for (const wrong of ["", "../a.SC2Replay", `${HOME.join("/")}/../a.SC2Replay`, `${HOME.join("\\")}\\a.SC2Replay`, "C:/a.SC2Replay", `${HOME.join("/")}/a.SC2Replay:stream`]) {
       expect(await plan({ path: wrong, name: "x", folders: [] }), wrong).toBe("not-allowed");
     }
-    expect(await planMove(base, item("a.SC2Replay", "x"), { ...READ, path: "Documents/Other" }, ORGANIZE)).toBe("not-allowed");
-    expect(await planMove(base, item("a.SC2Replay", "x"), { path: READ.path, names: ["sc2replay"] }, ORGANIZE)).toBe("not-allowed");
+    expect(await planMove(base, item("a.SC2Replay", "x"), { ...READ, path: "Documents/Other" }, ORGANIZE, RULES)).toBe("not-allowed");
+    expect(await planMove(base, item("a.SC2Replay", "x"), { path: READ.path, names: ["sc2replay"] }, ORGANIZE, RULES)).toBe("not-allowed");
   });
 
   test("refuses names and folders that lead somewhere else, mean something to Windows or hide what they are", async () => {
@@ -127,11 +135,11 @@ describe("planMove", () => {
 });
 
 test("the home is the profile's own Replays/Multiplayer, whatever folders are inside it", () => {
-  expect(homeOf([...HOME, "Ladder", "a.SC2Replay"], "sc2replay")).toEqual(HOME);
-  expect(homeOf([...HOME, "Replays", "Multiplayer", "a.SC2Replay"], "sc2replay")).toEqual(HOME);
-  expect(homeOf([...HOME], "sc2replay")).toBeNull();
-  expect(homeOf(["Replays", "a.SC2Replay"], "sc2replay")).toBeNull();
-  expect(homeOf([...HOME, "a.exe"], "constructor")).toBeNull();
+  expect(homeOf([...HOME, "Ladder", "a.SC2Replay"], "sc2replay", RULES)).toEqual(HOME);
+  expect(homeOf([...HOME, "Replays", "Multiplayer", "a.SC2Replay"], "sc2replay", RULES)).toEqual(HOME);
+  expect(homeOf([...HOME], "sc2replay", RULES)).toBeNull();
+  expect(homeOf(["Replays", "a.SC2Replay"], "sc2replay", RULES)).toBeNull();
+  expect(homeOf([...HOME, "a.exe"], "constructor", RULES)).toBeNull();
 });
 
 describe("moveFile", () => {

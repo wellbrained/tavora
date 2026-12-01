@@ -9,7 +9,7 @@
 //   half, for CATALOGUE_PUBLIC_KEY in apps/desktop/src/main/safety-lists.ts.
 // pnpm tavora-catalog-sign public <key file>
 //   Prints the public half of the catalogue key again.
-// pnpm tavora-catalog-sign <revocations|blocks|successions> <entries.json> --key <key file> --out <signed file> [--allow-change <id> ...]
+// pnpm tavora-catalog-sign <revocations|blocks|successions|rules> <entries.json> --key <key file> --out <signed file> [--allow-change <id> ...] [--yes]
 //   Signs the entries as the next list of that kind. When <signed file>
 //   exists (the list served now), its sequence number plus one is used, so
 //   the app takes the new list over the old one; otherwise it starts at 1.
@@ -17,7 +17,10 @@
 //   First it prints every entry the new list adds (+), drops (-) or changes (~)
 //   against <signed file>. It signs nothing that drops or changes an entry in
 //   force unless each one is named with --allow-change: the block's sha256,
-//   the revoked key's fingerprint or the succession's old key.
+//   the revoked key's fingerprint, the succession's old key or the rule's
+//   kind and type (save:txt). A rules list that changes anything asks once
+//   more, after the changes are shown, unless --yes is given: new rules let
+//   modules do more on users' PCs.
 // pnpm tavora-catalog-sign show <signed file> --key <key file>
 //   Checks a signed file against the key and prints the list.
 //
@@ -33,19 +36,27 @@
 //                (signedSha256 in the catalog), and adds the one a block already in force lacks.
 //   successions  [{ "old": "<32 hex>", "new": "<32 hex>", "account": "<account id>" }]
 //                only after the service checked that the account linked the old key before it was lost.
+//   rules        [{ "rule": "save", "type": "ini" },
+//                 { "rule": "organize", "type": "sc2replay", "home": ["Replays", "Multiplayer"], "roots": ["Documents", "Saved Games"] },
+//                 { "rule": "secret-word", "word": "password" }, { "rule": "secret-ending", "ending": "pwd" }]
+//                the file rules (module-schema FileRules): every type modules may save, every type Tavora organizes
+//                with the folders its files stay in and where, and secret words added to Tavora's own. The whole list,
+//                not only changes: types left out are no longer allowed. Nothing a hard limit refuses is ever signed.
+//                The admin panel's File rules page writes this file.
 import { createPrivateKey, generateKeyPairSync, type KeyObject } from "node:crypto";
+import { createInterface } from "node:readline/promises";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { parseArgs } from "node:util";
 import { TAVORA_PUBLISHER_KEY } from "../packages/module-schema/src/index.ts";
 import { writePrivateFile } from "../packages/pack/src/keys.ts";
-import { CATALOG_LIST_KINDS, catalogPublicKey, nextCatalogList, readCatalogList, signCatalogList, type CatalogListKind, type Succession } from "../packages/pack/src/catalog-lists.ts";
+import { CATALOG_LIST_KINDS, catalogPublicKey, nextCatalogList, readCatalogList, ruleEntriesProblem, signCatalogList, type CatalogListKind, type Succession } from "../packages/pack/src/catalog-lists.ts";
 import { reviewCatalogList, undecidedRevocations } from "./catalog-sign-review.ts";
 
 const USAGE = [
   "usage: tavora-catalog-sign key <key file>",
   "       tavora-catalog-sign public <key file>",
-  "       tavora-catalog-sign <revocations|blocks|successions> <entries.json> --key <key file> --out <signed file> [--allow-change <id> ...]",
+  "       tavora-catalog-sign <revocations|blocks|successions|rules> <entries.json> --key <key file> --out <signed file> [--allow-change <id> ...] [--yes]",
   "       tavora-catalog-sign show <signed file> --key <key file>",
 ].join("\n");
 
@@ -98,10 +109,24 @@ function warnSuccessions(successions: readonly Succession[]): void {
   console.error("");
 }
 
+/** Asks a yes or no question on the terminal; anything but y or yes, or no terminal, is no. */
+async function confirm(question: string): Promise<boolean> {
+  if (!process.stdin.isTTY) {
+    console.error("No terminal to ask on: pass --yes to sign without asking.");
+    return false;
+  }
+  const ask = createInterface({ input: process.stdin, output: process.stdout });
+  try {
+    return /^y(es)?$/i.test((await ask.question(question)).trim());
+  } finally {
+    ask.close();
+  }
+}
+
 async function main(): Promise<number> {
   const { values, positionals } = parseArgs({
     allowPositionals: true,
-    options: { key: { type: "string" }, out: { type: "string" }, "allow-change": { type: "string", multiple: true }, help: { type: "boolean", short: "h" } },
+    options: { key: { type: "string" }, out: { type: "string" }, "allow-change": { type: "string", multiple: true }, yes: { type: "boolean" }, help: { type: "boolean", short: "h" } },
   });
   const [command, file] = positionals;
   if (values.help || positionals.length !== 2 || !command || !file) {
@@ -162,6 +187,13 @@ async function main(): Promise<number> {
       return 1;
     }
   }
+  if (kind === "rules") {
+    const problem = ruleEntriesProblem(entries);
+    if (problem) {
+      console.error(`Signed nothing: ${problem}.`);
+      return 1;
+    }
+  }
   const list = nextCatalogList(kind, entries, previous, new Date());
   // The entries come from the service: show what they change before anything is signed.
   const review = reviewCatalogList(kind, previous, list, values["allow-change"] ?? []);
@@ -173,8 +205,16 @@ async function main(): Promise<number> {
     console.error("Check where each change came from. To sign it anyway, name each one: " + review.refused.map((id) => `--allow-change ${id}`).join(" "));
     return 1;
   }
+  // The rules widen what modules may do on users' PCs: the person signing says yes to exactly the changes above.
+  if (kind === "rules" && review.changed > 0 && !values.yes && !(await confirm(`Sign rules list ${list.sequence} with these ${review.changed} ${review.changed === 1 ? "change" : "changes"}? Modules may then do what it allows on every user's PC. [y/N] `))) {
+    console.error("Signed nothing.");
+    return 1;
+  }
   await writeFile(values.out, signCatalogList(list, key));
   console.log(`Signed ${kind} list ${list.sequence} (${list.issued}) into ${path.resolve(values.out)}. Upload it as ${kind}.json.`);
+  // A new install starts with the built-in copy and takes no signed list older than it: keep it as new as the signed one,
+  // so a server can't hand a new install an older list that allowed more.
+  if (kind === "rules") console.log(`Before the next release, put these rules into BUILT_IN_FILE_RULES (packages/module-schema) with sequence ${list.sequence}.`);
   return 0;
 }
 

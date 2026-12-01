@@ -16,6 +16,7 @@
 //   Takes back a version that is waiting for review (TAVORA_PUBLISH_TOKEN). No key needed.
 // A module folder named like a command (`link`) is packed when it is the only argument; `./link` always is.
 // Installed from npm as @tavora/pack; in Tavora's own repository: pnpm tavora-pack ...
+import { BUILT_IN_FILE_RULES, fileRulesGaps } from "@tavora/module-schema";
 import { createHash } from "node:crypto";
 import { statSync } from "node:fs";
 import { readFile, writeFile } from "node:fs/promises";
@@ -145,6 +146,12 @@ async function main(): Promise<number> {
   // Only a warning: a zip made to install by hand may go past what the catalog takes.
   const warning = catalogWarning(zip);
   if (warning) console.warn(`Warning: the catalog won't take this zip: ${warning}\nIt installs by hand as it is; fix this before you publish it.`);
+  // Which file types modules may save or have organized is Tavora's file rules, signed in the catalog: only a note here.
+  const gaps = fileRulesGaps(manifest, BUILT_IN_FILE_RULES);
+  if (gaps.length > 0) {
+    console.warn(`Note: ${gaps.map((type) => `.${type}`).join(", ")} ${gaps.length === 1 ? "isn't" : "aren't"} on the file types Tavora saves and organizes yet.`);
+    console.warn("The catalog and users' Tavora take this module only once Tavora's signed file rules allow them. From a development folder it can save them now; organizing a new type needs its rule first. Ask Tavora to add them.");
+  }
   return 0;
 }
 

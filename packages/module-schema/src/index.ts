@@ -655,9 +655,9 @@ export function isNetworkEntry(value: unknown): value is string {
  *
  * `save` lists where the module may ask Tavora to save whole files (folders.save), as paths inside the folder
  * (isSavePattern), such as `Accounts/*\/Hotkeys/*.SC2Hotkeys`. Tavora shows the user every file and saves only after
- * their yes, each time; it keeps the files it replaces so the user can undo. Each pattern ends in one exact extension of
- * SAVE_TYPES that `read` lists too, never one of REFUSED_SAVE_TYPES. Not in a game's install folder. Needs a `minTavora`
- * newer than LAST_TAVORA_WITHOUT_FOLDER_SAVE.
+ * their yes, each time; it keeps the files it replaces so the user can undo. Each pattern ends in one exact extension
+ * that `read` lists too, never one of REFUSED_SAVE_TYPES; Tavora saves it only while its file rules allow that type
+ * (FileRules.save). Not in a game's install folder. Needs a `minTavora` newer than LAST_TAVORA_WITHOUT_FOLDER_SAVE.
  */
 export interface FolderAccess {
   path: string;
@@ -810,10 +810,16 @@ export function isFolderFilePattern(value: unknown): value is string {
 const asciiLower = (text: string) => text.replace(/[A-Z]+/g, (letters) => letters.toLowerCase());
 
 /**
- * The file types a module may ask Tavora to save (FolderAccess.save), lowercase without the dot. This is the copy built
- * into Tavora; the signed rules from the catalog may add types later, never one of REFUSED_SAVE_TYPES.
+ * The file types a module may ask Tavora to save (FolderAccess.save), lowercase without the dot: the copy built into
+ * Tavora (BUILT_IN_FILE_RULES). The signed file rules from the catalog replace it when newer, never with one of
+ * REFUSED_SAVE_TYPES (fileRulesProblem).
  */
 export const SAVE_TYPES: readonly string[] = ["sc2hotkeys", "ini", "cfg", "json", "xml", "txt"];
+/**
+ * The types Tavora 1.0.13 saves, the last one without file rules (LAST_TAVORA_WITHOUT_FILE_RULES): a manifest that saves
+ * any other needs a newer `minTavora`, as that Tavora refuses it. Never changes.
+ */
+export const SAVE_TYPES_BEFORE_RULES: readonly string[] = ["sc2hotkeys", "ini", "cfg", "json", "xml", "txt"];
 /**
  * File types no module may ever save, whatever any list says: programs, libraries, scripts, installers, shortcuts and
  * what Windows runs or merges by itself. A hard limit: data from the catalog can never allow one.
@@ -823,22 +829,31 @@ export const REFUSED_SAVE_TYPES: readonly string[] = [
   "asi", "so", "dylib", "node", "jar", "class", "xll", "xla", "xlam", "wll", "vsto",
   "bat", "cmd", "ps1", "psm1", "psd1", "ps1xml", "psc1", "vbs", "vbe", "js", "jse", "mjs", "cjs", "wsf", "wsh", "wsc", "hta", "py", "pyw", "pyc", "pyz", "sh", "bash", "rb", "pl", "php", "lua", "ahk",
   "reg", "inf", "lnk", "url", "scf", "library-ms", "searchconnector-ms", "settingcontent-ms", "chm", "hlp", "gadget", "application", "manifest", "msc", "diagcab",
+  // what else Windows runs, opens with a program's rights or links by itself, and installer and script containers
+  "sct", "vb", "ws", "cab", "msu", "jnlp", "xbap", "appinstaller", "diagcfg", "rdp", "theme", "themepack", "deskthemepack", "website", "ins", "isp",
+  // Office files with macros, Access databases, disk images that skip the warning on downloaded files, certificates
+  "docm", "dotm", "xlsm", "xltm", "pptm", "potm", "ppsm", "ppam", "ade", "adp", "mde", "accde", "iso", "img", "vhd", "vhdx", "cer", "crt", "der",
   ...KEY_EXTENSIONS,
 ];
 /**
  * Words in a setting's name that mark its value as secret, so Tavora's save dialog shows it as •••• until the user
  * presses Show: a name holding one of SECRET_KEY_WORDS anywhere, or ending in one of SECRET_KEY_ENDINGS, counts (compared
- * lowercase, without spaces, `_`, `-` or `.`). Never a plain `key`, which every key binding has. The copy built into
- * Tavora; the signed rules from the catalog may add words later.
+ * lowercase, without spaces, `_`, `-` or `.`). Never a plain `key`, which every key binding has. These always count;
+ * the signed file rules from the catalog may add words (FileRules.secretWords, secretEndings), never take one away.
  */
 export const SECRET_KEY_WORDS: readonly string[] = ["password", "passwd", "passphrase", "secret", "token", "credential", "cookie", "session", "auth", "apikey", "privatekey", "licensekey", "accesskey", "secretkey", "serialkey", "productkey", "encryptionkey", "masterkey", "signingkey", "cdkey"];
 export const SECRET_KEY_ENDINGS: readonly string[] = ["pwd", "pass", "pin"];
 
-/** Whether a setting's name marks its value as secret (SECRET_KEY_WORDS, SECRET_KEY_ENDINGS). */
-export function isSecretKeyName(name: string): boolean {
+/**
+ * Whether a setting's name marks its value as secret: SECRET_KEY_WORDS and SECRET_KEY_ENDINGS, and the words the file
+ * rules add.
+ */
+export function isSecretKeyName(name: string, rules?: Pick<FileRules, "secretWords" | "secretEndings">): boolean {
   const plain = asciiLower(name).replace(/[\s_.-]+/g, "");
   if (plain.length === 0 || plain.length > 80) return false;
-  return SECRET_KEY_WORDS.some((word) => plain.includes(word)) || SECRET_KEY_ENDINGS.some((ending) => plain.endsWith(ending));
+  const words = rules ? [...SECRET_KEY_WORDS, ...rules.secretWords] : SECRET_KEY_WORDS;
+  const endings = rules ? [...SECRET_KEY_ENDINGS, ...rules.secretEndings] : SECRET_KEY_ENDINGS;
+  return words.some((word) => plain.includes(word)) || endings.some((ending) => plain.endsWith(ending));
 }
 
 /**
@@ -970,8 +985,11 @@ export function saveMatch(save: readonly string[] | undefined, parts: readonly s
   return null;
 }
 
-/** Why an entry's `save` list is not one (types it may save, next to `read`), or null when it is. */
-function saveProblem(save: unknown, read: readonly string[], types: readonly string[]): string | null {
+/**
+ * Why an entry's `save` list is not one (next to `read`), or null when it is. Any type counts that no hard limit refuses:
+ * which ones Tavora saves is up to the file rules where it is installed and used (fileRulesGaps, allowedSavePatterns).
+ */
+function saveProblem(save: unknown, read: readonly string[]): string | null {
   if (!Array.isArray(save) || save.length === 0 || save.length > MAX_SAVE_PATTERNS) return `save must list 1 to ${MAX_SAVE_PATTERNS} paths inside the folder`;
   if (!save.every(isSavePattern)) {
     return `save must list paths inside the folder joined by /, at most ${MAX_SAVE_FOLDER_LEVELS} folders deep, each a name or * for any one folder, ending in a file name with up to ${MAX_FOLDER_FILE_WILDCARDS} * and one exact extension, such as Config/*.ini; never a name starting with a dot or ${REFUSED_SAVE_NAMES.join(", ")}`;
@@ -980,7 +998,6 @@ function saveProblem(save: unknown, read: readonly string[], types: readonly str
   for (const pattern of save) {
     const type = savePatternType(pattern)!;
     if (REFUSED_SAVE_TYPES.includes(type)) return `save can never write .${type} files: no programs, libraries, scripts or shortcuts`;
-    if (!types.includes(type)) return `save may only write file types Tavora saves: ${types.join(", ")}`;
     if (!read.includes(type)) return `save may only write file types the folder lists in read too (.${type})`;
   }
   return null;
@@ -1214,7 +1231,7 @@ export function folderAccessProblem(value: unknown): string | null {
 }
 
 /** What a folder entry must look like, without the rules the host also enforces on every folder (Tavora's own, key files). */
-function folderShapeProblem(value: unknown, saveTypes: readonly string[] | null = SAVE_TYPES): string | null {
+function folderShapeProblem(value: unknown): string | null {
   if (!isRecord(value) || Object.keys(value).some((key) => key !== "path" && key !== "read" && key !== "names" && key !== "files" && key !== "save")) return "must be { path, read, names, files, save }";
   if (typeof value.path === "string" && value.path.startsWith(`${GAME_ROOT}/`)) return installShapeProblem(value);
   // A path that is fine but for its AppData or Steam cloud rule or a dot-folder says so; any other fault gets the general message.
@@ -1257,8 +1274,7 @@ function folderShapeProblem(value: unknown, saveTypes: readonly string[] | null 
   if (read.length + names.length === 0 && files === undefined) return "must list extensions in read or names, or file names or patterns in files";
   if (read.some((item) => names.includes(item))) return "lists an extension in both read and names";
   if (read.some((item) => NAME_ONLY_EXTENSIONS.includes(item))) return `may list ${NAME_ONLY_EXTENSIONS.join(" and ")} only in names`;
-  // A grant's key is read with any type (null): the rules may have allowed one since; refused ones never.
-  if (value.save !== undefined) return saveProblem(value.save, read, saveTypes ?? (value.save as string[]).map((item) => savePatternType(String(item)) ?? ""));
+  if (value.save !== undefined) return saveProblem(value.save, read);
   return null;
 }
 
@@ -1310,33 +1326,50 @@ export function parseFolderKey(key: unknown): FolderAccess | null {
   if (parts[4]) entry.save = parts[4].split(",");
   // Shape only: a grant or catalog entry made before the manifest refused Tavora's folder or key files in read still parses
   // (the host refuses the folder and serves key files by name only).
-  return folderShapeProblem(entry, null) === null && folderKey(entry) === key ? entry : null;
+  return folderShapeProblem(entry) === null && folderKey(entry) === key ? entry : null;
 }
 
 /**
  * Files a module asks Tavora to organize (permissions.organize): Tavora renames them and moves them into folders, never
  * the module, and never changes what is in them. `path` is one of the module's permissions.folders, in one of
- * ORGANIZE_ROOTS, and `types` are extensions of ORGANIZE_TYPES that it may read there. It needs a grant of its own, apart
- * from the one to read the folder, and a `minTavora` newer than LAST_TAVORA_WITHOUT_ORGANIZE.
+ * ORGANIZE_ROOTS, and `types` are extensions that it may read there. Which types Tavora organizes, where, is up to the
+ * file rules where it is installed and used (OrganizeRule). It needs a grant of its own, apart from the one to read the
+ * folder, and a `minTavora` newer than LAST_TAVORA_WITHOUT_ORGANIZE.
  */
 export interface OrganizeAccess {
   path: string;
   types: string[];
 }
 
-/** The extensions Tavora organizes. A new one is the maintainer's decision, as it may be a game's save or program. */
+/** The extensions Tavora organizes in the copy built into it (BUILT_IN_FILE_RULES). The signed file rules may change them. */
 export const ORGANIZE_TYPES: readonly string[] = ["sc2replay"];
-/** Where files may be organized: never in AppData or Steam's cloud saves, whatever a module may read there. */
+/**
+ * The types Tavora 1.0.13 organizes, the last one without file rules: a manifest that organizes any other needs a newer
+ * `minTavora`. Never changes.
+ */
+export const ORGANIZE_TYPES_BEFORE_RULES: readonly string[] = ["sc2replay"];
+/**
+ * Where files may be organized at all: never in AppData or Steam's cloud saves, whatever a module may read there. A hard
+ * limit: a type's rule may name some of these (OrganizeRule.roots), never another.
+ */
 export const ORGANIZE_ROOTS: readonly FolderRoot[] = ["Documents", "Saved Games"];
 
-/** What an entry must look like on its own: a folder of ORGANIZE_ROOTS a manifest may name, and types of ORGANIZE_TYPES. */
+/**
+ * A type Tavora may ever organize or save: an extension (lowercase, without the dot) no hard limit refuses, never a
+ * program, script, shortcut or key file (REFUSED_SAVE_TYPES, NAME_ONLY_EXTENSIONS).
+ */
+export function isRuleFileType(value: unknown): value is string {
+  return typeof value === "string" && FOLDER_EXTENSION.test(value) && !REFUSED_SAVE_TYPES.includes(value) && !NAME_ONLY_EXTENSIONS.includes(value) && !KEY_EXTENSIONS.includes(value);
+}
+
+/** What an entry must look like on its own: a folder of ORGANIZE_ROOTS a manifest may name, and types no hard limit refuses. */
 function organizeShapeProblem(value: unknown): string | null {
   if (!isRecord(value) || Object.keys(value).some((key) => key !== "path" && key !== "types")) return "must be { path, types }";
   const { path, types } = value;
   const root = typeof path === "string" && isFolderPath(path) && !isTavoraOwnFolder(path) ? splitFolderPath(path)!.root : undefined;
   if (!root || !ORGANIZE_ROOTS.includes(root)) return `path must be one of permissions.folders, in ${ORGANIZE_ROOTS.join(" or ")}`;
-  if (!Array.isArray(types) || types.length === 0 || !types.every((item) => typeof item === "string" && ORGANIZE_TYPES.includes(item))) {
-    return `types must list file types Tavora organizes: ${ORGANIZE_TYPES.join(", ")}`;
+  if (!Array.isArray(types) || types.length === 0 || types.length > MAX_FOLDER_EXTENSIONS || !types.every(isRuleFileType)) {
+    return `types must list 1 to ${MAX_FOLDER_EXTENSIONS} lowercase extensions without the dot, never programs, scripts, shortcuts or key files`;
   }
   return new Set(types).size === types.length ? null : "types lists a file type twice";
 }
@@ -1363,6 +1396,131 @@ export function parseOrganizeKey(key: unknown): OrganizeAccess | null {
   if (parts.length !== 2) return null;
   const entry: OrganizeAccess = { path: parts[0]!, types: parts[1]!.split(",") };
   return organizeShapeProblem(entry) === null && organizeKey(entry) === key ? entry : null;
+}
+
+// File rules (decided 2026-12-01, "rules as catalog data"): which file types modules may save and have Tavora organize,
+// and which setting names Tavora masks, are data, not code. Tavora's copy is BUILT_IN_FILE_RULES; the catalogue signs
+// newer ones offline (the `rules` list in @tavora/pack), which replace it whole. The hard limits stay here, in code, and
+// no rules can widen them (fileRulesProblem): no programs, scripts, shortcuts or key files, organizing only in
+// ORGANIZE_ROOTS, and Tavora's own secret words always count.
+
+/** One type Tavora organizes: the folders its files live in and never leave (`home`, one in the other), and where (`roots`). */
+export interface OrganizeRule {
+  type: string;
+  home: readonly string[];
+  roots: readonly FolderRoot[];
+}
+
+/** What modules may save and have Tavora organize, and the setting names Tavora masks on top of its own. */
+export interface FileRules {
+  /** Goes up with every signed list; the newest of the built-in copy and the signed one counts. */
+  sequence: number;
+  save: readonly string[];
+  organize: readonly OrganizeRule[];
+  secretWords: readonly string[];
+  secretEndings: readonly string[];
+}
+
+/** Most save types, organize types and added secret words or endings the rules may hold, and most folders of a home. */
+export const MAX_RULE_TYPES = 200;
+export const MAX_RULE_WORDS = 200;
+export const MAX_ORGANIZE_HOME = 4;
+const SECRET_WORD = /^[a-z0-9]{3,40}$/;
+const SECRET_ENDING = /^[a-z0-9]{2,20}$/;
+/** Names every key binding file is full of: a secret word inside them, or an ending of them, would hide every binding. */
+const BINDING_NAMES = ["hotkey", "keybinding", "keybind", "shortcut"];
+const isSecretWord = (word: unknown) => typeof word === "string" && SECRET_WORD.test(word) && !BINDING_NAMES.some((name) => name.includes(word));
+const isSecretEnding = (ending: unknown) => typeof ending === "string" && SECRET_ENDING.test(ending) && !BINDING_NAMES.some((name) => name.endsWith(ending));
+
+/** The rules built into this Tavora, used until a newer signed list comes (its sequence must be higher or the same). */
+export const BUILT_IN_FILE_RULES: FileRules = {
+  sequence: 1,
+  save: SAVE_TYPES,
+  organize: [{ type: "sc2replay", home: ["Replays", "Multiplayer"], roots: ["Documents", "Saved Games"] }],
+  secretWords: [],
+  secretEndings: [],
+};
+
+/** A folder of a type's home: a folder name Windows takes, without `*`, never a dot-folder or one named like a secret. */
+const isHomeFolder = (name: unknown): name is string => typeof name === "string" && isFolderName(name, 64) && !name.includes("*") && !name.startsWith(".") && !isSecretFileName(name);
+
+/** Why an organize rule is not one within the hard limits, or null when it is. */
+export function organizeRuleProblem(value: unknown): string | null {
+  if (!isRecord(value)) return "an organize rule must be { type, home, roots }";
+  const { type, home, roots } = value;
+  if (!isRuleFileType(type)) return `organize can't name ${String(type)}: a type is a lowercase extension, never a program, script, shortcut or key file`;
+  if (!Array.isArray(home) || home.length === 0 || home.length > MAX_ORGANIZE_HOME || !home.every(isHomeFolder)) return `the folder .${type} files stay in must be 1 to ${MAX_ORGANIZE_HOME} folder names`;
+  if (!Array.isArray(roots) || roots.length === 0 || new Set(roots).size !== roots.length || !roots.every((root) => (ORGANIZE_ROOTS as readonly unknown[]).includes(root))) {
+    return `.${type} files may only be organized in ${ORGANIZE_ROOTS.join(" or ")}`;
+  }
+  return null;
+}
+
+/**
+ * Why rules are not within the hard limits, or null when they are: a type a hard limit refuses, a home or root outside
+ * them, a word that isn't one, something twice or too many. Rules with any of it are never used, whole.
+ */
+export function fileRulesProblem(rules: Omit<FileRules, "sequence">): string | null {
+  const { save, organize, secretWords, secretEndings } = rules;
+  if (!Array.isArray(save) || save.length > MAX_RULE_TYPES) return `save must list at most ${MAX_RULE_TYPES} types`;
+  const refused = save.find((type) => !isRuleFileType(type));
+  if (refused !== undefined) return `save can't name ${String(refused)}: a type is a lowercase extension, never a program, script, shortcut or key file`;
+  if (new Set(save).size !== save.length) return "save names a type twice";
+  if (!Array.isArray(organize) || organize.length > MAX_RULE_TYPES) return `organize must list at most ${MAX_RULE_TYPES} types`;
+  for (const rule of organize) {
+    const problem = organizeRuleProblem(rule);
+    if (problem) return problem;
+  }
+  if (new Set(organize.map((rule) => rule.type)).size !== organize.length) return "organize names a type twice";
+  if (!Array.isArray(secretWords) || secretWords.length > MAX_RULE_WORDS || !secretWords.every(isSecretWord)) {
+    return `secret words must be at most ${MAX_RULE_WORDS}, each 3 to 40 lowercase letters (A to Z) or digits, never part of ${BINDING_NAMES.join(", ")}, which would hide every key binding`;
+  }
+  if (!Array.isArray(secretEndings) || secretEndings.length > MAX_RULE_WORDS || !secretEndings.every(isSecretEnding)) {
+    return `secret endings must be at most ${MAX_RULE_WORDS}, each 2 to 20 lowercase letters (A to Z) or digits, never the end of ${BINDING_NAMES.join(", ")}`;
+  }
+  if (new Set(secretWords).size !== secretWords.length || new Set(secretEndings).size !== secretEndings.length) return "a secret word or ending is there twice";
+  return null;
+}
+
+/** The rule of a type Tavora organizes, or null. */
+export function organizeRuleOf(rules: FileRules, type: string): OrganizeRule | null {
+  return rules.organize.find((rule) => rule.type === type) ?? null;
+}
+
+/** The types of an organize entry the rules allow where it is (its root). */
+export function allowedOrganizeTypes(entry: OrganizeAccess, rules: FileRules): string[] {
+  const root = splitFolderPath(entry.path)?.root;
+  return entry.types.filter((type) => {
+    const rule = organizeRuleOf(rules, type);
+    return rule !== null && root !== undefined && rule.roots.includes(root);
+  });
+}
+
+/** The `save` patterns of an entry whose type the rules allow. */
+export function allowedSavePatterns(save: readonly string[] | undefined, rules: FileRules): string[] {
+  return (save ?? []).filter((pattern) => {
+    const type = savePatternType(pattern);
+    return type !== null && rules.save.includes(type);
+  });
+}
+
+/**
+ * What a manifest asks that the rules don't allow: each file type it would save or have organized, lowercase, once, in
+ * the order it names them. Empty when the rules allow all of it.
+ */
+export function fileRulesGaps(manifest: Pick<ModuleManifest, "permissions">, rules: FileRules): string[] {
+  const gaps = new Set<string>();
+  for (const entry of manifest.permissions.folders ?? []) {
+    for (const pattern of entry.save ?? []) {
+      const type = savePatternType(pattern);
+      if (type !== null && !rules.save.includes(type)) gaps.add(type);
+    }
+  }
+  for (const entry of manifest.permissions.organize ?? []) {
+    const allowed = allowedOrganizeTypes(entry, rules);
+    for (const type of entry.types) if (!allowed.includes(type)) gaps.add(type);
+  }
+  return [...gaps];
 }
 
 /** Most languages one manifest may translate into. */
@@ -1399,6 +1557,11 @@ export const LAST_TAVORA_WITHOUT_FOLDER_FILES = "1.0.0";
 export const LAST_TAVORA_WITHOUT_APPDATA_FOLDERS = LAST_TAVORA_WITHOUT_FOLDER_FILES;
 /** The last Tavora that refuses Steam cloud in `permissions.folders`: the same one. */
 export const LAST_TAVORA_WITHOUT_STEAM_CLOUD_FOLDERS = LAST_TAVORA_WITHOUT_FOLDER_FILES;
+/**
+ * The last Tavora without file rules: it saves and organizes only SAVE_TYPES_BEFORE_RULES and ORGANIZE_TYPES_BEFORE_RULES
+ * and refuses a manifest with any other, so one that names another needs a newer `minTavora`.
+ */
+export const LAST_TAVORA_WITHOUT_FILE_RULES = "1.0.13";
 /** The last Tavora that refuses `permissions.organize`; a manifest with it needs a newer `minTavora`. */
 export const LAST_TAVORA_WITHOUT_ORGANIZE = "1.0.9";
 /** The last Tavora that refuses a game's install folder (`Game/<game>`) in `permissions.folders`; a manifest with one needs a newer `minTavora`. */
@@ -1925,6 +2088,12 @@ export function validateManifest(input: unknown): ManifestResult {
           !needsNewerTavora({ minTavora: typeof input.minTavora === "string" ? input.minTavora : "" }, LAST_TAVORA_WITHOUT_FOLDER_SAVE)
         ) {
           errors.push(`save in permissions.folders needs a minTavora newer than ${LAST_TAVORA_WITHOUT_FOLDER_SAVE}, because older Tavoras refuse it`);
+        } else if (
+          folders.some((entry) => ((entry as FolderAccess).save ?? []).some((pattern) => !SAVE_TYPES_BEFORE_RULES.includes(savePatternType(pattern) ?? ""))) &&
+          !officialId(input) &&
+          !needsNewerTavora({ minTavora: typeof input.minTavora === "string" ? input.minTavora : "" }, LAST_TAVORA_WITHOUT_FILE_RULES)
+        ) {
+          errors.push(`save of a type other than ${SAVE_TYPES_BEFORE_RULES.join(", ")} needs a minTavora newer than ${LAST_TAVORA_WITHOUT_FILE_RULES}, because older Tavoras refuse it`);
         }
       }
     }
@@ -1938,6 +2107,12 @@ export function validateManifest(input: unknown): ManifestResult {
         else if (new Set(organize.map((entry) => (entry as OrganizeAccess).path)).size !== organize.length) errors.push("permissions.organize lists a folder twice");
         else if (!officialId(input) && !needsNewerTavora({ minTavora: typeof input.minTavora === "string" ? input.minTavora : "" }, LAST_TAVORA_WITHOUT_ORGANIZE)) {
           errors.push(`permissions.organize needs a minTavora newer than ${LAST_TAVORA_WITHOUT_ORGANIZE}, because older Tavoras refuse it`);
+        } else if (
+          organize.some((entry) => (entry as OrganizeAccess).types.some((type) => !ORGANIZE_TYPES_BEFORE_RULES.includes(type))) &&
+          !officialId(input) &&
+          !needsNewerTavora({ minTavora: typeof input.minTavora === "string" ? input.minTavora : "" }, LAST_TAVORA_WITHOUT_FILE_RULES)
+        ) {
+          errors.push(`organizing a type other than ${ORGANIZE_TYPES_BEFORE_RULES.join(", ")} needs a minTavora newer than ${LAST_TAVORA_WITHOUT_FILE_RULES}, because older Tavoras refuse it`);
         }
       }
     }

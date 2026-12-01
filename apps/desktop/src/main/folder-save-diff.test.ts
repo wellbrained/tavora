@@ -113,3 +113,10 @@ describe("the changes Tavora shows before it saves", () => {
     expect(diffLines(old, next)!.filter((edit) => edit.kind !== " ")).toHaveLength(4);
   });
 });
+
+it("hides the values of setting names the file rules add, on top of Tavora's own", () => {
+  const line = "SteamGuard=abc123";
+  expect(secretSpans(line)).toEqual([]);
+  expect(secretSpans(line, { secretWords: ["steamguard"], secretEndings: [] }).map((span) => line.slice(...span))).toEqual(["abc123"]);
+  expect(diffView(null, Buffer.from(`${line}\n`), 10, { secretWords: ["steamguard"], secretEndings: [] })).toMatchObject({ kind: "lines", lines: [{ secrets: [[11, 17]] }] });
+});

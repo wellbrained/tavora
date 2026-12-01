@@ -1,7 +1,8 @@
 import path from "node:path";
-import { firstKeyOf } from "@tavora/module-schema";
+import { BUILT_IN_FILE_RULES, firstKeyOf, type FileRules } from "@tavora/module-schema";
 import {
   CATALOG_LIST_KINDS,
+  fileRulesOf,
   isNewerCatalogList,
   MAX_CATALOG_LIST_BYTES,
   readCatalogList,
@@ -25,6 +26,8 @@ import type { InstalledModule, ModuleProblem } from "./registry";
 //                before that stay accepted
 //   blocks       zips Tavora stopped; installed copies are disabled, their data kept
 //   successions  a new key that replaces an account's lost one; data stays with the first key
+//   rules        the file rules: which types modules may save and have Tavora organize (module-schema FileRules);
+//                the newest of these and the copy built into Tavora counts, always within the hard limits in code
 // The lists are asked for like the hosted icons: only while online features are on,
 // with no cookies, no referrer and nothing that says who asks.
 
@@ -64,10 +67,16 @@ export interface SafetyCheck {
   revoked(fingerprint: string, sha256: string): boolean;
   /** The first key of a key's account by its successions: whose data its modules use. */
   firstKey(fingerprint: string): string;
+  /** The file rules in force: the signed ones when they are at least as new as the copy built into Tavora. */
+  fileRules?(): FileRules;
+  /** Asks the service for the newest lists (only while online features are on); true when any changed. */
+  refresh?(): Promise<boolean>;
 }
 
 export class SafetyLists implements SafetyCheck {
-  private held: Held = { revocations: null, blocks: null, successions: null };
+  private held: Held = { revocations: null, blocks: null, successions: null, rules: null };
+  /** The file rules of the held rules list, worked out once per list. */
+  private rules: { list: CatalogListOf<"rules">; rules: FileRules } | null = null;
   private readonly baseUrl: string;
 
   constructor(private readonly options: SafetyListsOptions) {
@@ -115,6 +124,18 @@ export class SafetyLists implements SafetyCheck {
   revoked(fingerprint: string, sha256: string): boolean {
     const revocation = this.list("revocations")?.revoked.find((entry) => entry.fingerprint === fingerprint);
     return revocation !== undefined && !revocation.allow.includes(sha256);
+  }
+
+  /**
+   * The file rules in force: the signed list's, when its sequence is at least the built-in copy's, else the built-in
+   * copy. An older signed list (one a server holds back, or the one saved before this Tavora came with a newer copy)
+   * never counts. Every signed list was checked against the hard limits when it was read (readCatalogList).
+   */
+  fileRules(): FileRules {
+    const list = this.list("rules");
+    if (!list || list.sequence < BUILT_IN_FILE_RULES.sequence) return BUILT_IN_FILE_RULES;
+    if (this.rules?.list !== list) this.rules = { list, rules: fileRulesOf(list) };
+    return this.rules.rules;
   }
 
   firstKey(fingerprint: string): string {

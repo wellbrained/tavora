@@ -1,7 +1,7 @@
 // Organizing files for every module: one store per publisher and module (organize-store.ts), shared by the module's
 // panels and Settings, and Tavora's own questions, asked for the panel that clicked or for Settings. What a module may do
 // is organize-host.ts, the moves are organize-files.ts.
-import { parseOrganizeKey, type FolderAccess } from "@tavora/module-schema";
+import { parseOrganizeKey, type FileRules, type FolderAccess } from "@tavora/module-schema";
 import type { OrganizeView } from "../shared/host-api";
 import type { GrantStore } from "./grants";
 import { LibraryError } from "./library";
@@ -22,6 +22,8 @@ export interface OrganizeServiceOptions {
   changed(): void;
   /** A grant changed outside the consent dialog: the module's pages start again with what it has now. */
   grantChanged(moduleId: string): void;
+  /** The file rules in force (safety-lists.ts fileRules). */
+  rules(): FileRules;
 }
 
 /** The module Settings or a panel means: its owner and id, as they were shown. */
@@ -45,7 +47,7 @@ export class OrganizeService {
   private store(owner: string, id: string): OrganizeStore {
     const key = scopeKey(owner, id);
     let store = this.stores.get(key);
-    if (!store) this.stores.set(key, (store = new OrganizeStore(this.options.userData, owner, id, findMoved)));
+    if (!store) this.stores.set(key, (store = new OrganizeStore(this.options.userData, owner, id, findMoved, Date.now, () => this.options.rules())));
     return store;
   }
 
@@ -68,6 +70,7 @@ export class OrganizeService {
       confirm: ask,
       confirmAutomatic: ask,
       changed: () => this.changed(owner, id),
+      rules: () => this.options.rules(),
     });
     return Object.assign(host, {
       granted: () => (allowed().organize?.length ?? 0) > 0,

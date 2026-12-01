@@ -1,7 +1,7 @@
 import { mkdir, mkdtemp, readdir, readFile, realpath, rename, rm, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { folderKey, organizeKey, type FolderAccess, type OrganizeAccess } from "@tavora/module-schema";
+import { folderKey, organizeKey, type FolderAccess, type OrganizeAccess, BUILT_IN_FILE_RULES } from "@tavora/module-schema";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { MAX_ORGANIZE_FILES } from "@tavora/sdk/protocol";
 import { findMoved, OrganizeHost, type OrganizeHostOptions, type OrganizeQuestion } from "./organize-host";
@@ -66,6 +66,7 @@ beforeEach(async () => {
     confirm: async (question) => void asked.push(question) === undefined,
     confirmAutomatic: async () => true,
     changed: () => void changes++,
+    rules: () => BUILT_IN_FILE_RULES,
   };
   host = new OrganizeHost(options);
 });

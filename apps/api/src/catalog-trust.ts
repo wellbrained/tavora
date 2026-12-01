@@ -1,5 +1,5 @@
-import { firstKeyOf, isOfficialSigner, officialOn, OFFICIAL_PINS, type OfficialPins } from "@tavora/module-schema";
-import { readCatalogList, type CatalogListKind, type CatalogListOf, type Succession } from "@tavora/pack";
+import { BUILT_IN_FILE_RULES, firstKeyOf, isOfficialSigner, officialOn, OFFICIAL_PINS, type FileRules, type OfficialPins } from "@tavora/module-schema";
+import { fileRulesOf, readCatalogList, type CatalogListKind, type CatalogListOf, type Succession } from "@tavora/pack";
 import type { AccountStore } from "./account-store.ts";
 import type { CatalogStore } from "./catalog.ts";
 
@@ -27,6 +27,11 @@ export interface CatalogTrust {
   officialSigner(fingerprint: string, sha256: string, pins: OfficialPins): boolean;
   /** The signed list of a kind as it is served, or null without a validly signed one. */
   signed<K extends CatalogListKind>(kind: K): CatalogListOf<K> | null;
+  /**
+   * The file rules users' Tavora uses once it has the served list: the signed one when its sequence is at least the
+   * built-in copy's, else the built-in copy (the app's safety-lists.ts fileRules does the same).
+   */
+  fileRules(): FileRules;
 }
 
 export function catalogTrust(catalog: CatalogStore, publicKey: string = CATALOGUE_PUBLIC_KEY): CatalogTrust {
@@ -45,6 +50,10 @@ export function catalogTrust(catalog: CatalogStore, publicKey: string = CATALOGU
     },
     // The same rules as the app's SafetyLists.firstKey (shared in module-schema), so the catalog lists what users' Tavora installs.
     firstKey: (fingerprint) => firstKeyOf(list("successions")?.successions ?? [], fingerprint),
+    fileRules() {
+      const rules = list("rules");
+      return rules && rules.sequence >= BUILT_IN_FILE_RULES.sequence ? fileRulesOf(rules) : BUILT_IN_FILE_RULES;
+    },
   };
   return trust;
 }

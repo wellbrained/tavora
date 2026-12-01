@@ -64,7 +64,7 @@ import { PendingQuestions } from "./pending-questions";
 import { createOverlayServices } from "./overlay-wiring";
 import { installedNotes } from "./module-notes";
 import { ModuleNotesSeen } from "./module-notes-seen";
-import { GrantStore } from "./grants";
+import { GrantStore, missingUnderRules } from "./grants";
 import { ModuleLeftovers } from "./module-leftovers";
 import { ModuleLifecycle } from "./module-lifecycle";
 import { ModulePanels, panelTypesOf } from "./module-panels";
@@ -739,6 +739,7 @@ export class Host {
         return found;
       },
       grants: this.grants,
+      fileRules: () => this.safetyLists.fileRules(),
       workspaces: this.workspaces,
       panels: this.panels,
       views: () => this.moduleViews(),
@@ -3501,6 +3502,14 @@ export class Host {
     return { ...host, granted: () => allowed().size > 0 };
   }
 
+  /**
+   * What a module still asks the user for (grants.ts missing), without organizing that the file rules in force allow
+   * none of: asking for it would do nothing. It is asked once the rules allow a type of it again.
+   */
+  private missingWithRules(module: InstalledModule): ReturnType<GrantStore["missing"]> {
+    return missingUnderRules(this.grants.missing(module), this.safetyLists.fileRules());
+  }
+
   /** Files Tavora organizes for modules (organize-service.ts), for every panel and Settings. */
   private readonly organize = new OrganizeService({
     userData: app.getPath("userData"),
@@ -3517,6 +3526,7 @@ export class Host {
       this.modulePanels.reloadViews(moduleId);
       this.pushState();
     },
+    rules: () => this.safetyLists.fileRules(),
   });
 
   /** Whether the games a module's manifest names run (game-running.ts); the game watch runs while a panel listens. */
@@ -3543,6 +3553,7 @@ export class Host {
       return findFolder(entry, this.chosenFolders(module), places);
     },
     changed: () => this.pushStateSoon(),
+    rules: () => this.safetyLists.fileRules(),
   });
 
   /** The folders the user chose for this owner's module, kept on this PC. */
@@ -4036,7 +4047,7 @@ export class Host {
             ...(withGamePanelType(module.manifest) ? { withGame: true } : {}),
           },
           granted: this.grants.allowed(module),
-          missing: this.grants.missing(module),
+          missing: this.missingWithRules(module),
         },
         ...((name) => (name ? { gameName: name } : {}))(this.withGameName(module)),
         organize: this.organize.view(module),
@@ -4118,6 +4129,7 @@ export class Host {
       ...pending,
       folderSaved: this.folderSaves.notice,
       folderSaves: this.folderSaves.view(),
+      fileRules: ((rules) => ({ save: [...rules.save], organize: rules.organize.map(({ type, roots }) => ({ type, roots: [...roots] })) }))(this.safetyLists.fileRules()),
       runningGameId: this.running.filter((id) => id !== this.workspaceId && isLive(this.library, id)).at(-1) ?? null,
       workspaceRunning: this.workspaceId !== null && this.running.includes(this.workspaceId),
       unlistedGame: this.unlistedRunning.length ? unlistedToOffer(this.unlistedRunning, liveWorkspaces(this.library), this.running, this.library.gameStart) : null,

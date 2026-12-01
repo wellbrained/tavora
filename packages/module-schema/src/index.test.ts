@@ -1,8 +1,77 @@
 import { glob, readFile } from "node:fs/promises";
+describe("file rules", () => {
+  const rules = (over: Partial<FileRules> = {}): FileRules => ({ ...BUILT_IN_FILE_RULES, ...over });
+
+  it("ships a built-in copy within the hard limits, the same as 1.0.13 had", () => {
+    expect(fileRulesProblem(BUILT_IN_FILE_RULES)).toBeNull();
+    expect(BUILT_IN_FILE_RULES.save).toEqual(SAVE_TYPES_BEFORE_RULES);
+    expect(BUILT_IN_FILE_RULES.organize.map((rule) => rule.type)).toEqual(ORGANIZE_TYPES_BEFORE_RULES);
+    expect(BUILT_IN_FILE_RULES.organize[0]).toEqual({ type: "sc2replay", home: ["Replays", "Multiplayer"], roots: ["Documents", "Saved Games"] });
+    expect(LAST_TAVORA_WITHOUT_FILE_RULES).toBe("1.0.13");
+  });
+
+  it("never allows what a hard limit refuses", () => {
+    for (const type of ["exe", "dll", "ps1", "lnk", "url", "pem", "reg", "EXE", ".ini", "", "a".repeat(17)]) {
+      expect(isRuleFileType(type), type).toBe(false);
+      expect(fileRulesProblem(rules({ save: [type] })), type).not.toBeNull();
+      expect(fileRulesProblem(rules({ organize: [{ type, home: ["Replays"], roots: ["Documents"] }] })), type).not.toBeNull();
+    }
+    expect(fileRulesProblem(rules({ save: ["png", "png"] }))).toBe("save names a type twice");
+    expect(fileRulesProblem(rules({ organize: [{ type: "png", home: ["Shots"], roots: ["AppData/Roaming" as "Documents"] }] }))).toMatch(/only be organized in Documents or Saved Games/);
+    expect(fileRulesProblem(rules({ organize: [{ type: "png", home: ["Shots"], roots: [] }] }))).not.toBeNull();
+    for (const home of [[], [".git"], ["a", "b", "c", "d", "e"], ["*"], ["Cookies"], ["CON"], ["a/b"], [".."]]) {
+      expect(fileRulesProblem(rules({ organize: [{ type: "png", home, roots: ["Documents"] }] })), JSON.stringify(home)).not.toBeNull();
+    }
+    expect(fileRulesProblem(rules({ secretWords: ["ab"] }))).not.toBeNull();
+    expect(fileRulesProblem(rules({ secretWords: ["Pass Word"] }))).not.toBeNull();
+    expect(fileRulesProblem(rules({ secretEndings: ["x"] }))).not.toBeNull();
+    // Words that would hide every key binding.
+    for (const word of ["key", "hotkey", "bind"]) expect(fileRulesProblem(rules({ secretWords: [word] })), word).not.toBeNull();
+    for (const ending of ["ey", "key", "ing", "cut"]) expect(fileRulesProblem(rules({ secretEndings: [ending] })), ending).not.toBeNull();
+    for (const type of ["docm", "xlsm", "iso", "vhdx", "rdp", "theme", "website", "cer"]) expect(isRuleFileType(type), type).toBe(false);
+    expect(fileRulesProblem(rules({ save: ["png"], organize: [{ type: "png", home: ["Screenshots"], roots: ["Documents"] }], secretWords: ["steamguard"], secretEndings: ["pw"] }))).toBeNull();
+  });
+
+  it("adds secret words to Tavora's own, never takes one away", () => {
+    expect(isSecretKeyName("SteamGuard")).toBe(false);
+    expect(isSecretKeyName("SteamGuard", rules({ secretWords: ["steamguard"] }))).toBe(true);
+    expect(isSecretKeyName("user_pw", rules({ secretEndings: ["pw"] }))).toBe(true);
+    expect(isSecretKeyName("password", rules())).toBe(true);
+  });
+
+  it("says what a manifest asks that the rules don't allow, and lets only allowed patterns and types through", () => {
+    const manifest = {
+      permissions: {
+        network: [],
+        folders: [{ path: "Documents/Game", read: ["ini", "png", "sc2replay"], save: ["Config/*.ini", "Shots/*.png"] }],
+        organize: [{ path: "Documents/Game", types: ["sc2replay", "png"] }],
+      },
+    };
+    expect(fileRulesGaps(manifest, rules())).toEqual(["png"]);
+    expect(fileRulesGaps(manifest, rules({ save: ["ini", "png"], organize: [...BUILT_IN_FILE_RULES.organize, { type: "png", home: ["Shots"], roots: ["Documents"] }] }))).toEqual([]);
+    // A type allowed only in Saved Games isn't allowed in Documents.
+    expect(fileRulesGaps(manifest, rules({ save: ["ini", "png"], organize: [{ type: "sc2replay", home: ["Replays"], roots: ["Saved Games"] }, { type: "png", home: ["Shots"], roots: ["Documents"] }] }))).toEqual(["sc2replay"]);
+    expect(allowedSavePatterns(manifest.permissions.folders[0]!.save, rules())).toEqual(["Config/*.ini"]);
+    expect(allowedSavePatterns(manifest.permissions.folders[0]!.save, rules({ save: [] }))).toEqual([]);
+    expect(allowedOrganizeTypes(manifest.permissions.organize[0]!, rules())).toEqual(["sc2replay"]);
+  });
+
+  it("asks a newer minTavora for a type 1.0.13 doesn't know", () => {
+    const save = (minTavora: string) => ({ ...valid, minTavora, permissions: { network: [], folders: [{ path: "Documents/Game", read: ["png"], save: ["*.png"] }] } });
+    expect(validateManifest(save("1.0.14")).ok).toBe(true);
+    expect(validateManifest(save("1.0.13"))).toEqual({ ok: false, errors: ["save of a type other than sc2hotkeys, ini, cfg, json, xml, txt needs a minTavora newer than 1.0.13, because older Tavoras refuse it"] });
+    const organize = (minTavora: string) => ({ ...valid, minTavora, permissions: { network: [], folders: [{ path: "Documents/Game", read: ["png"] }], organize: [{ path: "Documents/Game", types: ["png"] }] } });
+    expect(validateManifest(organize("1.0.14")).ok).toBe(true);
+    expect(validateManifest(organize("1.0.13"))).toEqual({ ok: false, errors: ["organizing a type other than sc2replay needs a minTavora newer than 1.0.13, because older Tavoras refuse it"] });
+    // A hard limit holds whatever minTavora says.
+    expect(validateManifest({ ...valid, minTavora: "1.0.14", permissions: { network: [], folders: [{ path: "Documents/Game", read: ["png"] }], organize: [{ path: "Documents/Game", types: ["exe"] }] } }).ok).toBe(false);
+  });
+});
+
 import { Ajv } from "ajv";
 import { describe, expect, it } from "vitest";
 import schema from "../schema/tavora.module.schema.json" with { type: "json" };
-import { GAME_ROOT, readsSecretFiles, reachesOut, SECRET_FILE_TYPES, isSavePattern, LAST_TAVORA_WITHOUT_FOLDER_SAVE, REFUSED_SAVE_TYPES, SAVE_TYPES, saveMatch, savePatternType, installFileMatches, installFolderLeads, isExactInstallPath, isGameInstall, isInstallFilePath, LAST_TAVORA_WITHOUT_GAME_FOLDERS, LAST_TAVORA_WITHOUT_ORGANIZE, organizeKey, parseOrganizeKey, isSecretFileName, isSteamCloudGameFolder, LAST_TAVORA_WITHOUT_STEAM_CLOUD_FOLDERS, STEAM_CLOUD_REFUSED_APPS, allowsPersonalWorkspaces, APPDATA_REFUSED_FOLDERS, folderFileMatches, isAppDataGameFolder, isConfirmedFolder, isFolderFilePattern, LAST_TAVORA_WITHOUT_APPDATA_FOLDERS, LOCALLOW_REFUSED_FOLDERS, BLOCKED_LOCAL_PORTS, catalogListingProblem, MAX_VERSION_DIGITS, MAX_LISTED_GAMES, MAX_LISTED_VERSION, folderAccessProblem, folderKey, isFolderFileName, isFolderName, isFolderPath, isTavoraOwnFolder, isWindowsDeviceName, isLocalLowGameFolder, isLocalPort, LAST_TAVORA_WITHOUT_FOLDER_FILES, LAST_TAVORA_WITHOUT_LOCAL_PORTS, LAST_TAVORA_WITHOUT_LOCALLOW_FOLDERS, parseFolderKey, splitFolderPath, localPortOf, CHANGELOG_LIMITS, connectorsAtAdd, continuingPanelType, firstKeyOf, isOfficialSigner, manifestFiles, validateChangelog, isGameId, isModuleId, isOwnerId, isReleaseVersion, LAST_TAVORA_WITHOUT_GAME_OVERLAYS, LAST_TAVORA_WITHOUT_BOARD_NAMES, LAST_TAVORA_WITHOUT_LEADERBOARDS, LAST_TAVORA_WITHOUT_MODULE_IN_GAME, LAST_TAVORA_WITHOUT_PANEL_LAYOUT, LAST_TAVORA_WITHOUT_PERSONAL_WORKSPACES, LAST_TAVORA_WITHOUT_TRANSLATIONS, LAST_TAVORA_WITHOUT_WIDE_LAYOUT, LAST_TAVORA_WITHOUT_WITH_GAME_PANELS, needsNewerTavora, panelTypes, withGamePanelType, translateManifest, validateManifest, type ModuleManifest } from "./index";
+import { allowedOrganizeTypes, allowedSavePatterns, BUILT_IN_FILE_RULES, fileRulesGaps, fileRulesProblem, isRuleFileType, isSecretKeyName, LAST_TAVORA_WITHOUT_FILE_RULES, ORGANIZE_TYPES_BEFORE_RULES, SAVE_TYPES_BEFORE_RULES, type FileRules, GAME_ROOT, readsSecretFiles, reachesOut, SECRET_FILE_TYPES, isSavePattern, LAST_TAVORA_WITHOUT_FOLDER_SAVE, REFUSED_SAVE_TYPES, SAVE_TYPES, saveMatch, savePatternType, installFileMatches, installFolderLeads, isExactInstallPath, isGameInstall, isInstallFilePath, LAST_TAVORA_WITHOUT_GAME_FOLDERS, LAST_TAVORA_WITHOUT_ORGANIZE, organizeKey, parseOrganizeKey, isSecretFileName, isSteamCloudGameFolder, LAST_TAVORA_WITHOUT_STEAM_CLOUD_FOLDERS, STEAM_CLOUD_REFUSED_APPS, allowsPersonalWorkspaces, APPDATA_REFUSED_FOLDERS, folderFileMatches, isAppDataGameFolder, isConfirmedFolder, isFolderFilePattern, LAST_TAVORA_WITHOUT_APPDATA_FOLDERS, LOCALLOW_REFUSED_FOLDERS, BLOCKED_LOCAL_PORTS, catalogListingProblem, MAX_VERSION_DIGITS, MAX_LISTED_GAMES, MAX_LISTED_VERSION, folderAccessProblem, folderKey, isFolderFileName, isFolderName, isFolderPath, isTavoraOwnFolder, isWindowsDeviceName, isLocalLowGameFolder, isLocalPort, LAST_TAVORA_WITHOUT_FOLDER_FILES, LAST_TAVORA_WITHOUT_LOCAL_PORTS, LAST_TAVORA_WITHOUT_LOCALLOW_FOLDERS, parseFolderKey, splitFolderPath, localPortOf, CHANGELOG_LIMITS, connectorsAtAdd, continuingPanelType, firstKeyOf, isOfficialSigner, manifestFiles, validateChangelog, isGameId, isModuleId, isOwnerId, isReleaseVersion, LAST_TAVORA_WITHOUT_GAME_OVERLAYS, LAST_TAVORA_WITHOUT_BOARD_NAMES, LAST_TAVORA_WITHOUT_LEADERBOARDS, LAST_TAVORA_WITHOUT_MODULE_IN_GAME, LAST_TAVORA_WITHOUT_PANEL_LAYOUT, LAST_TAVORA_WITHOUT_PERSONAL_WORKSPACES, LAST_TAVORA_WITHOUT_TRANSLATIONS, LAST_TAVORA_WITHOUT_WIDE_LAYOUT, LAST_TAVORA_WITHOUT_WITH_GAME_PANELS, needsNewerTavora, panelTypes, withGamePanelType, translateManifest, validateManifest, type ModuleManifest } from "./index";
 
 const valid = {
   id: "community.example.campaign-companion",
@@ -273,7 +342,8 @@ describe("validateManifest", () => {
     expect(folderKey({ path: entry.path, read: entry.read })).not.toBe(folderKey(entry));
     expect(folderAccessProblem({ ...entry, read: ["txt"] })).toBe("save may only write file types the folder lists in read too (.sc2hotkeys)");
     expect(folderAccessProblem({ path: "Documents/Game", read: ["exe"], save: ["*.exe"] })).toBe("save can never write .exe files: no programs, libraries, scripts or shortcuts");
-    expect(folderAccessProblem({ path: "Documents/Game", read: ["sav"], save: ["*.sav"] })).toMatch(/^save may only write file types Tavora saves/);
+    // Which types Tavora saves is up to the file rules where it runs; the manifest only keeps to the hard limits.
+    expect(folderAccessProblem({ path: "Documents/Game", read: ["sav"], save: ["*.sav"] })).toBeNull();
     expect(folderAccessProblem({ ...entry, save: ["*.SC2Hotkeys", "*.sc2hotkeys"] })).toBe("save lists a path twice (case doesn't count)");
     expect(folderAccessProblem({ path: "Game/StarCraft II", files: [".build.info"], save: ["*.ini"] })).toBe("nothing can be saved in a Game/ folder: it holds the game itself");
     // The rules may have allowed a type since a grant was made: its key still reads. A refused type never does.
@@ -829,7 +899,7 @@ const cases: [string, unknown, boolean][] = [
   ["files to organize in Steam's cloud saves", { ...valid, minTavora: "1.0.10", permissions: { network: [], folders: [{ path: "Steam cloud/892970", read: ["sc2replay"] }], organize: [{ path: "Steam cloud/892970", types: ["sc2replay"] }] } }, false],
   ["files to organize in Tavora's own folder", { ...valid, minTavora: "1.0.10", permissions: { network: [], folders: [{ path: "Documents/StarCraft II", read: ["sc2replay"], names: ["lnk"] }], organize: [{ path: "Documents/tavora", types: ["sc2replay"] }] } }, false],
   ["files to organize in a dot-folder", { ...valid, minTavora: "1.0.10", permissions: { network: [], folders: [{ path: "Documents/StarCraft II", read: ["sc2replay"], names: ["lnk"] }], organize: [{ path: "Documents/.git", types: ["sc2replay"] }] } }, false],
-  ["a file type Tavora doesn't organize", { ...valid, minTavora: "1.0.10", permissions: { network: [], folders: [{ path: "Documents/My Game", read: ["sav"] }], organize: [{ path: "Documents/My Game", types: ["sav"] }] } }, false],
+  ["a file type 1.0.13 doesn't organize, from a minTavora with file rules", { ...valid, minTavora: "1.0.14", permissions: { network: [], folders: [{ path: "Documents/My Game", read: ["sav"] }], organize: [{ path: "Documents/My Game", types: ["sav"] }] } }, true],
   ["a file type to organize in capitals", { ...valid, minTavora: "1.0.10", permissions: { network: [], folders: [{ path: "Documents/StarCraft II", read: ["sc2replay"], names: ["lnk"] }], organize: [{ path: "Documents/StarCraft II", types: ["SC2Replay"] }] } }, false],
   ["a file type to organize twice", { ...valid, minTavora: "1.0.10", permissions: { network: [], folders: [{ path: "Documents/StarCraft II", read: ["sc2replay"], names: ["lnk"] }], organize: [{ path: "Documents/StarCraft II", types: ["sc2replay", "sc2replay"] }] } }, false],
   ["nothing to organize", { ...valid, minTavora: "1.0.10", permissions: { network: [], folders: [{ path: "Documents/StarCraft II", read: ["sc2replay"], names: ["lnk"] }], organize: [] } }, false],

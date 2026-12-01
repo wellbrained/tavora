@@ -13,6 +13,8 @@ export interface CatalogListReview {
   unused: string[];
   /** Successions the new list adds or changes: each hands a publisher's modules to another key, so each is checked by hand. */
   successions: Succession[];
+  /** How many entries the new list adds, drops or changes. */
+  changed: number;
 }
 
 const show = (entries: unknown[]) => entries.map((entry) => JSON.stringify(entry)).join(", ");
@@ -50,5 +52,5 @@ export function reviewCatalogList<K extends CatalogListKind>(kind: K, previous: 
     }
     if (kind === "successions") successions.push(...(after as Succession[]));
   }
-  return { lines, refused, unused: [...named].filter((id) => !used.has(id)), successions };
+  return { lines, refused, unused: [...named].filter((id) => !used.has(id)), successions, changed: changes.length };
 }

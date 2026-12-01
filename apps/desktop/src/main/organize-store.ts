@@ -8,10 +8,10 @@
 // Nothing is moved again for that.
 import { randomBytes } from "node:crypto";
 import path from "node:path";
-import { isModuleId, isOwnerId, parseOrganizeKey } from "@tavora/module-schema";
+import { BUILT_IN_FILE_RULES, isModuleId, isOwnerId, organizeRuleOf, parseOrganizeKey, type FileRules } from "@tavora/module-schema";
 import { insidePath } from "./folder-access";
 import type { FileId } from "./fsutil";
-import { homeOf, ORGANIZE_KINDS, type PlannedMove } from "./organize-files";
+import { homeOf, type PlannedMove } from "./organize-files";
 import { SAVED_FILES, SavedFile } from "./saved-file";
 
 export const ORGANIZE_DIR = "organize";
@@ -63,7 +63,15 @@ function readFileId(value: unknown): FileId | null {
   return match ? { dev: BigInt(match[1]!), ino: BigInt(match[2]!) } : null;
 }
 
-function readBatchFile(raw: unknown): BatchFile | null {
+/**
+ * Whether `home` is a home of files of `type` (its rule's folders, at its end): by the rules in force or by the copy built
+ * into Tavora, so a batch a crash left open is still settled when its type was taken out of the rules meanwhile.
+ */
+function isHomeOf(home: string[], type: string, rules: FileRules): boolean {
+  return [rules, BUILT_IN_FILE_RULES].some((each) => organizeRuleOf(each, type) !== null && homeOf(home.concat("x"), type, each)?.length === home.length);
+}
+
+function readBatchFile(raw: unknown, rules: FileRules): BatchFile | null {
   const { from, home, folders, name, extension, id, modifiedAt, to } = record(raw);
   const fromParts = insidePath(from);
   const homeParts = insidePath(home);
@@ -78,21 +86,21 @@ function readBatchFile(raw: unknown): BatchFile | null {
   const type = extension.slice(1).toLowerCase();
   const below = (parts: readonly string[]) => parts.length > homeParts.length && homeParts.every((part, index) => part.toLowerCase() === parts[index]!.toLowerCase());
   const ofType = (parts: readonly string[]) => path.extname(parts.at(-1)!).toLowerCase() === extension.toLowerCase();
-  if (!extension.startsWith(".") || !Object.hasOwn(ORGANIZE_KINDS, type) || homeOf(homeParts.concat("x"), type)?.length !== homeParts.length) return null;
+  if (!extension.startsWith(".") || !isHomeOf(homeParts, type, rules)) return null;
   if (!below(fromParts) || !ofType(fromParts) || (toParts && (!below(toParts) || !ofType(toParts)))) return null;
   return { from: fromParts, home: homeParts, folders: list(folders) as string[], name, extension, id: fileId, modifiedAt, to: toParts };
 }
 
-function readBatch(raw: unknown): Batch | null {
+function readBatch(raw: unknown, rules: FileRules): Batch | null {
   const { id, at, automatic, folder, base, open, files } = record(raw);
   if (typeof id !== "string" || !/^[0-9a-f]{16}$/.test(id) || !isTime(at) || typeof folder !== "string" || typeof base !== "string" || !path.isAbsolute(base)) return null;
-  const kept = list(files).map(readBatchFile).filter((file) => file !== null);
+  const kept = list(files).map((file) => readBatchFile(file, rules)).filter((file) => file !== null);
   // Nothing of it could be read: nothing to settle.
   return kept.length > 0 ? { id, at, automatic: automatic === true, folder, base, open: open === true, files: kept } : null;
 }
 
 /** What a saved file holds, keeping only what is well-formed. */
-function readState(saved: Record<string, unknown> | null): State {
+function readState(saved: Record<string, unknown> | null, rules: FileRules): State {
   const automatic = new Map<string, number>();
   for (const [key, since] of Object.entries(record(saved?.automatic))) if (parseOrganizeKey(key) && isTime(since)) automatic.set(key, since);
   const handled = list(saved?.handled).flatMap((raw) => {
@@ -100,7 +108,7 @@ function readState(saved: Record<string, unknown> | null): State {
     return readFileId(id) && isTime(modifiedAt) ? [{ id: id as string, modifiedAt }] : [];
   });
   // Only batches a crash left open; a finished one is in `handled` (one a development build kept is dropped).
-  return { automatic, handled, batches: list(saved?.batches).map(readBatch).filter((batch): batch is Batch => batch !== null && batch.open) };
+  return { automatic, handled, batches: list(saved?.batches).map((batch) => readBatch(batch, rules)).filter((batch): batch is Batch => batch !== null && batch.open) };
 }
 
 const writeState = ({ automatic, handled, batches }: State) => ({
@@ -141,6 +149,8 @@ export class OrganizeStore {
     moduleId: string,
     private readonly findMoved: FindMoved,
     private readonly now: () => number = Date.now,
+    /** The file rules in force, for which homes a batch a crash left open may name (the built-in copy's always count). */
+    private readonly rules: () => FileRules = () => BUILT_IN_FILE_RULES,
   ) {
     if (!isOwnerId(owner) || !isModuleId(moduleId)) throw Error("Invalid organize scope");
     this.file = new SavedFile(path.join(userData, ORGANIZE_DIR, owner, moduleId, "organize.json"), SAVED_FILES.organize);
@@ -162,7 +172,7 @@ export class OrganizeStore {
   }
 
   private async load(): Promise<State> {
-    const state = readState(await this.file.read());
+    const state = readState(await this.file.read(), this.rules());
     let settled = false;
     for (const batch of state.batches.filter((one) => one.open)) {
       const found = await this.findMoved(batch);

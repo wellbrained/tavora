@@ -10,14 +10,19 @@ import { act, confirmAction, state, submitAction } from "../../host";
 import { t } from "../../i18n";
 import { folderPathLabel } from "../../folder-label";
 import { organizeEntries, organizeExtensions, type OrganizeEntry } from "../../../shared/organize-type";
+import { allowedOrganizeTypes } from "../../../shared/file-rules";
 import ModuleIcon from "../ModuleIcon.vue";
 import type { ModuleView } from "./grants";
 
-/** Every folder of a module that asks for it, once the user answered: allowed, or taken back. */
+/**
+ * Every folder of a module that asks for it, once the user answered: allowed, or taken back. Only the types the file
+ * rules let Tavora organize there now; a folder with none left doesn't show.
+ */
 const rows = computed(() =>
   (state.value?.modules ?? []).flatMap((module) =>
     organizeEntries(module.permissions.asks.organize)
-      .filter((entry) => !module.permissions.missing.organize?.includes(entry.key))
+      .map((entry) => ({ ...entry, types: allowedOrganizeTypes(entry, state.value?.fileRules) }))
+      .filter((entry) => entry.types.length > 0 && !module.permissions.missing.organize?.includes(entry.key))
       .map((entry) => ({
         module,
         entry,
