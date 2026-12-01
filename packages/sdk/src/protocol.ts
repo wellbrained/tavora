@@ -2748,7 +2748,9 @@ export type SupportedCall = CallName | keyof typeof SDK_CALLS | keyof typeof FIE
 
 /** Whether a Tavora of this version answers the call. */
 export function supportsCall(version: string, call: SupportedCall): boolean {
-  if (call in FIELD_SINCE) return versionAtLeast(version, FIELD_SINCE[call as keyof typeof FIELD_SINCE]);
-  const method = call in SDK_CALLS ? SDK_CALLS[call as keyof typeof SDK_CALLS] : (call as CallName);
-  return versionAtLeast(version, METHOD_INFO[method].since);
+  // A name this SDK doesn't know (a newer SDK's, a typo, `toString`) is never supported: false, never a throw.
+  if (typeof call !== "string") return false;
+  if (Object.hasOwn(FIELD_SINCE, call)) return versionAtLeast(version, FIELD_SINCE[call as keyof typeof FIELD_SINCE]);
+  const method = Object.hasOwn(SDK_CALLS, call) ? SDK_CALLS[call as keyof typeof SDK_CALLS] : (call as CallName);
+  return Object.hasOwn(METHOD_INFO, method) ? versionAtLeast(version, METHOD_INFO[method].since) : false;
 }

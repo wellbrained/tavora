@@ -5,6 +5,7 @@ A module can read a game's install folder (`Game/<game>` in `permissions.folders
 - `folders.readRange(folder, path, { offset, length, ifModified? })` reads `length` bytes from `offset` of a file the module may read, of any size, fewer at its end (`FolderRange`). At most 16 MB per call (`MAX_FOLDER_RANGE_BYTES`, QUOTA_EXCEEDED past it); an offset past the end is INVALID_PARAMS. Pass the file's `modifiedAt` from `folders.list` as `ifModified`: when the file changed since, or while it was read (the game updated), the call fails with CONFLICT, so list again. `folders.read` and `folders.readRange` together read at most 1 GB a minute per module (`FOLDER_READ_BUDGET_BYTES` per `FOLDER_READ_WINDOW_MS`; QUOTA_EXCEEDED, try again in a minute). It goes over the same address as `folders.read` (`FOLDER_READ_PATH`). On an older Tavora it fails with UNKNOWN_METHOD without asking; check `sdk.supports("folders.readRange")`.
 - `sdk.supports("folders.game")` tells whether the Tavora takes a game's install folder in the manifest. Every `folders` call works for it, with only the paths of its `files`. The user confirms the folder Tavora found, or chooses it, when allowing it; until then `folders.state` says `missing`, and `folders.choose` asks for it.
 - `@tavora/sdk/testing`: `folders.readRange` is scripted with `host.answer`, as `folders.read` is.
+- `sdk.supports(name)` answers `false` for a name this SDK doesn't know (a newer SDK's call, a typo), where it threw before.
 
 ## 0.4.19
 
