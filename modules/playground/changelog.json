@@ -1,5 +1,12 @@
 [
   {
+    "version": "0.1.139",
+    "date": "2026-12-01",
+    "notes": [
+      "Toolbars show the wider spacing next to boxed controls, also when they wrap."
+    ]
+  },
+  {
     "version": "0.1.138",
     "date": "2026-12-01",
     "notes": [

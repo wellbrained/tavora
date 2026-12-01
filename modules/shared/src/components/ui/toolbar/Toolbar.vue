@@ -19,6 +19,7 @@ import { computed, onBeforeUnmount, onMounted, ref, useId, useSlots, type HTMLAt
 import { cn } from "../../../lib/utils"
 import { provideToolbar, type ToolbarOrientation } from "./context"
 import { toolbarVariants, type ToolbarVariant } from "./variants"
+import "./toolbar.css"
 
 const props = withDefaults(defineProps<{
   /** Its name for screen readers, such as "Text style" or "Map". */

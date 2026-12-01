@@ -1,0 +1,39 @@
+/* A `bar` Toolbar in a row (Toolbar.vue): tools are 4px apart (its gap), a boxed control (one with an edge or a fill: a
+   Button that isn't ghost or link, a SegmentedControl, a select, a field) gets 8px on each side, also inside a wrapper
+   such as a menu or popover trigger. The extra 4px is always the end margin of the earlier one of two neighbours, never
+   a start margin: a row that wraps starts flush, and an auto start margin (`ml-auto`, a group pushed to the end) stays.
+   A margin class where it's used wins (utilities come after this layer). Logical margins, so RTL mirrors it. */
+@layer components {
+  [data-slot="toolbar"][data-variant="bar"][aria-orientation="horizontal"] > div:first-child > :is(
+      .tavora-button:not([data-variant="ghost"], [data-variant="link"]),
+      [data-slot="segmented-control"],
+      [data-slot="select-trigger"],
+      [data-slot="input"],
+      [data-slot="search-input"],
+      [data-slot="number-field"]
+    ):has(+ *),
+  [data-slot="toolbar"][data-variant="bar"][aria-orientation="horizontal"] > div:first-child > :has(
+      > .tavora-button:not([data-variant="ghost"], [data-variant="link"]),
+      > [data-slot="segmented-control"],
+      > [data-slot="select-trigger"],
+      > [data-slot="input"],
+      > [data-slot="search-input"],
+      > [data-slot="number-field"]
+    ):has(+ *),
+  [data-slot="toolbar"][data-variant="bar"][aria-orientation="horizontal"] > div:first-child > :has(
+      + .tavora-button:not([data-variant="ghost"], [data-variant="link"]),
+      + [data-slot="segmented-control"],
+      + [data-slot="select-trigger"],
+      + [data-slot="input"],
+      + [data-slot="search-input"],
+      + [data-slot="number-field"],
+      + * > .tavora-button:not([data-variant="ghost"], [data-variant="link"]),
+      + * > [data-slot="segmented-control"],
+      + * > [data-slot="select-trigger"],
+      + * > [data-slot="input"],
+      + * > [data-slot="search-input"],
+      + * > [data-slot="number-field"]
+    ) {
+    margin-inline-end: 4px;
+  }
+}

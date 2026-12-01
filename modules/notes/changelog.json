@@ -1,5 +1,12 @@
 [
   {
+    "version": "0.6.107",
+    "date": "2026-12-01",
+    "notes": [
+      "Toolbars give buttons, selects and fields a little more room."
+    ]
+  },
+  {
     "version": "0.6.106",
     "date": "2026-12-01",
     "notes": [
