@@ -28,6 +28,19 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    version: "1.0.16",
+    date: "2026-12-02",
+    title: "File types modules may use come from the catalog",
+    notes: [
+      "Which file types modules may save or organize now comes from a list Tavora signs, so new games need no Tavora update.",
+      "Programs, scripts and shortcuts can still never be saved.",
+    ],
+    prs: [
+      { number: 1107, title: "File types modules may use come from signed catalog rules" },
+    ],
+    tags: ["catalog", "modules", "privacy", "publishing", "service", "settings", "updates", "website"],
+  },
+  {
     version: "1.0.15",
     date: "2026-12-02",
     title: "Modules know when their game runs",
