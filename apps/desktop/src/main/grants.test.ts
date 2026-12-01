@@ -105,6 +105,37 @@ describe("GrantStore", () => {
       expect(grants.missing(replays())).toEqual({ network: [], connectors: [], folders: [READ], organize: [ORGANIZE] });
     });
 
+    it("knows when each key last started to count, so automatic never comes back by itself", async () => {
+      const dir = await mkdtemp(path.join(tmpdir(), "tavora-grants-"));
+      let now = new Date("2026-12-01T10:00:00Z");
+      const grants = await GrantStore.load(dir, () => now);
+      expect(grants.organizeSince(replays(), ORGANIZE)).toBeNull();
+      await grants.grant(replays());
+      expect(grants.organizeSince(replays(), ORGANIZE)).toBe(now.getTime());
+      // Granting something else later changes nothing for it.
+      const first = now.getTime();
+      now = new Date("2026-12-01T11:00:00Z");
+      await grants.grant(replays());
+      expect(grants.organizeSince(replays(), ORGANIZE)).toBe(first);
+      // Its folder taken back and allowed again: it counts anew.
+      await grants.revoke(KEY, "community.someone.tracker", { network: [], connectors: [], folders: [READ] });
+      expect(grants.organizeSince(replays(), ORGANIZE)).toBeNull();
+      now = new Date("2026-12-01T12:00:00Z");
+      await grants.grant(replays());
+      expect(grants.organizeSince(replays(), ORGANIZE)).toBe(now.getTime());
+      // Removed (everything taken back) and added again: anew too, and kept on disk.
+      await grants.revoke(KEY, "community.someone.tracker");
+      now = new Date("2026-12-01T13:00:00Z");
+      await grants.grant(replays());
+      expect((await GrantStore.load(dir)).organizeSince(replays(), ORGANIZE)).toBe(now.getTime());
+    });
+
+    it("counts a key granted before the time was kept from when the module was last granted something", () => {
+      const saved = { owners: { [KEY]: { "community.someone.tracker": { version: "1.0.0", grantedAt: NOW.toISOString(), network: [], connectors: [], folders: [READ], organize: [ORGANIZE], organizeAt: { [READ]: NOW.toISOString(), [ORGANIZE]: "soon" } } } } };
+      const grant = sanitizeGrants(saved).get(KEY)?.get("community.someone.tracker");
+      expect(grant?.organizeAt).toBeUndefined();
+    });
+
     it("ignores saved keys that are none, also a folder's", () => {
       const saved = { owners: { [KEY]: { "community.someone.tracker": { version: "1.0.0", grantedAt: NOW.toISOString(), network: [], connectors: [], folders: [], organize: [READ, "Documents/Game|exe", 1, ORGANIZE, ORGANIZE], organizeOff: "all" } } } };
       expect(sanitizeGrants(saved).get(KEY)?.get("community.someone.tracker")).toEqual({ version: "1.0.0", grantedAt: NOW.toISOString(), network: [], connectors: [], folders: [], organize: [ORGANIZE] });

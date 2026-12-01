@@ -15,7 +15,7 @@ import type { InstalledModule } from "./registry";
 export interface OrganizeServiceOptions {
   userData: string;
   modules(): ReadonlyMap<string, InstalledModule>;
-  grants(): Pick<GrantStore, "allowed" | "revoke">;
+  grants(): Pick<GrantStore, "allowed" | "revoke" | "organizeSince">;
   questions: PendingQuestions;
   /** Where a module's granted folder really is, or null (findFolder). */
   find(module: InstalledModule, entry: FolderAccess): Promise<string | null>;
@@ -66,6 +66,7 @@ export class OrganizeService {
       store: this.store(owner, id),
       asks: () => current()?.manifest.permissions ?? {},
       allowed,
+      grantedSince: (key) => ((found) => (found ? this.options.grants().organizeSince(found, key) : null))(current()),
       find: (entry) => this.options.find(module, entry),
       usable: (base) => this.options.usable(base),
       confirm: ask,
@@ -145,7 +146,8 @@ export class OrganizeService {
 
   /** The module's data was deleted: what is in memory is gone too. */
   forget(owner: string, id: string): void {
-    this.stores.delete(scopeKey(owner, id));
+    // The same store stays, as open panels hold it: two for one file would write over each other.
+    this.stores.get(scopeKey(owner, id))?.forget();
     this.views.delete(scopeKey(owner, id));
   }
 
@@ -158,8 +160,18 @@ export class OrganizeService {
     const key = scopeKey(module.owner, module.manifest.id);
     const view = this.views.get(key);
     if (!view) this.read(module.owner, module.manifest.id);
-    return view ?? null;
+    if (!view) return null;
+    // On only when turned on after the grant last started to count (organize-host.ts automaticOn), as the module sees it.
+    const grants = this.options.grants();
+    const automatic = view.automatic.filter((on) => {
+      const granted = grants.organizeSince(module, on);
+      return granted !== null && (this.since.get(key)?.get(on) ?? 0) >= granted;
+    });
+    return { ...view, automatic };
   }
+
+  /** When each key's automatic was turned on, as last read, by owner and id. */
+  private readonly since = new Map<string, Map<string, number>>();
 
   private read(owner: string, id: string): void {
     const key = scopeKey(owner, id);
@@ -167,7 +179,10 @@ export class OrganizeService {
     this.reading.add(key);
     const store = this.store(owner, id);
     Promise.all([store.automatic(), store.views()])
-      .then(([automatic, undo]) => {
+      .then(async ([automatic, undo]) => {
+        const since = new Map<string, number>();
+        for (const on of automatic) since.set(on, (await store.since(on)) ?? 0);
+        this.since.set(key, since);
         this.views.set(key, { automatic, undo });
       })
       .catch((error: unknown) => {

@@ -489,6 +489,13 @@ const handlers = new Map<string, Handler>([
     const id = fileReference(params);
     await s.context.readOnlyFiles.forget(id); return null;
   }],
+  // Asked without the grant: what can be undone stays the module's to show after the user took organizing back.
+  ['organize.state', async (s,params) => organizeContext(s).state(folderParam(params))],
+  ['organize.undo', async (s,params) => {
+    const id = object(params).id;
+    if (typeof id !== 'string' || !/^[0-9a-f]{16}$/.test(id)) throw new HostError('INVALID_PARAMS','id must be the id of a batch of organize.state.');
+    return organizeContext(s).undo(id);
+  }],
   ['files.check', async (s,params) => {
     const id = fileReference(params);
     return s.context.readOnlyFiles.check(id);

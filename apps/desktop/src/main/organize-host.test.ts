@@ -18,6 +18,8 @@ let dir: string;
 let base: string;
 let clock: number;
 let grants: { folders: string[]; organize?: string[] };
+/** When the grant last started to count (grants.ts organizeSince): long ago, unless a test says otherwise. */
+let grantedAt: number;
 let asked: OrganizeQuestion[];
 let changes: number;
 let options: OrganizeHostOptions;
@@ -51,6 +53,7 @@ beforeEach(async () => {
   base = path.join(dir, "StarCraft II");
   await mkdir(file(""), { recursive: true });
   clock = Date.now();
+  grantedAt = 0;
   grants = { folders: [folderKey(READ)], organize: [KEY] };
   asked = [];
   changes = 0;
@@ -58,6 +61,7 @@ beforeEach(async () => {
     store: newStore(),
     asks: () => ({ folders: [READ], organize: [ORGANIZE] }),
     allowed: () => grants,
+    grantedSince: (key) => (grants.organize?.includes(key) ? grantedAt : null),
     find: async () => base,
     usable: async () => true,
     confirm: async (question) => void asked.push(question) === undefined,
@@ -139,6 +143,40 @@ describe("by hand", () => {
 });
 
 describe("automatically", () => {
+  test("is off again once the grant was gone and given again, also when it was on before", async () => {
+    await automaticOn();
+    await replay("a.SC2Replay");
+    // Removed and added again, a folder taken back and allowed again, or a grants file an older Tavora wrote: the
+    // grant starts to count anew, after automatic was turned on.
+    grantedAt = Date.now();
+    await expect(host.organizeNew(FOLDER, [item("a.SC2Replay", "Win")])).rejects.toMatchObject({ code: "PERMISSION_DENIED" });
+    expect(await host.state(FOLDER)).toMatchObject({ allowed: true, automatic: false });
+    // And it stays off: only Tavora's question turns it on again.
+    grantedAt = 0;
+    expect(await host.state(FOLDER)).toMatchObject({ automatic: false });
+    expect(await readdir(file(""))).toContain("a.SC2Replay");
+  });
+
+  test("can be turned off without the grant", async () => {
+    await automaticOn();
+    grants = { folders: [] };
+    expect(await host.setAutomatic(FOLDER, false)).toBe(false);
+    grants = { folders: [folderKey(READ)], organize: [KEY] };
+    expect(await host.state(FOLDER)).toMatchObject({ automatic: false });
+  });
+
+  test("writes nothing when no file can move, however often it is asked", async () => {
+    await automaticOn();
+    await replay("a.SC2Replay");
+    await replay("taken.SC2Replay");
+    const before = await readFile(saved(), "utf8");
+    // A folder by the name of a file can't be made: the replay stays new, and the history isn't written for it.
+    for (let round = 0; round < 3; round++) {
+      expect(await host.organizeNew(FOLDER, [item("a.SC2Replay", "Win", ["taken.SC2Replay"])])).toEqual([{ path: `${HOME}/a.SC2Replay`, skipped: "not-allowed" }]);
+    }
+    expect(await readFile(saved(), "utf8")).toBe(before);
+  });
+
   test("only once the user turned it on, in Tavora's question", async () => {
     await replay("a.SC2Replay");
     await expect(host.organizeNew(FOLDER, [item("a.SC2Replay", "Win")])).rejects.toMatchObject({ code: "PERMISSION_DENIED" });
@@ -188,8 +226,8 @@ describe("automatically", () => {
     await replay("b.SC2Replay");
     let files = 0;
     options.allowed = () => {
-      // Asked once for the call, then before each file.
-      if (++files === 3) grants = { folders: grants.folders };
+      // Asked once for the call, then twice for each file: before its folders are made and right before it moves.
+      if (++files === 4) grants = { folders: grants.folders };
       return grants;
     };
     const results = await host.organizeNew(FOLDER, [item("a.SC2Replay", "A"), item("b.SC2Replay", "B")]);
@@ -206,6 +244,18 @@ describe("automatically", () => {
 });
 
 describe("undo", () => {
+  test("never takes a history whose files would leave their home or become another kind of file", async () => {
+    await replay("a.SC2Replay");
+    await host.organize(FOLDER, [item("a.SC2Replay", "Win")]);
+    const good = await readFile(saved(), "utf8");
+    // Where it went, as the file says: outside its home, as a program, or out of the folder.
+    for (const to of ["Desktop/Win.SC2Replay", `${HOME}/Win.exe`, `${HOME}/../Win.SC2Replay`]) {
+      await writeFile(saved(), good.replace(`${HOME}/Win.SC2Replay`, to));
+      restart();
+      expect(await host.history(), to).toEqual([]);
+    }
+  });
+
   async function organized(): Promise<string> {
     await replay("a.SC2Replay");
     await replay("b.SC2Replay");

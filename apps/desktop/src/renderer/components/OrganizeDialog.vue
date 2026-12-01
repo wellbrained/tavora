@@ -51,6 +51,7 @@ function answer(yes: boolean) {
     @close="answer(false)"
   >
     <!-- Focusable, so the whole list can be read with the keyboard. -->
+    <p v-if="files" class="text-muted-foreground text-sm">{{ t("organize.numberNote") }}</p>
     <div v-if="files" class="focus-ring -mx-2 flex max-h-[min(520px,55vh)] flex-col overflow-y-auto rounded-md" tabindex="0" role="group" :aria-label="t('organize.list')" data-testid="organize-files">
       <section v-for="group in groups" :key="JSON.stringify(group.folder)" data-testid="organize-group">
         <h3 class="text-muted-foreground flex items-center gap-2 px-2 pt-3 pb-1 text-xs font-medium">
@@ -58,7 +59,7 @@ function answer(yes: boolean) {
           <span class="min-w-0 flex-1 wrap-anywhere">{{ group.folder.length ? group.folder.join(" \\ ") : t("organize.sameFolder") }}</span>
           <span class="tabular-nums">{{ group.files.length }}</span>
         </h3>
-        <ListRow v-for="file in group.files" :key="file.from" as="div" wrap data-testid="organize-file">
+        <ListRow v-for="(file, index) in group.files" :key="index" as="div" wrap data-testid="organize-file">
           {{ file.name }}
           <template #description>{{ t("organize.now", { name: shown(file.from) }) }}</template>
         </ListRow>

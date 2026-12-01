@@ -47,7 +47,7 @@ export const BROWSER_PROFILE_FOLDERS: readonly string[] = ["ebwebview", "local s
 const PROFILE_MARKER = "Local State";
 /** Whether one of these folders starts with a dot (.git, .aws): they hold other programs' settings and sign-ins. */
 const hasDotFolder = (folders: readonly string[]) => folders.some((folder) => folder.startsWith("."));
-const isProfileName = (name: string) => BROWSER_PROFILE_FOLDERS.includes(name.toLowerCase());
+export const isProfileName = (name: string) => BROWSER_PROFILE_FOLDERS.includes(name.toLowerCase());
 
 /** Whether a folder directly holds PROFILE_MARKER (anything but a folder by that name). */
 async function holdsProfileMarker(dir: string): Promise<boolean> {

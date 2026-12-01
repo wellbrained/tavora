@@ -12,7 +12,7 @@ import { isModuleId, isOwnerId, parseOrganizeKey } from "@tavora/module-schema";
 import type { OrganizeBatch } from "@tavora/sdk/protocol";
 import { insidePath } from "./folder-access";
 import type { FileId } from "./fsutil";
-import type { PlannedMove } from "./organize-files";
+import { homeOf, ORGANIZE_KINDS, type PlannedMove } from "./organize-files";
 import { SAVED_FILES, SavedFile } from "./saved-file";
 
 export const ORGANIZE_DIR = "organize";
@@ -75,13 +75,21 @@ function readBatchFile(raw: unknown): BatchFile | null {
   // Where it may go is inside the folder too, whatever the file says.
   const target = insidePath([...homeParts, ...(list(folders) as string[]), `${name}${extension}`].join("/"));
   if (!target || target.length !== homeParts.length + list(folders).length + 1) return null;
+  // And it never leaves its home or becomes another kind of file, whatever the file says: undo renames by these.
+  const type = extension.slice(1).toLowerCase();
+  const below = (parts: readonly string[]) => parts.length > homeParts.length && homeParts.every((part, index) => part.toLowerCase() === parts[index]!.toLowerCase());
+  const ofType = (parts: readonly string[]) => path.extname(parts.at(-1)!).toLowerCase() === extension.toLowerCase();
+  if (!extension.startsWith(".") || !Object.hasOwn(ORGANIZE_KINDS, type) || homeOf(homeParts.concat("x"), type)?.length !== homeParts.length) return null;
+  if (!below(fromParts) || !ofType(fromParts) || (toParts && (!below(toParts) || !ofType(toParts)))) return null;
   return { from: fromParts, home: homeParts, folders: list(folders) as string[], name, extension, id: fileId, modifiedAt, to: toParts };
 }
 
 function readBatch(raw: unknown): Batch | null {
   const { id, at, automatic, folder, base, open, files } = record(raw);
   if (typeof id !== "string" || !/^[0-9a-f]{16}$/.test(id) || !isTime(at) || typeof folder !== "string" || typeof base !== "string" || !path.isAbsolute(base)) return null;
-  return { id, at, automatic: automatic === true, folder, base, open: open === true, files: list(files).map(readBatchFile).filter((file) => file !== null) };
+  const kept = list(files).map(readBatchFile).filter((file) => file !== null);
+  // Nothing of it could be read: nothing to undo or to settle.
+  return kept.length > 0 ? { id, at, automatic: automatic === true, folder, base, open: open === true, files: kept } : null;
 }
 
 /** What a saved file holds, keeping only what is well-formed. */
@@ -134,6 +142,11 @@ export class OrganizeStore {
   ) {
     if (!isOwnerId(owner) || !isModuleId(moduleId)) throw Error("Invalid organize scope");
     this.file = new SavedFile(path.join(userData, ORGANIZE_DIR, owner, moduleId, "organize.json"), SAVED_FILES.organize);
+  }
+
+  /** The module's data was deleted: what is in memory goes too, and the next call reads the file again (none). */
+  forget(): void {
+    this.loaded = undefined;
   }
 
   /** Read once, with batches a crash left open settled. A read that fails is tried again by the next call. */

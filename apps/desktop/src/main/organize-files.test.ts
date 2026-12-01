@@ -31,7 +31,7 @@ async function planned(what: OrganizeFile): Promise<PlannedMove> {
   return result;
 }
 async function move(what: OrganizeFile, { before, allowed = () => true }: { before?: (to: string[]) => Promise<void>; allowed?: () => boolean } = {}) {
-  return moveFile(base, await planned(what), READ, ORGANIZE, allowed, before);
+  return moveFile(base, await planned(what), READ, ORGANIZE, allowed, undefined, before);
 }
 
 beforeEach(async () => {
@@ -72,7 +72,7 @@ describe("planMove", () => {
 
   test("refuses names and folders that lead somewhere else, mean something to Windows or hide what they are", async () => {
     await replay("a.SC2Replay");
-    const names = ["", ".", "..", "a/b", "a\\b", "a:b", "a*", "CON", "nul.x", "COM1", ".hidden", "ends with dot.", "ends with space ", " starts with space", "line\nbreak", "a\u202egpj", "e\u0301", "x".repeat(181), "credentials"];
+    const names = ["", ".", "..", "a/b", "a\\b", "a:b", "a*", "CON", "nul.x", "COM1", ".hidden", "ends with dot.", "ends with space ", " starts with space", "line\nbreak", "a\u202egpj", "e\u0301", "x".repeat(181), "credentials", "a​b", "a b", "ㅤ", "a∕b", "a／b", "Network", "User Data"];
     for (const name of names) {
       expect(await plan(item("a.SC2Replay", name)), JSON.stringify(name)).toBe("bad-name");
       expect(await plan(item("a.SC2Replay", "fine", [name])), `folder ${JSON.stringify(name)}`).toBe("bad-name");
@@ -96,13 +96,25 @@ describe("planMove", () => {
     expect(await planned(item("Game.SC2Replay", "GAME"))).toBeTruthy();
   });
 
-  test("takes no folder, no file that is gone and no file with a second name", async () => {
+  test("takes no folder, no file that is gone and no file with a second name, and tells them apart from none", async () => {
     await mkdir(at("folder.SC2Replay"));
     await replay("two names.SC2Replay");
     await link(at("two names.SC2Replay"), path.join(dir, "outside"));
-    expect(await plan(item("folder.SC2Replay", "x"))).toBe("not-allowed");
+    // Each answers as if it weren't there, as a read does: the module learns nothing it couldn't list.
+    expect(await plan(item("folder.SC2Replay", "x"))).toBe("missing");
     expect(await plan(item("gone.SC2Replay", "x"))).toBe("missing");
-    expect(await plan(item("two names.SC2Replay", "x"))).toBe("not-allowed");
+    expect(await plan(item("two names.SC2Replay", "x"))).toBe("missing");
+  });
+
+  test("never says whether a file it may not see is there", async () => {
+    await mkdir(at(".git"), { recursive: true });
+    await writeFile(at(".git/config"), "x");
+    await writeFile(at("credentials"), "x");
+    await writeFile(at("notes.txt"), "x");
+    // There or not, the same answer, before the disk is asked.
+    for (const name of [".git/config", ".git/nothing", "credentials", "credentials2", "notes.txt", "nothing.txt"]) {
+      expect(await plan(item(name, "x")), name).toBe("not-allowed");
+    }
   });
 
   test("takes no file behind a junction", async () => {

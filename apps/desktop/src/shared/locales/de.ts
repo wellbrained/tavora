@@ -2586,6 +2586,7 @@ export const de: Record<keyof typeof en, string> = {
   "organize.files.title.other": "{count} Dateien ordnen?",
   "organize.text": "{name} möchte sie umbenennen und in Ordner verschieben.",
   "organize.list": "Neue Namen und Ordner",
+  "organize.numberNote": "Ist ein Name schon vergeben, hängt Tavora eine Zahl an, etwa (2).",
   "organize.sameFolder": "Kein Ordner",
   "organize.now": "Jetzt: {name}",
   "organize.replays.yes": "Replays ordnen",

@@ -2584,6 +2584,7 @@ export const en = {
   "organize.files.title.other": "Organize {count} files?",
   "organize.text": "{name} wants to rename them and move them into folders.",
   "organize.list": "New names and folders",
+  "organize.numberNote": "If a name is taken, Tavora adds a number, like (2).",
   "organize.sameFolder": "No folder",
   "organize.now": "Now: {name}",
   "organize.replays.yes": "Organize replays",

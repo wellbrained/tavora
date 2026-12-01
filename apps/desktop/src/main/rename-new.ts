@@ -12,7 +12,7 @@ import path from "node:path";
 export type RenameResult = "done" | "taken" | "held" | "missing" | "other-drive";
 
 interface Kernel32 {
-  move: (from: string, to: string, flags: number) => boolean;
+  move: (from: string, to: string, flags: number) => number;
   lastError: () => number;
 }
 
@@ -23,7 +23,7 @@ function loadKernel32(): Kernel32 {
   const koffi = require("koffi") as typeof import("koffi");
   const library = koffi.load("kernel32.dll");
   return (kernel32 = {
-    move: library.func("bool __stdcall MoveFileExW(str16 from, str16 to, uint32_t flags)"),
+    move: library.func("int32_t __stdcall MoveFileExW(str16 from, str16 to, uint32_t flags)"),
     lastError: library.func("uint32_t __stdcall GetLastError()"),
   });
 }
@@ -46,7 +46,8 @@ export async function renameNew(from: string, to: string): Promise<RenameResult>
   if (process.platform === "win32") {
     const windows = loadKernel32();
     // Namespaced (\\?\), so a path over 260 characters works and Windows takes the name as it is.
-    if (windows.move(path.toNamespacedPath(from), path.toNamespacedPath(to), 0)) return "done";
+    // BOOL: any value but 0 is success, so it is read as a number (koffi's bool reads only the lowest bit).
+    if (windows.move(path.toNamespacedPath(from), path.toNamespacedPath(to), 0) !== 0) return "done";
     const code = windows.lastError();
     const result = WINDOWS_RESULTS[code];
     if (!result) throw new Error(`renaming a file failed with Windows error ${code}`);

@@ -45,6 +45,13 @@ export interface Grant extends Permissions {
    * user allows it again in Settings.
    */
   organizeOff?: string[];
+  /**
+   * When each key of `organize` last became one the module may use (ISO time): granted, allowed again, or its folder
+   * readable again. Automatic counts only when it was turned on after that (organize-host.ts), so it never comes back by
+   * itself after the grant was gone: a module removed and added again, a folder taken back, or a grants file an older
+   * Tavora wrote.
+   */
+  organizeAt?: Record<string, string>;
 }
 
 /** The module a grant is for: who publishes it and what it asks for. */
@@ -86,7 +93,7 @@ function withGameCovers(manifest: GrantSubject["manifest"], grant: Grant | undef
 
 function sanitizeGrant(value: unknown): Grant | null {
   if (typeof value !== "object" || value === null) return null;
-  const { version, grantedAt, network, connectors = [], folders = [], organize, organizeOff, withGame, withGameFor } = value as Record<string, unknown>;
+  const { version, grantedAt, network, connectors = [], folders = [], organize, organizeOff, organizeAt, withGame, withGameFor } = value as Record<string, unknown>;
   if (typeof version !== "string" || typeof grantedAt !== "string" || !Array.isArray(network) || !Array.isArray(connectors) || !Array.isArray(folders)) return null;
   return {
     version,
@@ -96,6 +103,7 @@ function sanitizeGrant(value: unknown): Grant | null {
     folders: [...new Set(folders.filter((key): key is string => parseFolderKey(key) !== null))],
     ...organizePart(organizeKeys(organize)),
     ...organizeOffPart(organizeKeys(organizeOff)),
+    ...organizeAtPart(organizeTimes(organizeAt)),
     // Anything but true or false is as if never answered.
     ...(typeof withGame === "boolean" ? { withGame } : {}),
     ...(withGame === true && Array.isArray(withGameFor) ? { withGameFor: [...new Set(withGameFor.filter((game): game is string => typeof game === "string"))] } : {}),
@@ -107,6 +115,13 @@ function organizeKeys(list: unknown): string[] {
   return Array.isArray(list) ? [...new Set(list.filter((key): key is string => parseOrganizeKey(key) !== null))] : [];
 }
 const organizeOffPart = (keys: string[]): { organizeOff?: string[] } => (keys.length > 0 ? { organizeOff: keys } : {});
+const organizeAtPart = (times: Record<string, string>): { organizeAt?: Record<string, string> } => (Object.keys(times).length > 0 ? { organizeAt: times } : {});
+
+/** The saved times of organizeAt: only organizeKeys with a time that can be read. */
+function organizeTimes(value: unknown): Record<string, string> {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return {};
+  return Object.fromEntries(Object.entries(value).filter((entry): entry is [string, string] => parseOrganizeKey(entry[0]) !== null && typeof entry[1] === "string" && !Number.isNaN(Date.parse(entry[1]))));
+}
 
 /** Reads grants.json, keeping only well-formed entries; anything else is as if never granted. */
 export function sanitizeGrants(raw: unknown): Map<string, Map<string, Grant>> {
@@ -188,6 +203,14 @@ export class GrantStore {
     return effectivePermissions(subject.manifest, this.get(subject.owner, subject.manifest.id));
   }
 
+  /** When the module could last start to use an organize key it may use now (ms since 1970), or null when it may not. */
+  organizeSince(subject: GrantSubject, key: string): number | null {
+    const grant = this.get(subject.owner, subject.manifest.id);
+    if (!effectivePermissions(subject.manifest, grant).organize?.includes(key)) return null;
+    // Granted by a Tavora that didn't keep the time yet: from when the module was last granted something.
+    return Date.parse(grant?.organizeAt?.[key] ?? grant!.grantedAt);
+  }
+
   /** What the module asks for and the user has not granted. */
   missing(subject: GrantSubject): Permissions {
     return missingPermissions(subject.manifest, this.get(subject.owner, subject.manifest.id));
@@ -215,8 +238,14 @@ export class GrantStore {
         what.withGame === true && ask.withGame === true
           ? { withGame: true, withGameFor: [...(manifest.games ?? [])] }
           : { ...(previous?.withGame !== undefined ? { withGame: previous.withGame } : {}), ...(previous?.withGameFor ? { withGameFor: previous.withGameFor } : {}) };
+      const grantedAt = this.now().toISOString();
+      const next: Grant = { version: manifest.version, grantedAt, network, connectors, folders, ...organizePart(organize), ...organizeOffPart(organizeOff), ...answer };
+      // A key the module may use now and couldn't before starts anew: automatic is off for it (organizeAt).
+      const before = new Set(effectivePermissions(manifest, previous).organize ?? []);
+      const times = { ...(previous?.organizeAt ?? {}) };
+      for (const key of effectivePermissions(manifest, next).organize ?? []) if (!before.has(key)) times[key] = grantedAt;
       if (!this.owners.has(owner)) this.owners.set(owner, new Map());
-      this.owners.get(owner)!.set(manifest.id, { version: manifest.version, grantedAt: this.now().toISOString(), network, connectors, folders, ...organizePart(organize), ...organizeOffPart(organizeOff), ...answer });
+      this.owners.get(owner)!.set(manifest.id, { ...next, ...organizeAtPart(times) });
       return () => this.restore(owner, manifest.id, previous);
     });
   }
