@@ -28,6 +28,17 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    version: "1.0.7",
+    date: "2026-12-01",
+    title: "Module panels stay put while you use them",
+    notes: [
+      "Panels from a development folder no longer reload when they only read their own files, like the next part of a map.",
+    ],
+    prs: [
+      { number: 1093, title: "Development folders: a file that was only read reloads no panels" },
+    ],
+  },
+  {
     version: "1.0.6",
     date: "2026-12-01",
     title: "Safer file access in the Browser panel",
