@@ -28,6 +28,19 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    version: "1.0.3",
+    date: "2026-12-01",
+    title: "Find your game saves faster",
+    notes: [
+      "When a module asks you to pick a file, it can open your game's save folder right away. It still only gets the files you pick.",
+      "More of Firefox's private files, like saved tabs and website data, stay off limits in folders you allow.",
+    ],
+    prs: [
+      { number: 1088, title: "File picker: start in one of the module's own folders" },
+    ],
+    tags: ["calculator", "clock-counter", "games", "icons", "notes", "pdf-viewer", "privacy", "publishing", "sdk", "system-monitor", "todos", "ui-kit", "website", "whiteboard", "workspace"],
+  },
+  {
     version: "1.0.2",
     date: "2026-11-30",
     title: "Support Tavora",

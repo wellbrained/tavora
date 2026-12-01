@@ -641,12 +641,5 @@
     "notes": [
       "Dialogs has a new example: a note that asks before it is thrown away, and stays open while it saves."
     ]
-  },
-  {
-    "version": "0.1.43",
-    "date": "2026-11-14",
-    "notes": [
-      "Text fields show the new Field: a label, a hint and an error tied to any control, also beside the label."
-    ]
   }
 ]
