@@ -30,120 +30,31 @@ export const PATCH_NOTES: readonly PatchNote[] = [
   {
     version: "1.0.9",
     date: "2026-12-01",
-    title: "Game tags are easier to see on open modules",
+    title: "Find modules for your game",
     notes: [
-      "In the module library, game tags now stand out on modules that are open in your workspace too.",
+      "Modules now show which games they're made for: in the module library, on their page and in Settings > Modules.",
+      "Search for a game to find its modules. Short names like \"PoE 2\" work too, and in a game's workspace its modules come first.",
+      "Missing a module? Ask for one at the end of the module library, when a search finds nothing, or on a game page that has no modules yet.",
+      "Notifications now match your theme instead of always being white, and tooltips stand out more. Both follow your corner radius.",
+      "When a module asks you to pick a file, it can open your game's save folder right away.",
+      "Modules can now read more games' saves, like a game's folder in AppData or its Steam Cloud saves. You choose and allow each folder yourself.",
+      "Settings > Updates & About has a new Ideas and wishes group with our Discord and email, and a Ko-fi link if you'd like to support Tavora.",
+      "The module library and Settings are a bit wider, so longer game names fit.",
+      "Safer file access: websites in the Browser panel can't open a save dialog that could empty a file anymore, and modules never see dot folders like .git or more of Firefox's private files. Uploading files still works.",
+      "For module makers: modules can ask for files without a file type, by name. Panels from a development folder no longer reload when they only read their own files.",
     ],
     prs: [
       { number: 1094, title: "Make game tags stand out on open modules' cards" },
-    ],
-    tags: ["modules"],
-  },
-  {
-    version: "1.0.8",
-    date: "2026-12-01",
-    title: "See which games a module is for",
-    notes: [
-      "Modules show the games they're made for in the library, on their page and in Settings > Modules.",
-      "Search for a game to find its modules. Short names like \"PoE 2\" work too.",
-      "In a game's workspace, Community modules groups search results, with your game's modules first.",
-      "The module library and Settings are a bit wider, so longer game names fit.",
-    ],
-    prs: [
-      { number: 1092, title: "Show which games a module is for, and find modules by game" },
-    ],
-    tags: ["catalog", "modules", "settings", "workspace"],
-  },
-  {
-    version: "1.0.7",
-    date: "2026-12-01",
-    title: "Module panels stay put while you use them",
-    notes: [
-      "Panels from a development folder no longer reload when they only read their own files, like the next part of a map.",
-    ],
-    prs: [
       { number: 1093, title: "Development folders: a file that was only read reloads no panels" },
-    ],
-  },
-  {
-    version: "1.0.6",
-    date: "2026-12-01",
-    title: "Safer file access in the Browser panel",
-    notes: [
-      "Websites can't open a save dialog that could empty the file you pick. Uploading files still works.",
-    ],
-    prs: [
+      { number: 1092, title: "Show which games a module is for, and find modules by game" },
       { number: 1090, title: "Turn off Chromium's file system pickers for every page" },
-    ],
-    tags: ["privacy", "website"],
-  },
-  {
-    version: "1.0.5",
-    date: "2026-12-01",
-    title: "New look for notifications and tooltips",
-    notes: [
-      "Notifications now match your theme, instead of always being white.",
-      "Tooltips stand out more from the panels behind them.",
-      "Both follow your corner radius in Settings > Appearance.",
-    ],
-    prs: [
-      { number: 1087, title: "Kit: a lifted dark look for toasts and tooltips" },
-    ],
-    tags: ["calculator", "clock-counter", "notes", "pdf-viewer", "system-monitor", "todos", "ui-kit", "website", "whiteboard"],
-  },
-  {
-    version: "1.0.4",
-    date: "2026-12-01",
-    title: "Ask for a module",
-    notes: [
-      "Missing a module? The module library now asks you at the end of the list and when a search finds nothing: tell us on Discord or by email.",
-      "A game with no modules yet shows a box under the tiles, where you can ask for one or open Discord.",
-      "Settings > Updates & About has a new Ideas and wishes group with Tavora's Discord and email.",
-    ],
-    prs: [
-      { number: 1086, title: "Ask for a module: in the module library, on an empty game page and in Settings" },
-    ],
-    tags: ["catalog", "modules", "privacy", "settings", "website", "workspace"],
-  },
-  {
-    version: "1.0.3",
-    date: "2026-12-01",
-    title: "Find your game saves faster",
-    notes: [
-      "When a module asks you to pick a file, it can open your game's save folder right away. It still only gets the files you pick.",
-      "More of Firefox's private files, like saved tabs and website data, stay off limits in folders you allow.",
-    ],
-    prs: [
       { number: 1088, title: "File picker: start in one of the module's own folders" },
-    ],
-    tags: ["calculator", "clock-counter", "games", "icons", "notes", "pdf-viewer", "privacy", "publishing", "sdk", "system-monitor", "todos", "ui-kit", "website", "whiteboard", "workspace"],
-  },
-  {
-    version: "1.0.2",
-    date: "2026-11-30",
-    title: "Support Tavora",
-    notes: [
-      "Like Tavora? Settings > Updates & About now has a link to support it on Ko-fi.",
-    ],
-    prs: [
+      { number: 1087, title: "Kit: a lifted dark look for toasts and tooltips" },
+      { number: 1086, title: "Ask for a module: in the module library, on an empty game page and in Settings" },
       { number: 1085, title: "Settings: a Support group with a link to Tavora's Ko-fi page" },
-    ],
-    tags: ["settings"],
-  },
-  {
-    version: "1.0.1",
-    date: "2026-11-30",
-    title: "Modules can read more games' saves",
-    notes: [
-      "Modules can ask for a game's own folder in AppData\\Local or AppData\\Roaming, or its saves in Steam Cloud. You choose that folder yourself to allow it.",
-      "They can also ask for files without a file type, by name or by part of it. You see what they ask for before you allow it.",
-      "Modules never see files or folders that start with a dot, like .git, in a folder you allowed.",
-      "Sign-ins, keys and other programs' folders stay off limits.",
-    ],
-    prs: [
       { number: 1083, title: "Folder permissions: files by name, AppData game folders and Steam cloud saves" },
     ],
-    tags: ["calculator", "clock-counter", "games", "modules", "notes", "pdf-viewer", "privacy", "publishing", "sdk", "system-monitor", "todos", "ui-kit", "website", "whiteboard"],
+    tags: ["calculator", "catalog", "clock-counter", "games", "icons", "modules", "notes", "pdf-viewer", "privacy", "publishing", "sdk", "settings", "system-monitor", "todos", "ui-kit", "website", "whiteboard", "workspace"],
   },
   {
     version: "1.0.0",
