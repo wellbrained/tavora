@@ -1,12 +1,15 @@
 // @vitest-environment jsdom
 // The kit's plain stylesheets (looks.css, tooltip.css): the rules that keep text and tiles readable in them.
-import { readFileSync } from "node:fs"
+import { readdirSync, readFileSync } from "node:fs"
 import { join } from "node:path"
 import { describe, expect, it } from "vitest"
+import { TOAST_GUTTER } from "../apps/desktop/src/shared/host-toasts"
 
 const kit = join(import.meta.dirname, "..", "modules", "shared", "src")
 const looks = readFileSync(join(kit, "looks.css"), "utf8")
 const tooltip = readFileSync(join(kit, "components", "tooltip", "tooltip.css"), "utf8")
+const toast = readFileSync(join(kit, "components", "ui", "toast", "toast.css"), "utf8")
+const themes = join(import.meta.dirname, "..", "themes")
 
 /** The declarations of every rule whose selector mentions all of `parts`. */
 function rulesFor(css: string, ...parts: string[]): string {
@@ -14,12 +17,12 @@ function rulesFor(css: string, ...parts: string[]): string {
 }
 
 describe("glass toasts", () => {
-  // A toast is an inverted pill (--toast, --toast-foreground). Glass draws it in the popover's colour, so its text,
-  // buttons and icon glyphs must take the popover's text colour too, or dark text sits on a dark pane (and light on light).
+  // A toast draws its pane and text from --tavora-toast-surface and --tavora-toast-text (toast.css). Glass draws it in the
+  // popover's colour, so its text, buttons and icon glyphs must take the popover's text colour too, or the text can't be read.
   it("swap the toast's colours for the popover's", () => {
     const body = rulesFor(looks, '[data-look-surface="glass"]', '[data-slot="toast"]')
-    expect(body).toMatch(/--toast:\s*var\(--popover\)/)
-    expect(body).toMatch(/--toast-foreground:\s*var\(--popover-foreground\)/)
+    expect(body).toMatch(/--tavora-toast-surface:\s*var\(--popover\)/)
+    expect(body).toMatch(/--tavora-toast-text:\s*var\(--popover-foreground\)/)
   })
 })
 
@@ -96,5 +99,68 @@ describe("pill tabs that wrap", () => {
   it("leave a TabStrip's tabs to the strip's own height, and a keycap tab to its text", () => {
     expect(rulesFor(looks, '[data-slot="tab-strip"] [data-slot="tabs-trigger"]')).toMatch(/min-height:\s*0/)
     expect(rulesFor(looks, '[data-slot="tabs-list"].flex-wrap [data-slot="tabs-trigger"]')).toMatch(/min-height:\s*0/)
+  })
+})
+
+/** A tooltip token as `[first colour, its share in %, second colour]`, from `color-mix(in srgb,var(--a) p%,var(--b))`. */
+function tooltipMix(name: string): [string, number, string] {
+  const match = new RegExp(`--tavora-tooltip-${name}:color-mix\\(in srgb,var\\(--([a-z-]+)[^)]*\\) (\\d+)%,var\\(--([a-z-]+)`).exec(tooltip)
+  if (!match) throw new Error(`--tavora-tooltip-${name} is not a mix of two theme colours`)
+  return [match[1]!, Number(match[2]), match[3]!]
+}
+const rgb = (hex: string) => [1, 3, 5].map((at) => parseInt(hex.slice(at, at + 2), 16))
+const mixed = (a: number[], share: number, b: number[]) => a.map((value, i) => (value * share + b[i]! * (100 - share)) / 100)
+const luminance = (colour: number[]) => {
+  const [r, g, b] = colour.map((value) => (value / 255 <= 0.03928 ? value / 255 / 12.92 : ((value / 255 + 0.055) / 1.055) ** 2.4))
+  return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!
+}
+const contrast = (a: number[], b: number[]) => {
+  const [light, dark] = [luminance(a), luminance(b)].sort((x, y) => y - x)
+  return (light! + 0.05) / (dark! + 0.05)
+}
+
+describe("tooltip text", () => {
+  // The card is a step brighter than the panels; the softer, accent and status text are mixed toward the text colour so
+  // they keep the 4.5:1 that small text needs on it, in every theme Tavora ships, light and dark.
+  it("keeps 4.5:1 on the card in every theme", () => {
+    const surface = tooltipMix("surface")
+    const parts = ["muted", "subtle", "accent", "success", "warning", "destructive"].map((name) => [name, tooltipMix(name)] as const)
+    const low: string[] = []
+    for (const folder of readdirSync(themes)) {
+      const theme = JSON.parse(readFileSync(join(themes, folder, "tavora.theme.json"), "utf8")) as { variations: { id: string; colors: Record<string, string> }[] }
+      for (const variation of theme.variations) {
+        const colour = (token: string) => rgb(variation.colors[token]!)
+        const card = mixed(colour(surface[0]), surface[1], colour(surface[2]))
+        const texts = [["text", colour("popover-foreground")] as const, ...parts.map(([name, [a, share, b]]) => [name, mixed(colour(a), share, colour(b))] as const)]
+        for (const [name, text] of texts) {
+          const ratio = contrast(text, card)
+          if (ratio < 4.5) low.push(`${folder} ${variation.id} ${name} ${ratio.toFixed(2)}`)
+        }
+      }
+    }
+    expect(low).toEqual([])
+  })
+})
+
+describe("tooltip and toast corners", () => {
+  // Both follow the app's corner radius (Settings > Appearance), so a square app gets square tooltips and toasts.
+  it("follow the corner radius", () => {
+    expect(tooltip).toContain("--tavora-tooltip-radius:var(--radius,8px)")
+    expect(tooltip).toMatch(/\.tavora-tooltip\.compact\{[^}]*border-radius:var\(--tavora-tooltip-compact-radius\)/)
+    expect(rulesFor(toast, ".tavora-toast")).toMatch(/border-radius:\s*calc\(var\(--radius\) \* 2\.5\)/)
+  })
+})
+
+describe("toast shadow", () => {
+  // The host's toast page is only the toasts' box plus TOAST_GUTTER: a shadow that reaches further ends in a hard edge.
+  it("stays inside the toast page's gutter", () => {
+    const body = toast.split(/\n\.tavora-toast \{/)[1]!.split("}")[0]!
+    const shadow = /box-shadow:([^;]+);/.exec(body)![1]!
+    const outer = [...shadow.matchAll(/(?:^|,)\s*0 (\d+)px (\d+)px/g)].map(([, y, blur]) => ({ down: Number(y) + Number(blur), side: Number(blur) }))
+    expect(outer.length).toBeGreaterThan(0)
+    for (const { down, side } of outer) {
+      expect(down).toBeLessThanOrEqual(TOAST_GUTTER)
+      expect(side).toBeLessThanOrEqual(TOAST_GUTTER)
+    }
   })
 })

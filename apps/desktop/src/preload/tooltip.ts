@@ -190,6 +190,10 @@ function draw(data: Data) {
     for (const [name, value] of Object.entries(data.theme.tokens))
         if (typeof value === "string" && CSS.supports("color", value))
             document.documentElement.style.setProperty("--" + name, value);
+    // The card's corners are the app's (the user's corner radius, else the style's or the theme's), as the kit's tooltip.
+    const radius = data.theme.radius;
+    if (typeof radius === "number" && Number.isFinite(radius))
+        document.documentElement.style.setProperty("--radius", Math.max(0, radius) + "px");
     card.style.color = poe ? data.theme.colors.text : "";
     const bg = data.theme.colors.background;
     if (/^#[a-f0-9]{3,8}$/i.test(bg))

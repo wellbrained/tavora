@@ -1,7 +1,7 @@
-/* Toasts as floating pills, after notch-toast (MIT, github.com/Devsethi3/notch-toast): the pill in the
-   theme's text colour with the background colour as its text, Inter at 14px semibold, icons that pop
-   in and draw themselves. Its "fluid" spring (stiffness 400, damping 32, mass 0.62) is close to
-   critically damped, so linear() can follow it point by point. */
+/* Toasts as floating pills, after notch-toast (MIT, github.com/Devsethi3/notch-toast): a pill in the theme's
+   colours, a clear step off the panels with a fine light edge, as the kit's tooltip, Inter at 14px semibold,
+   icons in the theme's status colours that pop in and draw themselves. Its "fluid" spring (stiffness 400,
+   damping 32, mass 0.62) is close to critically damped, so linear() can follow it point by point. */
 .tavora-toaster {
   --tavora-toast-spring: linear(0, 0.093 5%, 0.27 10%, 0.45 15%, 0.603 20%, 0.721 25%, 0.808 30%, 0.913 40%, 0.962 50%, 0.984 60%, 0.993 70%, 0.997 80%, 1);
   --tavora-toast-ease: var(--ease-out-strong, cubic-bezier(0.23, 1, 0.32, 1));
@@ -52,10 +52,20 @@
   box-sizing: border-box;
   max-width: 100%;
   overflow: hidden;
-  border-radius: 20px;
-  background: var(--toast);
-  color: var(--toast-foreground);
-  box-shadow: 0 8px 20px color-mix(in srgb, black 35%, transparent);
+  /* The pill's colours, from the theme (looks.css sets them for Liquid Glass). The edge is an inset ring, not a border:
+     the pill takes its content's measured size, which a border would cut into. The shadow reaches 24 px down and 16 px
+     to the sides at most: the host's toast page keeps only TOAST_GUTTER (24 px, host-toasts.ts) around the toasts. */
+  --tavora-toast-surface: color-mix(in srgb, var(--foreground) 12%, var(--popover));
+  --tavora-toast-text: var(--popover-foreground);
+  /* The app's corner radius (Settings > Appearance), 2.5 times: Tavora's 8 px is a 20 px pill, 0 is square like the panels. */
+  border-radius: calc(var(--radius) * 2.5);
+  background: var(--tavora-toast-surface);
+  color: var(--tavora-toast-text);
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--foreground) 18%, transparent),
+    inset 0 1px 0 color-mix(in srgb, var(--foreground) 12%, transparent),
+    0 8px 16px color-mix(in srgb, black 70%, transparent),
+    0 2px 6px color-mix(in srgb, black 50%, transparent);
   transition: width var(--duration-move, 300ms) var(--tavora-toast-spring), height var(--duration-move, 300ms) var(--tavora-toast-spring);
 }
 .tavora-toast-content {
@@ -79,26 +89,28 @@
 .tavora-toast .tavora-toast-button {
   flex: none;
   background: transparent;
-  color: color-mix(in srgb, var(--toast-foreground) 76%, transparent);
+  color: color-mix(in srgb, var(--tavora-toast-text) 76%, transparent);
   font-size: 14px;
   font-weight: 600;
 }
-.tavora-toast .tavora-toast-button:hover { background: color-mix(in srgb, var(--toast-foreground) 12%, transparent); color: var(--toast-foreground); }
-.tavora-toast .tavora-toast-button:focus-visible { outline: 2px solid var(--toast-foreground); outline-offset: 2px; box-shadow: none; }
+.tavora-toast .tavora-toast-button:hover { background: color-mix(in srgb, var(--tavora-toast-text) 12%, transparent); color: var(--tavora-toast-text); }
+.tavora-toast .tavora-toast-button:focus-visible { outline: 2px solid var(--tavora-toast-text); outline-offset: 2px; box-shadow: none; }
 /* Room between the parts: 12 px (the gap) from the icon to the text and from Undo to the close button, 20 px from the text to
    Undo (12 + 8). Without a button the text keeps 12 px to the close button. Only margins: the pill's height and the buttons' hit areas stay. */
 .tavora-toast .tavora-toast-button:not(.tavora-toast-close) { margin-left: 8px; }
 
 /* Icons */
 .tavora-toast-icon { display: grid; width: 16px; height: 16px; flex: none; place-items: center; border-radius: 999px; }
-.tavora-toast-icon[data-icon="success"] { background: var(--toast-foreground); color: var(--toast); }
+.tavora-toast-icon[data-icon="success"] { background: var(--success); color: var(--tavora-toast-surface); }
+.tavora-toast-icon[data-icon="info"] { color: var(--info); }
+.tavora-toast-icon[data-icon="warning"] { color: var(--warning); }
 .tavora-toast-icon[data-icon="error"] { background: var(--destructive); color: #fff; }
 .tavora-toast-icon[data-icon="success"] svg,
 .tavora-toast-icon[data-icon="error"] svg { width: 10px; height: 10px; }
 .tavora-toast-icon[data-icon="warning"] svg,
 .tavora-toast-icon[data-icon="info"] svg { width: 16px; height: 16px; }
-.tavora-toast-glyph { stroke: var(--toast); }
-.tavora-toast-dot { fill: var(--toast); }
+.tavora-toast-glyph { stroke: var(--tavora-toast-surface); }
+.tavora-toast-dot { fill: var(--tavora-toast-surface); }
 .tavora-toast-spinner {
   box-sizing: border-box;
   width: 14px;
