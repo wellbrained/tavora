@@ -185,8 +185,8 @@ describe("bar toolbars", () => {
     <span data-testid="field"><input data-slot="input"></span>
     <div data-slot="number-field" data-testid="number"></div>
     <button class="tavora-button" data-variant="link" data-testid="last"></button>`
-  function picked(variant: string, orientation = "horizontal", stacked = false) {
-    document.body.innerHTML = `<div data-slot="toolbar" data-variant="${variant}" aria-orientation="${orientation}"><div ${stacked ? 'data-slot="toolbar-row"' : 'class="contents"'}>${TOOLS}</div>${stacked ? `<div>${TOOLS}</div>` : ""}</div>`
+  function picked(variant: string, orientation = "horizontal", stacked = false, gap = "") {
+    document.body.innerHTML = `<div data-slot="toolbar" data-variant="${variant}" aria-orientation="${orientation}" ${gap}><div ${stacked ? 'data-slot="toolbar-row"' : 'class="contents"'}>${TOOLS}</div>${stacked ? `<div>${TOOLS}</div>` : ""}</div>`
     return [...document.querySelectorAll("[data-testid]")].filter((element) => element.matches(selector)).map((element) => element.getAttribute("data-testid"))
   }
   const BOXED_AND_NEIGHBOURS = ["new", "import", "race", "settings", "wrapper", "select", "outline", "field", "number"]
@@ -205,6 +205,10 @@ describe("bar toolbars", () => {
     expect(picked("plain")).toEqual([])
     expect(picked("floating")).toEqual([])
     expect(picked("bar", "vertical")).toEqual([])
+  })
+
+  it("add nothing to a gap of the bar's own", () => {
+    expect(picked("bar", "horizontal", false, 'data-gap="own"')).toEqual([])
   })
 
   it("set no start margin, so wrapped rows start flush and auto margins stay", () => {

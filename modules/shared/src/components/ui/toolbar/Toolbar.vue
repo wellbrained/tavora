@@ -15,7 +15,7 @@
 // The `below` slot adds rows under the tools (a search and filter header: the status line, chips, a progress bar), still
 // in the one toolbar, so its buttons are on the same arrow keys.
 import { ToolbarRoot } from "reka-ui"
-import { computed, onBeforeUnmount, onMounted, ref, useId, useSlots, type HTMLAttributes } from "vue"
+import { computed, normalizeClass, onBeforeUnmount, onMounted, ref, useId, useSlots, type HTMLAttributes } from "vue"
 import { cn } from "../../../lib/utils"
 import { provideToolbar, type ToolbarOrientation } from "./context"
 import { toolbarVariants, type ToolbarVariant } from "./variants"
@@ -35,6 +35,9 @@ const slots = useSlots()
 /** Rows under its tools (a search and filter header). Read while rendering, since a `below` may come and go: the tools
  * stay in one element either way (`contents` without rows), or they would all be made anew and lose focus and state. */
 const stacked = () => !!slots.below
+/** A row of tools spaced by a gap of the caller's (`gap-x-4`): the bar then adds no room of its own beside boxed controls
+ * (toolbar.css), which only tops up the 4px default. Stacked, the caller's gap spaces the rows, not the tools. */
+const ownGap = () => !stacked() && /(^|\s)(\S+:)?gap-(?!y-)/.test(normalizeClass(props.class))
 
 // reka-ui sends this (cancelable) event to the toolbar element when Tab brings the focus in.
 const ENTRY_FOCUS = "rovingFocusGroup.onEntryFocus"
@@ -138,6 +141,7 @@ function onKeydownCapture(event: KeyboardEvent) {
     data-slot="toolbar"
     :data-toolbar-id="id"
     :data-variant="variant"
+    :data-gap="ownGap() ? 'own' : undefined"
     :class="cn(toolbarVariants({ variant, orientation, wrap, stacked: stacked() }), props.class)"
     @keydown.capture="onKeydownCapture"
   >

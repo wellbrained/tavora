@@ -477,6 +477,23 @@ describe("Toolbar looks", () => {
     }
   })
 
+  it("marks a row of tools with a gap of the caller's, so the bar adds none beside boxed controls", async () => {
+    const gapOf = async (props: Record<string, unknown>, below?: () => VNodeChild) => {
+      const { bar } = await mountLook({ variant: "bar", ...props }, below)
+      const gap = bar.dataset.gap
+      app!.unmount()
+      app = undefined
+      document.body.innerHTML = ""
+      return gap
+    }
+    expect(await gapOf({})).toBeUndefined()
+    expect(await gapOf({ class: "gap-x-4 gap-y-2 px-3" })).toBe("own")
+    expect(await gapOf({ class: ["rounded-t-lg", { "gap-2": true }] })).toBe("own")
+    expect(await gapOf({ class: "gap-y-2 justify-center px-0" })).toBeUndefined()
+    // Stacked, the caller's gap spaces the rows; the tools keep the 4px row gap and the bar's spacing.
+    expect(await gapOf({ class: "gap-3" }, () => h("span", "3 shown"))).toBeUndefined()
+  })
+
   it("takes the floating surface over a map or canvas", async () => {
     const { bar } = await mountLook({ variant: "floating", class: "absolute top-2 right-2" })
     expect(bar.dataset.variant).toBe("floating")
