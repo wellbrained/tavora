@@ -641,12 +641,5 @@
     "notes": [
       "Icons all have the same line weight."
     ]
-  },
-  {
-    "version": "0.1.49",
-    "date": "2026-11-17",
-    "notes": [
-      "Titles break more evenly, buttons with an icon look better balanced, and pictures get a faint edge."
-    ]
   }
 ]

@@ -636,12 +636,5 @@
     "notes": [
       "Uses the font you pick in Tavora's settings."
     ]
-  },
-  {
-    "version": "0.1.19",
-    "date": "2026-11-14",
-    "notes": [
-      "Removing a file moves the focus to the next file in the list."
-    ]
   }
 ]

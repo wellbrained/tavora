@@ -640,12 +640,5 @@
     "notes": [
       "Small fixes: clearer messages, German numbers written the German way and better screen reader labels."
     ]
-  },
-  {
-    "version": "0.3.22",
-    "date": "2026-11-17",
-    "notes": [
-      "Safety updates for parts the board is built on."
-    ]
   }
 ]

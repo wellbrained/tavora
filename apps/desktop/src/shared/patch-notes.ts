@@ -28,6 +28,18 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    version: "1.0.14",
+    date: "2026-12-01",
+    title: "More room in toolbars",
+    notes: [
+      "Buttons, selects and fields in a toolbar get a little more space around them.",
+    ],
+    prs: [
+      { number: 1104, title: "Kit: 8px beside boxed controls in a bar toolbar" },
+    ],
+    tags: ["calculator", "clock-counter", "notes", "pdf-viewer", "system-monitor", "todos", "ui-kit", "whiteboard"],
+  },
+  {
     version: "1.0.13",
     date: "2026-12-01",
     title: "Modules can save files after you say yes",
