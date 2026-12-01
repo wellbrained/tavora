@@ -1,7 +1,7 @@
 // Whether two names for a game are one game: the library's copy and a game found on this PC, in a Steam library or in a
 // list. Pure, so the host and the host window decide it alike.
 
-const ROMAN: Record<string, string> = { ii: "2", iii: "3", iv: "4", v: "5", vi: "6", vii: "7", viii: "8", ix: "9", x: "10" };
+export const ROMAN: Record<string, string> = { ii: "2", iii: "3", iv: "4", v: "5", vi: "6", vii: "7", viii: "8", ix: "9", x: "10" };
 
 /** A name reduced to what two spellings of one game share: "Diablo® IV" and "Diablo 4" are the same. */
 export function normalizeName(name: string): string {

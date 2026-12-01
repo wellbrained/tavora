@@ -31,7 +31,7 @@ vi.mock("../host", async () => {
     ...host,
     dialog: ref(null),
     account: ref(null),
-    state: ref({ modules: [], profile: { name: "Ada", initials: "A", ranks: { hidden: true } } }),
+    state: ref({ modules: [], currentWorkspaceId: null, library: { workspaces: {} }, profile: { name: "Ada", initials: "A", ranks: { hidden: true } } }),
   };
 });
 // Plain frames and controls in place of the kit's popups, so the test needs no portals.
@@ -140,7 +140,7 @@ const click = async (id: string) => {
 const status = (id: string) => $(id)?.getAttribute("data-status");
 
 const module = (id: string): CatalogModuleView =>
-  ({ id, name: `Module ${id}`, version: "1.0.0", size: 0, publishedAt: "2020-01-01", owner: "abcdefgh", publisher: null, description: null, icon: false, installs: 0, rating: null, fits: true, forGames: [], screenshots: 0, homepage: null, support: null, permissions: { network: [], connectors: [], folders: [] } }) as unknown as CatalogModuleView;
+  ({ id, name: `Module ${id}`, version: "1.0.0", size: 0, publishedAt: "2020-01-01", owner: "abcdefgh", publisher: null, description: null, icon: false, installs: 0, rating: null, fits: true, games: [], screenshots: 0, homepage: null, support: null, permissions: { network: [], connectors: [], folders: [] } }) as unknown as CatalogModuleView;
 const list = (...ids: string[]): CatalogListResult => ({ status: "ok", modules: ids.map(module) }) as unknown as CatalogListResult;
 
 describe("the catalog list", () => {

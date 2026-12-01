@@ -23,10 +23,12 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@tavora/o
 import { Toggle } from "@tavora/official-ui/components/ui/toggle";
 import { formatDate, t } from "../i18n";
 import { folderLabel, foldersOf } from "../folder-label";
+import { openGameFirst } from "../lib/module-games";
 import { ArrowUpRight, X } from "@lucide/vue";
 import AddPanelsButtons from "./AddPanelsButtons.vue";
 import CatalogIcon from "./CatalogIcon.vue";
 import CatalogReviews from "./CatalogReviews.vue";
+import ModuleGames from "./ModuleGames.vue";
 import ModuleIcon from "./ModuleIcon.vue";
 import ModuleDescription from "./ModuleDescription.vue";
 import ModuleVersions from "./ModuleVersions.vue";
@@ -117,10 +119,15 @@ const access = computed(() => [
   ...module.value.permissions.connectors.map((id) => t(`catalog.accessConnector.${id}`)),
   ...foldersOf(module.value.permissions.folders).map((folder) => t("catalog.accessFolder", { folder: folderLabel(folder) })),
 ]);
+/** Every game it is made for, the open workspace's first. */
+const gameNames = computed(() => {
+  const open = state.value?.library.workspaces[state.value.currentWorkspaceId ?? ""];
+  return openGameFirst(module.value.games, open).map((game) => game.name).join(", ");
+});
 /** Why Install and Add are greyed out: the module is for another game, or not for personal workspaces. */
 const notHere = computed(() => {
   if (module.value.fits) return null;
-  return module.value.forGames.length ? t("catalog.onlyFor", { games: module.value.forGames.join(", ") }) : t("catalog.notInPersonal");
+  return module.value.games.length ? t("catalog.onlyFor", { games: gameNames.value }) : t("catalog.notInPersonal");
 });
 
 /** Opens the support link after a click: the main process reads it again from the module's manifest or the listing. */
@@ -157,6 +164,7 @@ async function openHomepage() {
         <div class="min-w-0 flex-1">
           <DialogTitle class="truncate text-xl font-semibold">{{ module.name }}</DialogTitle>
           <p v-if="module.publisher || module.owner" class="text-muted-foreground truncate text-sm" :title="module.owner">{{ module.publisher ? t("catalog.by", { name: module.publisher }) : t("catalog.byKey", { key: module.owner.slice(0, 8) }) }}</p>
+          <ModuleGames :games="module.games" class="py-2" />
           <DialogDescription v-if="module.description" class="text-muted-foreground mt-1 line-clamp-2 text-sm">{{ module.description }}</DialogDescription>
         </div>
         <div class="flex flex-none items-center gap-2">
@@ -225,6 +233,10 @@ async function openHomepage() {
                 <template v-if="newest">
                   <dt class="text-muted-foreground">{{ t("catalog.newest") }}</dt>
                   <dd class="tabular-nums" data-testid="catalog-info-newest">{{ newest }}</dd>
+                </template>
+                <template v-if="gameNames">
+                  <dt class="text-muted-foreground">{{ t("catalog.worksWith") }}</dt>
+                  <dd class="break-words" data-testid="catalog-info-games">{{ gameNames }}</dd>
                 </template>
                 <template v-if="updated">
                   <dt class="text-muted-foreground">{{ t("catalog.updated") }}</dt>

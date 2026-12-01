@@ -25,7 +25,7 @@ test("80 modules distinguish ten game modules from duplicate panels", async () =
     await page.getByTestId("add-module").click();
     await page.getByTestId("module-category-all").click();
     const library = page.getByTestId("add-module-dialog");
-    await expect.poll(async () => Math.round((await library.boundingBox())!.width)).toBe(1240);
+    await expect.poll(async () => Math.round((await library.boundingBox())!.width)).toBe(1304);
     await expect.poll(async () => Math.round((await library.boundingBox())!.height)).toBe(852);
     // In a game workspace with modules made for its game the library opens on For this game.
     await page.getByTestId("module-category-all").click();

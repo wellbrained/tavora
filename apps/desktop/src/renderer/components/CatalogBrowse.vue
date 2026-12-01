@@ -1,6 +1,7 @@
 <script setup lang="ts">
-// The Catalog view of the module library: every module in Tavora's catalog, those for this workspace
-// first, the rest with the game they are for and Install greyed out. Cards like the installed
+// The Catalog view of the module library: every module in Tavora's catalog, each with the games it is for, those for
+// this workspace first, the rest with Install greyed out. In a game workspace a search groups what it finds: for this
+// game, for any game, for other games. Cards like the installed
 // ones; the main process fetches and checks the list and does the install (catalog-client.ts);
 // every text here is shown as plain text, and "by <name>" is only the developer name the service gave.
 // Report is on the module's page: it asks once more, then sends only the module id, its key and its zip's hash (C12).
@@ -31,9 +32,11 @@ import CatalogModuleDialog from "./CatalogModuleDialog.vue";
 import CatalogRating from "./CatalogRating.vue";
 import AddPanelsButtons from "./AddPanelsButtons.vue";
 import AskForModule from "./AskForModule.vue";
+import ModuleGames from "./ModuleGames.vue";
 import PanelDropdown from "./PanelDropdown.vue";
 import { matchesListing, notInstalled } from "../lib/for-this-game";
 import { madeForWorkspace } from "../lib/game-picker";
+import { byGameGroup, gameGroup } from "../lib/module-games";
 import { useCatalogList, type CatalogList } from "../lib/use-catalog-list";
 import { MIN_RATINGS_SHOWN } from "../../shared/host-api";
 
@@ -79,7 +82,28 @@ const shown = computed(() => {
   const listed = props.forGame ? notInstalled(madeForWorkspace(result.value.modules), state.value!.modules) : result.value.modules;
   const matching = listed.filter((module) => matchesListing(module, props.query));
   // The list comes sorted by name, which a stable sort keeps among equals.
-  return props.forGame ? matching : matching.sort(sorters[sort.value]);
+  if (props.forGame) return matching;
+  const sorted = matching.sort(sorters[sort.value]);
+  return grouped.value ? byGameGroup(sorted) : sorted;
+});
+
+/** The open game workspace's name while a search groups what it finds; null when nothing is grouped. */
+const grouped = computed(() => {
+  const workspace = state.value!.library.workspaces[state.value!.currentWorkspaceId ?? ""];
+  return !props.forGame && props.query.trim() && workspace?.kind === "game" ? workspace.name : null;
+});
+/** The heading above each group's first card, by that card's module. One list for all groups, so cards move instead of being drawn anew. */
+const headings = computed(() => {
+  const above = new Map<string, string>();
+  const game = grouped.value;
+  if (game === null) return above;
+  const labels = { here: t("addModule.forGame", { game }), any: t("catalog.group.anyGame"), other: t("catalog.group.otherGames") };
+  shown.value.forEach((module, at) => {
+    const group = gameGroup(module);
+    const before = shown.value[at - 1];
+    if (!before || gameGroup(before) !== group) above.set(module.id, labels[group]);
+  });
+  return above;
 });
 
 /** The cards: the modules, or while the list loads made-up ones that the Skeleton draws as bars. */
@@ -94,12 +118,13 @@ watch(
 /** Why a module that doesn't fit here can't be installed or added, or null when it fits. */
 function whereFits(module: CatalogModuleView): string | null {
   if (module.fits) return null;
-  return module.forGames.length ? t("catalog.onlyFor", { games: module.forGames.join(", ") }) : t("catalog.notInPersonal");
+  return module.games.length ? t("catalog.onlyFor", { games: module.games.map((game) => game.name).join(", ") }) : t("catalog.notInPersonal");
 }
 
-function fitLabel(module: CatalogModuleView): string {
-  if (module.fits) return t("catalog.fits");
-  return module.forGames.length ? t("catalog.forGames", { games: module.forGames.join(", ") }) : t("catalog.notForPersonal");
+/** Whether it works here. A module for other games says nothing: its card names them. */
+function fitLabel(module: CatalogModuleView): string | null {
+  if (props.forGame || (!module.fits && module.games.length)) return null;
+  return module.fits ? t("catalog.fits") : t("catalog.notForPersonal");
 }
 
 /** New for two weeks after it was published; a badge on every card would say nothing. */
@@ -167,7 +192,12 @@ function settings() {
       </div>
       <Skeleton :loading="!result">
       <ul class="grid grid-cols-[repeat(auto-fill,minmax(300px,1fr))] gap-3">
-        <li v-for="module in cards" :key="module.id" :class="cn('bg-background/40 hover:border-primary/40 relative flex flex-col gap-3 rounded-xl border p-4 transition-colors', expanded === module.id && 'border-primary/40 z-(--layer-sticky) rounded-b-none')" :data-testid="`catalog-${module.id}`" :data-panel-menu="module.id">
+        <template v-for="module in cards" :key="module.id">
+        <li v-if="headings.has(module.id)" class="col-span-full pt-3" data-testid="catalog-group">
+          <!-- rules-allow: all-caps the same small label as the library's group headings, as in the approved previews -->
+          <h3 class="text-muted-foreground text-xs font-semibold tracking-wider uppercase">{{ headings.get(module.id) }}</h3>
+        </li>
+        <li :class="cn('bg-background/40 hover:border-primary/40 relative flex flex-col gap-3 rounded-xl border p-4 transition-colors', expanded === module.id && 'border-primary/40 z-(--layer-sticky) rounded-b-none')" :data-testid="`catalog-${module.id}`" :data-panel-menu="module.id">
           <div class="flex min-w-0 gap-3">
             <Button variant="bare" class="flex-none rounded-xl" tabindex="-1" aria-hidden="true" @click="open(module)">
               <CatalogIcon :module-id="module.id" :has="module.icon" />
@@ -183,6 +213,7 @@ function settings() {
                 <Badge v-if="isNew(module)" variant="info" class="self-center" :title="t('catalog.newHint')" :data-testid="`catalog-new-${module.id}`">{{ t("catalog.rating.new") }}</Badge>
               </div>
               <p class="text-muted-foreground truncate text-xs" :title="module.owner" data-testid="catalog-publisher">{{ module.publisher ? t("catalog.by", { name: module.publisher }) : t("catalog.byKey", { key: module.owner.slice(0, 8) }) }}</p>
+              <ModuleGames v-if="!forGame" :games="module.games" class="pt-2 pb-1.5" />
               <p v-if="module.description" class="text-muted-foreground mt-1.5 line-clamp-2 text-sm" :title="module.description" data-testid="catalog-description">{{ module.description }}</p>
             </div>
           </div>
@@ -191,12 +222,12 @@ function settings() {
             <CatalogRating :rating="module.rating" :name="module.name" @reviews="open(module, true)" />
             <div class="flex items-center gap-2">
               <span class="text-muted-foreground flex min-w-0 flex-1 items-center gap-1.5 text-xs">
-                <span v-if="!forGame" :class="cn('flex min-w-0 items-center gap-1', module.fits && 'text-primary')" :title="whereFits(module) ?? undefined" :data-testid="`catalog-fits-${module.id}`">
+                <span v-if="fitLabel(module)" :class="cn('flex min-w-0 items-center gap-1', module.fits && 'text-primary')" :title="whereFits(module) ?? undefined" :data-testid="`catalog-fits-${module.id}`">
                   <component :is="module.fits ? CircleCheck : Gamepad2" class="size-3.5 flex-none" />
                   <span class="truncate">{{ fitLabel(module) }}</span>
                 </span>
                 <template v-if="module.installs >= MIN_INSTALLS_SHOWN">
-                  <span v-if="!forGame" aria-hidden="true">·</span>
+                  <span v-if="fitLabel(module)" aria-hidden="true">·</span>
                   <span class="shrink-0 tabular-nums" :data-testid="`catalog-installs-${module.id}`">{{ t("catalog.installs", { count: module.installs }) }}</span>
                 </template>
               </span>
@@ -212,6 +243,7 @@ function settings() {
           </div>
           <PanelDropdown v-if="expanded === module.id && installed.has(module.id)" :id="`panel-menu-${module.id}`" :module="installed.get(module.id)!" @add="add(module.id, [$event])" />
         </li>
+        </template>
       </ul>
       <template v-if="!forGame && result">
         <AskForModule v-if="shown.length" class="mt-6 py-8" />

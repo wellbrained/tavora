@@ -124,6 +124,8 @@ export interface WorkspaceView {
    * yet and the user could offer this one; otherwise null. Never the user's own picture.
    */
   shareIcon: string | null;
+  /** The ids its game goes by, to find it among the games a module is made for; none for a personal workspace. */
+  gameIds: string[];
   /** Picked from the built-in list rather than added by name. */
   builtIn: boolean;
   /** The game's Steam app id, null without one: with the id, it names the game when the user asks for a module for it. */
@@ -862,6 +864,8 @@ export interface HostViewState {
     available: boolean;
     /** The open workspace is a game workspace and the module's manifest names its game (not set for modules for any game). */
     madeForGame?: true;
+    /** The games its manifest names (not set for modules for any game). */
+    games?: ModuleGame[];
     /** The smallest panel content area the module works in. */
     minWidth: number;
     minHeight: number;
@@ -1209,10 +1213,8 @@ export interface CatalogModuleView {
   installs: number;
   /** Whether it may go where the user is (the open workspace); Browse lists the rest too. */
   fits: boolean;
-  /** The games it is made for, by name; empty for any game. */
-  forGames: string[];
-  /** The same games by id (the game's own id in Tavora), to find the modules made for one game. */
-  gameIds: string[];
+  /** The games it is made for; empty for any game. */
+  games: ModuleGame[];
   /** The Steam app ids of those games, as the catalog knows them, to find the modules for a game on this PC no list named yet. */
   gameSteamAppIds: number[];
   /** Whether Tavora itself published it (signed with the pinned Tavora key); the picker ticks these by default. */
@@ -1228,6 +1230,15 @@ export interface CatalogModuleView {
   icon: boolean;
   /** Every version's ratings together, or null without any. Below MIN_RATINGS_SHOWN the card shows no stars. */
   rating: CatalogRating | null;
+}
+
+/** A game a module is made for. */
+export interface ModuleGame {
+  /** The game's own id in Tavora. */
+  id: string;
+  name: string;
+  /** Other names people search for, such as "PoE 2"; only the built-in games have some. */
+  aliases: string[];
 }
 
 /** Ratings a module needs before its average shows; below that it says "New". */
@@ -1365,7 +1376,7 @@ export interface TavoraHostApi {
   steamShareIcons(appids: number[]): Promise<SteamShareResult>;
   /** The catalog modules for the current workspace, or for another target (the first-run welcome asks for a game). Never rejects. */
   browseCatalog(target?: CatalogTarget): Promise<CatalogListResult>;
-  /** Every module in the catalog whatever workspace is open (their `gameIds` tell which games they are for), for the Add a game list. */
+  /** Every module in the catalog whatever workspace is open (their `games` tell which ones they are for), for the Add a game list. */
   catalogForGames(): Promise<CatalogListResult>;
   /** A catalog module's page: its readme, screenshots and versions. Never rejects. */
   catalogPage(moduleId: string): Promise<CatalogPageResult>;

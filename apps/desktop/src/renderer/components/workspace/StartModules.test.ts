@@ -30,7 +30,7 @@ const settle = async () => {
 };
 
 const workspace = (): WorkspaceView => ({ id: "game-1", kind: "game", name: "A game", steamAppId: null }) as unknown as WorkspaceView;
-const made = { id: "wellbrained.planner", name: "Planner", description: null, icon: false, fits: true, official: false, gameIds: ["game-1"] };
+const made = { id: "wellbrained.planner", name: "Planner", description: null, icon: false, fits: true, official: false, games: [{ id: "game-1", name: "game-1", aliases: [] }] };
 
 let app: App | undefined;
 let root: HTMLElement;

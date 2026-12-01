@@ -82,7 +82,7 @@ async function add(input: AddInput | (() => Promise<AddInput>), label: string, k
   offer.value = null;
   // The catalog's modules for this game (offline or switched off: none, and the offer is skipped).
   const listed = await api.browseCatalog(props.dry ? { game: result.id } : { workspaceId: result.id }).catch(() => null);
-  const made = listed?.status === "ok" ? listed.modules.filter((module) => module.fits && module.forGames.length > 0).slice(0, 4) : [];
+  const made = listed?.status === "ok" ? listed.modules.filter((module) => module.fits && module.games.length > 0).slice(0, 4) : [];
   if (!made.length) {
     phase.value = "ready";
     return;

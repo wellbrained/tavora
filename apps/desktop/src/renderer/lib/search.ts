@@ -2,6 +2,8 @@
 // the user types has to appear somewhere in an item; items where words
 // start the name rank first.
 
+import { ROMAN } from "../../shared/same-game";
+
 /** Lower case without accents, so "pokemon" finds "Pokémon". */
 export function normalize(text: string): string {
   return text.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase();
@@ -72,6 +74,22 @@ export function nameScore(query: string, name: string): number {
 export function startsOrIsWord(query: string, name: string): boolean {
   return nameScore(query, name) >= 3;
 }
+
+/**
+ * Whether what is typed starts a game's name or one of the words in it. Spaces and punctuation don't count, and neither
+ * does how a number is written, so "poe2", "PoE 2" and "StarCraft 2" (for "StarCraft II") all find their game.
+ */
+export function matchesGameName(query: string, name: string): boolean {
+  return [plainWords, numberWords].some((split) => {
+    const typed = split(query).join("");
+    const parts = split(name);
+    return typed !== "" && parts.some((_, at) => parts.slice(at).join("").startsWith(typed));
+  });
+}
+
+const plainWords = (text: string): string[] => words(text).split(" ").filter(Boolean);
+/** The words with Roman numerals as digits; a name's first word is never one ("V Rising"). */
+const numberWords = (text: string): string[] => plainWords(text).map((word, at) => (at > 0 ? (ROMAN[word] ?? word) : word));
 
 /** Items by how well their name fits, best first; equal fits go by name. Nothing is dropped. */
 export function rankByName<T>(items: readonly T[], query: string, name: (item: T) => string): T[] {

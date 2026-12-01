@@ -52,7 +52,7 @@ const companion = {
   permissions: { asks: { network: [], connectors: [], folders: [] }, missing: { network: [], connectors: [], folders: [] } },
 };
 const listing = (id: string) => ({
-  id, name: id, description: null, publisher: "dev", owner: "a".repeat(16), version: "1.0.0", fits: true, forGames: ["A game"], gameIds: ["a-game"],
+  id, name: id, description: null, publisher: "dev", owner: "a".repeat(16), version: "1.0.0", fits: true, games: [{ id: "a-game", name: "A game", aliases: [] }],
   gameSteamAppIds: [], official: false, installs: 0, publishedAt: "2026-01-01T00:00:00Z", rating: null, icon: false,
 });
 
@@ -64,7 +64,7 @@ function show(workspaceId: string, modules: unknown[], kind: "game" | "personal"
     language: { resolved: "en" },
     appearance: { themes: [], themeId: "", variationId: "" },
     currentWorkspaceId: workspaceId,
-    library: { onboarded: true, onlineSearch: true, workspaces: { [workspaceId]: { id: workspaceId, kind, name: "A game" } } },
+    library: { onboarded: true, onlineSearch: true, workspaces: { [workspaceId]: { id: workspaceId, kind, name: "A game", gameIds: kind === "game" ? ["a-game"] : [], icon: { kind: "monogram", text: "A" }, steamIcon: null } } },
     modules,
     panels: [],
     developmentFolders: [],
@@ -163,5 +163,68 @@ describe("the module library in a game workspace", () => {
     await settle();
     expect(opened()).toEqual(["runs", "unlocks", "stats"]);
     expect(dialog.value).not.toBeNull();
+  });
+});
+
+describe("the games a module is for", () => {
+  const games = ["one", "two", "a-game", "four"].map((id) => ({ id, name: id === "a-game" ? "A game" : id, aliases: [] }));
+  const search = async (text: string) => {
+    const input = root.querySelector("#module-search") as HTMLInputElement;
+    input.value = text;
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    await settle();
+  };
+  const groups = () => [...root.querySelectorAll('[data-testid="catalog-group"], [data-testid="catalog-name"]')].map((element) => element.textContent?.trim());
+  const listed = [
+    { ...listing("dev.b-other"), fits: false, games: [games[0]] },
+    { ...listing("dev.c-any"), games: [] },
+    { ...listing("dev.d-here") },
+  ];
+
+  it("are on the cards of All modules, this game's first and two by name, but not in For this game", async () => {
+    show("games-cards", [{ ...companion, games }, { ...companion, id: "dev.any", name: "Any", madeForGame: undefined }]);
+    open();
+    await settle();
+    expect(shown("module-category-game")?.textContent).toContain("For A game");
+    expect(shown("module-games")).toBeNull();
+    shown("module-category-all")!.click();
+    await settle();
+    expect(root.querySelectorAll('[data-testid="module-games"]')).toHaveLength(1);
+    expect(shown("module-games")!.textContent?.replace(/\s+/g, " ").trim()).toBe("A gameone+2two, four");
+  });
+
+  it("group what a search finds in Community modules, this game's first", async () => {
+    show("games-groups", []);
+    main.catalog = { status: "ok", modules: listed };
+    open();
+    shown("module-tab-browse")!.click();
+    await settle();
+    expect(groups()).toEqual(["dev.b-other", "dev.c-any", "dev.d-here"]);
+    await search("dev");
+    expect(groups()).toEqual(["For A game", "dev.d-here", "For any game", "dev.c-any", "For other games", "dev.b-other"]);
+    await search("a game");
+    expect(groups()).toEqual(["For A game", "dev.d-here"]);
+  });
+
+  it("don't group anything in a personal workspace", async () => {
+    show("games-personal", [], "personal");
+    main.catalog = { status: "ok", modules: listed };
+    open();
+    shown("module-tab-browse")!.click();
+    await settle();
+    await search("dev");
+    expect(groups()).toEqual(["dev.b-other", "dev.c-any", "dev.d-here"]);
+  });
+
+  it("put this game's modules first in each part of All modules while searching, and only then", async () => {
+    show("games-all", [{ ...companion, id: "dev.a", name: "A general one", madeForGame: undefined }, { ...companion, id: "dev.z", name: "Z for the game" }]);
+    open();
+    await settle();
+    shown("module-category-all")!.click();
+    await settle();
+    const names = () => [...root.querySelectorAll('[data-testid^="module-name-"]')].map((element) => element.textContent?.trim());
+    expect(names()).toEqual(["A general one", "Z for the game"]);
+    await search("dev.");
+    expect(names()).toEqual(["Z for the game", "A general one"]);
   });
 });

@@ -30,7 +30,8 @@ import {
 import type { TavoraWorkspace } from "@tavora/sdk/protocol";
 import type { AccountView, ActionResult, AiUsageView, BrowserCommand, CatalogListResult, CatalogPageResult, CatalogReviewsResult, DeveloperLink, InstalledGameView, LegalPage, LicenceList, ModulePageResult, WorkspaceView, HostViewState, OnlineSearchResult, PanelPlacement, ReleaseStatus, Screen, SteamLibraryResult, SteamShareResult, UnlistedGame } from "../shared/host-api";
 import { MAX_PICKER_COVERS } from "../shared/host-api";
-import { isForWorkspaceGame, isMadeForGame } from "./workspace-game";
+import { moduleGames } from "./module-games";
+import { isForWorkspaceGame, isMadeForGame, workspaceGameIds } from "./workspace-game";
 import { resolveLanguage, translate, type Language } from "../shared/i18n";
 import { ownKeys } from "./own-keys";
 import { isVoicePaused } from "../shared/discord-voice";
@@ -2854,6 +2855,11 @@ export class Host {
     return entries.sort((a, b) => (b.lastOpenedAt ?? "").localeCompare(a.lastOpenedAt ?? ""))[0]?.name ?? null;
   }
 
+  /** What the user's copy of a game is called, else the catalog's name for it. */
+  private gameName(id: string): string | undefined {
+    return liveWorkspaces(this.library).find((entry) => workspaceGameIds(entry).includes(id))?.name ?? this.moduleCatalog.listedGameName(id);
+  }
+
   /** Opens a workspace without bringing the window to the front, so the game keeps the focus. */
   private openWorkspaceQuietly(workspaceId: string): void {
     try {
@@ -3828,6 +3834,7 @@ export class Host {
       kind: workspace.kind,
       name: workspace.name,
       ...this.gameIcons.view(workspace),
+      gameIds: workspaceGameIds(workspace),
       builtIn: workspace.catalogId !== null,
       steamAppId: workspace.steamAppId,
       addedAt: workspace.addedAt,
@@ -3888,6 +3895,7 @@ export class Host {
         description: this.shown(module.manifest).description ?? null,
         available: current !== null && this.supportsWorkspace(module, current.id),
         ...(current !== null && library.workspaces[current.id] && isMadeForGame(module.manifest.games, library.workspaces[current.id]!) ? { madeForGame: true as const } : {}),
+        ...(module.manifest.games.length ? { games: moduleGames(module.manifest.games, (id) => this.gameName(id)) } : {}),
         minWidth: module.manifest.viewport.minWidth,
         minHeight: module.manifest.viewport.minHeight,
         ...(module.manifest.viewport.wide ? { wide: { ...module.manifest.viewport.wide } } : {}),

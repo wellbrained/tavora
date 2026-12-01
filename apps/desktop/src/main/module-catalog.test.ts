@@ -251,10 +251,20 @@ describe("ModuleCatalog", () => {
     const id = addWorkspace(library, { name: "Grounded", steamAppId: 962130 }, NOW);
     const { catalog, calls } = setup({ library });
 
-    catalog.learn([{ id: "nothing", name: "Other", steamAppId: 1 }]);
+    catalog.learn([{ id: "nothing", name: null, steamAppId: 1 }]);
     expect(calls).toEqual([]);
     catalog.learn([{ id: "grounded", name: "Grounded", steamAppId: 962130 }]);
     expect(library.workspaces[id]!.gameId).toBe("grounded");
     expect(calls).toEqual(["library saved", "changed soon"]);
+  });
+
+  it("keeps the names a listing gives its games, and tells the host UI only about new ones", () => {
+    const { catalog, calls } = setup();
+    const games = [{ id: "9-kings", name: "9 Kings", steamAppId: null }, { id: "unnamed", name: null, steamAppId: null }];
+    catalog.learn(games);
+    catalog.learn(games);
+    expect(catalog.listedGameName("9-kings")).toBe("9 Kings");
+    expect(catalog.listedGameName("unnamed")).toBeUndefined();
+    expect(calls).toEqual(["changed soon"]);
   });
 });

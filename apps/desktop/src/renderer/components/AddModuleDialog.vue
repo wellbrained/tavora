@@ -4,7 +4,8 @@
 // is shown: For this game (in a game workspace with modules made for its game: the installed ones, then the
 // catalog's not installed yet; the library then opens on it), all modules (in sections by kind), the ones
 // already in this workspace, updates, Tavora's
-// catalog (CatalogBrowse.vue), and for developers their own. Each module is a card with its Add; a module with panel types lists
+// catalog (CatalogBrowse.vue), and for developers their own. Outside For this game, cards name the games a module
+// is made for (ModuleGames.vue); the search finds a module by its games too. Each module is a card with its Add; a module with panel types lists
 // them in a list that drops over the card below, each with its own Add (the decision log, named
 // panels round 1), next to an Add all that opens one of each; adding one of those panels keeps the
 // library open for the next. A module
@@ -24,6 +25,7 @@ import { Activity, Blocks, CloudDownload, Code, FileArchive, Gamepad2, Globe, La
 import { Dialog, DialogClose, DialogContent, DialogTitle } from "@tavora/official-ui/components/ui/dialog";
 import { ListRow } from "@tavora/official-ui/components/ui/list-row";
 import { TextLink } from "@tavora/official-ui/components/ui/text-link";
+import ModuleGames from "./ModuleGames.vue";
 import ModuleIcon from "./ModuleIcon.vue";
 import AskForModule from "./AskForModule.vue";
 import CatalogBrowse from "./CatalogBrowse.vue";
@@ -35,6 +37,7 @@ import AddPanelsButtons from "./AddPanelsButtons.vue";
 import PanelDropdown from "./PanelDropdown.vue";
 import { installedForGame, matchesListing, notInstalled, startView } from "../lib/for-this-game";
 import { madeForWorkspace } from "../lib/game-picker";
+import { matchesModule } from "../lib/module-games";
 import { rememberedForGame, useCatalogList } from "../lib/use-catalog-list";
 import { MODULE_TAG_TEXT, moduleTag, type TaggedModule } from "../../shared/module-tag";
 
@@ -115,14 +118,11 @@ const panelCounts = computed(() => {
   for (const panel of state.value!.panels) counts.set(panel.moduleId, (counts.get(panel.moduleId) ?? 0) + 1);
   return counts;
 });
-const searched = computed(() => {
-  const text = query.value.trim().toLocaleLowerCase();
-  return state.value!.modules.filter(
-    (module) =>
-      module.available &&
-      (!text || [module.name, module.description ?? "", module.id, ...module.panels.map((type) => type.name)].some((value) => value.toLocaleLowerCase().includes(text))),
-  );
-});
+const searched = computed(() =>
+  state.value!.modules.filter(
+    (module) => module.available && matchesModule([module.name, module.description, module.id, ...module.panels.map((type) => type.name)], module.games ?? [], query.value),
+  ),
+);
 
 function inView(module: ModuleView, id: View): boolean {
   if (id === "all") return true;
@@ -141,7 +141,7 @@ function count(id: View): number {
 const gameTitle = computed(() => t("addModule.forGame", { game: gameWorkspace.value?.name ?? "" }));
 
 function viewItem(id: "game" | "all" | "inWorkspace" | "development") {
-  return { id, label: t(`addModule.category.${id}`), icon: VIEW_ICONS[id], badge: count(id), title: id === "game" ? gameTitle.value : t(`addModule.about.${id}`), testid: `module-category-${id}` };
+  return { id, label: id === "game" ? gameTitle.value : t(`addModule.category.${id}`), icon: VIEW_ICONS[id], badge: count(id), title: id === "game" ? gameTitle.value : t(`addModule.about.${id}`), testid: `module-category-${id}` };
 }
 
 /**
@@ -166,9 +166,13 @@ const navGroups = computed<NavGroup[]>(() => [
 /** The Community modules entry's three fanned icons: plain line icons, back to front, the last one on top. */
 const TILE_ICONS = [Globe, Activity, NotebookPen];
 
-/** The modules shown, by kind (For this game: the installed ones together); a group with nothing shown is left out. */
+/**
+ * The modules shown, by kind (For this game: the installed ones together); a group with nothing shown is left out. A
+ * search lists the ones for the workspace's game first in each group.
+ */
 const groups = computed(() => {
-  const shown = searched.value.filter((module) => inView(module, view.value)).sort((a, b) => a.name.localeCompare(b.name));
+  const first = (module: ModuleView) => Number(query.value.trim() !== "" && gameInstalledIds.value.has(module.id));
+  const shown = searched.value.filter((module) => inView(module, view.value)).sort((a, b) => first(b) - first(a) || a.name.localeCompare(b.name));
   const sections =
     view.value === "game"
       ? [{ id: "game", label: t("addModule.forGame.installed"), items: shown }]
@@ -266,13 +270,13 @@ const accounts = computed(() => account.value?.enabled === true);
 <template>
   <Dialog :open="true" @update:open="(open: boolean) => !open && (dialog = null)">
     <DialogContent
-      class="bg-card flex h-[min(880px,calc(100vh-48px))] w-[min(1240px,calc(100vw-48px))] max-w-none flex-col gap-0 overflow-hidden p-0 sm:max-w-none sm:flex-row"
+      class="bg-card flex h-[min(880px,calc(100vh-48px))] w-[min(1304px,calc(100vw-48px))] max-w-none flex-col gap-0 overflow-hidden p-0 sm:max-w-none sm:flex-row"
       data-testid="add-module-dialog"
       :show-close-button="false"
       :aria-describedby="undefined"
       @escape-key-down="closeMenuFirst"
     >
-      <aside class="thin-scroll module-menu bg-background flex shrink-0 flex-col gap-3 border-b px-4 pb-4 sm:w-56 sm:overflow-y-auto sm:border-r sm:border-b-0 lg:w-64">
+      <aside class="thin-scroll module-menu bg-background flex shrink-0 flex-col gap-3 border-b px-4 pb-4 sm:w-56 sm:overflow-y-auto sm:border-r sm:border-b-0 lg:w-64 xl:w-80">
         <form class="relative flex h-16 flex-none items-center" @submit.prevent="submit">
           <label class="sr-only" for="module-search">{{ t("addModule.search") }}</label>
           <!-- Opens focused, so typing searches; the focus ring shows only once the search is used, as in Settings. -->
@@ -403,6 +407,7 @@ const accounts = computed(() => account.value?.enabled === true);
                         class="-my-1 ml-auto"
                       />
                     </div>
+                    <ModuleGames v-if="view !== 'game'" :games="module.games" class="pt-2 pb-2.5" />
                     <p v-if="module.description" class="text-muted-foreground mt-0.5 line-clamp-2 text-sm" :title="module.description">{{ module.description }}</p>
                   </div>
                 </div>

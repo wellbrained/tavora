@@ -74,6 +74,8 @@ export interface ModuleCatalogOptions {
  */
 export class ModuleCatalog {
   private timer: ReturnType<typeof setInterval> | undefined;
+  /** The names the last listings gave their games, by id. */
+  private readonly gameNames = new Map<string, string>();
 
   constructor(private readonly options: ModuleCatalogOptions) {}
 
@@ -111,11 +113,25 @@ export class ModuleCatalog {
     return this.options.catalog.list({ games: [] }, this.options.language());
   }
 
-  /** A game added by name learns its game's id from a catalog listing (workspace-game.ts); saved, and the rail sees what now fits. */
+  /**
+   * A game added by name learns its game's id from a catalog listing (workspace-game.ts); saved, and the rail sees what
+   * now fits. The games' names are kept for the installed modules, whose manifests have only the ids.
+   */
   learn(games: ListedGame[]): void {
-    if (!learnGameIds(this.options.library, games).length) return;
-    this.options.saveLibrary();
-    this.options.changedSoon();
+    let named = false;
+    for (const { id, name } of games) {
+      if (!name || this.gameNames.get(id) === name) continue;
+      this.gameNames.set(id, name);
+      named = true;
+    }
+    const learned = learnGameIds(this.options.library, games).length > 0;
+    if (learned) this.options.saveLibrary();
+    if (learned || named) this.options.changedSoon();
+  }
+
+  /** A game's name as the catalog last listed it, or undefined. */
+  listedGameName(id: string): string | undefined {
+    return this.gameNames.get(id);
   }
 
   /**

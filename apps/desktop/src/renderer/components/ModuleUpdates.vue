@@ -10,14 +10,14 @@ import { useActionStatus } from "../action-status";
 import { act, askForUpdate, dialog, state, updateQueue } from "../host";
 import { formatDate, t } from "../i18n";
 import { asksMore, updateAllPlan, waitingUpdates } from "../../shared/module-updates";
+import { matchesModule } from "../lib/module-games";
 import ModuleIcon from "./ModuleIcon.vue";
 
 const props = defineProps<{ query: string }>();
 
 const waiting = computed(() => waitingUpdates(state.value!.modules));
 const shown = computed(() => {
-  const text = props.query.trim().toLocaleLowerCase();
-  return text ? waiting.value.filter((module) => [module.name, module.id].some((value) => value.toLocaleLowerCase().includes(text))) : waiting.value;
+  return waiting.value.filter((module) => matchesModule([module.name, module.id], module.games ?? [], props.query));
 });
 
 /** The modules being updated right now (or just now: their button says so for a moment), and the error of one that failed. */
