@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { CHANGELOG_LIMITS, validateChangelog } from "../packages/module-schema/src/index.js";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 // @ts-expect-error - plain JavaScript module run by .github/workflows/number.yml
 import { KEEP, trimAll, trimmed } from "./trim-changelogs.mjs";
 
@@ -33,8 +33,15 @@ describe("trim-changelogs", () => {
     // A broken one is left alone and doesn't stop the others.
     mkdirSync(path.join(root, "modules", "broken"));
     writeFileSync(path.join(root, "modules", "broken", "changelog.json"), "{ nope");
-    expect(trimAll(root)).toEqual(["long"]);
-    expect(JSON.parse(readFileSync(path.join(root, "modules", "long", "changelog.json"), "utf8"))).toHaveLength(KEEP);
-    expect(trimAll(root)).toEqual([]);
+    // Caught here: printed for real, a GitHub run would show it as a warning annotation about a module that isn't there.
+    const warn = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    try {
+      expect(trimAll(root)).toEqual(["long"]);
+      expect(JSON.parse(readFileSync(path.join(root, "modules", "long", "changelog.json"), "utf8"))).toHaveLength(KEEP);
+      expect(trimAll(root)).toEqual([]);
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining("::warning::modules/broken/changelog.json can't be read"));
+    } finally {
+      warn.mockRestore();
+    }
   });
 });
