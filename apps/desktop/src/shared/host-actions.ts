@@ -23,6 +23,7 @@ import { isLanguageSetting, type LanguageSetting } from "./i18n-core";
 import { isProfileBanner, type ProfileBanner } from "./profile-banner";
 import { GRID_LIMITS, layoutTemplate, type LayoutTemplateId } from "./layout-templates";
 import { isFontId } from "./ui-fonts";
+import type { CommunityLink } from "./legal-links";
 import { isStyleRadius } from "./styles";
 
 const BAD: unique symbol = Symbol("bad");
@@ -134,6 +135,7 @@ export const MAX_SHARE_BATCH = 50;
 const BROWSER_COMMANDS = ["back", "forward", "reload", "stop", "open-external", "mute", "unmute", "exit-fullscreen", "open-asked", "stay"] as const satisfies readonly BrowserCommand[];
 const DEVELOPER_LINKS = ["docs", "discussions", "issue"] as const satisfies readonly DeveloperLink[];
 const LEGAL_PAGES = ["privacy", "terms", "imprint"] as const satisfies readonly LegalPage[];
+const COMMUNITY_VIA = ["discord", "email"] as const satisfies readonly CommunityLink[];
 const AI_PROVIDERS = ["claude", "codex"] as const satisfies readonly AiProvider[];
 
 // ── Actions ──────────────────────────────────────────────────────────
@@ -393,6 +395,8 @@ export function hostActionTable(c: HostChecks) {
     "open-legal-page": { page: oneOf(...LEGAL_PAGES) },
     /** Opens Tavora's Ko-fi page, where people can support it. */
     "open-support-page": {},
+    /** Opens Tavora's Discord in the browser, or a new email to Tavora in the mail app: to ask for a module or share an idea. */
+    "open-community": { via: oneOf(...COMMUNITY_VIA) },
     /** Looks for modules again, after the user changed their modules folder. */
     "reload-modules": {},
     /** Moves a module from the user's modules folder to the recycle bin, after removing its panels in every workspace; its data stays. */

@@ -258,6 +258,8 @@ const ACCEPTED: [{ type: string; [field: string]: unknown }][] = [
   [{ type: "open-legal-page", page: "privacy" }],
   [{ type: "open-legal-page", page: "imprint" }],
   [{ type: "open-support-page" }],
+  [{ type: "open-community", via: "discord" }],
+  [{ type: "open-community", via: "email" }],
   [{ type: "install-module" }],
   [{ type: "install-catalog-module", moduleId: "wellbrained.tracker" }],
   [{ type: "check-module-updates" }],

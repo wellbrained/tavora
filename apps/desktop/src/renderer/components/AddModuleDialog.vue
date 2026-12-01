@@ -25,6 +25,7 @@ import { Dialog, DialogClose, DialogContent, DialogTitle } from "@tavora/officia
 import { ListRow } from "@tavora/official-ui/components/ui/list-row";
 import { TextLink } from "@tavora/official-ui/components/ui/text-link";
 import ModuleIcon from "./ModuleIcon.vue";
+import AskForModule from "./AskForModule.vue";
 import CatalogBrowse from "./CatalogBrowse.vue";
 import CatalogModuleDialog from "./CatalogModuleDialog.vue";
 import { pageModule } from "../module-page";
@@ -179,6 +180,8 @@ const resultCount = computed(() => groups.value.reduce((total, group) => total +
 const showHeadings = computed(() => view.value === "game" || view.value === "all" || view.value === "inWorkspace");
 /** Nothing to list. For this game says so only once the catalog has answered; its own notice covers a failed one. */
 const nothingShown = computed(() => !resultCount.value && (view.value !== "game" || gameList.result.value?.status === "ok"));
+/** Missing a module? closes the lists people look for one in: all of them, and the game's once its catalog part is in. */
+const askAtEnd = computed(() => !nothingShown.value && (view.value === "all" || (view.value === "game" && gameList.result.value !== null)));
 
 const title = computed(() => (view.value === "game" ? gameTitle.value : view.value === "catalog" ? t("addModule.tab.browse") : t(`addModule.category.${view.value}`)));
 const shownCount = computed(() => (view.value === "catalog" ? catalogCount.value : view.value === "updates" ? updateCount.value : resultCount.value));
@@ -436,8 +439,13 @@ const accounts = computed(() => account.value?.enabled === true);
           </section>
           <!-- For this game: after the installed ones, the catalog's not installed yet. It stays while the view does, so a module page open from it survives the install. -->
           <CatalogBrowse v-if="view === 'game'" v-model:expanded="expanded" for-game :list="gameList" :query="query" />
-          <div v-if="nothingShown" class="text-muted-foreground py-16 text-center" data-testid="module-search-empty">
-            <p>{{ query.trim() ? t("addModule.none", { query: query.trim() }) : t("addModule.emptyFilter") }}</p>
+          <AskForModule v-if="askAtEnd" class="mt-6 py-8" />
+          <!-- A search that finds nothing: the module wished for is missing, so asking for it is right here. -->
+          <AskForModule v-if="nothingShown && query.trim()" bare :title="t('addModule.none', { query: query.trim() })" class="py-16" data-testid="module-search-empty">
+            <template #action><Button variant="ghost" @click="reset">{{ t("addModule.reset") }}</Button></template>
+          </AskForModule>
+          <div v-else-if="nothingShown" class="text-muted-foreground py-16 text-center" data-testid="module-search-empty">
+            <p>{{ t("addModule.emptyFilter") }}</p>
             <Button variant="ghost" class="mt-3" @click="reset">{{ t("addModule.reset") }}</Button>
           </div>
         </div>

@@ -429,7 +429,9 @@ describe("StartModules", () => {
     host.api.browseCatalog.mockResolvedValue(listed([]));
     mount(StartModules, () => ({ workspace }));
     await settle();
-    expect($("ask-module")!.textContent).toContain("Ask for a module for Elden Ring");
+    expect($("ask-module-box")!.textContent).toContain("No modules for Elden Ring yet");
+    expect($("ask-module")!.textContent).toContain("Ask for a module");
+    expect($("ask-module-discord")).not.toBeNull();
     expect(tiles()).toEqual([...general.map((id) => `start-add-${id}`), "empty-add-module"]);
   });
 

@@ -30,6 +30,7 @@ import CatalogIcon from "./CatalogIcon.vue";
 import CatalogModuleDialog from "./CatalogModuleDialog.vue";
 import CatalogRating from "./CatalogRating.vue";
 import AddPanelsButtons from "./AddPanelsButtons.vue";
+import AskForModule from "./AskForModule.vue";
 import PanelDropdown from "./PanelDropdown.vue";
 import { matchesListing, notInstalled } from "../lib/for-this-game";
 import { madeForWorkspace } from "../lib/game-picker";
@@ -212,9 +213,10 @@ function settings() {
           <PanelDropdown v-if="expanded === module.id && installed.has(module.id)" :id="`panel-menu-${module.id}`" :module="installed.get(module.id)!" @add="add(module.id, [$event])" />
         </li>
       </ul>
-      <p v-if="!forGame && result && !shown.length" class="text-muted-foreground py-16 text-center" data-testid="catalog-empty">
-        {{ query.trim() ? t("addModule.none", { query: query.trim() }) : t("catalog.empty") }}
-      </p>
+      <template v-if="!forGame && result">
+        <AskForModule v-if="shown.length" class="mt-6 py-8" />
+        <AskForModule v-else bare :title="query.trim() ? t('addModule.none', { query: query.trim() }) : t('catalog.empty')" class="py-16" data-testid="catalog-empty" />
+      </template>
       </Skeleton>
     </template>
     <CatalogModuleDialog v-if="info" :module="info" :at-reviews="infoAtReviews" :installed="installed.has(info.id)" :status="statusOf(info.id)" :progress="installProgress[info.id] ?? null" :size="formatSize(info.size)"
