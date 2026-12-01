@@ -497,7 +497,9 @@ describe("Steam's cloud saves", () => {
     expect((await granted.read(valheim.path, "hero.fch")).toString()).toBe("hero");
     expect((await host(worlds).list(worlds.path)).files.map((file) => file.path)).toEqual(["w.fwl"]);
     // Nothing the module gets says which account it is.
-    expect(JSON.stringify([listing, await granted.state(valheim.path)])).not.toMatch(/111|userdata|Steam/);
+    // (Timestamps are left out: a number like 1796111899619 would match "111" by chance.)
+    const seen = JSON.stringify([listing, await granted.state(valheim.path)], (key, value) => (key === "modifiedAt" ? undefined : value));
+    expect(seen).not.toMatch(/111|userdata|Steam/);
   });
 
   it("grants nothing when the dialog is closed, without a message", async () => {
