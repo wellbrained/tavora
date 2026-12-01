@@ -4,7 +4,7 @@
 // organize-host.ts.
 //
 // What holds for every move, whatever the module asks:
-// - Only a file of a type Tavora organizes (ORGANIZE_KINDS) that the module may read, at exactly the path it names
+// - Only a file of a type the file rules let Tavora organize there (OrganizeRule) that the module may read, at exactly the path it names
 //   (folder-access.ts): no link, junction, short name or second name (hard link) of a file.
 // - It stays below its home, the folder its kind lives in (a replay's own Replays/Multiplayer), so one profile's replay
 //   never ends up with another's, and it keeps its extension.
@@ -14,19 +14,11 @@
 // Like a read, another program on the PC that swaps folders at exactly the right moments can still get past.
 import { lstat, mkdir } from "node:fs/promises";
 import path from "node:path";
-import { isFolderName, isSecretFileName, type FolderAccess, type OrganizeAccess } from "@tavora/module-schema";
+import { allowedOrganizeTypes, isFolderName, isSecretFileName, organizeRuleOf, type FileRules, type FolderAccess, type OrganizeAccess } from "@tavora/module-schema";
 import type { OrganizeFile, OrganizeSkip } from "@tavora/sdk/protocol";
 import { exactly, insidePath, isProfileName, kindOf, inBrowserProfile, MAX_FOLDER_LEVELS } from "./folder-access";
 import { isFileId, sameFileId, type FileId } from "./fsutil";
 import { renameNew } from "./rename-new";
-
-/**
- * How each type of ORGANIZE_TYPES (module-schema) is organized. `home`: the folders, one in the other, that its files
- * live in and never leave. A type without an entry here is never organized.
- */
-export const ORGANIZE_KINDS: Readonly<Record<string, { readonly home: readonly string[] }>> = {
-  sc2replay: { home: ["Replays", "Multiplayer"] },
-};
 
 /** How long a file must not have changed before it is organized, so one still being written is never touched. */
 export const SETTLED_MS = 10_000;
@@ -79,9 +71,12 @@ export function isOrganizeItem(value: unknown): value is OrganizeFile {
   return typeof item.path === "string" && typeof item.name === "string" && Array.isArray(item.folders) && item.folders.every((folder) => typeof folder === "string");
 }
 
-/** The home of a file (its first parts), or null when it isn't in the folders its type lives in. */
-export function homeOf(parts: readonly string[], type: string): string[] | null {
-  const home = Object.hasOwn(ORGANIZE_KINDS, type) ? ORGANIZE_KINDS[type]!.home : undefined;
+/**
+ * The home of a file (its first parts), or null when it isn't in the folders its type lives in: the type's rule's `home`
+ * (module-schema OrganizeRule). A type without a rule is never organized.
+ */
+export function homeOf(parts: readonly string[], type: string, rules: FileRules): string[] | null {
+  const home = organizeRuleOf(rules, type)?.home;
   if (!home) return null;
   // The first place, so a folder the user made by the same names inside doesn't narrow it.
   for (let at = 0; at + home.length < parts.length; at++) if (sameParts(parts.slice(at, at + home.length), home)) return parts.slice(0, at + home.length);
@@ -89,17 +84,19 @@ export function homeOf(parts: readonly string[], type: string): string[] | null 
 }
 
 /** The file at exactly this path inside `base`, when it is one to organize: where it really is and which file it is. */
-async function fileAt(base: string, parts: string[], read: FolderAccess, organize: OrganizeAccess): Promise<{ real: string; parts: string[]; id: FileId; modifiedAt: number } | OrganizeSkip> {
+async function fileAt(base: string, parts: string[], read: FolderAccess, organize: OrganizeAccess, rules: FileRules): Promise<{ real: string; parts: string[]; id: FileId; modifiedAt: number } | OrganizeSkip> {
+  // Only the types the file rules let Tavora organize in this folder now: one taken out is skipped, as not allowed.
+  const types = allowedOrganizeTypes(organize, rules);
   // Before the disk is asked anything: a file the module can't see by its name is refused, whether it is there or not,
   // so no answer tells it about files it may not list (dot-folders, secret names, other types).
-  if (kindOf(parts, read) !== "read" || !organize.types.includes(typeOf(parts))) return "not-allowed";
+  if (kindOf(parts, read) !== "read" || !types.includes(typeOf(parts))) return "not-allowed";
   // From here on, everything it may not take answers as if it weren't there, as a read does (folder-access.ts).
   if (await inBrowserProfile(base, parts.slice(0, -1))) return "missing";
   const real = await exactly(base, parts);
   if (!real) return "missing";
   // As it is really written: what it is, is judged on that, never on the module's spelling.
   const inside = path.relative(base, real).split(path.sep);
-  if (kindOf(inside, read) !== "read" || !organize.types.includes(typeOf(inside))) return "missing";
+  if (kindOf(inside, read) !== "read" || !types.includes(typeOf(inside))) return "missing";
   const info = await lstat(real, { bigint: true }).catch(() => null);
   if (!info) return "missing";
   // A second name could be a file outside the folder; without an id, the file couldn't be told from one put in its place.
@@ -110,14 +107,14 @@ async function fileAt(base: string, parts: string[], read: FolderAccess, organiz
 /** The type of a file: its extension, lowercase and without the dot. */
 export const typeOf = (parts: readonly string[]): string => path.extname(parts.at(-1) ?? "").slice(1).toLowerCase();
 
-/** Checks what a module asks for a file and finds it, without changing anything. */
-export async function planMove(base: string, item: OrganizeFile, read: FolderAccess, organize: OrganizeAccess, now = Date.now()): Promise<PlannedMove | OrganizeSkip> {
+/** Checks what a module asks for a file and finds it, under the file rules in force, without changing anything. */
+export async function planMove(base: string, item: OrganizeFile, read: FolderAccess, organize: OrganizeAccess, rules: FileRules, now = Date.now()): Promise<PlannedMove | OrganizeSkip> {
   const parts = insidePath(item.path);
   if (!parts || read.path !== organize.path) return "not-allowed";
   if (item.folders.length > MAX_ORGANIZE_FOLDERS || !item.folders.every((folder) => isNewName(folder, MAX_ORGANIZE_FOLDER_NAME))) return "bad-name";
-  const found = await fileAt(base, parts, read, organize);
+  const found = await fileAt(base, parts, read, organize, rules);
   if (typeof found === "string") return found;
-  const home = homeOf(found.parts, typeOf(found.parts));
+  const home = homeOf(found.parts, typeOf(found.parts), rules);
   if (!home) return "not-allowed";
   // Also one with a time in the future (a clock set back): it can't be told when that was.
   if (Math.abs(now - found.modifiedAt) < SETTLED_MS || found.modifiedAt > now) return "not-finished";
@@ -160,6 +157,8 @@ export async function moveFile(
   plan: PlannedMove,
   read: FolderAccess,
   organize: OrganizeAccess,
+  /** The file rules in force, asked again before each try: a type taken out meanwhile isn't moved. */
+  rules: () => FileRules,
   allowed: () => boolean,
   beforeRename: () => Promise<void> = async () => undefined,
   beforeTry?: (to: string[]) => Promise<void>,
@@ -173,7 +172,7 @@ export async function moveFile(
   for (let number = 1; number <= MAX_NUMBER; ) {
     const to = [...folder, targetOf(plan, number).at(-1)!];
     await beforeTry?.(to);
-    const found = await fileAt(base, plan.from, read, organize);
+    const found = await fileAt(base, plan.from, read, organize, rules());
     if (typeof found === "string") return found;
     if (!sameFileId(found.id, plan.id)) return "missing";
     // Still finished: unchanged since it was planned (the user may have looked at the list a while).

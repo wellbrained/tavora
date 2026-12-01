@@ -6,6 +6,7 @@
 - A note raises only the patch number. `bump: minor` is for a finished feature and needs the `feature-complete` label on the pull request; the Version check fails without it.
 - PRs that only change docs, CI or tooling add no note.
 - 1.0.0 is reserved for the first public release.
+- Before a release, `BUILT_IN_FILE_RULES` (`packages/module-schema`) holds the newest signed file rules with their sequence, so a new install never takes an older list from the server.
 - Asked to release: first run `pnpm release:fold`. If it folded anything, go over the wording with the checklist it prints, then open and merge that pull request. Only then run `pnpm release`.
 - While a release is being prepared or published, nothing merges into main: a new commit there makes the release start over. `pnpm release` (not `--dry-run`) creates `RELEASE-RUNNING` (one line: version, start time and the process holding it, like `0.25.4 2026-11-24T10:00:00.000Z pid 4242@brain-pc`) in the `releases` folder next to the main checkout (the first path `git worktree list` shows), or where `TAVORA_RELEASE_LOCK` says, when it starts; it deletes it when it ends (also on Ctrl+C, a closed window or a kill) and won't start while the file is there, unless the process it names on this PC is gone. Before merging a pull request, run `pnpm release:lock-status`: only `free` or `stale` (its release is gone) may merge; on anything else (`running`, `unknown`) wait and say so. If the script is missing (an older branch), check for the file as before: if it is there, wait.
 

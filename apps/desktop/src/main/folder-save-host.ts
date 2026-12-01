@@ -11,7 +11,7 @@
 import { randomBytes } from "node:crypto";
 import { readdir } from "node:fs/promises";
 import path from "node:path";
-import { folderKey, isModuleId, isOwnerId, type FolderAccess } from "@tavora/module-schema";
+import { allowedSavePatterns, folderKey, isModuleId, isOwnerId, type FileRules, type FolderAccess } from "@tavora/module-schema";
 import type { FolderSaved } from "@tavora/sdk/protocol";
 import type { FolderSaveEntryView, FolderSavedNotice, FolderSaveQuestionView, FolderSavesView } from "../shared/host-api";
 import { readBody } from "./clipboard-http";
@@ -100,6 +100,8 @@ export interface FolderSaveServiceOptions {
   find(module: InstalledModule, entry: FolderAccess): Promise<string | null>;
   /** Something the host UI shows changed. */
   changed(): void;
+  /** The file rules in force (safety-lists.ts fileRules): which types Tavora saves now. */
+  rules(): FileRules;
   now?: () => number;
 }
 
@@ -135,12 +137,18 @@ export class FolderSaveService {
     return store;
   }
 
-  /** The module's folder entry the call names, while the user allows it and it may save there; PERMISSION_DENIED otherwise. */
+  /**
+   * The module's folder entry the call names, while the user allows it and it may save there; PERMISSION_DENIED otherwise.
+   * Its `save` holds only the patterns of types the file rules let Tavora save now (all of them for a module loaded from
+   * a development folder, which keeps to the hard limits only; never for an unsigned zip or a folder put in by hand);
+   * `key` is the grant's, of the entry as the manifest has it.
+   */
   private entry(module: InstalledModule, folder: unknown): { entry: FolderAccess; key: string } {
     const current = sameOwner(module, this.options.modules());
-    const entry = current ? grantedFolder(current.manifest.permissions.folders, new Set(this.options.grants().allowed(current).folders), folder) : null;
-    if (!entry?.save?.length) throw new HostError("PERMISSION_DENIED", "This module may not save files in this folder.", { capability: "folders" });
-    return { entry, key: folderKey(entry) };
+    const granted = current ? grantedFolder(current.manifest.permissions.folders, new Set(this.options.grants().allowed(current).folders), folder) : null;
+    const save = granted && current?.developmentFolder === undefined ? allowedSavePatterns(granted.save, this.options.rules()) : (granted?.save ?? []);
+    if (!granted || save.length === 0) throw new HostError("PERMISSION_DENIED", "This module may not save files in this folder.", { capability: "folders" });
+    return { entry: { ...granted, save }, key: folderKey(granted) };
   }
 
   /** Saving for `module` as one of its panels in `workspaceId` asks for it; a question ends with `scope`. */
@@ -191,13 +199,15 @@ export class FolderSaveService {
         replaced: plan.old !== null,
         sizeBefore: plan.old?.byteLength ?? null,
         sizeAfter: plan.data.byteLength,
-        diff: diffView(plan.old, plan.data, room),
+        diff: diffView(plan.old, plan.data, room, this.options.rules()),
       })),
     };
     if (!(await this.ask(module, scope, question))) return null;
     // The dialog may have been open a while: only for the same grant and the same folder the user said yes to.
     const after = now();
     if ((await this.options.find(module, after)) !== base) throw new HostError("CONFLICT", "The folder changed while you were asked. Try again.");
+    // The rules may have taken a type out while the dialog was open: then none of it is saved.
+    checkSaveAllowed(after, items);
     const store = this.store(module.owner, module.manifest.id);
     const id = await inTurn(base, async () => {
       // A save that couldn't be put back yet (a file was held) is put back first: it would otherwise take back this one's

@@ -155,10 +155,11 @@ export interface CatalogScreenshot {
 
 /**
  * The lists signed offline with Tavora's catalogue key (`pnpm tavora-catalog-sign`): revoked keys with
- * their allowlists (C6), blocked zips (C14) and key successions (C7). The service only stores and serves
- * them unchanged; the app checks the signature, the sequence number and the age itself (C2).
+ * their allowlists (C6), blocked zips (C14), key successions (C7) and the file rules (which types modules may save and
+ * have Tavora organize, C17). The service only stores and serves them unchanged; the app checks the signature, the
+ * sequence number and the age itself (C2).
  */
-export const SIGNED_LISTS = ["revocations", "blocks", "successions"] as const;
+export const SIGNED_LISTS = ["revocations", "blocks", "successions", "rules"] as const;
 export type SignedList = (typeof SIGNED_LISTS)[number];
 export const MAX_LIST_BYTES = 1024 * 1024;
 export const isSignedList = (value: string): value is SignedList => (SIGNED_LISTS as readonly string[]).includes(value);

@@ -1,4 +1,4 @@
-import { createHash, generateKeyPairSync, type KeyObject } from "node:crypto";
+import { createHash, generateKeyPairSync, sign, type KeyObject } from "node:crypto";
 import { mkdir, mkdtemp, readdir, readFile, realpath, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -97,7 +97,7 @@ describe("SafetyLists", () => {
 
     const on = lists(userData, { blocks: blocks(1, ["a".repeat(64)]) });
     expect(await on.safety.refresh()).toBe(true);
-    expect(on.asked.map(({ url }) => url)).toEqual(["revocations", "blocks", "successions"].map((kind) => `https://api.example.test/v1/catalog/lists/${kind}.json`));
+    expect(on.asked.map(({ url }) => url)).toEqual(["revocations", "blocks", "successions", "rules"].map((kind) => `https://api.example.test/v1/catalog/lists/${kind}.json`));
     expect(on.asked[0]!.init).toMatchObject({ credentials: "omit", referrerPolicy: "no-referrer", redirect: "error" });
 
     // A new run reads the kept lists, checking their signature again.
@@ -327,5 +327,54 @@ describe("C14: a blocked zip", () => {
     expect(stopBlocked(new Map(modules), userModules, records, safety, []).size).toBe(0);
     await addSignedHashes(modules, userModules, records);
     expect([...stopBlocked(modules, userModules, records, safety, []).keys()]).toEqual([ID]);
+  });
+});
+
+describe("file rules", () => {
+  const rules = (sequence: number, entries: unknown[], key = catalogue) => signCatalogList({ kind: "rules", sequence, issued: ISSUED, rules: entries as never }, key);
+  const withPng = [{ rule: "save", type: "ini" }, { rule: "save", type: "png" }];
+  /** A module zip that saves .png files into a folder it reads. */
+  function savingZip(key: KeyObject): Buffer {
+    const files: ZipFile[] = [
+      { name: "tavora.module.json", data: Buffer.from(JSON.stringify({ ...JSON.parse(manifest("1.0.0")), minTavora: "1.0.16", permissions: { network: [], folders: [{ path: "Documents/Atlas", read: ["png"], save: ["*.png"] }] } })) },
+      { name: "dist/index.html", data: Buffer.from("<p>hi</p>") },
+    ];
+    return writeZip([...files, signFiles(files, key)]);
+  }
+
+  it("uses the built-in copy until a signed list at least as new comes, and replaces it whole", async () => {
+    const { userData } = await setup();
+    const { safety } = lists(userData, { rules: rules(2, withPng) });
+    expect(safety.fileRules().save).toContain("txt");
+    expect(await safety.refresh()).toBe(true);
+    expect(safety.fileRules()).toMatchObject({ sequence: 2, save: ["ini", "png"], organize: [] });
+    // Kept on this PC, checked again when read.
+    const again = lists(userData).safety;
+    await again.load();
+    expect(again.fileRules().save).toEqual(["ini", "png"]);
+  });
+
+  it("never takes a list another key signed, or one naming what a hard limit refuses", async () => {
+    const { userData } = await setup();
+    const other = generateKeyPairSync("ed25519").privateKey;
+    const { safety } = lists(userData, { rules: rules(5, withPng, other) });
+    expect(await safety.refresh()).toBe(false);
+    // Signed by the real key by hand, past the tool's own check: still never taken.
+    const payload = JSON.stringify({ kind: "rules", sequence: 6, issued: ISSUED, rules: [{ rule: "save", type: "exe" }] });
+    const forged = JSON.stringify({ format: "tavora-catalog-list-1", payload, signature: sign(null, Buffer.from(payload), catalogue).toString("base64") });
+    expect(safety.accept("rules", forged)).toBe(false);
+    expect(safety.fileRules().save).not.toContain("png");
+  });
+
+  it("refuses to install a module that saves a type the rules don't allow, after asking for newer rules", async () => {
+    const { userData, userModules } = await setup();
+    const key = generateKeyPairSync("ed25519").privateKey;
+    const file = await save(userData, savingZip(key));
+    const without = lists(userData);
+    await expect(installZip(file, { userData, userModules, modules: new Map(), tavoraVersion: "1.0.16", safety: without.safety })).rejects.toMatchObject({ key: "error.installFileTypes", params: { name: "Tracker", types: ".png" } });
+    // Asked the service once more before refusing.
+    expect(without.asked.some(({ url }) => url.endsWith("/rules.json"))).toBe(true);
+    const { safety } = lists(userData, { rules: rules(2, withPng) });
+    await expect(installZip(file, { userData, userModules, modules: new Map(), tavoraVersion: "1.0.16", safety })).resolves.toMatchObject({ manifest: { id: ID } });
   });
 });

@@ -6,7 +6,7 @@
 import { randomUUID } from "node:crypto";
 import { mkdir, mkdtemp, open, readFile, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { isModuleId, isOwnerId, LOCAL_OWNER, manifestFiles, needsNewerTavora, OFFICIAL_OWNER, validateManifest, type ModuleManifest } from "@tavora/module-schema";
+import { isModuleId, isOwnerId, LOCAL_OWNER, manifestFiles, needsNewerTavora, OFFICIAL_OWNER, validateManifest, type ModuleManifest, BUILT_IN_FILE_RULES, fileRulesGaps } from "@tavora/module-schema";
 import { MANIFEST_FILE, readZip, SIGNATURE_FILE, signedHash, verifyFiles, ZIP_LIMITS, ZipError, type ZipFile } from "@tavora/pack";
 import { COPY_STATUS_FILE } from "./cloud-copy-swap";
 import { HeldError, isDamaged, look, lookJson, lookNames, lookStat, unlessHeld } from "./file-look";
@@ -179,6 +179,18 @@ export interface CheckedZip extends Installed {
 }
 
 /**
+ * Whether the file rules in force allow every type the module would save or have organized. When they don't, the
+ * newest lists are asked for once (a type the catalogue allowed since), then the install is refused with the types.
+ */
+async function checkFileRules(manifest: ModuleManifest, safety: SafetyCheck | undefined): Promise<void> {
+  const gaps = () => fileRulesGaps(manifest, safety?.fileRules?.() ?? BUILT_IN_FILE_RULES);
+  if (gaps().length === 0) return;
+  await safety?.refresh?.().catch(() => false);
+  const left = gaps();
+  if (left.length > 0) throw new InstallError("error.installFileTypes", { name: manifest.name, types: left.map((type) => `.${type}`).join(", ") });
+}
+
+/**
  * Every check of the installer, with nothing written: what the zip is, who signed it, whether the
  * safety lists allow it and whether it may replace what is installed. A catalog update is checked
  * like this before the user is asked.
@@ -224,10 +236,12 @@ export async function checkZipData(zip: Buffer, { userModules, modules, tavoraVe
   if (!verified.ok) throw new InstallError("error.installRefused", { reason: verified.reason });
   const signer = verified.owner;
   const signed = signer !== LOCAL_OWNER;
+  if (official) await checkFileRules(manifest, safety);
   if (official) return checkOfficial({ official, manifest, files, sha256, signedSha256, signer, modules, expect, safety });
   // A revoked key installs only what it signed before (C6); a successor key's modules use its first key's data (C7).
   if (signed && safety?.revoked(signer, sha256)) throw new InstallError("error.installRevoked", { name: manifest.name });
   const owner = signed && safety ? safety.firstKey(signer) : signer;
+  await checkFileRules(manifest, safety);
   if (expect && manifest.id !== expect.id) throw new InstallError("error.installRefused", { reason: `it is ${manifest.id}, not the module that was listed` });
   if (expect && signer !== expect.owner) throw new InstallError("error.installRefused", { reason: "it is not signed by the publisher key that was listed" });
 

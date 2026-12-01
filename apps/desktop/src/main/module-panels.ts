@@ -1,8 +1,8 @@
-import { continuingPanelType, panelTypes, type ResolvedPanelType } from "@tavora/module-schema";
+import { continuingPanelType, panelTypes, type ResolvedPanelType, type FileRules } from "@tavora/module-schema";
 import type { TavoraWorkspace } from "@tavora/sdk/protocol";
 import { isVoicePaused } from "../shared/discord-voice";
 import { SerialQueue } from "./fsutil";
-import type { GrantStore } from "./grants";
+import { missingUnderRules, type GrantStore } from "./grants";
 import type { Installed, InstalledModules } from "./installed-modules";
 import { viewsOfAnotherOwner } from "./module-owner";
 import { movedModule } from "./moved-modules";
@@ -28,6 +28,8 @@ export interface ModulePanelsOptions {
   /** One look at the module folders (installed-modules.ts), with whatever else a look finds out. */
   load: () => Promise<InstalledModules>;
   grants: Pick<GrantStore, "missing">;
+  /** The file rules in force: organizing they allow none of is never waited on (grants.ts missingUnderRules). */
+  fileRules?: () => FileRules;
   workspaces: Pick<Workspaces, "panels" | "dropMissingModules" | "noteOwners" | "settlePanelTypes" | "save" | "saveSoon">;
   panels: Pick<PanelViews, "has" | "close" | "restart" | "setAwaiting" | "stopAwaiting" | "applyBounds">;
   /** The open module panels' pages. */
@@ -85,7 +87,8 @@ export class ModulePanels {
   needsAnswer(moduleId: string): boolean {
     const module = this.options.installed.get(moduleId);
     if (!module || module.builtIn) return false;
-    const missing = this.options.grants.missing(module);
+    const asked = this.options.grants.missing(module);
+    const missing = this.options.fileRules ? missingUnderRules(asked, this.options.fileRules()) : asked;
     return missing.network.length > 0 || missing.connectors.length > 0 || missing.folders.length > 0 || !!missing.organize?.length || missing.withGame === true;
   }
 
@@ -171,6 +174,16 @@ export class ModulePanels {
       else if (!open && !missing) this.options.start(record, workspace);
     }
     this.options.workspaces.save();
+  }
+
+  /**
+   * The file rules changed: a panel that waited only on organizing they no longer allow starts now (needsAnswer goes by
+   * the rules in force). Every module with a panel in the workspace shown is looked at.
+   */
+  startWaitingAll(): void {
+    const workspace = this.options.shownWorkspace();
+    if (!workspace) return;
+    for (const moduleId of new Set(this.options.workspaces.panels(workspace.id).map((record) => record.moduleId))) this.startWaiting(moduleId);
   }
 
   /** Panels of a module that asked before they could run start now, in the workspace shown (the others start when it opens). */

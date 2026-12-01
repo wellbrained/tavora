@@ -2,6 +2,14 @@
 
 What changed in `@tavora/module-schema`, newest first.
 
+## 0.2.13
+
+- File rules (`FileRules`): which file types modules may save (`save`) and have Tavora organize (`organize`, each an `OrganizeRule` with the folders its files stay in, `home`, and where, `roots`), and setting names Tavora masks on top of its own (`secretWords`, `secretEndings`). Tavora's copy is `BUILT_IN_FILE_RULES`; the catalogue signs newer ones (the `rules` list of `@tavora/pack`).
+- The hard limits stay in code, and `fileRulesProblem(rules)` refuses rules that go past them: a type that is a program, library, script, shortcut or key file (`isRuleFileType`), organizing outside `ORGANIZE_ROOTS` (Documents, Saved Games), a home that isn't 1 to 4 plain folder names, something twice or too many.
+- `validateManifest` takes any `save` or `permissions.organize` type within the hard limits: which ones Tavora saves and organizes is up to the file rules where it is installed and used (`fileRulesGaps(manifest, rules)` lists what they don't allow; `allowedSavePatterns`, `allowedOrganizeTypes` and `organizeRuleOf` give what they do). A type outside `SAVE_TYPES_BEFORE_RULES` or `ORGANIZE_TYPES_BEFORE_RULES` (the 1.0.15 lists) needs a `minTavora` newer than `LAST_TAVORA_WITHOUT_FILE_RULES` (1.0.15), except Tavora's own modules.
+- `isSecretKeyName(name, rules?)` counts the rules' words too; Tavora's own always count.
+- The JSON Schema takes any lowercase extension in `permissions.organize[].types`.
+
 ## 0.2.12
 
 - A module whose `permissions.folders` reads or saves files that can hold passwords or tokens may only reach this PC: `validateManifest` refuses it with a website in `permissions.network` (`localhost:<port>` is fine) or the `discord`, `leaderboards` or `stream-overlay` connector (`OUTBOUND_CONNECTORS`), whatever its version or `minTavora`. Such files are those of `SECRET_FILE_TYPES` (`ini`, `cfg`, `conf`, `cnf`, `config`, `json`, `jsonc`, `json5`, `xml`, `yaml`, `yml`, `toml`, `properties`, `env`, `vdf`, `txt`, `log`) in `read`, an exact name in `files` with such a type after any of its dots, a `save` pattern, or a path of a game's install folder that can match one (`**`, or a name with `*` and no type fixed after its last `*`); `names` don't count. `readsSecretFiles(entry)` and `reachesOut(permissions)` tell each part. The JSON Schema can't check this one.

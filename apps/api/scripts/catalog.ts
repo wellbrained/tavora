@@ -4,7 +4,7 @@
 //   pnpm --filter @tavora/api catalog delist <module id>   takes a module out; its versions are kept
 //   pnpm --filter @tavora/api catalog relist <module id>
 //   pnpm --filter @tavora/api catalog list
-//   pnpm --filter @tavora/api catalog set-list <revocations|blocks|successions> <file.json>
+//   pnpm --filter @tavora/api catalog set-list <revocations|blocks|successions|rules> <file.json>
 //                                                         a list signed offline with pnpm tavora-catalog-sign, served unchanged
 //   pnpm --filter @tavora/api catalog backfill-signed       fills the signed hash of older versions and names the ones
 //                                                         it can't (the server does the same at every start)

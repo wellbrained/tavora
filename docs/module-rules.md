@@ -464,6 +464,13 @@ The UI Playground (Tavora features > Settings) shows one page, several pages and
     newer than `LAST_TAVORA_WITHOUT_FOLDER_SAVE` (`@tavora/module-schema`).
   - keep what it saves readable by the game and by the module's previous version; never save a file it didn't build
     from one it read, or from the user's own pick.
+  - use only **file types Tavora's file rules allow** ([security model](../apps/docs/guide/security.md#file-rules)).
+    A new type (a new game's settings or saves) is the maintainer's to add to the signed rules before the module is
+    published; `tavora-pack` notes one that isn't in the built-in copy, and a development folder can use it meanwhile.
+    A type beyond Tavora 1.0.15's needs `minTavora` newer than `LAST_TAVORA_WITHOUT_FILE_RULES`. Handle
+    `PERMISSION_DENIED` from `folders.save` in words: the rules can take a type out later, while the module keeps
+    running. The same goes for organizing: a new type needs its rule (where its files stay), and a type taken out is
+    skipped as `not-allowed`.
 - **Files that can hold secrets** (`.ini`, `.cfg`, `.conf`, `.cnf`, `.config`, `.json`, `.jsonc`, `.json5`, `.xml`, `.yaml`, `.yml`, `.toml`, `.properties`, `.env`, `.vdf`, `.txt` and `.log` in a folder's `read`, `files` or `save`, or a game-folder path that can match one): such a module may only
   reach this PC, `localhost:<port>` in `permissions.network`, and no `discord`, `leaderboards` or `stream-overlay` connector. Tavora and
   the catalog refuse the manifest otherwise. A module that needs a website too is two modules: one reads the files, the
@@ -527,7 +534,7 @@ Before you say it is done, check each item and name in your summary any you coul
 - [ ] Empty, loading and error states exist and use the kit; what loads is a `Skeleton` over the real template, a late picture a `FadeImage`.
 - [ ] Menus and tooltips anchor to their element; no hover-only actions.
 - [ ] A module that organizes files only uses `organize.*`, offers by hand from a click, turns Automatic on only from the user's click with an example, shows moved and skipped files with reasons, and recognises files by their content (see [Behaviour](#4-behaviour), Organizing files).
-- [ ] A module that saves files only does it from a Save button, in one `folders.save` call per save, with `ifModified` for every file it read, a label per file and a title, handles `null` and CONFLICT in words, and lists only the paths it writes in `save` (see [Behaviour](#4-behaviour), Saving files).
+- [ ] A module that saves files only does it from a Save button, in one `folders.save` call per save, with `ifModified` for every file it read, a label per file and a title, handles `null`, CONFLICT and PERMISSION_DENIED in words, lists only the paths it writes in `save`, and saves or organizes only types Tavora's file rules allow (see [Behaviour](#4-behaviour), Saving files).
 - [ ] Where a user would wonder why a control is off, it has a `disabled-reason`; no reason squeezed into a label.
 - [ ] Motion uses the kit's tokens, animates only `transform` and `opacity` (colours may fade), and leaves out anything a key starts; game motion only on a board or overlay and looks right with reduced motion.
 - [ ] A row of tools is a `Toolbar`: the strip at the top of a panel and a search and filter header are `variant="bar"` (with `below` for the rows under the tools), a bar over a map or canvas `variant="floating"`; the tools in a bar are `ghost` and one size, except one filled `Button` (`variant="default"`, same height) for the panel's main action.

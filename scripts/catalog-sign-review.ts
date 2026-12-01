@@ -13,6 +13,8 @@ export interface CatalogListReview {
   unused: string[];
   /** Successions the new list adds or changes: each hands a publisher's modules to another key, so each is checked by hand. */
   successions: Succession[];
+  /** How many entries the new list adds, drops or changes. */
+  changed: number;
 }
 
 const show = (entries: unknown[]) => entries.map((entry) => JSON.stringify(entry)).join(", ");
@@ -31,10 +33,13 @@ export function undecidedRevocations(entries: unknown): string[] {
   });
 }
 
-/** The changes from `previous` (the verified list served now, or null for the first) to `next`; `allowed` are the ids named with --allow-change. */
-export function reviewCatalogList<K extends CatalogListKind>(kind: K, previous: CatalogListOf<K> | null, next: CatalogListOf<K>, allowed: readonly string[]): CatalogListReview {
+/**
+ * The changes from `previous` (the verified list served now, the built-in rules, or null for the first) to `next`;
+ * `allowed` are the ids named with --allow-change, `against` the first line when it isn't the list served now.
+ */
+export function reviewCatalogList<K extends CatalogListKind>(kind: K, previous: CatalogListOf<K> | null, next: CatalogListOf<K>, allowed: readonly string[], against?: string): CatalogListReview {
   const changes = catalogListChanges(kind, previous, next);
-  const lines = [previous ? `Changes against ${kind} list ${previous.sequence}:` : `No signed ${kind} list yet: every entry is new.`];
+  const lines = [against ?? (previous ? `Changes against ${kind} list ${previous.sequence}:` : `No signed ${kind} list yet: every entry is new.`)];
   if (previous && changes.length === 0) lines.push("  none, the entries are the same.");
   const refused: string[] = [];
   const named = new Set(allowed);
@@ -50,5 +55,5 @@ export function reviewCatalogList<K extends CatalogListKind>(kind: K, previous: 
     }
     if (kind === "successions") successions.push(...(after as Succession[]));
   }
-  return { lines, refused, unused: [...named].filter((id) => !used.has(id)), successions };
+  return { lines, refused, unused: [...named].filter((id) => !used.has(id)), successions, changed: changes.length };
 }

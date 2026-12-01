@@ -1,7 +1,7 @@
 import { mkdir, mkdtemp, readdir, readFile, rm, stat, symlink, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { folderKey, type FolderAccess } from "@tavora/module-schema";
+import { BUILT_IN_FILE_RULES, folderKey, type FileRules, type FolderAccess } from "@tavora/module-schema";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { HostError } from "./errors";
 import { planSave, readSaveItems, undoSave, writeSave, type SaveItem } from "./folder-save-files";
@@ -219,6 +219,7 @@ function setUpService(answer: boolean) {
     grants: () => ({ allowed: () => ({ network: [], connectors: [], folders: [folderKey(ENTRY)] }) }),
     questions,
     find: async () => base,
+    rules: () => BUILT_IN_FILE_RULES,
     changed: () => {
       const open = questions.shown("folderSave");
       if (open && !asked.includes(open.id)) {
@@ -242,6 +243,7 @@ describe("saving for a module, with Tavora's question", () => {
       grants: () => ({ allowed: () => ({ network: [], connectors: [], folders: [folderKey(ENTRY)] }) }),
       questions,
       find: async () => base,
+      rules: () => BUILT_IN_FILE_RULES,
       changed: () => {
         const open = questions.peek("folderSave");
         if (open && !asked.includes(open.id)) {
@@ -312,5 +314,42 @@ describe("saving for a module, with Tavora's question", () => {
     await setUp(true).service.recover();
     expect(await readFile(at("A.SC2Hotkeys"), "utf8")).toBe("old");
     expect(await store.list()).toEqual([]);
+  });
+});
+
+describe("saving under the file rules", () => {
+  const OWNER = "0123456789abcdef0123456789abcdef";
+  function service(rules: FileRules, owner = OWNER, developmentFolder?: string) {
+    const module = { owner, ...(developmentFolder ? { developmentFolder } : {}), manifest: { id: "acme.hotkeys", permissions: { network: [], folders: [ENTRY] } } } as unknown as InstalledModule;
+    return {
+      module,
+      service: new FolderSaveService({
+        userData,
+        modules: () => new Map([["acme.hotkeys", module]]),
+        grants: () => ({ allowed: () => ({ network: [], connectors: [], folders: [folderKey(ENTRY)] }) }),
+        questions: new PendingQuestions({ installedOwner: () => owner }),
+        find: async () => base,
+        rules: () => rules,
+        changed: () => undefined,
+      }),
+    };
+  }
+  const file = [{ path: "B.SC2Hotkeys", size: 1, text: true, ifModified: null }];
+
+  it("refuses a type the rules took out, while the grant stays", async () => {
+    const { module, service: saving } = service({ ...BUILT_IN_FILE_RULES, save: ["ini"] });
+    await expect(saving.of(module, { panel: "p1" }, "poe2").start("Documents/StarCraft II", file, undefined)).rejects.toMatchObject({ code: "PERMISSION_DENIED" });
+  });
+
+  it("saves a type the rules allow", async () => {
+    const { module, service: saving } = service(BUILT_IN_FILE_RULES);
+    await expect(saving.of(module, { panel: "p1" }, "poe2").start("Documents/StarCraft II", file, undefined)).resolves.toMatchObject({ upload: expect.any(String) });
+  });
+
+  it("lets a module from a development folder save any type its manifest names, never an unsigned one put in by hand", async () => {
+    const dev = service({ ...BUILT_IN_FILE_RULES, save: [] }, "local", "D:/dev/hotkeys");
+    await expect(dev.service.of(dev.module, { panel: "p1" }, "poe2").start("Documents/StarCraft II", file, undefined)).resolves.toMatchObject({ upload: expect.any(String) });
+    const unsigned = service({ ...BUILT_IN_FILE_RULES, save: [] }, "local");
+    await expect(unsigned.service.of(unsigned.module, { panel: "p1" }, "poe2").start("Documents/StarCraft II", file, undefined)).rejects.toMatchObject({ code: "PERMISSION_DENIED" });
   });
 });

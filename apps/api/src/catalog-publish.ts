@@ -1,4 +1,5 @@
 import type { Context } from "hono";
+import { fileRulesGaps } from "@tavora/module-schema";
 import { PUBLISH_STATEMENT, ZIP_LIMITS } from "@tavora/pack";
 import { PUBLISH_TOKEN_PREFIX, type AccountStore, type UnsentNotice } from "./account-store.ts";
 import { bearerToken, fail as refuse, tooMany } from "./sign-in.ts";
@@ -356,6 +357,12 @@ export function publishHandlers({ catalog, store, clientKey, rateLimiter, waitin
     };
     const keyNow = keyRefused();
     if (keyNow) return keyNow;
+    // Only file types Tavora's signed file rules allow (C17): users' Tavora wouldn't install it otherwise.
+    const gaps = fileRulesGaps(checked.manifest, trust.fileRules());
+    if (gaps.length > 0) {
+      const types = gaps.map((type) => `.${type}`).join(", ");
+      return refuse(context, 400, "invalid", `It saves or organizes ${types} files, which Tavora doesn't allow yet. Ask Tavora to add them to its file rules, then publish again.`);
+    }
     // A successor key counts for its account's first key only when the succession names this account.
     const firstKey = (fingerprint: string) => {
       const first = trust.firstKey(fingerprint);

@@ -6,7 +6,7 @@
 // - No undo (Nik, 2026-12-01: not for replays): nothing is replaced, deleted or changed inside, so nothing is lost.
 // Every call asks the grant again, and so does every file right before it moves.
 import { stat } from "node:fs/promises";
-import { organizeKey, type FolderAccess, type OrganizeAccess } from "@tavora/module-schema";
+import { organizeKey, type FileRules, type FolderAccess, type OrganizeAccess } from "@tavora/module-schema";
 import { MAX_ORGANIZE_FILES, type OrganizeFile, type OrganizeResult, type OrganizeSkip, type OrganizeState } from "@tavora/sdk/protocol";
 import { HostError } from "./errors";
 import { grantedFolder } from "./folder-access";
@@ -49,6 +49,8 @@ export interface OrganizeHostOptions {
   confirmAutomatic(question: AutomaticQuestion): Promise<boolean>;
   /** Files moved, or automatic changed: the module's pages and Settings look again. */
   changed(): void;
+  /** The file rules in force, asked on every call: a type they no longer let Tavora organize is skipped as not allowed. */
+  rules(): FileRules;
 }
 
 /** The moves in each folder, by its real path, one at a time, whichever module asks. */
@@ -188,7 +190,7 @@ export class OrganizeHost {
   /** The example for the question: the module's, when it could really be done. */
   private async example(read: FolderAccess, organize: OrganizeAccess, wanted: OrganizeFile | undefined): Promise<OrganizeShownFile | null> {
     const base = wanted ? await this.options.find(read) : null;
-    const plan = wanted && base ? await planMove(base, wanted, read, organize) : null;
+    const plan = wanted && base ? await planMove(base, wanted, read, organize, this.options.rules()) : null;
     return plan && typeof plan !== "string" ? shownFile(plan) : null;
   }
 
@@ -200,8 +202,9 @@ export class OrganizeHost {
     const plans: PlannedMove[] = [];
     const results: OrganizeResult[] = [];
     const seen = new Set<string>();
+    const rules = this.options.rules();
     for (const item of items) {
-      const plan = await planMove(base, item, read, organize);
+      const plan = await planMove(base, item, read, organize, rules);
       if (typeof plan === "string") results.push({ path: item.path, skipped: plan });
       // The same file by another spelling: once.
       else if (seen.has(fileIdText(plan.id))) results.push({ path: item.path, skipped: "not-allowed" });
@@ -236,7 +239,7 @@ export class OrganizeHost {
       try {
         for (const plan of left) {
           const stillOn = !automatic || (await this.automaticOn(key));
-          const result = await moveFile(base, plan, read, organize, () => stillOn && this.entries(read.path)?.key === key, saved).catch((error: unknown): OrganizeSkip => {
+          const result = await moveFile(base, plan, read, organize, () => this.options.rules(), () => stillOn && this.entries(read.path)?.key === key, saved).catch((error: unknown): OrganizeSkip => {
             // Not saved first: nothing may move, this file or any after it.
             if (error === unsaved) throw error;
             console.error("[tavora] organizing a file failed", error);

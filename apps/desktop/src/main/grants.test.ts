@@ -1,8 +1,9 @@
+import { BUILT_IN_FILE_RULES } from "@tavora/module-schema";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { GRANTS_FILE, GrantStore, sanitizeGrants, type GrantSubject } from "./grants";
+import { GRANTS_FILE, GrantStore, sanitizeGrants, type GrantSubject, missingUnderRules } from "./grants";
 
 const KEY = "0123456789abcdef0123456789abcdef";
 const NOW = new Date("2026-10-16T20:00:00.000Z");
@@ -406,5 +407,21 @@ describe("running while its game runs", () => {
     const read = sanitizeGrants({ owners: { [KEY]: { "community.a.b": { version: "1.0.0", grantedAt: "x", network: [] }, "community.c.d": { version: "1.0.0", grantedAt: "x", network: [], withGame: "yes" } } } });
     expect(read.get(KEY)?.get("community.a.b")).toEqual({ version: "1.0.0", grantedAt: "x", network: [], connectors: [], folders: [] });
     expect(read.get(KEY)?.get("community.c.d")?.withGame).toBeUndefined();
+  });
+});
+
+describe("missingUnderRules", () => {
+  const NONE = { network: [], connectors: [], folders: [] };
+  const replays = "Documents/StarCraft II|sc2replay";
+  const mixed = "Documents/Game|png,sc2replay";
+  const shots = "Documents/Game|png";
+
+  it("drops organizing the file rules allow none of, so nothing waits on an empty question", () => {
+    expect(missingUnderRules({ ...NONE, organize: [replays, shots] }, BUILT_IN_FILE_RULES)).toEqual({ ...NONE, organize: [replays] });
+    expect(missingUnderRules({ ...NONE, organize: [shots] }, BUILT_IN_FILE_RULES)).toEqual(NONE);
+    // One the rules allow some of is still asked, whole.
+    expect(missingUnderRules({ ...NONE, organize: [mixed] }, BUILT_IN_FILE_RULES)).toEqual({ ...NONE, organize: [mixed] });
+    expect(missingUnderRules({ ...NONE, organize: [replays] }, { ...BUILT_IN_FILE_RULES, organize: [] })).toEqual(NONE);
+    expect(missingUnderRules(NONE, BUILT_IN_FILE_RULES)).toBe(NONE);
   });
 });

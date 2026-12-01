@@ -2,6 +2,11 @@
 
 What changed in `@tavora/pack`, newest first.
 
+## 0.3.9
+
+- A fourth catalogue list, `rules`: the file rules (`@tavora/module-schema` `FileRules`) as entries such as `{ "rule": "save", "type": "ini" }`, `{ "rule": "organize", "type": "sc2replay", "home": ["Replays", "Multiplayer"], "roots": ["Documents", "Saved Games"] }`, `{ "rule": "secret-word", "word": "steamguard" }`. A list that names anything a hard limit refuses, or an entry twice, is never read or signed, whole. Entries of a kind this version doesn't know, and fields it doesn't know, are left out, so a newer list still counts. `fileRulesOf(list)`, `ruleEntries(rules)` and `ruleEntriesProblem(entries)` go with it; `catalogListChanges` names a rule by its kind and type (`save:ini`).
+- `tavora-pack <folder>` notes file types the module saves or organizes that aren't in Tavora's built-in file rules yet.
+
 ## 0.3.8
 
 - `tavora-pack <folder>` warns when the catalog wouldn't take the zip (the checks `publish` runs before sending). The zip is still made: it installs by hand.

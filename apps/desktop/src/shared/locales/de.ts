@@ -1460,6 +1460,7 @@ export const de: Record<keyof typeof en, string> = {
   "error.installRevoked": "{name} ist mit einem Herausgeberschlüssel signiert, den der Entwickler widerrufen hat, deshalb installiert Tavora es nicht. Frag nach einer Version, die mit dem neuen Schlüssel signiert ist.",
   "error.installNotNewer": "{name} {installed} ist schon installiert, und dieses Zip hat Version {version}. Ein Update braucht eine höhere Version.",
   "error.installNeedsNewer": "{name} braucht Tavora {needed} oder neuer, und dies ist Tavora {current}. Aktualisiere zuerst Tavora und installiere es dann noch mal.",
+  "error.installFileTypes": "{name} möchte Dateien vom Typ {types} speichern oder ordnen, und das erlaubt Tavora noch nicht.",
   "error.tooManyDevelopmentFolders": "Tavora lädt höchstens 20 Entwicklungsordner. Entferne zuerst einen.",
   "error.copyExists": "Dort gibt es schon einen Ordner {folder}. Wähl einen anderen Namen.",
   "error.copyIdTaken": "Du hast schon ein Modul mit der ID {id}. Wähl einen anderen Namen.",

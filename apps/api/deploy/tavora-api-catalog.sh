@@ -8,7 +8,7 @@
 #   tavora-api-catalog relist <module id>
 #   tavora-api-catalog list
 #   tavora-api-catalog backfill-signed      fills the signed hash of older versions, names the ones it can't
-#   tavora-api-catalog set-list <revocations|blocks|successions> <file.json>
+#   tavora-api-catalog set-list <revocations|blocks|successions|rules> <file.json>
 #                                           a list signed offline with pnpm tavora-catalog-sign
 set -euo pipefail
 # catalog.mjs comes with each API deploy, so it never gets root's terminal: setsid drops it as controlling
@@ -25,7 +25,7 @@ case "${1:-}" in
     run add - < "$2"
     ;;
   set-list)
-    [[ $# -eq 3 && -f "$3" ]] || { echo 'Usage: tavora-api-catalog set-list <revocations|blocks|successions> <file.json>'; exit 2; }
+    [[ $# -eq 3 && -f "$3" ]] || { echo 'Usage: tavora-api-catalog set-list <revocations|blocks|successions|rules> <file.json>'; exit 2; }
     run set-list "$2" - < "$3"
     ;;
   *) run "$@" < /dev/null ;;

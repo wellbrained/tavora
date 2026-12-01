@@ -1,3 +1,4 @@
+import type { FileRulesView } from "./file-rules";
 import type { Language, LanguageSetting, MessageKey } from "./i18n";
 // Contract between the trusted host UI (renderer) and the main process.
 // Types only: imported by both sides, so it must not import Electron or Node.
@@ -877,6 +878,8 @@ export interface HostViewState {
     provenance: "official" | "local";
     /** A playground or example for module authors, listed under Development. */
     development: boolean;
+    /** Loaded from a development folder: it may save any type within the hard limits (main/folder-save-host.ts). */
+    developmentFolder?: true;
     /** Loaded from a project folder (Settings > Development), so it can be published or saved as a zip. */
     project: boolean;
     version: string;
@@ -1020,6 +1023,8 @@ export interface HostViewState {
   folderSaved: FolderSavedNotice | null;
   /** The saves Tavora keeps the old files of, by module (installed or not), for Settings > Connections > Saved files. */
   folderSaves: FolderSavesView[];
+  /** The file rules in force: what Tavora shows of saving and organizing leaves out the types they don't allow. */
+  fileRules?: FileRulesView;
   pendingLeaderboard: { id: number; instanceId: string; moduleId: string; kind: "consent"; name: string } | { id: number; instanceId: string; moduleId: string; kind: "sign-in" } | null;
 }
 
