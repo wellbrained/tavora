@@ -1521,7 +1521,12 @@ export class Host {
    */
   private async refreshSafetyLists(): Promise<void> {
     try {
-      if (await this.safetyLists.refresh()) await this.modulePanels.reload();
+      const rules = this.safetyLists.fileRules();
+      if (await this.safetyLists.refresh()) {
+        await this.modulePanels.reload();
+        // New file rules: a panel that waited only on organizing they no longer allow starts now.
+        if (this.safetyLists.fileRules() !== rules) this.modulePanels.startWaitingAll();
+      }
     } catch (error) {
       console.warn("[tavora] safety lists", error);
     }
@@ -4027,6 +4032,7 @@ export class Host {
         })),
         provenance: module.provenance,
         development: isExampleModule(module.manifest.id) || module.developmentFolder !== undefined,
+        ...(module.developmentFolder !== undefined ? { developmentFolder: true as const } : {}),
         project: module.developmentProject !== undefined,
         version: module.manifest.version,
         origin: this.moduleInfo.get(module.manifest.id)?.origin ?? { kind: "dev" as const, folder: "" },

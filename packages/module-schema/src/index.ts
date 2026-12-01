@@ -816,7 +816,7 @@ const asciiLower = (text: string) => text.replace(/[A-Z]+/g, (letters) => letter
  */
 export const SAVE_TYPES: readonly string[] = ["sc2hotkeys", "ini", "cfg", "json", "xml", "txt"];
 /**
- * The types Tavora 1.0.13 saves, the last one without file rules (LAST_TAVORA_WITHOUT_FILE_RULES): a manifest that saves
+ * The types Tavora 1.0.15 saves, the last one without file rules (LAST_TAVORA_WITHOUT_FILE_RULES): a manifest that saves
  * any other needs a newer `minTavora`, as that Tavora refuses it. Never changes.
  */
 export const SAVE_TYPES_BEFORE_RULES: readonly string[] = ["sc2hotkeys", "ini", "cfg", "json", "xml", "txt"];
@@ -1344,7 +1344,7 @@ export interface OrganizeAccess {
 /** The extensions Tavora organizes in the copy built into it (BUILT_IN_FILE_RULES). The signed file rules may change them. */
 export const ORGANIZE_TYPES: readonly string[] = ["sc2replay"];
 /**
- * The types Tavora 1.0.13 organizes, the last one without file rules: a manifest that organizes any other needs a newer
+ * The types Tavora 1.0.15 organizes, the last one without file rules: a manifest that organizes any other needs a newer
  * `minTavora`. Never changes.
  */
 export const ORGANIZE_TYPES_BEFORE_RULES: readonly string[] = ["sc2replay"];
@@ -1427,10 +1427,13 @@ export const MAX_RULE_WORDS = 200;
 export const MAX_ORGANIZE_HOME = 4;
 const SECRET_WORD = /^[a-z0-9]{3,40}$/;
 const SECRET_ENDING = /^[a-z0-9]{2,20}$/;
-/** Names every key binding file is full of: a secret word inside them, or an ending of them, would hide every binding. */
-const BINDING_NAMES = ["hotkey", "keybinding", "keybind", "shortcut"];
-const isSecretWord = (word: unknown) => typeof word === "string" && SECRET_WORD.test(word) && !BINDING_NAMES.some((name) => name.includes(word));
-const isSecretEnding = (ending: unknown) => typeof ending === "string" && SECRET_ENDING.test(ending) && !BINDING_NAMES.some((name) => name.endsWith(ending));
+/**
+ * Names key binding files are full of (Unreal's ActionMappings too): a secret word that is part of one or holds one,
+ * or an ending of one or of its plural, would hide every binding.
+ */
+const BINDING_NAMES = ["hotkey", "keybinding", "keybind", "binding", "shortcut", "mapping", "actionmapping", "axismapping"];
+const isSecretWord = (word: unknown) => typeof word === "string" && SECRET_WORD.test(word) && !BINDING_NAMES.some((name) => name.includes(word) || word.includes(name));
+const isSecretEnding = (ending: unknown) => typeof ending === "string" && SECRET_ENDING.test(ending) && !BINDING_NAMES.some((name) => name.endsWith(ending) || `${name}s`.endsWith(ending));
 
 /** The rules built into this Tavora, used until a newer signed list comes (its sequence must be higher or the same). */
 export const BUILT_IN_FILE_RULES: FileRules = {
@@ -1561,7 +1564,7 @@ export const LAST_TAVORA_WITHOUT_STEAM_CLOUD_FOLDERS = LAST_TAVORA_WITHOUT_FOLDE
  * The last Tavora without file rules: it saves and organizes only SAVE_TYPES_BEFORE_RULES and ORGANIZE_TYPES_BEFORE_RULES
  * and refuses a manifest with any other, so one that names another needs a newer `minTavora`.
  */
-export const LAST_TAVORA_WITHOUT_FILE_RULES = "1.0.13";
+export const LAST_TAVORA_WITHOUT_FILE_RULES = "1.0.15";
 /** The last Tavora that refuses `permissions.organize`; a manifest with it needs a newer `minTavora`. */
 export const LAST_TAVORA_WITHOUT_ORGANIZE = "1.0.9";
 /** The last Tavora that refuses a game's install folder (`Game/<game>`) in `permissions.folders`; a manifest with one needs a newer `minTavora`. */

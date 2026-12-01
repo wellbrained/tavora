@@ -2,12 +2,12 @@ import { glob, readFile } from "node:fs/promises";
 describe("file rules", () => {
   const rules = (over: Partial<FileRules> = {}): FileRules => ({ ...BUILT_IN_FILE_RULES, ...over });
 
-  it("ships a built-in copy within the hard limits, the same as 1.0.13 had", () => {
+  it("ships a built-in copy within the hard limits, the same as 1.0.15 had", () => {
     expect(fileRulesProblem(BUILT_IN_FILE_RULES)).toBeNull();
     expect(BUILT_IN_FILE_RULES.save).toEqual(SAVE_TYPES_BEFORE_RULES);
     expect(BUILT_IN_FILE_RULES.organize.map((rule) => rule.type)).toEqual(ORGANIZE_TYPES_BEFORE_RULES);
     expect(BUILT_IN_FILE_RULES.organize[0]).toEqual({ type: "sc2replay", home: ["Replays", "Multiplayer"], roots: ["Documents", "Saved Games"] });
-    expect(LAST_TAVORA_WITHOUT_FILE_RULES).toBe("1.0.13");
+    expect(LAST_TAVORA_WITHOUT_FILE_RULES).toBe("1.0.15");
   });
 
   it("never allows what a hard limit refuses", () => {
@@ -26,8 +26,8 @@ describe("file rules", () => {
     expect(fileRulesProblem(rules({ secretWords: ["Pass Word"] }))).not.toBeNull();
     expect(fileRulesProblem(rules({ secretEndings: ["x"] }))).not.toBeNull();
     // Words that would hide every key binding.
-    for (const word of ["key", "hotkey", "bind"]) expect(fileRulesProblem(rules({ secretWords: [word] })), word).not.toBeNull();
-    for (const ending of ["ey", "key", "ing", "cut"]) expect(fileRulesProblem(rules({ secretEndings: [ending] })), ending).not.toBeNull();
+    for (const word of ["key", "hotkey", "bind", "bindings", "keybindings", "mapping", "actionmappings"]) expect(fileRulesProblem(rules({ secretWords: [word] })), word).not.toBeNull();
+    for (const ending of ["ey", "key", "ing", "cut", "gs", "ings", "keys"]) expect(fileRulesProblem(rules({ secretEndings: [ending] })), ending).not.toBeNull();
     for (const type of ["docm", "xlsm", "iso", "vhdx", "rdp", "theme", "website", "cer"]) expect(isRuleFileType(type), type).toBe(false);
     expect(fileRulesProblem(rules({ save: ["png"], organize: [{ type: "png", home: ["Screenshots"], roots: ["Documents"] }], secretWords: ["steamguard"], secretEndings: ["pw"] }))).toBeNull();
   });
@@ -56,15 +56,15 @@ describe("file rules", () => {
     expect(allowedOrganizeTypes(manifest.permissions.organize[0]!, rules())).toEqual(["sc2replay"]);
   });
 
-  it("asks a newer minTavora for a type 1.0.13 doesn't know", () => {
+  it("asks a newer minTavora for a type 1.0.15 doesn't know", () => {
     const save = (minTavora: string) => ({ ...valid, minTavora, permissions: { network: [], folders: [{ path: "Documents/Game", read: ["png"], save: ["*.png"] }] } });
-    expect(validateManifest(save("1.0.14")).ok).toBe(true);
-    expect(validateManifest(save("1.0.13"))).toEqual({ ok: false, errors: ["save of a type other than sc2hotkeys, ini, cfg, json, xml, txt needs a minTavora newer than 1.0.13, because older Tavoras refuse it"] });
+    expect(validateManifest(save("1.0.16")).ok).toBe(true);
+    expect(validateManifest(save("1.0.15"))).toEqual({ ok: false, errors: ["save of a type other than sc2hotkeys, ini, cfg, json, xml, txt needs a minTavora newer than 1.0.15, because older Tavoras refuse it"] });
     const organize = (minTavora: string) => ({ ...valid, minTavora, permissions: { network: [], folders: [{ path: "Documents/Game", read: ["png"] }], organize: [{ path: "Documents/Game", types: ["png"] }] } });
-    expect(validateManifest(organize("1.0.14")).ok).toBe(true);
-    expect(validateManifest(organize("1.0.13"))).toEqual({ ok: false, errors: ["organizing a type other than sc2replay needs a minTavora newer than 1.0.13, because older Tavoras refuse it"] });
+    expect(validateManifest(organize("1.0.16")).ok).toBe(true);
+    expect(validateManifest(organize("1.0.15"))).toEqual({ ok: false, errors: ["organizing a type other than sc2replay needs a minTavora newer than 1.0.15, because older Tavoras refuse it"] });
     // A hard limit holds whatever minTavora says.
-    expect(validateManifest({ ...valid, minTavora: "1.0.14", permissions: { network: [], folders: [{ path: "Documents/Game", read: ["png"] }], organize: [{ path: "Documents/Game", types: ["exe"] }] } }).ok).toBe(false);
+    expect(validateManifest({ ...valid, minTavora: "1.0.16", permissions: { network: [], folders: [{ path: "Documents/Game", read: ["png"] }], organize: [{ path: "Documents/Game", types: ["exe"] }] } }).ok).toBe(false);
   });
 });
 
@@ -899,7 +899,7 @@ const cases: [string, unknown, boolean][] = [
   ["files to organize in Steam's cloud saves", { ...valid, minTavora: "1.0.10", permissions: { network: [], folders: [{ path: "Steam cloud/892970", read: ["sc2replay"] }], organize: [{ path: "Steam cloud/892970", types: ["sc2replay"] }] } }, false],
   ["files to organize in Tavora's own folder", { ...valid, minTavora: "1.0.10", permissions: { network: [], folders: [{ path: "Documents/StarCraft II", read: ["sc2replay"], names: ["lnk"] }], organize: [{ path: "Documents/tavora", types: ["sc2replay"] }] } }, false],
   ["files to organize in a dot-folder", { ...valid, minTavora: "1.0.10", permissions: { network: [], folders: [{ path: "Documents/StarCraft II", read: ["sc2replay"], names: ["lnk"] }], organize: [{ path: "Documents/.git", types: ["sc2replay"] }] } }, false],
-  ["a file type 1.0.13 doesn't organize, from a minTavora with file rules", { ...valid, minTavora: "1.0.14", permissions: { network: [], folders: [{ path: "Documents/My Game", read: ["sav"] }], organize: [{ path: "Documents/My Game", types: ["sav"] }] } }, true],
+  ["a file type 1.0.15 doesn't organize, from a minTavora with file rules", { ...valid, minTavora: "1.0.16", permissions: { network: [], folders: [{ path: "Documents/My Game", read: ["sav"] }], organize: [{ path: "Documents/My Game", types: ["sav"] }] } }, true],
   ["a file type to organize in capitals", { ...valid, minTavora: "1.0.10", permissions: { network: [], folders: [{ path: "Documents/StarCraft II", read: ["sc2replay"], names: ["lnk"] }], organize: [{ path: "Documents/StarCraft II", types: ["SC2Replay"] }] } }, false],
   ["a file type to organize twice", { ...valid, minTavora: "1.0.10", permissions: { network: [], folders: [{ path: "Documents/StarCraft II", read: ["sc2replay"], names: ["lnk"] }], organize: [{ path: "Documents/StarCraft II", types: ["sc2replay", "sc2replay"] }] } }, false],
   ["nothing to organize", { ...valid, minTavora: "1.0.10", permissions: { network: [], folders: [{ path: "Documents/StarCraft II", read: ["sc2replay"], names: ["lnk"] }], organize: [] } }, false],

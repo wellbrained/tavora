@@ -336,7 +336,7 @@ describe("file rules", () => {
   /** A module zip that saves .png files into a folder it reads. */
   function savingZip(key: KeyObject): Buffer {
     const files: ZipFile[] = [
-      { name: "tavora.module.json", data: Buffer.from(JSON.stringify({ ...JSON.parse(manifest("1.0.0")), minTavora: "1.0.14", permissions: { network: [], folders: [{ path: "Documents/Atlas", read: ["png"], save: ["*.png"] }] } })) },
+      { name: "tavora.module.json", data: Buffer.from(JSON.stringify({ ...JSON.parse(manifest("1.0.0")), minTavora: "1.0.16", permissions: { network: [], folders: [{ path: "Documents/Atlas", read: ["png"], save: ["*.png"] }] } })) },
       { name: "dist/index.html", data: Buffer.from("<p>hi</p>") },
     ];
     return writeZip([...files, signFiles(files, key)]);
@@ -371,10 +371,10 @@ describe("file rules", () => {
     const key = generateKeyPairSync("ed25519").privateKey;
     const file = await save(userData, savingZip(key));
     const without = lists(userData);
-    await expect(installZip(file, { userData, userModules, modules: new Map(), tavoraVersion: "1.0.14", safety: without.safety })).rejects.toMatchObject({ key: "error.installFileTypes", params: { name: "Tracker", types: ".png" } });
+    await expect(installZip(file, { userData, userModules, modules: new Map(), tavoraVersion: "1.0.16", safety: without.safety })).rejects.toMatchObject({ key: "error.installFileTypes", params: { name: "Tracker", types: ".png" } });
     // Asked the service once more before refusing.
     expect(without.asked.some(({ url }) => url.endsWith("/rules.json"))).toBe(true);
     const { safety } = lists(userData, { rules: rules(2, withPng) });
-    await expect(installZip(file, { userData, userModules, modules: new Map(), tavoraVersion: "1.0.14", safety })).resolves.toMatchObject({ manifest: { id: ID } });
+    await expect(installZip(file, { userData, userModules, modules: new Map(), tavoraVersion: "1.0.16", safety })).resolves.toMatchObject({ manifest: { id: ID } });
   });
 });

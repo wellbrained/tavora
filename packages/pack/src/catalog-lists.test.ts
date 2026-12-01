@@ -99,9 +99,12 @@ describe("the rules list", () => {
 
   it("leaves out what a newer Tavora's list adds, so the rest still counts and nothing reads wider than signed", () => {
     // A kind it doesn't know, and a known kind with a field it doesn't know (which might narrow it), are left out.
-    const newer = [...entries, { rule: "save", type: "dat", onlyIn: ["Saves"] }, { rule: "local-only", type: "ini" }];
+    const newer = [...entries, { rule: "save", type: "dat", onlyIn: ["Saves"] }, { rule: "local-only", type: "ini" }, { rule: "secret-word", word: "guard", onlyIn: ["x"] }];
     const list = nextCatalogList("rules", newer, null, new Date());
-    expect(fileRulesOf(readCatalogList("rules", signCatalogList(list, catalogue), publicKey)!).save).toEqual(["ini"]);
+    const rules = fileRulesOf(readCatalogList("rules", signCatalogList(list, catalogue), publicKey)!);
+    expect(rules.save).toEqual(["ini"]);
+    // A secret word only ever hides more: read without the field.
+    expect(rules.secretWords).toEqual(["steamguard", "guard"]);
   });
 
   it("names each change by its rule and type, keeping a home's folders in order", () => {

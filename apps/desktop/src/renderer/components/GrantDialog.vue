@@ -80,7 +80,7 @@ const programs = computed(() => hosts.value.filter((host) => host.startsWith("lo
 const connectors = computed(() => asks.value?.connectors ?? []);
 /** Folders on this PC to read (permissions.folders), with what the module may see in each. */
 // Where it may save shows only what the file rules allow now; the grant still names the folder as the manifest asks.
-const folders = computed(() => foldersOf(asks.value?.folders ?? []).map((folder) => ({ ...folder, save: allowedSaves(folder.save, state.value?.fileRules, module.value?.development === true) })));
+const folders = computed(() => foldersOf(asks.value?.folders ?? []).map((folder) => ({ ...folder, save: allowedSaves(folder.save, state.value?.fileRules, module.value?.developmentFolder === true) })));
 /** The user's game that a Steam app id stands for, so its number says something; null for one not in the library. */
 function steamGame(folder: FolderView): string | null {
   if (folder.steamAppId === null) return null;

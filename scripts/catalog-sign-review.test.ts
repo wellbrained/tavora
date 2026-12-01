@@ -133,3 +133,15 @@ describe("tavora-catalog-sign", () => {
     expect(readCatalogList("revocations", readFileSync(out, "utf8"), catalogPublicKey(privateKey))).toMatchObject({ revoked: [{ fingerprint: key("a"), allow: [hash("b")] }] });
   });
 });
+
+describe("the rules list", () => {
+  it("is told against the built-in rules when none is signed yet, so a type it drops needs naming", () => {
+    const builtIn = { kind: "rules" as const, sequence: 0, issued: "2000-01-01T00:00:00Z", rules: [{ rule: "save", type: "ini" }, { rule: "save", type: "txt" }] };
+    const next = { kind: "rules" as const, sequence: 1, issued: "2026-12-01T12:00:00Z", rules: [{ rule: "save", type: "ini" }, { rule: "save", type: "png" }] };
+    const review = reviewCatalogList("rules", builtIn, next, [], "Changes against the rules built into Tavora (list 1):");
+    expect(review.lines).toEqual(["Changes against the rules built into Tavora (list 1):", '+ {"rule":"save","type":"png"}', '- {"rule":"save","type":"txt"}']);
+    expect(review.refused).toEqual(["save:txt"]);
+    expect(review.changed).toBe(2);
+    expect(reviewCatalogList("rules", builtIn, next, ["save:txt"]).refused).toEqual([]);
+  });
+});

@@ -48,9 +48,9 @@ import { createInterface } from "node:readline/promises";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { parseArgs } from "node:util";
-import { TAVORA_PUBLISHER_KEY } from "../packages/module-schema/src/index.ts";
+import { BUILT_IN_FILE_RULES, TAVORA_PUBLISHER_KEY } from "../packages/module-schema/src/index.ts";
 import { writePrivateFile } from "../packages/pack/src/keys.ts";
-import { CATALOG_LIST_KINDS, catalogPublicKey, nextCatalogList, readCatalogList, ruleEntriesProblem, signCatalogList, type CatalogListKind, type Succession } from "../packages/pack/src/catalog-lists.ts";
+import { CATALOG_LIST_KINDS, catalogPublicKey, nextCatalogList, readCatalogList, ruleEntries, ruleEntriesProblem, signCatalogList, type CatalogListKind, type CatalogListOf, type Succession } from "../packages/pack/src/catalog-lists.ts";
 import { reviewCatalogList, undecidedRevocations } from "./catalog-sign-review.ts";
 
 const USAGE = [
@@ -194,9 +194,16 @@ async function main(): Promise<number> {
       return 1;
     }
   }
-  const list = nextCatalogList(kind, entries, previous, new Date());
+  // Users' Tavora goes by the built-in rules until a signed list at least as new comes: without one, or with an older
+  // one, the new list is told against the built-in copy and numbered at least as high, so it counts and every change
+  // users get is shown.
+  const builtIn = kind === "rules" && (previous === null || previous.sequence < BUILT_IN_FILE_RULES.sequence);
+  const baseline = builtIn
+    ? ({ kind: "rules", sequence: BUILT_IN_FILE_RULES.sequence - 1, issued: previous?.issued ?? "2000-01-01T00:00:00Z", rules: ruleEntries(BUILT_IN_FILE_RULES) } satisfies CatalogListOf<"rules">)
+    : previous;
+  const list = nextCatalogList(kind, entries, baseline as typeof previous, new Date());
   // The entries come from the service: show what they change before anything is signed.
-  const review = reviewCatalogList(kind, previous, list, values["allow-change"] ?? []);
+  const review = reviewCatalogList(kind, baseline as typeof previous, list, values["allow-change"] ?? [], builtIn ? `Changes against the rules built into Tavora (list ${BUILT_IN_FILE_RULES.sequence}):` : undefined);
   for (const line of review.lines) console.log(line);
   warnSuccessions(review.successions);
   for (const id of review.unused) console.error(`--allow-change ${id} names no entry this list drops or changes.`);

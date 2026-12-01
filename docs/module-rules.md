@@ -467,7 +467,7 @@ The UI Playground (Tavora features > Settings) shows one page, several pages and
   - use only **file types Tavora's file rules allow** ([security model](../apps/docs/guide/security.md#file-rules)).
     A new type (a new game's settings or saves) is the maintainer's to add to the signed rules before the module is
     published; `tavora-pack` notes one that isn't in the built-in copy, and a development folder can use it meanwhile.
-    A type beyond Tavora 1.0.13's needs `minTavora` newer than `LAST_TAVORA_WITHOUT_FILE_RULES`. Handle
+    A type beyond Tavora 1.0.15's needs `minTavora` newer than `LAST_TAVORA_WITHOUT_FILE_RULES`. Handle
     `PERMISSION_DENIED` from `folders.save` in words: the rules can take a type out later, while the module keeps
     running. The same goes for organizing: a new type needs its rule (where its files stay), and a type taken out is
     skipped as `not-allowed`.

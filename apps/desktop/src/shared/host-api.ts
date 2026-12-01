@@ -878,6 +878,8 @@ export interface HostViewState {
     provenance: "official" | "local";
     /** A playground or example for module authors, listed under Development. */
     development: boolean;
+    /** Loaded from a development folder: it may save any type within the hard limits (main/folder-save-host.ts). */
+    developmentFolder?: true;
     /** Loaded from a project folder (Settings > Development), so it can be published or saved as a zip. */
     project: boolean;
     version: string;

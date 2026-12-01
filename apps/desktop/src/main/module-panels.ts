@@ -176,6 +176,16 @@ export class ModulePanels {
     this.options.workspaces.save();
   }
 
+  /**
+   * The file rules changed: a panel that waited only on organizing they no longer allow starts now (needsAnswer goes by
+   * the rules in force). Every module with a panel in the workspace shown is looked at.
+   */
+  startWaitingAll(): void {
+    const workspace = this.options.shownWorkspace();
+    if (!workspace) return;
+    for (const moduleId of new Set(this.options.workspaces.panels(workspace.id).map((record) => record.moduleId))) this.startWaiting(moduleId);
+  }
+
   /** Panels of a module that asked before they could run start now, in the workspace shown (the others start when it opens). */
   private startWaiting(moduleId: string): void {
     const workspace = this.options.shownWorkspace();

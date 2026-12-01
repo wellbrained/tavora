@@ -545,7 +545,7 @@ ${"A".repeat(64)}
     const { catalog, clock, developer, send } = setup();
     const { key } = developer("dev@example.com");
     const saving = (version: string) => {
-      const manifest = { id: "wellbrained.atlas", name: "Atlas", version, apiVersion: "1", minTavora: "1.0.14", entry: "index.html", games: [], viewport: { minWidth: 200, minHeight: 150 }, permissions: { network: [], folders: [{ path: "Documents/Atlas", read: ["png"], save: ["*.png"] }] } };
+      const manifest = { id: "wellbrained.atlas", name: "Atlas", version, apiVersion: "1", minTavora: "1.0.16", entry: "index.html", games: [], viewport: { minWidth: 200, minHeight: 150 }, permissions: { network: [], folders: [{ path: "Documents/Atlas", read: ["png"], save: ["*.png"] }] } };
       const files: ZipFile[] = [{ name: "tavora.module.json", data: Buffer.from(JSON.stringify(manifest)) }, { name: "index.html", data: Buffer.from("<p>atlas</p>") }];
       return writeZip([...files, signFiles(files, key)]);
     };

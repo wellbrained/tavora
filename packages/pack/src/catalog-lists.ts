@@ -47,9 +47,10 @@ export interface Succession {
 /**
  * One entry of the file rules (module-schema FileRules): a type modules may save, a type Tavora organizes with the
  * folders its files stay in and where, or a word or ending that marks a setting's value as secret. An entry of a kind
- * this Tavora doesn't know (a newer one's) is left out, and so is an entry of a kind it knows with a field it doesn't:
- * a newer field may narrow the entry, so reading it without the field could allow more than was signed. A newer list
- * still counts here, with what it says that this Tavora understands. What the known ones say must stay within the hard
+ * this Tavora doesn't know (a newer one's) is left out, and so is a `save` or `organize` entry with a field it doesn't
+ * know: a newer field may narrow it, so reading it without the field could allow more than was signed. A secret word
+ * or ending is read without fields it doesn't know, since leaving it out would hide less. A newer list still counts
+ * here, with what it says that this Tavora understands. What the known ones say must stay within the hard
  * limits (fileRulesProblem), or the whole list is refused.
  */
 export type RuleEntry =
@@ -88,8 +89,12 @@ const ENTRIES = { revocations: "revoked", blocks: "blocked", successions: "succe
 const RULE_KIND = /^[a-z][a-z0-9-]{0,39}$/;
 /** The fields of each kind of rules entry this Tavora knows, sorted and joined. */
 const RULE_FIELDS: Record<string, string> = { save: "rule,type", organize: "home,roots,rule,type", "secret-word": "rule,word", "secret-ending": "ending,rule" };
-/** Whether this Tavora reads a rules entry: a kind it knows, with only the fields it knows. */
-const isKnownRule = (entry: RuleEntry) => Object.hasOwn(RULE_FIELDS, entry.rule) && Object.keys(entry).sort().join() === RULE_FIELDS[entry.rule];
+/**
+ * Whether this Tavora reads a rules entry: a kind it knows, and for one that allows something (`save`, `organize`) only
+ * the fields it knows. Secret words and endings only ever hide more, so a field more doesn't leave them out.
+ */
+const isKnownRule = (entry: RuleEntry) =>
+  Object.hasOwn(RULE_FIELDS, entry.rule) && (entry.rule.startsWith("secret-") || Object.keys(entry).sort().join() === RULE_FIELDS[entry.rule]);
 const isStrings = (value: unknown): value is string[] => Array.isArray(value) && value.every((item) => typeof item === "string");
 
 /** The file rules an entry list says, leaving out entries of kinds this Tavora doesn't know. Not checked against the hard limits. */
