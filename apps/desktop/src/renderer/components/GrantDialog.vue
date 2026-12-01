@@ -97,8 +97,10 @@ const discordUser = computed(() => discord.value?.user ?? null);
  * answered: after an answer was saved, another may be shown, even this module's next one in this same dialog (it is
  * keyed by module). That one stays, unanswered.
  */
-function close(request: GrantRequest = props.request) {
+function close(request: GrantRequest = props.request, answered = false) {
   if (!props.inPanel && dialog.value !== request) return;
+  // Cancelled: the folders chosen in the folder step count for nothing, so a later Allow asks for them again.
+  if (!answered && shownOwner.value && folders.value.some((folder) => folder.confirmed)) void act({ type: "forget-grant-folders", owner: shownOwner.value, moduleId: request.moduleId }, { quiet: true });
   if (request.backToUpdates) return stopUpdateAsks();
   if (request.onRequest) void act({ type: "connector-answer", id: request.onRequest.id, allow: false }, { quiet: true });
   if (props.inPanel) {
@@ -172,12 +174,20 @@ const folderRows = computed(() =>
 const folderStepDone = computed(() => !folderRows.value.some((row) => row.choice === "choose"));
 const choosing = ref<string | null>(null);
 
+/**
+ * Which version the folder step is for: none for a grant, the update's for an update, and null for an update that is
+ * gone (the dialog closes then, as it has nothing left to ask).
+ */
+function stepVersion(request: GrantRequest): { update?: string } | null {
+  if (!request.update) return {};
+  return update.value ? { update: update.value.version } : null;
+}
+
 /** Where the asked folders stand now (grant-folder-choices); null when that couldn't be said (error shown). */
 async function folderChoices(request: GrantRequest, owner: string, moduleId: string): Promise<GrantFolderChoice[] | null> {
-  const result = await act(
-    { type: "grant-folder-choices", owner, moduleId, folders: folders.value.map((folder) => folder.key), ...(request.update ? { update: update.value?.version ?? "" } : {}) },
-    { quiet: true },
-  );
+  const version = stepVersion(request);
+  if (!version) return null;
+  const result = await act({ type: "grant-folder-choices", owner, moduleId, folders: folders.value.map((folder) => folder.key), ...version }, { quiet: true });
   if (!result.ok) {
     if (props.request === request) error.value = result.error;
     return null;
@@ -190,10 +200,13 @@ async function chooseStepFolder(key: string) {
   const current = module.value;
   if (!current || choosing.value) return;
   const request = props.request;
+  const version = stepVersion(request);
+  if (!version) return;
   choosing.value = key;
   error.value = null;
   try {
-    const result = await act({ type: "choose-grant-folder", owner: current.owner, moduleId: current.id, folder: key, ...(request.update ? { update: update.value?.version ?? "" } : {}) }, { quiet: true });
+    // Closed without a choice: the step stays as it is, and nothing is allowed.
+    const result = await act({ type: "choose-grant-folder", owner: current.owner, moduleId: current.id, folder: key, ...version }, { quiet: true });
     if (props.request !== request || step.value.kind !== "folders") return;
     if (!result.ok) {
       error.value = result.error;
@@ -204,6 +217,16 @@ async function chooseStepFolder(key: string) {
   } finally {
     choosing.value = null;
   }
+}
+
+/**
+ * After an answer that granted nothing: the folder step shows where each folder stands now, so a folder chosen before
+ * that can no longer be used asks to be chosen again.
+ */
+async function refreshStep(request: GrantRequest, owner: string, moduleId: string): Promise<void> {
+  if (step.value.kind !== "folders") return;
+  const rows = await folderChoices(request, owner, moduleId);
+  if (rows && props.request === request && step.value.kind === "folders") step.value = { kind: "folders", rows };
 }
 
 /** Allow: the folder step first when a folder is there to choose, else the answer right away. */
@@ -245,7 +268,7 @@ async function answer() {
       return;
     }
     // A folder wasn't confirmed in the system's dialog: nothing changed, so the question stays.
-    if (result.cancelled) return;
+    if (result.cancelled) return refreshStep(request, current.owner, current.id);
     if (dialog.value !== request) return;
     if (request.backToUpdates) nextUpdateAsk();
     else closeDialog(request);
@@ -261,10 +284,10 @@ async function answer() {
     return;
   }
   // A folder wasn't confirmed in the system's dialog: nothing was granted, so the question stays.
-  if (result.cancelled) return;
+  if (result.cancelled) return refreshStep(request, current.owner, current.id);
   // In a panel, the host starts the panels that waited for this answer.
   if (props.inPanel) return;
-  close(request);
+  close(request, true);
   if (request.review) return;
   // Another owner's copy took the id while the answer was on its way: nothing was granted, and its panels would only ask.
   if (state.value?.modules.find((item) => item.id === current.id)?.owner !== current.owner) return;

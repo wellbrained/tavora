@@ -418,6 +418,8 @@ export function hostActionTable(c: HostChecks) {
     "grant-folder-choices": { owner: c.ownerId, moduleId: c.moduleId, folders: c.folderKeys, update: optional(filled(64)) },
     /** The folder step's Choose: the system's folder dialog for one folder the user confirms; cancelled when none was chosen. */
     "choose-grant-folder": { owner: c.ownerId, moduleId: c.moduleId, folder: c.folderKey, update: optional(filled(64)) },
+    /** The consent dialog was cancelled or closed: the folders chosen in its folder step are forgotten. */
+    "forget-grant-folders": { owner: c.ownerId, moduleId: c.moduleId },
     /** Settings > Connections: whether a module's panel runs while its game runs (only for one that asks for it). */
     "set-module-with-game": { owner: c.ownerId, moduleId: c.moduleId, on: bool },
     /** The answer in Tavora's question before it organizes files (HostViewState.pendingOrganize). */

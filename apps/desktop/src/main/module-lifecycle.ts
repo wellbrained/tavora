@@ -234,6 +234,7 @@ export class ModuleLifecycle {
     };
     await step(() => this.options.panels.close(moduleId));
     await step(() => this.options.removed?.(module.owner, moduleId));
+    this.picked.delete(pickedKey(module));
     await step(() => this.options.grants().revoke(module.owner, moduleId));
     await step(() => this.options.grantsChanged?.());
     this.updates.forget(moduleId);
@@ -341,8 +342,17 @@ export class ModuleLifecycle {
    */
   async revoke(module: ShownModule): Promise<void> {
     if (sameOwner({ owner: module.owner, manifest: { id: module.id } }, this.options.modules())) this.options.panels.close(module.id);
+    this.forgetGrantFolders(module);
     await this.options.grants().revoke(module.owner, module.id);
     this.options.grantsChanged?.();
+  }
+
+  /**
+   * Forgets the folders chosen in the folder step for the owner shown (the consent dialog was cancelled or closed):
+   * a later Allow asks for them again.
+   */
+  forgetGrantFolders(module: ShownModule): void {
+    this.picked.delete(pickedKey({ owner: module.owner, manifest: { id: module.id } }));
   }
 
   /** What every install goes by. A module stopped by a block still counts as installed, so a fixed zip is its update. */

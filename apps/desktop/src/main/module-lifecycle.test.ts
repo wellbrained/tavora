@@ -322,6 +322,25 @@ describe("ModuleLifecycle", () => {
       expect((await lifecycle.folderChoices(shown, keys(stardew)))[0]?.choice).toBe("choose");
     });
 
+    it("forgets the folders chosen when the question is cancelled, access is taken back or the module removed", async () => {
+      const { lifecycle, folders, shown, key, zipFile } = await installed(stardew);
+      const choice = async () => (await lifecycle.folderChoices(shown, keys(stardew)))[0]?.choice;
+      expect(await lifecycle.chooseGrantFolder(shown, folderKey(stardew))).toBe(true);
+      lifecycle.forgetGrantFolders(shown);
+      expect(await choice()).toBe("choose");
+      expect(await lifecycle.chooseGrantFolder(shown, folderKey(stardew))).toBe(true);
+      await lifecycle.revoke(shown);
+      expect(await choice()).toBe("choose");
+      expect(await lifecycle.chooseGrantFolder(shown, folderKey(stardew))).toBe(true);
+      await lifecycle.remove(ID);
+      // Installed again under the same id: nothing chosen before counts, and Allow asks again.
+      await lifecycle.installFile(await zipFile(zipOf("1.0.0", key, ["api.example.com"], [stardew])));
+      expect(await choice()).toBe("choose");
+      expect(await lifecycle.grant(shown, [], [], keys(stardew))).toBe(true);
+      expect(folders.picked).toEqual([{}]);
+      expect(folders.asked).toEqual([stardew.path]);
+    });
+
     it("keeps nothing when the folder step's dialog was closed", async () => {
       const { lifecycle, folders, shown } = await installed(stardew);
       folders.choose = async () => null;

@@ -157,6 +157,7 @@ const ACCEPTED: [{ type: string; [field: string]: unknown }][] = [
   [{ type: "grant-folder-choices", owner: "local", moduleId: "local.me.mine", folders: ["Steam cloud/892970|fch|ok"] }],
   [{ type: "grant-folder-choices", owner: "local", moduleId: "local.me.mine", folders: ["AppData/Roaming/Game|sav|"], update: "2.0.0" }],
   [{ type: "choose-grant-folder", owner: "local", moduleId: "local.me.mine", folder: "Steam cloud/892970|fch|ok" }],
+  [{ type: "forget-grant-folders", owner: "local", moduleId: "local.me.mine" }],
   [{ type: "set-module-with-game", owner: "local", moduleId: "local.me.mine", on: false }],
   [{ type: "choose-module-folder", owner: "local", moduleId: "local.me.mine", folder: "Documents/My Game" }],
   [{ type: "set-online-search", enabled: false }],

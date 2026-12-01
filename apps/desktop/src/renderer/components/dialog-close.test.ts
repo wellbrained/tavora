@@ -447,17 +447,35 @@ describe("the consent dialog's folder step", () => {
     const asks = { network: [], connectors: [], folders: [LOCAL_LOW, STEAM] };
     return { ...base, modules: base.modules.map((item, index) => (index === 0 ? { ...item, permissions: { asks, missing: asks, granted: { network: [], connectors: [], folders: [] } } } : item)) } as unknown as HostViewState;
   }
-  /** Main's answers: where each folder stands, which turns `chosen` once the user chose it. */
-  function main(choice: "choose" | "missing" = "choose") {
+  /**
+   * Main's answers: where each folder stands, which turns `chosen` once the user chose it. `chooses`: what the system's
+   * dialog does (chosen, closed, or an error); `answer`: what the grant or update answers.
+   */
+  function main(choice: "choose" | "missing" = "choose", { chooses = "chosen", answer = { ok: true } }: { chooses?: "chosen" | "closed" | "error"; answer?: ActionResult } = {}) {
     let steam: "choose" | "chosen" | "missing" = choice;
     bridge.act.mockImplementation(async (action) => {
       if (action.type === "grant-folder-choices") return { ok: true, folderChoices: [{ key: LOCAL_LOW, choice: "found" }, { key: STEAM, choice: steam }] };
       if (action.type === "choose-grant-folder") {
+        if (chooses === "error") return { ok: false, error: "That module is no longer installed." };
+        if (chooses === "closed") return { ok: true, cancelled: true };
         steam = "chosen";
         return { ok: true };
       }
+      if (action.type === "grant-module" || action.type === "apply-module-update") {
+        // A folder chosen before that can't be used anymore: main granted nothing, and the folder is to choose again.
+        if (answer.ok && answer.cancelled) steam = "choose";
+        return answer;
+      }
       return { ok: true };
     });
+  }
+  /** Allow, in the dialog for `request`. */
+  async function allowIn(request: GrantRequest) {
+    dialog.value = request;
+    mount(GrantDialog, () => ({ request }));
+    await settle();
+    button("grant-allow").click();
+    await settle();
   }
   const types = () => bridge.act.mock.calls.map(([action]) => action.type);
   const rows = () => [...root.querySelectorAll('[data-testid="grant-folder-row"]')].map((row) => [row.textContent?.replace(/\s+/g, " ").trim(), row.getAttribute("data-choice")]);
@@ -515,5 +533,106 @@ describe("the consent dialog's folder step", () => {
     await settle();
     expect(types()).toEqual(["grant-folder-choices", "grant-module"]);
     expect(dialog.value).toBeNull();
+  });
+
+  it("closing the system's dialog keeps the step as it was and allows nothing", async () => {
+    main("choose", { chooses: "closed" });
+    await allowIn(grant);
+    button("grant-folder-choose").click();
+    await settle();
+    await settle();
+    expect(rows()[1]![1]).toBe("choose");
+    button("grant-folder-done").click();
+    await settle();
+    expect(types()).not.toContain("grant-module");
+    expect(root.querySelector("[role=alert]")).toBeNull();
+    expect(dialog.value).toBe(grant);
+  });
+
+  it("says why a Choose failed, and stays", async () => {
+    main("choose", { chooses: "error" });
+    await allowIn(grant);
+    button("grant-folder-choose").click();
+    await settle();
+    await settle();
+    expect(root.querySelector("[role=alert]")?.textContent).toBe("That module is no longer installed.");
+    expect(types()).toEqual(["grant-folder-choices", "choose-grant-folder"]);
+    expect(button("grant-folder-step")).not.toBeNull();
+  });
+
+  it("shows the folder to choose again when the answer granted nothing", async () => {
+    main("choose", { answer: { ok: true, cancelled: true } });
+    await allowIn(grant);
+    button("grant-folder-choose").click();
+    await settle();
+    await settle();
+    button("grant-folder-done").click();
+    await settle();
+    await settle();
+    expect(types().slice(-2)).toEqual(["grant-module", "grant-folder-choices"]);
+    expect(rows()[1]![1]).toBe("choose");
+    expect(dialog.value).toBe(grant);
+  });
+
+  it("Esc in the step closes the question, grants nothing and forgets the folders chosen", async () => {
+    main();
+    await allowIn(grant);
+    button("grant-folder-choose").click();
+    await settle();
+    await settle();
+    button("modal-dismiss").click();
+    await settle();
+    expect(dialog.value).toBeNull();
+    expect(types()).not.toContain("grant-module");
+    expect(bridge.act.mock.calls.at(-1)![0]).toEqual({ type: "forget-grant-folders", owner: PUBLISHER, moduleId: MODULE });
+  });
+
+  it("Cancel on the question forgets the folders chosen too", async () => {
+    main();
+    await allowIn(grant);
+    button("grant-folder-back").click();
+    await settle();
+    button("grant-cancel").click();
+    await settle();
+    expect(bridge.act.mock.calls.at(-1)![0]).toEqual({ type: "forget-grant-folders", owner: PUBLISHER, moduleId: MODULE });
+    expect(dialog.value).toBeNull();
+  });
+
+  it("closes, granting nothing, when the module is removed while the step is open", async () => {
+    main();
+    await allowIn(grant);
+    expect(button("grant-folder-step")).not.toBeNull();
+    state.value = { ...withFolders(), modules: withFolders().modules.slice(1) } as HostViewState;
+    await settle();
+    expect(dialog.value).toBeNull();
+    expect(types()).not.toContain("grant-module");
+  });
+
+  it("an update: the step and its Choose name the version shown, and Done installs it", async () => {
+    const asks = { network: [], connectors: [], folders: [LOCAL_LOW, STEAM] };
+    const base = withFolders();
+    state.value = { ...base, modules: base.modules.map((item, index) => (index === 0 ? { ...item, update: { version: "2.0.0", notes: [], asks } } : item)) } as unknown as HostViewState;
+    const updating: GrantRequest = { kind: "grant", moduleId: MODULE, slot: null, review: true, update: true };
+    main();
+    await allowIn(updating);
+    button("grant-folder-choose").click();
+    await settle();
+    await settle();
+    button("grant-folder-done").click();
+    await settle();
+    const sent = bridge.act.mock.calls.map(([action]) => action);
+    expect(sent.slice(0, 3)).toEqual([
+      expect.objectContaining({ type: "grant-folder-choices", update: "2.0.0" }),
+      expect.objectContaining({ type: "choose-grant-folder", folder: STEAM, update: "2.0.0" }),
+      expect.objectContaining({ type: "grant-folder-choices", update: "2.0.0" }),
+    ]);
+    expect(sent.at(-1)).toEqual({ type: "apply-module-update", moduleId: MODULE, version: "2.0.0" });
+  });
+
+  it("sends no empty version for an update that is gone", async () => {
+    main();
+    const updating: GrantRequest = { kind: "grant", moduleId: MODULE, slot: null, review: true, update: true };
+    await allowIn(updating);
+    expect(bridge.act.mock.calls.some(([action]) => "update" in action && action.update === "")).toBe(false);
   });
 });

@@ -2282,6 +2282,7 @@ export class Host {
         ok: true,
         folderChoices: await this.lifecycle.folderChoices({ owner: action.owner, id: action.moduleId }, action.folders, action.update),
       }),
+      "forget-grant-folders": (action) => this.lifecycle.forgetGrantFolders({ owner: action.owner, id: action.moduleId }),
       "choose-grant-folder": async (action) =>
         (await this.lifecycle.chooseGrantFolder({ owner: action.owner, id: action.moduleId }, action.folder, action.update)) ? { ok: true } : { ok: true, cancelled: true },
       "set-module-with-game": (action) => this.lifecycle.setWithGame({ owner: action.owner, id: action.moduleId }, action.on),
