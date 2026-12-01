@@ -2616,6 +2616,7 @@ export const en = {
   "folderSave.format": "Only the line endings or the text's encoding change.",
   "error.saveUndone": "This save can't be undone any more.",
   "error.saveFolderGone": "Can't find the folder of this save.",
+  "error.saveStuck": "A save into this folder couldn't be undone yet, as a file was in use. Close the game and try again.",
   "error.saveHeld": "Another program is using {names}. Close it and try Undo again.",
   "folderSave.list": "Files",
   "folderSave.replaces": "Replaces",

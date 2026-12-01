@@ -117,17 +117,19 @@ export function diffLines(a: readonly string[], b: readonly string[], maxEdits =
 /** `key=value` or `key: value` as the whole line (INI, CFG, properties, YAML, also after `- `): the value to the line's end. */
 const SETTING_LINE = /^(\s*(?:-\s+)?([A-Za-z_][\w .-]{0,79}?)\s*[=:]\s*)(.*?)\s*$/;
 /** `key value` with spaces or a tab between, a name in quotes or not, after `set` or `seta` (Source and id Tech cfg, Valve KeyValues). */
-const SPACED_LINE = /^(\s*(?:seta?\s+)?"?([A-Za-z_][\w.-]{0,79})"?[ \t]+)("(?:[^"\\]|\\.)*(?:"|$)|[^\s"].*?)\s*$/;
+const SPACED_LINE = /^(\s*(?:seta?\s+)?"?([A-Za-z_][\w.-]{0,79})"?[ \t]+)("(?:[^"\\]|\\.)*(?:"|$)|[^\s";/][^;]*?)(?=\s*(?:;|\/\/|$))/;
 /** `key=value` or `key: value` anywhere in a line, ending at `;`, `&`, `,`, a space or a quote (connection strings, query strings). */
 const PAIR = /(?:^|[;&,?\s[])([A-Za-z_][\w.-]{0,79})\s*[=:]\s*([^;&,\s"'<>]+)/g;
 /** `"key": value` anywhere in a line (JSON, also minified): a string to its closing quote, or a bare value. */
-const JSON_PAIR = /"([^"\\\n]{1,80})"\s*:\s*("(?:[^"\\]|\\.)*(?:"|$)|[^,}\]\s]+)/g;
+const JSON_PAIR = /"([^"\\\n]{1,80})"\s*:\s*("(?:[^"\\]|\\.)*(?:"|$)|\[[^\[\]{}]*(?:\]|$)|[^,{}[\]\s"][^,}\]\s]*)/g;
 /** `<key>value` anywhere in a line: the value to the next tag. */
-const XML_ELEMENT = /<([A-Za-z_][\w.-]{0,79})(?:\s[^<>]*)?>([^<]*)/g;
+const XML_ELEMENT = /<([A-Za-z_][\w.-]{0,79})(?:\s[^<>]*)?>(<!\[CDATA\[(?:[^\]]|\](?!\]>))*(?:\]\]>|$)|[^<]*)/g;
+/** `<entry key="password">value` (and `name=`): a setting named by an attribute, its value the element's text. */
+const KEY_ELEMENT = /<[A-Za-z_][\w.-]{0,79}\s[^<>]*?\b(?:key|name)\s*=\s*["']([^"']{1,80})["'][^<>]*>([^<]*)/g;
 /** `key="value"` attributes anywhere in a line. */
-const ATTRIBUTE = /([A-Za-z_][\w.-]{0,79})\s*=\s*"([^"]*)(?:"|$)/g;
+const ATTRIBUTE = /([A-Za-z_][\w.-]{0,79})\s*=\s*(?:"([^"]*)(?:"|$)|'([^']*)(?:'|$))/g;
 /** `key="ApiToken" value="…"` (and `name=`): a setting named by one attribute, its value in the next. */
-const KEY_VALUE = /\b(?:key|name)\s*=\s*"([^"]{1,80})"\s+value\s*=\s*"([^"]*)(?:"|$)/gi;
+const KEY_VALUE = /\b(?:key|name)\s*=\s*["']([^"']{1,80})["']\s+value\s*=\s*(?:"([^"]*)(?:"|$)|'([^']*)(?:'|$))/gi;
 
 /** Where the secret values are in a line (from, to), sorted, each to show as •••• until Show. None when it holds none. */
 export function secretSpans(line: string): [number, number][] {
@@ -148,16 +150,18 @@ export function secretSpans(line: string): [number, number][] {
   for (const match of line.matchAll(XML_ELEMENT)) {
     if (isSecretKeyName(match[1]!)) add(match.index! + match[0].length - match[2]!.length, match.index! + match[0].length);
   }
-  for (const match of line.matchAll(KEY_VALUE)) {
-    if (!isSecretKeyName(match[1]!)) continue;
-    const start = match.index! + match[0].lastIndexOf(match[2]!);
-    add(start, start + match[2]!.length);
+  for (const match of line.matchAll(KEY_ELEMENT)) {
+    if (isSecretKeyName(match[1]!)) add(match.index! + match[0].length - match[2]!.length, match.index! + match[0].length);
   }
-  for (const match of line.matchAll(ATTRIBUTE)) {
-    if (!isSecretKeyName(match[1]!)) continue;
-    const start = match.index! + match[0].length - match[2]!.length - (match[0].endsWith('"') ? 1 : 0);
-    add(start, start + match[2]!.length);
-  }
+  // A quoted value: from after its opening quote, as long as it is.
+  const quoted = (match: RegExpMatchArray, name: string, value: string) => {
+    if (!isSecretKeyName(name)) return;
+    const closed = /["']$/.test(match[0]) && match[0].length > 0 && value.length < match[0].length;
+    const start = match.index! + match[0].length - value.length - (closed ? 1 : 0);
+    add(start, start + value.length);
+  };
+  for (const match of line.matchAll(KEY_VALUE)) quoted(match, match[1]!, match[2] ?? match[3] ?? "");
+  for (const match of line.matchAll(ATTRIBUTE)) quoted(match, match[1]!, match[2] ?? match[3] ?? "");
   for (const match of line.matchAll(PAIR)) {
     if (isSecretKeyName(match[1]!)) add(match.index! + match[0].length - match[2]!.length, match.index! + match[0].length);
   }

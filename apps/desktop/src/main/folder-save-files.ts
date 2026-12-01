@@ -288,7 +288,13 @@ export async function writeSave(store: FolderSaveStore, base: string, folder: st
     await rollBack(store, record, written).catch((failed: unknown) => console.error("[tavora] putting back a save that failed went wrong", failed));
     throw error;
   }
-  await store.settle(id, "saved", made);
+  try {
+    await store.settle(id, "saved", made);
+  } catch (error) {
+    const record: SaveRecord = { id, at: 0, title, folder, base, state: "writing", files, created: made };
+    await rollBack(store, record, written).catch((failed: unknown) => console.error("[tavora] putting back a save that couldn't be recorded went wrong", failed));
+    throw error;
+  }
   return id;
 }
 

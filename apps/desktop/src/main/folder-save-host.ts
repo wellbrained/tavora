@@ -199,7 +199,12 @@ export class FolderSaveService {
     const after = now();
     if ((await this.options.find(module, after)) !== base) throw new HostError("CONFLICT", "The folder changed while you were asked. Try again.");
     const store = this.store(module.owner, module.manifest.id);
-    const id = await inTurn(base, () => writeSave(store, base, folder, title, plans));
+    const id = await inTurn(base, async () => {
+      // A save that couldn't be put back yet (a file was held) is put back first: it would otherwise take back this one's
+      // files at the next start. While one can't be, nothing more is saved into that folder.
+      if (!(await this.settleStuck(base))) throw new LibraryError("error.saveStuck");
+      return writeSave(store, base, folder, title, plans);
+    });
     this.notice = { seq: ++this.seq, owner: module.owner, moduleId: module.manifest.id, id, files: plans.length, folder };
     this.changed(module.owner, module.manifest.id);
     void store.prune().then((dropped) => dropped && this.changed(module.owner, module.manifest.id)).catch((error: unknown) => console.error("[tavora] keeping old saves in bounds failed", error));
@@ -218,7 +223,7 @@ export class FolderSaveService {
 
   /** The user's answer in Tavora's dialog; nothing when it isn't the one shown any more. */
   answer(id: number, yes: boolean): void {
-    if (this.options.questions.peek("folderSave")?.id === id) this.options.questions.answer<"folderSave">(id, yes);
+    if (this.options.questions.shown("folderSave")?.id === id) this.options.questions.answer<"folderSave">(id, yes);
   }
 
   /** A module's panels start again as another owner's: a question its old pages asked ends as no, and waiting saves go. */
@@ -235,10 +240,15 @@ export class FolderSaveService {
   async undo({ owner, id: moduleId }: ShownSaves, saveId: string): Promise<string[]> {
     if (!isOwnerId(owner) || !isModuleId(moduleId)) throw new LibraryError("error.saveUndone");
     const store = this.store(owner, moduleId);
-    const record = await store.get(saveId);
-    if (!record || record.state !== "saved") throw new LibraryError("error.saveUndone");
+    const first = await store.get(saveId);
+    if (!first || first.state !== "saved") throw new LibraryError("error.saveUndone");
     try {
-      const { changed, held } = await inTurn(record.base, () => undoSave(store, record));
+      const { changed, held } = await inTurn(first.base, async () => {
+        // Read again in its turn, and kept from prune while it is undone.
+        const record = await store.get(saveId);
+        if (!record || record.state !== "saved") throw new LibraryError("error.saveUndone");
+        return store.holding(saveId, () => undoSave(store, record));
+      });
       if (held.length > 0) throw new LibraryError("error.saveHeld", { names: held.map((file) => file.split("/").at(-1)).join(", ") });
       return changed;
     } finally {
@@ -251,27 +261,49 @@ export class FolderSaveService {
    * has saves, installed or not. Never throws.
    */
   async recover(): Promise<void> {
+    for (const { owner, moduleId, store } of await this.allStores()) {
+      try {
+        for (const { id, base } of (await store.list()).filter((save: SaveRecord) => save.state === "writing")) {
+          // Read again in its turn: a save settled meanwhile is left as it is.
+          await inTurn(base, async () => {
+            const now = await store.get(id);
+            if (now?.state === "writing") await rollBack(store, now);
+          });
+        }
+        await store.prune();
+      } catch (error) {
+        console.error("[tavora] settling saved files failed", error);
+      }
+      this.read(owner, moduleId);
+    }
+  }
+
+  /** The store of every module that has saves kept on this PC, installed or not. */
+  private async allStores(): Promise<{ owner: string; moduleId: string; store: FolderSaveStore }[]> {
     const root = path.join(this.options.userData, FOLDER_SAVES_DIR);
+    const found: { owner: string; moduleId: string; store: FolderSaveStore }[] = [];
     for (const owner of await readdir(root).catch(() => [] as string[])) {
       if (!isOwnerId(owner)) continue;
       for (const moduleId of await readdir(path.join(root, owner)).catch(() => [] as string[])) {
-        if (!isModuleId(moduleId)) continue;
-        try {
-          const store = this.store(owner, moduleId);
-          for (const { id, base } of (await store.list()).filter((save: SaveRecord) => save.state === "writing")) {
-            // Read again in its turn: a save settled meanwhile is left as it is.
-            await inTurn(base, async () => {
-              const now = await store.get(id);
-              if (now?.state === "writing") await rollBack(store, now);
-            });
-          }
-          await store.prune();
-        } catch (error) {
-          console.error("[tavora] settling saved files failed", error);
-        }
-        this.read(owner, moduleId);
+        if (isModuleId(moduleId)) found.push({ owner, moduleId, store: this.store(owner, moduleId) });
       }
     }
+    return found;
+  }
+
+  /**
+   * Puts back every save into `base` that couldn't be put back yet (still `writing`, of any module). Called in the
+   * folder's turn. Answers whether none is left.
+   */
+  private async settleStuck(base: string): Promise<boolean> {
+    const same = (other: string) => (process.platform === "win32" ? other.toLowerCase() === base.toLowerCase() : other === base);
+    let clear = true;
+    for (const { store } of await this.allStores()) {
+      for (const record of (await store.list()).filter((save) => save.state === "writing" && same(save.base))) {
+        if (!(await rollBack(store, record))) clear = false;
+      }
+    }
+    return clear;
   }
 
   /**

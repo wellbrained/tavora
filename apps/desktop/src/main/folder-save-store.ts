@@ -89,6 +89,8 @@ export class FolderSaveStore {
    * never takes the files of a save that is just beginning.
    */
   private chain: Promise<unknown> = Promise.resolve();
+  /** Saves being undone now: prune() leaves them and their old files. */
+  private readonly held = new Set<string>();
 
   constructor(
     userData: string,
@@ -115,6 +117,16 @@ export class FolderSaveStore {
 
   async get(id: string): Promise<SaveRecord | null> {
     return (await this.list()).find((save) => save.id === id) ?? null;
+  }
+
+  /** Runs `task` with the save `id` kept from prune() meanwhile. */
+  async holding<T>(id: string, task: () => Promise<T>): Promise<T> {
+    this.held.add(id);
+    try {
+      return await task();
+    } finally {
+      this.held.delete(id);
+    }
   }
 
   /** Runs `task` after every change asked for before it. */
@@ -168,7 +180,7 @@ export class FolderSaveStore {
 
   /**
    * Drops what isn't kept any more: past the newest KEEP_SAVES, older than KEEP_MS, or once the old files of the newer
-   * ones reach KEEP_BYTES (that save and every older one), and a save left `writing` older than KEEP_MS. Then the
+   * ones reach KEEP_BYTES (that save and every older one); never one still `writing` or being undone. Then the
    * folders of old files no kept save names. Answers whether anything went.
    */
   prune(): Promise<boolean> {
@@ -179,7 +191,8 @@ export class FolderSaveStore {
         let kept = 0;
         let full = false;
         const keep = saves.filter((save) => {
-          if (save.state === "writing") return now - save.at < KEEP_MS;
+          // One not put back yet keeps its old files until it is: it is the user's only copy of what was there.
+          if (save.state === "writing" || this.held.has(save.id)) return true;
           const old = save.state === "saved" ? save.files.reduce((sum, file) => sum + (file.oldSize ?? 0), 0) : 0;
           full ||= bytes + old > KEEP_BYTES;
           const stays = !full && kept < KEEP_SAVES && now - save.at < KEEP_MS;

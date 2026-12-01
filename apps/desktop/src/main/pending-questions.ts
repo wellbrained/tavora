@@ -144,6 +144,18 @@ export class PendingQuestions {
     return this.end(this.take(match));
   }
 
+  /**
+   * The question of a kind the host UI shows: the first one whose module's asking owner is installed now (kinds with an
+   * owner), else the first. A question of a copy that isn't installed waits without holding up the rest.
+   */
+  shown<K extends QuestionKind>(kind: K): OpenQuestion<K> | undefined {
+    const entry = (this.open.get(kind) ?? []).find((item) => {
+      const payload = item.payload as { moduleId?: unknown; owner?: unknown };
+      return typeof payload.owner !== "string" || typeof payload.moduleId !== "string" || this.installedOwner(payload.moduleId) === payload.owner;
+    });
+    return entry && { id: entry.id, scope: entry.scope, payload: entry.payload as QuestionPayload<K> };
+  }
+
   /** Cancels the questions of a kind whose payload `match` picks, whatever their scope. Returns how many ended. */
   cancelWhere<K extends QuestionKind>(kind: K, match: (payload: QuestionPayload<K>) => boolean): number {
     return this.end(this.take((item) => item.kind === kind && match(item.payload as QuestionPayload<K>)));
@@ -163,8 +175,7 @@ export class PendingQuestions {
     const board = this.peek("leaderboard");
     const organizing = this.peek("organize");
     const organize = organizing && this.installedOwner(organizing.payload.moduleId) === organizing.payload.owner ? organizing : undefined;
-    const saving = this.peek("folderSave");
-    const save = saving && this.installedOwner(saving.payload.moduleId) === saving.payload.owner ? saving : undefined;
+    const save = this.shown("folderSave");
     return {
       pendingLink: this.peek("link")?.payload.url ?? null,
       pendingNavigation: navigation ? { panel: navigation.panelName, content: navigation.content.title } : null,

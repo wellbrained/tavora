@@ -2618,6 +2618,7 @@ export const de: Record<keyof typeof en, string> = {
   "folderSave.format": "Es ändern sich nur die Zeilenenden oder die Kodierung des Texts.",
   "error.saveUndone": "Diese Speicherung kann nicht mehr rückgängig gemacht werden.",
   "error.saveFolderGone": "Der Ordner dieser Speicherung ist nicht zu finden.",
+  "error.saveStuck": "Eine Speicherung in diesen Ordner konnte noch nicht zurückgenommen werden, weil eine Datei benutzt wurde. Schließ das Spiel und versuch es noch mal.",
   "error.saveHeld": "Ein anderes Programm benutzt {names}. Schließ es und versuch Rückgängig noch mal.",
   "folderSave.list": "Dateien",
   "folderSave.replaces": "Ersetzt",

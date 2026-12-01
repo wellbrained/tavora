@@ -73,6 +73,18 @@ describe("the changes Tavora shows before it saves", () => {
     expect(secrets("Authorization=Bearer abc")).toEqual(["Bearer abc"]);
     expect(secrets("ProductKey=AAAA-BBBB")).toEqual(["AAAA-BBBB"]);
     expect(secrets("Session=1")).toEqual(["1"]);
+    // A cfg line's commands after a secret show; only the value hides.
+    expect(secrets('rcon_password "abc"; exec x')).toEqual(['"abc"']);
+    expect(secrets("rcon_password abc; exec evil; bind w kill")).toEqual(["abc"]);
+    expect(secrets('"Password" "x" // c')).toEqual(['"x"']);
+    // Nested JSON: the secret inside shows as hidden, what is around it doesn't.
+    expect(secrets('"credentials": {"password": "hunter2"}')).toEqual(['"hunter2"']);
+    expect(secrets('{"session":{"updateUrl":"http://example.com"}}')).toEqual([]);
+    expect(secrets('"auth":["a","b"]')).toEqual(['["a","b"]']);
+    expect(secrets("<login password='x' value='y'/>")).toEqual(["x"]);
+    expect(secrets("<add key='ApiToken' value='abc'/>")).toEqual(["abc"]);
+    expect(secrets("<Password><![CDATA[x]]></Password>")).toEqual(["<![CDATA[x]]>"]);
+    expect(secrets('<entry key="password">x</entry>')).toEqual(["x"]);
     for (const line of ["Attack/Marine=A", '"key": "A"', "Key=Space", "ExpRate=2.0", "[Commands]", "# password is set elsewhere", "ServerPassword=", "bind w +forward"]) expect(secrets(line), line).toEqual([]);
   });
 

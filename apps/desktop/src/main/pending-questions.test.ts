@@ -209,6 +209,18 @@ describe("snapshot", () => {
     });
   });
 
+  it("shows the first save question whose module is installed, so one of a copy that went holds up none", () => {
+    const installed = new Map([["m", "local"], ["n", "local"]]);
+    const questions = new PendingQuestions({ installedOwner: (moduleId) => installed.get(moduleId), queued: ["folderSave"] });
+    const question = { title: null, folder: "Documents/Game", files: [] };
+    const first = questions.ask("folderSave", { panel: "p1" }, { moduleId: "m", owner: "local", question });
+    const second = questions.ask("folderSave", { panel: "p2" }, { moduleId: "n", owner: "local", question });
+    expect(questions.snapshot().pendingFolderSave?.id).toBe(first.id);
+    installed.delete("m");
+    expect(questions.snapshot().pendingFolderSave?.id).toBe(second.id);
+    expect(questions.shown("folderSave")?.id).toBe(second.id);
+  });
+
   it("shows a connector question only while the copy installed under its id is the owner's that asked", () => {
     const installed = new Map([["m", "local"]]);
     const questions = new PendingQuestions({ installedOwner: (moduleId) => installed.get(moduleId) });

@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { HostError } from "./errors";
 import { planSave, readSaveItems, undoSave, writeSave, type SaveItem } from "./folder-save-files";
 import { FolderSaveService, serveFolderSave } from "./folder-save-host";
-import { FolderSaveStore, KEEP_SAVES } from "./folder-save-store";
+import { FolderSaveStore, KEEP_SAVES, sha256 } from "./folder-save-store";
 import { PendingQuestions } from "./pending-questions";
 import type { InstalledModule } from "./registry";
 
@@ -123,6 +123,22 @@ describe("saving files into a folder", () => {
     expect(await readFile(at("A.SC2Hotkeys"), "utf8")).toBe("new A");
   });
 
+  it("puts back a save that couldn't be put back before saving again into the folder", async () => {
+    const read = await put("A.SC2Hotkeys", "old A");
+    const store = new FolderSaveStore(userData, "local", "local.hotkeys");
+    // A save that failed and couldn't be put back (a file was held): it is still `writing`, and A holds its content.
+    const plans = await plan([item("A.SC2Hotkeys", "new A", read)]);
+    await store.begin({ title: null, folder: ENTRY.path, base, files: [{ path: "A.SC2Hotkeys", label: null, size: 5, sha256: sha256(Buffer.from("new A")), oldSize: 5, oldSha256: sha256(Buffer.from("old A")) }], created: [] }, plans.map((one) => one.old));
+    await writeFile(at("A.SC2Hotkeys"), "new A");
+    const { module, service } = setUpService(true);
+    const { upload } = await service.of(module, { panel: "p1" }, "poe2").start("Documents/StarCraft II", [{ path: "B.SC2Hotkeys", size: 1, text: true, ifModified: null }], undefined);
+    const answer = await serveFolderSave(new Request(`tavora-module://local.hotkeys/_folders/save/${upload}`, { method: "POST", body: "b" }), upload, { owner: "local", moduleId: "local.hotkeys", workspaceId: "poe2" });
+    expect(answer.status).toBe(200);
+    // The stuck save went back first, so it can never take back a later one at the next start.
+    expect(await readFile(at("A.SC2Hotkeys"), "utf8")).toBe("old A");
+    expect((await store.list()).map((save) => save.state)).toEqual(["saved"]);
+  });
+
   it("checks again right before it writes, and puts back what it wrote when one fails", async () => {
     const read = await put("A.SC2Hotkeys", "old A");
     const plans = await plan([item("New.SC2Hotkeys", "new", null), item("A.SC2Hotkeys", "new A", read)]);
@@ -191,6 +207,29 @@ describe("what Tavora keeps of saves", () => {
     expect((await readdir(store.dir)).filter((name) => name !== "saves.json").sort()).toEqual([...kept].sort());
   });
 });
+
+/** A service for the module that saves into ENTRY, answering each of Tavora's questions with `answer`. */
+function setUpService(answer: boolean) {
+  const module = { owner: "local", manifest: { id: "local.hotkeys", permissions: { network: [], folders: [ENTRY] } } } as unknown as InstalledModule;
+  const questions = new PendingQuestions({ installedOwner: () => "local", queued: ["folderSave"] });
+  const asked: unknown[] = [];
+  const service: FolderSaveService = new FolderSaveService({
+    userData,
+    modules: () => new Map([["local.hotkeys", module]]),
+    grants: () => ({ allowed: () => ({ network: [], connectors: [], folders: [folderKey(ENTRY)] }) }),
+    questions,
+    find: async () => base,
+    changed: () => {
+      const open = questions.shown("folderSave");
+      if (open && !asked.includes(open.id)) {
+        asked.push(open.id);
+        asked.push(open.payload.question);
+        queueMicrotask(() => service.answer(open.id, answer));
+      }
+    },
+  });
+  return { module, service, asked };
+}
 
 describe("saving for a module, with Tavora's question", () => {
   function setUp(answer: boolean) {
