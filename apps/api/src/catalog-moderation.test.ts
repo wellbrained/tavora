@@ -66,7 +66,7 @@ function moduleZip(key: KeyObject, options: ZipOptions = {}): Buffer {
     ...(notes ? { changelog: "changelog.json" } : {}),
     ...(icon ? { icon: "icon.png" } : {}),
     ...(screenshots.length ? { screenshots: screenshots.map((_, index) => `shot${index}.png`) } : {}),
-    ...(folders || organize ? { minTavora: "1.0.10" } : {}),
+    ...(folders || organize ? { minTavora: folders?.some((entry) => "save" in entry) ? "1.0.13" : "1.0.10" } : {}),
     permissions: { network, ...(connectors ? { connectors } : {}), ...(folders ? { folders } : {}), ...(organize ? { organize } : {}) },
   };
   const files: ZipFile[] = [
@@ -240,6 +240,23 @@ describe("check 2: organizing files", () => {
     await approve();
     expect(await verdict(await send(key, version("1.1.1", organize("Documents/StarCraft II"))))).toBe("listed");
     expect(await verdict(await send(key, version("1.2.0", organize("Documents/Other"))))).toBe("permissions");
+  });
+});
+
+describe("check 2: saving files", () => {
+  it("holds a version that newly saves files, or saves somewhere else, also in a folder it read before", async () => {
+    const { developer, send, verdict, post, catalog } = setup();
+    const { key } = developer("dev@example.com");
+    const folder = (save?: string[]) => [{ path: "Documents/StarCraft II", read: ["sc2hotkeys"], ...(save ? { save } : {}) }];
+    const version = (number: string, save?: string[]) => moduleZip(key, { name: "Hotkeys", version: number, folders: folder(save) });
+    const approve = async () => expect((await post("/approve", { sha256: catalog.waitingVersions()[0]!.sha256 })).status).toBe(200);
+
+    expect(await verdict(await send(key, version("1.0.0")))).toBe("permissions");
+    await approve();
+    expect(await verdict(await send(key, version("1.1.0", ["*.SC2Hotkeys"])))).toBe("permissions");
+    await approve();
+    expect(await verdict(await send(key, version("1.1.1", ["*.SC2Hotkeys"])))).toBe("listed");
+    expect(await verdict(await send(key, version("1.2.0", ["*.SC2Hotkeys", "Accounts/*/Hotkeys/*.SC2Hotkeys"])))).toBe("permissions");
   });
 });
 

@@ -18,7 +18,9 @@ describe("folderView", () => {
     expect(folderView("Documents/Game|sav|lnk|cacheMap,map 1")).toMatchObject({ read: ["sav"], nameOnly: ["lnk"], files: ["cacheMap", "map 1"] });
     expect(folderView("Documents/Game|||cacheMap")).toMatchObject({ read: [], nameOnly: [], files: ["cacheMap"] });
     expect(folderView("Documents/Game|sav|")?.files).toEqual([]);
-    expect(folderView("Documents/Game|sav||a|b")).toBeNull();
+    expect(folderView("Documents/Game|sav||a|b|c")).toBeNull();
+    expect(folderView("Documents/Game|sav,ini|||Config/*.ini")).toMatchObject({ read: ["sav", "ini"], files: [], save: ["Config/*.ini"] });
+    expect(folderView("Documents/Game|sav|")?.save).toEqual([]);
   });
 
   it("tells names, patterns and every file without a type apart", () => {

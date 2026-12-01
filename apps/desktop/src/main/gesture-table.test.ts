@@ -27,6 +27,15 @@ const PATH_CALLS: Record<string, CallName> = {
   JSON_OPEN_PATH: "files.openJson",
   FILE_SAVE_PATH: "files.save",
   FILE_OPEN_PATH: "files.open",
+  FOLDER_SAVE_PATH: "folders.save",
+};
+
+/**
+ * Addresses that take no press themselves because the bridge call that starts them did (and gave the page an id only
+ * that once): folders.save sends its files after folders.saveStart took the click.
+ */
+const PRESSED_BEFORE: Record<string, CallName> = {
+  FOLDER_SAVE_PATH: "folders.saveStart",
 };
 
 /** The addresses the session answers, and whether each one takes a press (`pressCheck`) first. */
@@ -49,8 +58,9 @@ describe("the click checks", () => {
   });
 
   it("are the calls METHOD_INFO marks as needing a click, no more and no fewer", () => {
-    const pressed = [...sessionRoutes()].filter(([, checked]) => checked).map(([route]) => PATH_CALLS[route]!);
-    const host = [...new Set([...bridgeChecks(), ...pressed])].sort();
+    const bridge = bridgeChecks();
+    const pressed = [...sessionRoutes()].filter(([route, checked]) => checked || bridge.includes(PRESSED_BEFORE[route]!)).map(([route]) => PATH_CALLS[route]!);
+    const host = [...new Set([...bridge, ...pressed])].sort();
     expect(host).toEqual(table);
   });
 });

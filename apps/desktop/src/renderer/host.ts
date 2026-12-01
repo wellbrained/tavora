@@ -4,7 +4,7 @@ import { computed, nextTick, onBeforeUnmount, ref, shallowRef, watch, type Compo
 import { handleUndoKey, setWindowBehind, toast, undoable } from "@tavora/official-ui/components/ui/toast";
 import { layers, openDialogLayers } from "@tavora/official-ui/lib/layers";
 import { EMPTY_INBOX, type InboxView } from "../shared/conversations";
-import type { AccountView, ActionResult, ReleaseCopy, ReleaseStatus, ModuleConnector, AiUsageView, CloudCopyView, DeveloperKeysView, DiscordView, HostAction, PairingView, HostShortcut, HostViewState, ModuleMenu, PanelBounds, PanelDialog, OrganizeQuestionView, PanelPicture, PublishView } from "../shared/host-api";
+import type { AccountView, ActionResult, ReleaseCopy, ReleaseStatus, ModuleConnector, AiUsageView, CloudCopyView, DeveloperKeysView, DiscordView, HostAction, PairingView, HostShortcut, HostViewState, ModuleMenu, PanelBounds, PanelDialog, OrganizeQuestionView, FolderSaveQuestionView, PanelPicture, PublishView } from "../shared/host-api";
 import { keyInput, shortcutForKey } from "../shared/shortcuts";
 import { noteShortcut } from "./shortcut-origin";
 import { SETTING_SECTIONS, type SettingsPlace, type SettingsSection } from "./components/settings/settings-index";
@@ -230,6 +230,8 @@ export const hiddenSettingIds = computed<ReadonlySet<string>>(
       // Until an installed module asks to run while its game runs.
       ...(state.value?.modules.some((module) => module.permissions.asks.withGame) ? [] : ["with-game"]),
       ...(state.value?.modules.some((module) => module.permissions.asks.organize?.length) ? [] : ["organize-files"]),
+      // Until an installed module may ask to save files (a folder's `save`).
+      ...(state.value?.modules.some((module) => module.saves) ? [] : ["saved-files"]),
       ...(state.value?.gameOverlays.supported ? [] : GAME_OVERLAY_SETTINGS),
       // Panel styles belong to Classic; in another style the row is hidden, so search doesn't lead there.
       ...(state.value && state.value.appearance.styleId !== CLASSIC_STYLE ? ["panel-style"] : []),
@@ -348,6 +350,12 @@ export interface OrganizeRequest {
   question: OrganizeQuestionView;
 }
 
+/** Tavora's question before it saves files for a module (HostViewState.pendingFolderSave). */
+export interface FolderSaveRequest {
+  kind: "folder-save";
+  question: FolderSaveQuestionView;
+}
+
 /** A game of the library just started and the user chose to be asked (HostViewState.pendingGameSwitch). */
 export interface GameSwitchRequest {
   kind: "game-switch";
@@ -395,6 +403,7 @@ export type DialogRequest =
   | AddModuleRequest
   | GrantRequest
   | OrganizeRequest
+  | FolderSaveRequest
   /** The developer onboarding; `then` is the module whose Publish opened it, reviewed once it is done. */
   | { kind: "developer-start"; then?: string }
   /** Signed in on a PC without the account's recovery key: unlock the cloud copy and publisher keys here. */
@@ -546,6 +555,50 @@ watch(
     const question = state.value?.pendingOrganize;
     if (question) dialogQueue.request({ kind: "organize", question });
   },
+);
+
+// Tavora asks before it saves files for a module. By its id, like organizing.
+watch(
+  () => state.value?.pendingFolderSave?.id ?? null,
+  () => {
+    dropRequest("folder-save");
+    const question = state.value?.pendingFolderSave;
+    if (question) dialogQueue.request({ kind: "folder-save", question });
+  },
+);
+
+/** Undoes a save Tavora did for a module, and says how it went: the files left as they are, when the game changed them since. */
+export async function undoFolderSave(owner: string, moduleId: string, id: string): Promise<void> {
+  const result = await act({ type: "undo-folder-save", owner, moduleId, id });
+  if (!result.ok) return;
+  const kept = result.kept ?? [];
+  if (kept.length === 0) toast.success(t("folderSave.undone"), { testid: "folder-save-undone" });
+  else toast.warning(t("folderSave.undoneExcept", { count: kept.length }), { description: t("folderSave.keptFiles", { names: kept.map((file) => file.split("/").at(-1)).join(", ") }), testid: "folder-save-undone" });
+}
+
+// A save Tavora just did for a module: a message with Undo. Each save once (by its seq); one from before this page
+// started (it was reloaded) is never shown again.
+let lastSaved: number | null = null;
+watch(
+  () => (state.value ? (state.value.folderSaved?.seq ?? 0) : null),
+  (seq) => {
+    if (seq === null) return;
+    if (lastSaved === null || seq <= lastSaved) {
+      lastSaved = Math.max(lastSaved ?? 0, seq);
+      return;
+    }
+    lastSaved = seq;
+    const saved = state.value?.folderSaved;
+    if (!saved) return;
+    const name = state.value?.modules.find((module) => module.id === saved.moduleId)?.name ?? saved.moduleId;
+    toast.success(t("folderSave.saved", { count: saved.files }), {
+      description: name,
+      action: { label: t("folderSave.undo"), onClick: () => void undoFolderSave(saved.owner, saved.moduleId, saved.id) },
+      testid: "folder-save-saved",
+      actionTestid: "folder-save-undo",
+    });
+  },
+  { immediate: true },
 );
 
 // A game started while the user chose to be asked: ask whether to switch. It goes away when the game closes.

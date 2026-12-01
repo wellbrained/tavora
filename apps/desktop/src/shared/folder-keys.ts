@@ -1,6 +1,6 @@
 // A folder of permissions.folders as the host UI shows it, from its grant key (module-schema folderKey: the path, the
 // extensions it may read, those it may only see by name and, when there are any, the names and patterns of files it may read,
-// joined by "|"). The main process checks every key it
+// joined by "|", and, when it may ask to save any, where: the fifth part). The main process checks every key it
 // gets; this only splits one for showing.
 
 /**
@@ -43,11 +43,13 @@ export interface FolderView {
   game: string | null;
   /** The paths inside a game's install folder it may read, with `*`, `#` and `**` (module-schema isInstallFilePath). */
   paths: string[];
+  /** Where it may ask Tavora to save files, as paths inside the folder with `*` (module-schema isSavePattern); every save asks. */
+  save: string[];
 }
 
 export function folderView(key: string): FolderView | null {
   const parts = key.split("|");
-  if ((parts.length !== 3 && parts.length !== 4) || !parts[0]) return null;
+  if (parts.length < 3 || parts.length > 5 || !parts[0]) return null;
   const path = parts[0];
   const root = FOLDER_ROOT_NAMES.find((item) => path.startsWith(`${item}/`)) ?? "";
   const names = root ? path.slice(root.length + 1).split("/") : [];
@@ -71,6 +73,7 @@ export function folderView(key: string): FolderView | null {
     steamAppId: root === "Steam cloud" ? Number(names[0]) : null,
     game,
     paths: game === null ? [] : files,
+    save: game === null ? list(parts[4] ?? "") : [],
   };
 }
 

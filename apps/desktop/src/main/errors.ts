@@ -5,7 +5,7 @@ export class HostError extends Error {
   constructor(
     readonly code: ErrorCode,
     message: string,
-    readonly extra: { capability?: Capability; revision?: number; supported?: number[] } = {},
+    readonly extra: { capability?: Capability; revision?: number; supported?: number[]; paths?: string[] } = {},
   ) {
     super(message);
     this.name = "HostError";

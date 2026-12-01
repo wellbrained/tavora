@@ -2,6 +2,7 @@ import type { Connector } from "@tavora/module-schema";
 import type { HostViewState } from "../shared/host-api";
 import type { PanelDialogSize } from "./bridge";
 import type { LeaderboardQuestion } from "./leaderboards";
+import type { FolderSaveQuestion } from "./folder-save-host";
 import type { AutomaticQuestion, OrganizeQuestion } from "./organize-host";
 import type { PanelContent } from "./panel-content";
 import type { InstalledModule } from "./registry";
@@ -23,6 +24,8 @@ interface QuestionKinds {
   leaderboard: { payload: { moduleId: string; question: LeaderboardQuestion }; answer: boolean };
   /** Tavora's question before it organizes files for a module, or does so automatically; yes or no. `owner`: whose copy asked. */
   organize: { payload: { moduleId: string; owner: string; question: OrganizeQuestion | AutomaticQuestion }; answer: boolean };
+  /** Tavora's question before it saves files for a module (folders.save); yes or no. `owner`: whose copy asked. */
+  folderSave: { payload: { moduleId: string; owner: string; question: FolderSaveQuestion }; answer: boolean };
   /**
    * A dialog a panel asked for before it was in its slot (in the in-game layer, or just added and not placed yet),
    * waiting for it to be there; true once it opened. `byClick`: a click opened it, so a click beside it closes it.
@@ -44,6 +47,7 @@ const NO_ANSWER: { [K in QuestionKind]: QuestionAnswer<K> } = {
   connector: false,
   leaderboard: false,
   organize: false,
+  folderSave: false,
   dialog: false,
   menu: null,
 };
@@ -56,7 +60,7 @@ export interface OpenQuestion<K extends QuestionKind> {
 }
 
 /** The view fields the host UI derives from the open questions (a menu and a waiting dialog are not among them). */
-export type PendingQuestionsView = Pick<HostViewState, "pendingLink" | "pendingNavigation" | "pendingGameSwitch" | "pendingConnector" | "pendingLeaderboard" | "pendingOrganize">;
+export type PendingQuestionsView = Pick<HostViewState, "pendingLink" | "pendingNavigation" | "pendingGameSwitch" | "pendingConnector" | "pendingLeaderboard" | "pendingOrganize" | "pendingFolderSave">;
 
 export interface PendingQuestionsOptions {
   /**
@@ -154,6 +158,8 @@ export class PendingQuestions {
     const board = this.peek("leaderboard");
     const organizing = this.peek("organize");
     const organize = organizing && this.installedOwner(organizing.payload.moduleId) === organizing.payload.owner ? organizing : undefined;
+    const saving = this.peek("folderSave");
+    const save = saving && this.installedOwner(saving.payload.moduleId) === saving.payload.owner ? saving : undefined;
     return {
       pendingLink: this.peek("link")?.payload.url ?? null,
       pendingNavigation: navigation ? { panel: navigation.panelName, content: navigation.content.title } : null,
@@ -161,6 +167,7 @@ export class PendingQuestions {
       pendingConnector: connector ? { id: connector.id, moduleId: connector.payload.moduleId, connectors: [connector.payload.connector] } : null,
       pendingLeaderboard: board ? { id: board.id, instanceId: "panel" in board.scope ? board.scope.panel : "", moduleId: board.payload.moduleId, ...board.payload.question } : null,
       pendingOrganize: organize ? { id: organize.id, moduleId: organize.payload.moduleId, ...organize.payload.question } : null,
+      pendingFolderSave: save ? { id: save.id, moduleId: save.payload.moduleId, ...save.payload.question } : null,
     };
   }
 

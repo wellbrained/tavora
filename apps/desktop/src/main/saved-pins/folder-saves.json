@@ -1,0 +1,136 @@
+{
+  "empty": {
+    "read": [],
+    "files": {
+      "folder-saves/local/local.hotkeys/saves.json": "{\"version\":1,\"saves\":[]}"
+    },
+    "told": 0
+  },
+  "sample": {
+    "read": [
+      {
+        "id": "0123456789abcdef",
+        "at": 1796120000000,
+        "title": "Save hotkey profile Nik",
+        "folder": "Documents/StarCraft II",
+        "base": "%USERDATA%/StarCraft II",
+        "state": "saved",
+        "files": [
+          {
+            "path": "Accounts/1-S2-1-9/Hotkeys/Nik.SC2Hotkeys",
+            "label": "EU · Nik",
+            "size": 12,
+            "sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+            "oldSize": 10,
+            "oldSha256": "2222222222222222222222222222222222222222222222222222222222222222"
+          },
+          {
+            "path": "Nik.SC2Hotkeys",
+            "label": null,
+            "size": 12,
+            "sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+            "oldSize": null,
+            "oldSha256": null
+          }
+        ],
+        "created": []
+      },
+      {
+        "id": "fedcba9876543210",
+        "at": 1796110000000,
+        "title": null,
+        "folder": "Documents/StarCraft II",
+        "base": "%USERDATA%/StarCraft II",
+        "state": "undone",
+        "files": [
+          {
+            "path": "Nik.SC2Hotkeys",
+            "label": null,
+            "size": 3,
+            "sha256": "3333333333333333333333333333333333333333333333333333333333333333",
+            "oldSize": null,
+            "oldSha256": null
+          }
+        ],
+        "created": [
+          "Accounts/1-S2-1-9/Hotkeys"
+        ]
+      }
+    ],
+    "files": {
+      "folder-saves/local/local.hotkeys/saves.json": "{\"version\":1,\"saves\":[{\"id\":\"0123456789abcdef\",\"at\":1796120000000,\"title\":\"Save hotkey profile Nik\",\"folder\":\"Documents/StarCraft II\",\"base\":\"%USERDATA%/StarCraft II\",\"state\":\"undone\",\"files\":[{\"path\":\"Accounts/1-S2-1-9/Hotkeys/Nik.SC2Hotkeys\",\"label\":\"EU · Nik\",\"size\":12,\"sha256\":\"1111111111111111111111111111111111111111111111111111111111111111\",\"oldSize\":10,\"oldSha256\":\"2222222222222222222222222222222222222222222222222222222222222222\"},{\"path\":\"Nik.SC2Hotkeys\",\"label\":null,\"size\":12,\"sha256\":\"1111111111111111111111111111111111111111111111111111111111111111\",\"oldSize\":null,\"oldSha256\":null}],\"created\":[]},{\"id\":\"fedcba9876543210\",\"at\":1796110000000,\"title\":null,\"folder\":\"Documents/StarCraft II\",\"base\":\"%USERDATA%/StarCraft II\",\"state\":\"undone\",\"files\":[{\"path\":\"Nik.SC2Hotkeys\",\"label\":null,\"size\":3,\"sha256\":\"3333333333333333333333333333333333333333333333333333333333333333\",\"oldSize\":null,\"oldSha256\":null}],\"created\":[\"Accounts/1-S2-1-9/Hotkeys\"]}]}"
+    },
+    "told": 0
+  },
+  "newer": {
+    "read": [
+      {
+        "id": "0123456789abcdef",
+        "at": 1796120000000,
+        "title": "Save hotkey profile Nik",
+        "folder": "Documents/StarCraft II",
+        "base": "%USERDATA%/StarCraft II",
+        "state": "saved",
+        "files": [
+          {
+            "path": "Accounts/1-S2-1-9/Hotkeys/Nik.SC2Hotkeys",
+            "label": "EU · Nik",
+            "size": 12,
+            "sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+            "oldSize": 10,
+            "oldSha256": "2222222222222222222222222222222222222222222222222222222222222222"
+          },
+          {
+            "path": "Nik.SC2Hotkeys",
+            "label": null,
+            "size": 12,
+            "sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+            "oldSize": null,
+            "oldSha256": null
+          }
+        ],
+        "created": []
+      },
+      {
+        "id": "fedcba9876543210",
+        "at": 1796110000000,
+        "title": null,
+        "folder": "Documents/StarCraft II",
+        "base": "%USERDATA%/StarCraft II",
+        "state": "undone",
+        "files": [
+          {
+            "path": "Nik.SC2Hotkeys",
+            "label": null,
+            "size": 3,
+            "sha256": "3333333333333333333333333333333333333333333333333333333333333333",
+            "oldSize": null,
+            "oldSha256": null
+          }
+        ],
+        "created": [
+          "Accounts/1-S2-1-9/Hotkeys"
+        ]
+      }
+    ],
+    "files": {
+      "folder-saves/local/local.hotkeys/saves.json": "{\"version\":1,\"saves\":[{\"id\":\"0123456789abcdef\",\"at\":1796120000000,\"title\":\"Save hotkey profile Nik\",\"folder\":\"Documents/StarCraft II\",\"base\":\"%USERDATA%/StarCraft II\",\"state\":\"undone\",\"files\":[{\"path\":\"Accounts/1-S2-1-9/Hotkeys/Nik.SC2Hotkeys\",\"label\":\"EU · Nik\",\"size\":12,\"sha256\":\"1111111111111111111111111111111111111111111111111111111111111111\",\"oldSize\":10,\"oldSha256\":\"2222222222222222222222222222222222222222222222222222222222222222\"},{\"path\":\"Nik.SC2Hotkeys\",\"label\":null,\"size\":12,\"sha256\":\"1111111111111111111111111111111111111111111111111111111111111111\",\"oldSize\":null,\"oldSha256\":null}],\"created\":[]},{\"id\":\"fedcba9876543210\",\"at\":1796110000000,\"title\":null,\"folder\":\"Documents/StarCraft II\",\"base\":\"%USERDATA%/StarCraft II\",\"state\":\"undone\",\"files\":[{\"path\":\"Nik.SC2Hotkeys\",\"label\":null,\"size\":3,\"sha256\":\"3333333333333333333333333333333333333333333333333333333333333333\",\"oldSize\":null,\"oldSha256\":null}],\"created\":[\"Accounts/1-S2-1-9/Hotkeys\"]}]}",
+      "folder-saves/local/local.hotkeys/saves.json.from-version-2": "{\n  \"version\": 2,\n  \"saves\": [\n    {\n      \"id\": \"0123456789abcdef\",\n      \"at\": 1796120000000,\n      \"title\": \"Save hotkey profile Nik\",\n      \"folder\": \"Documents/StarCraft II\",\n      \"base\": \"%USERDATA%/StarCraft II\",\n      \"state\": \"saved\",\n      \"files\": [\n        {\n          \"path\": \"Accounts/1-S2-1-9/Hotkeys/Nik.SC2Hotkeys\",\n          \"label\": \"EU · Nik\",\n          \"size\": 12,\n          \"sha256\": \"1111111111111111111111111111111111111111111111111111111111111111\",\n          \"oldSize\": 10,\n          \"oldSha256\": \"2222222222222222222222222222222222222222222222222222222222222222\"\n        },\n        {\n          \"path\": \"Nik.SC2Hotkeys\",\n          \"label\": null,\n          \"size\": 12,\n          \"sha256\": \"1111111111111111111111111111111111111111111111111111111111111111\",\n          \"oldSize\": null,\n          \"oldSha256\": null\n        }\n      ],\n      \"created\": []\n    },\n    {\n      \"id\": \"fedcba9876543210\",\n      \"at\": 1796110000000,\n      \"title\": null,\n      \"folder\": \"Documents/StarCraft II\",\n      \"base\": \"%USERDATA%/StarCraft II\",\n      \"state\": \"undone\",\n      \"files\": [\n        {\n          \"path\": \"Nik.SC2Hotkeys\",\n          \"label\": null,\n          \"size\": 3,\n          \"sha256\": \"3333333333333333333333333333333333333333333333333333333333333333\",\n          \"oldSize\": null,\n          \"oldSha256\": null\n        }\n      ],\n      \"created\": [\n        \"Accounts/1-S2-1-9/Hotkeys\"\n      ]\n    }\n  ],\n  \"somethingNew\": {\n    \"kept\": true\n  }\n}\n"
+    },
+    "told": 0
+  },
+  "damaged": {
+    "read": [],
+    "files": {
+      "folder-saves/local/local.hotkeys/saves.json": "{\"version\":1,\"saves\":[]}",
+      "folder-saves/local/local.hotkeys/saves.json.corrupt-<time>": "{ damaged"
+    },
+    "told": 1
+  },
+  "held": {
+    "outcome": "changed",
+    "files": {
+      "folder-saves/local/local.hotkeys/saves.json": "{\"version\":1,\"saves\":[]}"
+    }
+  }
+}
