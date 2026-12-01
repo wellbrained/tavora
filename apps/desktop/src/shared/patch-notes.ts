@@ -28,6 +28,19 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    version: "1.0.15",
+    date: "2026-12-02",
+    title: "Modules know when their game runs",
+    notes: [
+      "A module can ask whether one of its games is running, and hears when it starts or stops. It only ever gets yes or no.",
+      "A module that reads or saves settings files, which can hold passwords, can only reach this PC, never a website.",
+    ],
+    prs: [
+      { number: 1105, title: "Modules know when their game runs; settings files mean this PC only" },
+    ],
+    tags: ["calculator", "catalog", "clock-counter", "notes", "pdf-viewer", "privacy", "publishing", "sdk", "service", "system-monitor", "todos", "ui-kit", "website", "whiteboard", "workspace"],
+  },
+  {
     version: "1.0.14",
     date: "2026-12-01",
     title: "More room in toolbars",

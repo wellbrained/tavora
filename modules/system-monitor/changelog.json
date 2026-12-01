@@ -632,12 +632,5 @@
       "Dialogs you open with the keyboard appear instantly.",
       "Toasts wait while the panel is hidden or the game is in front, and slide in and out from their edge."
     ]
-  },
-  {
-    "version": "0.1.16",
-    "date": "2026-11-02",
-    "notes": [
-      "Everything you can set is in one place now: what it shows, which drives and your connection. Open it with the gear at the bottom."
-    ]
   }
 ]

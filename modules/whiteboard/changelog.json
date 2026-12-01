@@ -640,12 +640,5 @@
       "Copy as picture is off while a picture is being saved, in the menu and with Shift+Alt+C, instead of doing nothing.",
       "Small fixes: German \"noch mal\" is spelled the same everywhere."
     ]
-  },
-  {
-    "version": "0.3.23",
-    "date": "2026-11-17",
-    "notes": [
-      "Small fixes: clearer messages, German numbers written the German way and better screen reader labels."
-    ]
   }
 ]
