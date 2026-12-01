@@ -7,6 +7,7 @@ import type { AccountStore } from "./account-store.ts";
 import { registerPanelRoutes } from "./admin-panel.ts";
 import { createProbes, type Probes } from "./admin-probes.ts";
 import { blockRoutes, zipsToSign } from "./block-admin.ts";
+import { ruleRoutes } from "./rules-admin.ts";
 import type { CatalogStore } from "./catalog.ts";
 import { catalogTrust } from "./catalog-trust.ts";
 import { keyRequestStatus, revocationEntries, signedRevoked, successionEntries } from "./key-requests.ts";
@@ -525,6 +526,8 @@ export function createAdminApp({ token, statsToken, submissions, state, store, c
 
   // Block from the panel: blocks to sign, and the file to sign them (block-admin.ts).
   if (catalog) app.route("/api/blocks", blockRoutes({ catalog, trust }));
+  // File rules from the panel: a draft, what it changes, and the file to sign (rules-admin.ts).
+  if (catalog) app.route("/api/rules", ruleRoutes({ catalog, trust }));
 
   registerPanelRoutes(app, {
     submissions,
