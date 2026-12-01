@@ -212,6 +212,7 @@ A module that lists folders in `permissions.folders` (Tavora 0.23.113 and newer)
 - `folders.watch({ folder, on })`: while on, the panel gets `folders.changed` with `{ folder, changed, removed, rescan }` about a moment after files it may see were added, changed or removed; `rescan` asks for a new listing (a folder came or went, or too much changed at once). The SDK's `folders.watch(folder, fn)` returns a function that stops it. Watches end when the panel closes, the grant is taken back, the user chooses another folder or another one takes its place: watch again after `folders.choose`.
 - `folders.choose({ folder })`: after a real click or key press, opens the system's folder dialog so the user can show Tavora where the folder is; `true` when they chose one Tavora accepts (not a drive, their own folder, AppData outside a game's folder, anything in AppData's Local or Roaming or Steam's `userdata` for a folder that isn't there itself, a dot-folder, or Tavora's data). List it again after that.
 - `folders.showInFolder({ folder, path })` (Tavora 0.23.116 and newer): after a real click or key press, selects the file in Explorer, like `files.showInFolder` does for a picked file; `null` back, nothing else. The path follows the same checks as a listing, and the file must be one the manifest lists (`read`, `names` or `files`, as a listing shows). A path with `..`, a drive or a backslash is `INVALID_PARAMS`; another file is `PERMISSION_DENIED`; a folder that isn't there is `BAD_REQUEST` (as for a read). A file that is gone (or only a link or short name for something else) selects the folder it was in instead; when that folder isn't there either, or isn't exactly the path asked for, nothing is shown and the answer is still `null`, so the answer never tells which subfolders exist. Nothing is opened or launched. Not while the panel is over the game.
+- `folders.save(folder, files, { title? })` (SDK, Tavora 1.0.13 and newer, `sdk.supports("folders.save")`): has Tavora save whole files where the folder's `save` patterns allow (see [Saving files](../guide/security.md#saving-files)). Each file is `{ path, text | bytes, ifModified, label? }`: `ifModified` is the `modifiedAt` from `folders.list` of the file it replaces, or `null` for a new one; `text` is saved as UTF-8 exactly as given; `label` (up to 60 characters) and `title` (up to 80) are shown as the module's words. After a real click or key press only. Tavora's own dialog shows every file, new or replaced, with what changes in it, and saves after the user's yes, keeping the files it replaces for Undo in Tavora; the answer is `[{ path, replaced }]`, or `null` when they said no. Nothing is saved unless every file can be: a file that changed since it was read, or a new one that is there by now, answers `CONFLICT` with `paths`; list again and ask again. A folder a pattern's `*` stands for must be there already (`BAD_REQUEST` otherwise); other folders Tavora makes. At most 100 files, 50 MB each, 200 MB in all (`QUOTA_EXCEEDED`). Not while the panel is over the game or runs out of sight with it. On the wire it is two steps: `folders.saveStart({ folder, files: [{ path, size, text, ifModified, label? }], title? })` takes the click and checks the list, answering `{ upload }`; then the page POSTs the files' bytes, one after another in that order, to `/_folders/save/<upload>` in the module origin, which answers `{ saved }` once the user did. An upload id is good once, for two minutes, for the same module and workspace.
 
 See [Security](../guide/security.md#folders-on-this-pc).
 
@@ -533,6 +534,8 @@ A Tavora older than **Since** throws `UNKNOWN_METHOD` for the call; `sdk.support
 | `folders.showInFolder` | 0.23.116 | `folders` | always |
 | `folders.read` | 0.23.113 | `folders` |  |
 | `folders.readRange` | 1.0.12 | `folders` |  |
+| `folders.saveStart` | 1.0.13 | `folders` | always |
+| `folders.save` | 1.0.13 | `folders` | always |
 | `organize.state` | 1.0.10 |  |  |
 | `organize.run` | 1.0.10 | `organize` | always |
 | `organize.runNew` | 1.0.10 | `organize` |  |
@@ -612,7 +615,7 @@ SDK:
 | `PERMISSION_DENIED` | The method exists but needs a capability this module was not granted; also a call that needs a click it did not get, Tavora's own window while the panel is over the game, or the user while the panel [runs with its game](#running-with-the-game) out of sight | `capability` (only for a missing capability) |
 | `QUOTA_EXCEEDED` | A storage, document or panel-state limit would be exceeded, or a network answer is over 5 MB | |
 | `NETWORK_ERROR` | `network.fetch` got no answer: the host could not be found or reached, the connection or certificate failed, or it took too long | |
-| `CONFLICT` | `ifRevision` did not match | `revision` |
+| `CONFLICT` | `ifRevision` did not match; for `folders.readRange` and `folders.save`, a file changed since it was read | `revision`; `paths` for `folders.save` |
 | `INCOMPATIBLE` | The handshake asked for a protocol version this host does not speak | `supported` |
 | `INTERNAL` | The host failed; details are only in the host's log | |
 
@@ -634,7 +637,7 @@ Some methods need a capability the user grants. A module asks for it in its mani
 | `discord.*` | `discord` | granted for the `discord` connector, see [Connectors](#connectors) |
 | `leaderboards.*` | `leaderboards` | granted for the `leaderboards` connector, see [Connectors](#connectors) |
 | `overlay.copyLink`, `overlay.resetLink` | `overlay` | granted for the `stream-overlay` connector, see [Stream overlays](#stream-overlays). `overlay.publish`, `overlay.remove`, `overlay.showOverGame`, `overlay.preview` and `overlay.openPage` need none |
-| `folders.state`, `folders.list`, `folders.read`, `folders.readRange`, `folders.watch`, `folders.choose`, `folders.showInFolder` | `folders` | granted per folder of `permissions.folders`, see [Folders](#folders) |
+| `folders.state`, `folders.list`, `folders.read`, `folders.readRange`, `folders.watch`, `folders.choose`, `folders.showInFolder`, `folders.save` | `folders` | granted per folder of `permissions.folders`, see [Folders](#folders) |
 | `organize.run`, `organize.runNew`, `organize.setAutomatic` | `organize` | granted per entry of `permissions.organize`, apart from `folders`, see [Organizing files](#organizing-files). `organize.state` needs none |
 | `clipboard.readText` | `clipboard` | reserved |
 | `sharedData.publish`, `sharedData.read`, `sharedData.subscribe` | `sharedData` | reserved |

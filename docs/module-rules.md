@@ -443,6 +443,26 @@ The UI Playground (Tavora features > Settings) shows one page, several pages and
     (`@tavora/module-schema`), and list the same folder in `permissions.folders` with the type in `read`.
   - say what it does in the module's own words before it asks: Tavora's questions name only the module, the type and
     the files.
+- **Saving files** (`save` in a `permissions.folders` entry, `folders.save`): Tavora writes the files after the
+  user's yes in its own dialog, every time; the module only sends whole files. There is no other way to write, and no
+  asking the user to copy a file by hand. The module must:
+  - save only from a **Save button the user clicks**, with every file of one save in one `folders.save` call (all or
+    nothing), never on its own, on a timer, at start or when a panel closes. Keep unsaved changes in the module's own
+    data and show them as not saved.
+  - pass the `modifiedAt` from `folders.list` of each file it read as `ifModified` (`null` for a new file), and on
+    CONFLICT (`error.paths`) list the folder again, show which files changed outside the module and let the user decide.
+    Never retry with fresh times without the user.
+  - give each file a short `label` the user knows it by (the account, the profile) and the save a `title` that says
+    what it does ("Save hotkey profile Nik"). Tavora shows them next to the real paths; don't repeat the file list in
+    the module before the save.
+  - treat `null` as "no": say nothing and change nothing. Show what was saved afterwards ("Saved into 3 accounts").
+    Undo is Tavora's: don't build one, and don't promise the game picks the file up before you know it does (say when
+    it reads it, such as at its next start).
+  - list in `save` only the paths it writes, as narrow as they can be (`Accounts/*/Hotkeys/*.SC2Hotkeys`, not
+    `**/*.SC2Hotkeys`), with the type in `read` too, and check `sdk.supports("folders.save")` or set `minTavora`
+    newer than `LAST_TAVORA_WITHOUT_FOLDER_SAVE` (`@tavora/module-schema`).
+  - keep what it saves readable by the game and by the module's previous version; never save a file it didn't build
+    from one it read, or from the user's own pick.
 - **Data**: bundled with the module, loaded once and shared between panels. Modules reach the network only through the hosts the user granted (`permissions.network`, `network.fetch`), and a program on this PC, such as a game's local API, only read-only as `localhost:<port>`. A folder on this PC, such as a game's replays or saves, is read only through `permissions.folders` and `folders` once the user allowed it (by file type, or by exact name or pattern in `files` for game files without an extension, the narrowest that works; never a name that starts with a dot or often holds secrets), and never anything in a folder that starts with a dot (`.git`); a game's folder in `AppData/Local`, `AppData/Roaming` or Steam's cloud saves (`Steam cloud/<your game's Steam app id>`, never another game's) is also chosen by the user in the folder dialog, so handle `folders.state` saying `missing`; a game's install folder (`Game/<the game's name as Windows lists it>`, with only the exact paths you need in `files` and at least one file only that game has, such as `.build.info`) is confirmed by the user too: read its big files in parts with `folders.readRange` (at most 16 MB each, pass the listing's `modifiedAt` as `ifModified` and list again on CONFLICT, since the game may update), keep what you read in your own cache by the game's build, ship none of the game's data, and never touch the running game; for a single file the user picks, use `files.pickReadOnly`. A file input (`<input type="file">`) and the browser's file pickers open nothing in a panel ([security model](../apps/docs/guide/security.md#the-systems-file-picker)): pick with `files.pickReadOnly` (`near: { folder }` starts it in one of your `permissions.folders`) and read with `files.read` (`files.forget` after it when the module keeps its own copy), or `files.open` / `files.openJson`.
 - **Accessibility**: icon-only buttons have a label, everything works by keyboard, a tree or list with a role also has
   its arrow keys, state is never shown by colour alone. In component tests, `ariaProblems(root)` from
@@ -498,6 +518,7 @@ Before you say it is done, check each item and name in your summary any you coul
 - [ ] Empty, loading and error states exist and use the kit; what loads is a `Skeleton` over the real template, a late picture a `FadeImage`.
 - [ ] Menus and tooltips anchor to their element; no hover-only actions.
 - [ ] A module that organizes files only uses `organize.*`, offers by hand from a click, turns Automatic on only from the user's click with an example, shows moved and skipped files with reasons, and recognises files by their content (see [Behaviour](#4-behaviour), Organizing files).
+- [ ] A module that saves files only does it from a Save button, in one `folders.save` call per save, with `ifModified` for every file it read, a label per file and a title, handles `null` and CONFLICT in words, and lists only the paths it writes in `save` (see [Behaviour](#4-behaviour), Saving files).
 - [ ] Where a user would wonder why a control is off, it has a `disabled-reason`; no reason squeezed into a label.
 - [ ] Motion uses the kit's tokens, animates only `transform` and `opacity` (colours may fade), and leaves out anything a key starts; game motion only on a board or overlay and looks right with reduced motion.
 - [ ] A row of tools is a `Toolbar`: the strip at the top of a panel and a search and filter header are `variant="bar"` (with `below` for the rows under the tools), a bar over a map or canvas `variant="floating"`; the tools in a bar are `ghost` and one size, except one filled `Button` (`variant="default"`, same height) for the panel's main action.
