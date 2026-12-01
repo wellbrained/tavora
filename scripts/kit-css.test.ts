@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// The kit's plain stylesheets (looks.css, tooltip.css): the rules that keep text and tiles readable in them.
+// The kit's plain stylesheets (looks.css, tooltip.css, toolbar.css): the rules that keep text and tiles readable in them.
 import { readdirSync, readFileSync } from "node:fs"
 import { join } from "node:path"
 import { describe, expect, it } from "vitest"
@@ -162,5 +162,58 @@ describe("toast shadow", () => {
       expect(down).toBeLessThanOrEqual(TOAST_GUTTER)
       expect(side).toBeLessThanOrEqual(TOAST_GUTTER)
     }
+  })
+})
+
+describe("bar toolbars", () => {
+  // toolbar.css: in a bar, 8px beside a boxed control (4px gap + 4px end margin on the earlier neighbour), 4px between
+  // ghost tools. Only end margins, so a wrapped row starts flush and `ml-auto` keeps pushing. jsdom has no layout: this
+  // checks which tools the rule picks, on the attributes the kit's controls carry (toolbar.test.ts checks those); the
+  // spacing itself was measured in Chromium.
+  const css = readFileSync(join(kit, "components", "ui", "toolbar", "toolbar.css"), "utf8")
+  const selector = css.match(/@layer components \{\s*([^{]+)\{\s*margin-inline-end: 4px;/)![1]!.trim()
+  const TOOLS = `
+    <button class="tavora-button" data-variant="default" data-testid="new"></button>
+    <button class="tavora-button" data-variant="secondary" data-testid="import"></button>
+    <div data-slot="segmented-control" data-testid="race"></div>
+    <span data-testid="count"></span>
+    <button class="tavora-button ml-auto" data-variant="ghost" data-testid="more"></button>
+    <button class="tavora-button" data-variant="ghost" data-testid="settings"></button>
+    <span data-testid="wrapper"><div data-slot="search-input"></div></span>
+    <button data-slot="select-trigger" data-testid="select"></button>
+    <button class="tavora-button" data-variant="outline" data-testid="outline"></button>
+    <span data-testid="field"><input data-slot="input"></span>
+    <div data-slot="number-field" data-testid="number"></div>
+    <button class="tavora-button" data-variant="link" data-testid="last"></button>`
+  function picked(variant: string, orientation = "horizontal", stacked = false, gap = "") {
+    document.body.innerHTML = `<div data-slot="toolbar" data-variant="${variant}" aria-orientation="${orientation}" ${gap}><div ${stacked ? 'data-slot="toolbar-row"' : 'class="contents"'}>${TOOLS}</div>${stacked ? `<div>${TOOLS}</div>` : ""}</div>`
+    return [...document.querySelectorAll("[data-testid]")].filter((element) => element.matches(selector)).map((element) => element.getAttribute("data-testid"))
+  }
+  const BOXED_AND_NEIGHBOURS = ["new", "import", "race", "settings", "wrapper", "select", "outline", "field", "number"]
+
+  it("put 8px beside boxed controls, as an end margin of the earlier one", () => {
+    // More gets nothing (ghost next to ghost), the count gets nothing (the race before it has the margin), the link is
+    // last. Settings sits before a field in a wrapper, and the wrapper counts as boxed.
+    expect(picked("bar")).toEqual(BOXED_AND_NEIGHBOURS)
+  })
+
+  it("only in the tools row, not in the rows below", () => {
+    expect(picked("bar", "horizontal", true)).toEqual(BOXED_AND_NEIGHBOURS)
+  })
+
+  it("leave other toolbars and a column bar alone", () => {
+    expect(picked("plain")).toEqual([])
+    expect(picked("floating")).toEqual([])
+    expect(picked("bar", "vertical")).toEqual([])
+  })
+
+  it("add nothing to a gap of the bar's own", () => {
+    expect(picked("bar", "horizontal", false, 'data-gap="own"')).toEqual([])
+  })
+
+  it("set no start margin, so wrapped rows start flush and auto margins stay", () => {
+    // The one declaration in the file (comments left out).
+    const declarations = css.replace(/\/\*[\s\S]*?\*\//g, "").match(/[a-z-]+(?=\s*:[^:;{}]*;)/g)
+    expect(declarations).toEqual(["margin-inline-end"])
   })
 })

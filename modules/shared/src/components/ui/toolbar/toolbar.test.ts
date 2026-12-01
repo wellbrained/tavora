@@ -442,6 +442,58 @@ describe("Toolbar looks", () => {
     expect(classes(bar)).not.toContain("flex-col")
   })
 
+  // toolbar.css spaces a bar's boxed controls by what they carry (scripts/kit-css.test.ts checks the rule itself): the
+  // bar's variant and orientation, the tools in its first element, a Button's class and variant, a field's data-slot on
+  // its root.
+  it("gives the bar spacing what it reads, in a row and in a stacked bar", async () => {
+    for (const below of [undefined, () => h("div", "3 shown")]) {
+      const root = document.createElement("div")
+      document.body.append(root)
+      const slots: Record<string, () => VNodeChild> = {
+        default: () => [
+          h(Button, { "data-testid": "new", key: "new" }, () => "New"),
+          h(Button, { "data-testid": "more", variant: "ghost", size: "icon", "aria-label": "More", key: "more" }, () => "…"),
+          h(SegmentedControl, { "data-testid": "race", label: "Race", options: [{ value: "t", label: "Terran" }], modelValue: "t", key: "race" }),
+          h(SearchInput, { "data-testid": "find", modelValue: "", "aria-label": "Find", clearLabel: "Clear", key: "find" }),
+        ],
+      }
+      if (below) slots.below = below
+      app = createApp({ render: () => h(Toolbar, { label: "Tools", variant: "bar" }, slots) })
+      app.mount(root)
+      await nextTick()
+      const bar = root.querySelector("[data-slot=toolbar]") as HTMLElement
+      expect(bar.dataset.variant).toBe("bar")
+      expect(bar.getAttribute("aria-orientation")).toBe("horizontal")
+      const get = (id: string) => root.querySelector(`[data-testid=${id}]`) as HTMLElement
+      // The search field's own attributes go to its input; its root is the boxed one.
+      const find = get("find").closest("[data-slot=search-input]")
+      for (const tool of [get("new"), get("more"), get("race"), find]) expect(tool?.parentElement).toBe(bar.firstElementChild)
+      expect(get("new").matches(".tavora-button[data-variant=default]")).toBe(true)
+      expect(get("more").matches(".tavora-button[data-variant=ghost]")).toBe(true)
+      expect(get("race").dataset.slot).toBe("segmented-control")
+      app.unmount()
+      app = undefined
+      root.remove()
+    }
+  })
+
+  it("marks a row of tools with a gap of the caller's, so the bar adds none beside boxed controls", async () => {
+    const gapOf = async (props: Record<string, unknown>, below?: () => VNodeChild) => {
+      const { bar } = await mountLook({ variant: "bar", ...props }, below)
+      const gap = bar.dataset.gap
+      app!.unmount()
+      app = undefined
+      document.body.innerHTML = ""
+      return gap
+    }
+    expect(await gapOf({})).toBeUndefined()
+    expect(await gapOf({ class: "gap-x-4 gap-y-2 px-3" })).toBe("own")
+    expect(await gapOf({ class: ["rounded-t-lg", { "gap-2": true }] })).toBe("own")
+    expect(await gapOf({ class: "gap-y-2 justify-center px-0" })).toBeUndefined()
+    // Stacked, the caller's gap spaces the rows; the tools keep the 4px row gap and the bar's spacing.
+    expect(await gapOf({ class: "gap-3" }, () => h("span", "3 shown"))).toBeUndefined()
+  })
+
   it("takes the floating surface over a map or canvas", async () => {
     const { bar } = await mountLook({ variant: "floating", class: "absolute top-2 right-2" })
     expect(bar.dataset.variant).toBe("floating")
