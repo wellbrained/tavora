@@ -28,6 +28,21 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    version: "1.0.8",
+    date: "2026-12-01",
+    title: "See which games a module is for",
+    notes: [
+      "Modules show the games they're made for in the library, on their page and in Settings > Modules.",
+      "Search for a game to find its modules. Short names like \"PoE 2\" work too.",
+      "In a game's workspace, Community modules groups search results, with your game's modules first.",
+      "The module library and Settings are a bit wider, so longer game names fit.",
+    ],
+    prs: [
+      { number: 1092, title: "Show which games a module is for, and find modules by game" },
+    ],
+    tags: ["catalog", "modules", "settings", "workspace"],
+  },
+  {
     version: "1.0.7",
     date: "2026-12-01",
     title: "Module panels stay put while you use them",
