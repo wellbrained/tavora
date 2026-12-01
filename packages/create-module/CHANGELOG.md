@@ -2,6 +2,10 @@
 
 What changed in `@tavora/create-module`, newest first.
 
+## 0.1.62
+
+- New projects start on SDK 0.4.22.
+
 ## 0.1.61
 
 - New projects start on SDK 0.4.21.

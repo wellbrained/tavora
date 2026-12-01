@@ -370,6 +370,12 @@ A panel type with [`withGame`](./manifest.md#running-with-the-game) runs while o
 
 While it runs only for the game (the hidden panel, or the panel of a workspace not shown now), what needs the user fails with `PERMISSION_DENIED` ("… is not available while the panel runs with its game, out of sight") and nobody is told: every call that needs a click or key press (`links.open`, `panels.open`, `panels.openMany`, `panel.setMaximized`, `panel.openDialog`, `ui.showMenu`, `ui.tooltip.show`, `files.pickReadOnly`, `files.showInFolder`, `folders.choose`, `folders.showInFolder`, `organize.run`, `organize.setAutomatic`, `hotkeys.set`, `overlay.copyLink`, `overlay.showOverGame`, `overlay.preview`, `overlay.openPage`, `clipboard.writeText`, `leaderboards.show`, …). The save, open and clipboard addresses (`pictures.save`, `files.saveJson`, `files.openJson`, `files.save`, `files.open`, `files.exportJson`, clipboard writes) fail too, even after a click in another panel of the module. `organize.runNew` is the exception: it works there, while the user has Automatic on. Show a toast or ask only in a panel the user has open. A page that crashes, or stays unresponsive for 10 seconds, starts once more; a second time in the same game session leaves it off until the game starts again. Tavora 0.24.131 and newer (`minTavora` newer than `0.24.130`).
 
+### Whether a game runs
+
+- `game.running({ game })` (Tavora 1.0.15 and newer, `sdk.game.running(game)`, check `sdk.supports("game.running")`): `true` while `game` runs, as Tavora sees it (the same as for panels that run with their game). `game` is an id of the manifest's `games`; any other id, every id for a module made for any game (an empty `games`), and a game the user added by name (`local-…`) is `PERMISSION_DENIED`. Needs no permission and no click. Ask it when the page starts: a page that loads while the game runs hears no change for it.
+- The event `game.changed` with `{ game, running }` comes to every panel of the module when one of its games starts or stops (`sdk.game.onChange`).
+- Yes or no only: never the game's process, window, memory or any other program, and nothing about a game the manifest doesn't name. See [Security](../guide/security.md#knowing-when-a-game-runs).
+
 ### Overlay preview
 
 `overlay.preview(key)` opens a small, normal Tavora window with the overlay page for `key` at its real size, so the user can see how it looks without a game or OBS. A footer switches the background between dark, light and checkered. Call it from the click or key press that asked for it, for example a Preview button next to Show over game. The page gets the same live state as in the game (`overlay.publish`, `watchOverlay`), no bridge and no network. It needs no connector and no permission, the module needs an `overlay` in its manifest, and it works whether Game overlays and Stream overlays are on or off. There is one window per overlay: calling it again brings that window forward. Tavora 0.21.3 and newer, so set `minTavora` to at least `0.21.3` if you rely on it.
@@ -457,6 +463,7 @@ A Tavora older than **Since** throws `UNKNOWN_METHOD` for the call; `sdk.support
 | `panel.isMaximized` | 0.20.20 |  |  |
 | `panel.setMaximized` | 0.20.20 |  | making it fill the workspace |
 | `panel.isOverGame` | 0.24.90 |  |  |
+| `game.running` | 1.0.15 |  |  |
 | `panel.setDialog` | 0.21.95 |  | opening |
 | `panel.setDialogTitle` | 0.23.71 |  |  |
 | `panel.setLive` | 0.21.11 |  |  |
@@ -573,6 +580,7 @@ A Tavora older than **Since** throws `UNKNOWN_METHOD` for the call; `sdk.support
 | `panel.dialog` | `{ open }` | the panel's dialog opened or closed, by `panel.setDialog` or the user (the close button or a click beside it). The SDK hands it to `panel.onDialogChange` (Tavora 0.21.95 and newer) |
 | `panel.maximized` | `{ maximized }` | the panel started or stopped filling the workspace, by the user or `panel.setMaximized`. The SDK hands it to `panel.onMaximizedChange` (Tavora 0.20.20 and newer) |
 | `panel.overGame` | `{ over }` | the panel went over the game (the user opened the in-game layer) or came back to its slot. The SDK hands it to `panel.onOverGameChange` (Tavora 0.24.90 and newer) |
+| `game.changed` | `{ game, running }` | one of the games the manifest names started or stopped (`game.running`). The SDK hands it to `game.onChange` (Tavora 1.0.15 and newer) |
 | `lifecycle.suspend` | `null` | the panel is hidden (window minimized or hidden, its tab is in the background, or another group is maximized); pause timers and animations. Not sent while the panel runs for started game overlays whose setup can show now (Everywhere, or the setup a running game uses: its own, else All games), an overlay open in OBS or with its game, also while Tavora is minimized (a panel behind a setup no running game uses does get it, All games too while every running game has its own setup, and so does one that runs only for the Overlay page, except while its settings dialog is open over the page). Also sent right after the handshake if the panel connects while hidden |
 | `lifecycle.resume` | `null` | the panel is visible again |
 | `lifecycle.behind` | `{ behind }` | Tavora's window went behind another program, usually the game (`behind: true`), or came back in front. The panel is not hidden and keeps running; only what the user must be there to see, such as a toast with Undo, should wait. A panel shown over the game is never behind. Also sent right after the handshake if the panel connects while the window is behind. The SDK hands it to `lifecycle.onBehindChange` (Tavora 0.23.82 and newer) |

@@ -94,6 +94,8 @@ const saves = computed(() => folders.value.some((folder) => folder.save.length >
 const savePaths = (paths: readonly string[]) => paths.map((item) => item.split("/").join(separator)).join(", ");
 /** Whether files in a folder it reads may be organized too: then nothing says they can't change. */
 const organizes = computed(() => organize.value.length > 0 || (module.value?.permissions.granted.organize?.length ?? 0) > 0);
+/** The games whose running it may know (game.running): those its manifest names. Not repeated when an update asks for more. */
+const knowsGames = computed(() => (update.value || props.request.onRequest ? [] : (module.value?.games ?? [])));
 /** Running a panel out of sight while the module's game runs. */
 const withGame = computed(() => asks.value?.withGame === true);
 const aiAccounts = computed(() => aiUsage.value?.accounts ?? []);
@@ -435,6 +437,10 @@ async function answer() {
     <section v-if="withGame" class="flex flex-col gap-2" :aria-label="module.gameName ? t('grant.withGame', { game: module.gameName }) : t('grant.withGameAny')" data-testid="grant-with-game">
       <h3 class="flex items-center gap-2 font-medium"><Gamepad2 class="size-4" /> {{ module.gameName ? t("grant.withGame", { game: module.gameName }) : t("grant.withGameAny") }}</h3>
       <p class="text-muted-foreground text-sm">{{ t("grant.withGameNote") }}</p>
+    </section>
+    <section v-if="knowsGames.length" class="flex flex-col gap-2" :aria-label="knowsGames.length === 1 ? t('grant.gameRunning', { game: knowsGames[0]!.name }) : t('grant.gamesRunning')" data-testid="grant-game-running">
+      <h3 class="flex items-center gap-2 font-medium"><Gamepad2 class="size-4" /> {{ knowsGames.length === 1 ? t("grant.gameRunning", { game: knowsGames[0]!.name }) : t("grant.gamesRunning") }}</h3>
+      <p class="text-muted-foreground text-sm">{{ knowsGames.length === 1 ? t("grant.gameRunningNote") : t("grant.gamesRunningNote", { games: knowsGames.map((game) => game.name).join(", ") }) }}</p>
     </section>
     <ModuleNotes v-if="update && update.notes.length" :module-id="module.id" :version="update.version" :unseen="false" :entries="update.notes" />
     <p class="text-muted-foreground text-sm">{{ t("grant.later") }}</p>

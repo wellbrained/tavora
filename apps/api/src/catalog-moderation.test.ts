@@ -260,6 +260,19 @@ describe("check 2: saving files", () => {
   });
 });
 
+describe("files that can hold passwords", () => {
+  it("refuses a module that reads settings files and reaches a website, and takes one that only reaches this PC", async () => {
+    const { developer, send, answer } = setup();
+    const { key } = developer("dev@example.com");
+    const folders = [{ path: "AppData/Local/MyGame", read: ["ini"] }];
+    const refused = await send(key, moduleZip(key, { name: "Settings", folders, network: ["api.example.com"] }));
+    expect(refused.status).toBe(400);
+    expect(await answer(refused)).toMatchObject({ reason: "invalid", error: expect.stringMatching(/may only reach this PC/) });
+    const local = await send(key, moduleZip(key, { name: "Settings", folders, network: ["localhost:6119"] }));
+    expect(local.status).not.toBe(400);
+  });
+});
+
 describe("check 3: copies", () => {
   it("holds a name like another publisher's module, but not the same publisher's", async () => {
     const { developer, send, verdict } = setup();

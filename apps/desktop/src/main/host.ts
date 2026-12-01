@@ -42,6 +42,7 @@ import { WorkspaceLibrary } from "./workspace-library";
 import { PanelDialogs } from "./panel-dialogs";
 import { ConnectorQuestions } from "./panel-gate";
 import { FolderSaveService } from "./folder-save-host";
+import { GameRunning } from "./game-running";
 import { OrganizeService } from "./organize-service";
 import { PanelQuestions } from "./panel-questions";
 import type { PanelConnectors } from "./panel-session";
@@ -2808,6 +2809,8 @@ export class Host {
   private gamesRunning(running: ReadonlySet<string>, initial: boolean): void {
     // The watcher stops when the window closes and reports every game as closed: there is nothing left to switch.
     if (this.windowClosed) return;
+    // Modules hear which of their games started or stopped (game.running), whatever the switch below says.
+    this.gameIdsRunning(running);
     // Game overlays forget the window of a game that stopped, whatever the switch below says.
     this.gameOverlays?.gamesRunning(running);
     // Panels that run with their game start and stop with it, whatever the switch below says.
@@ -3280,6 +3283,7 @@ export class Host {
       folders: this.folderHostOf(module),
       organize: this.organize.of(module, { panel: record.instanceId }),
       folderSaves: this.folderSaves.of(module, { panel: record.instanceId }, workspace.id),
+      games: this.gameStates.of(() => sameOwner(module, this.modules)?.manifest.games ?? []),
       leaderboards: this.moduleBoards.of(module, (question) => this.panelQuestions.askLeaderboard(record.instanceId, record.moduleId, question)),
       aiUsage: { accounts: () => this.aiUsage.accountInfos(), read: (accountId) => this.aiUsage.read(accountId) },
       discord: this.discord,
@@ -3514,6 +3518,19 @@ export class Host {
       this.pushState();
     },
   });
+
+  /** Whether the games a module's manifest names run (game-running.ts); the game watch runs while a panel listens. */
+  private readonly gameStates = new GameRunning({ listenersChanged: () => this.syncGameWatcher() });
+
+  /** The game ids of the running game workspaces, for game.running. */
+  private gameIdsRunning(running: ReadonlySet<string>): void {
+    const next = new Set<string>();
+    for (const workspaceId of running) {
+      const entry = this.library.workspaces[workspaceId];
+      if (entry) for (const id of workspaceGameIds(entry)) next.add(id);
+    }
+    this.gameStates.update(next);
+  }
 
   /** Files Tavora saves for modules after the user's yes (folder-save-host.ts), for every panel and Settings. */
   private readonly folderSaves = new FolderSaveService({
@@ -4239,7 +4256,8 @@ export class Host {
 
   /** Looks at the running programs while "When a game starts", game overlays or a panel running with its game need it. */
   private syncGameWatcher(): void {
-    if (this.library.gameStart !== "off" || this.gameOverlays?.needsWatcher() || this.withGameWanted()) this.gameWatcher.start();
+    // A panel that listens for its games (game.running) keeps it running too, so it never hears from a watch that is off.
+    if (this.library.gameStart !== "off" || this.gameOverlays?.needsWatcher() || this.withGameWanted() || this.gameStates?.watched) this.gameWatcher.start();
     else this.gameWatcher.stop();
   }
 

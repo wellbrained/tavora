@@ -37,6 +37,7 @@ import {
   type FolderSaved,
   type FolderSaveFile,
   type FolderSaveInput,
+  type GameChange,
   type FolderChange,
   type FolderListing,
   type FolderState,
@@ -116,6 +117,7 @@ import {
 } from "./protocol.js";
 
 export type {
+  GameChange,
   FolderChange,
   FolderEntry,
   FolderSaved,
@@ -219,7 +221,7 @@ export { AUDIO_TYPES, BLOB_ID, BLOB_TYPES, DEFAULT_THEME_FONT, OVERLAY_FONT_PATH
 const MENU_TIMEOUT_MS = 60 * 60_000;
 
 /** Version of this SDK package, sent to the host during the handshake. */
-export const SDK_VERSION = "0.4.21";
+export const SDK_VERSION = "0.4.22";
 
 /**
  * The oldest Tavora that has everything this SDK version offers, worked out from the table of calls
@@ -637,6 +639,18 @@ export interface TavoraSDK {
     setAutomatic(folder: string, on: boolean, example?: OrganizeFile): Promise<boolean>;
     /** Calls `fn` when something was organized, or automatic changed, anywhere; returns a function that stops it. */
     onChange(fn: () => void): () => void;
+  };
+  /**
+   * Whether the games the manifest names in `games` run now, as Tavora sees them (the same as for panels that run with
+   * their game), and when they start or stop. Yes or no only: never anything about the game's process, window or memory,
+   * and never a game the manifest doesn't name (a module made for any game gets none). Needs no permission. Needs Tavora
+   * 1.0.15 or newer: check `sdk.supports("game.running")`.
+   */
+  game: {
+    /** Whether `game` (an id of the manifest's `games`) runs now. PERMISSION_DENIED for another game. */
+    running(game: string): Promise<boolean>;
+    /** Calls `fn` when one of the manifest's games starts or stops; returns a function that stops it. */
+    onChange(fn: (change: GameChange) => void): Unsubscribe;
   };
   pictures: {
     /**
@@ -1391,6 +1405,10 @@ async function createClient(port: MessagePort, requestTimeoutMs: number): Promis
       choose: (folder) => call("folders.choose", { folder }, MENU_TIMEOUT_MS),
       showInFolder: async (folder, path) => void (await call("folders.showInFolder", { folder, path })),
       save: (folder, files, options) => saveFolderFiles(folder, files, options?.title),
+    },
+    game: {
+      running: (game) => call("game.running", { game }),
+      onChange: (fn) => on("game.changed", fn),
     },
     organize: {
       state: (folder) => call("organize.state", { folder }),
