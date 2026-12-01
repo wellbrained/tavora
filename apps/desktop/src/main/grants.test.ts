@@ -28,7 +28,7 @@ describe("GrantStore", () => {
     const { dir, grants } = await store();
     await grants.grant(subject(["api.example.com", "cdn.example.com"]));
     expect(JSON.parse(await readFile(path.join(dir, GRANTS_FILE), "utf8"))).toEqual({
-      version: 1,
+      version: 2,
       owners: { [KEY]: { "community.someone.tracker": { version: "1.0.0", grantedAt: NOW.toISOString(), network: ["api.example.com", "cdn.example.com"], connectors: [], folders: [] } } },
     });
     const again = await GrantStore.load(dir);
@@ -50,6 +50,65 @@ describe("GrantStore", () => {
     expect(again.missing(reading(["mapcache", "other"])).folders).toEqual(["Documents/Game|sav||mapcache,other"]);
     // The grant from before the names still counts for a version without them.
     expect(again.allowed(reading()).folders).toEqual(["Documents/Game|sav|"]);
+  });
+
+  describe("organizing files", () => {
+    const READ = "Documents/StarCraft II|sc2replay|";
+    const ORGANIZE = "Documents/StarCraft II|sc2replay";
+    const replays = (organize = true, read: { names?: string[] } = {}): GrantSubject => ({
+      owner: KEY,
+      manifest: {
+        id: "community.someone.tracker",
+        version: "1.0.0",
+        permissions: { network: [], folders: [{ path: "Documents/StarCraft II", read: ["sc2replay"], ...read }], ...(organize ? { organize: [{ path: "Documents/StarCraft II", types: ["sc2replay"] }] } : {}) },
+      },
+    });
+
+    it("is asked apart from reading: a yes to read is none to organize", async () => {
+      const { grants } = await store();
+      await grants.grant(replays(false));
+      expect(grants.allowed(replays())).toEqual({ network: [], connectors: [], folders: [READ] });
+      expect(grants.missing(replays())).toEqual({ network: [], connectors: [], folders: [], organize: [ORGANIZE] });
+      // Nor does a yes to what another dialog showed.
+      await grants.grant(replays(), { network: [], connectors: [], folders: [READ, ORGANIZE] });
+      expect(grants.allowed(replays()).organize).toBeUndefined();
+    });
+
+    it("is kept, and only counts while the manifest asks for it and the module may read that folder", async () => {
+      const { dir, grants } = await store();
+      await grants.grant(replays());
+      expect((await GrantStore.load(dir)).allowed(replays()).organize).toEqual([ORGANIZE]);
+      expect(grants.allowed(replays(false)).organize).toBeUndefined();
+      // The folder is another grant now, not answered yet.
+      expect(grants.allowed(replays(true, { names: ["lnk"] })).organize).toBeUndefined();
+      await grants.revoke(KEY, "community.someone.tracker", { network: [], connectors: [], folders: [READ] });
+      expect(grants.allowed(replays()).organize).toBeUndefined();
+    });
+
+    it("taken back, the module goes on reading, isn't asked again and may be allowed again", async () => {
+      const { dir, grants } = await store();
+      await grants.grant(replays());
+      await grants.revoke(KEY, "community.someone.tracker", { network: [], connectors: [], folders: [], organize: [ORGANIZE] });
+      for (const now of [grants, await GrantStore.load(dir)]) {
+        expect(now.allowed(replays())).toEqual({ network: [], connectors: [], folders: [READ] });
+        expect(now.missing(replays())).toEqual({ network: [], connectors: [], folders: [] });
+      }
+      await grants.grant(replays(), { network: [], connectors: [], folders: [], organize: [ORGANIZE] });
+      expect(grants.allowed(replays()).organize).toEqual([ORGANIZE]);
+      expect(grants.get(KEY, "community.someone.tracker")?.organizeOff).toBeUndefined();
+    });
+
+    it("taken back together with everything else, it is asked again", async () => {
+      const { grants } = await store();
+      await grants.grant(replays());
+      await grants.revoke(KEY, "community.someone.tracker");
+      expect(grants.missing(replays())).toEqual({ network: [], connectors: [], folders: [READ], organize: [ORGANIZE] });
+    });
+
+    it("ignores saved keys that are none, also a folder's", () => {
+      const saved = { owners: { [KEY]: { "community.someone.tracker": { version: "1.0.0", grantedAt: NOW.toISOString(), network: [], connectors: [], folders: [], organize: [READ, "Documents/Game|exe", 1, ORGANIZE, ORGANIZE], organizeOff: "all" } } } };
+      expect(sanitizeGrants(saved).get(KEY)?.get("community.someone.tracker")).toEqual({ version: "1.0.0", grantedAt: NOW.toISOString(), network: [], connectors: [], folders: [], organize: [ORGANIZE] });
+    });
   });
 
   it("takes a grant back in memory when it can't be saved", async () => {
@@ -125,7 +184,7 @@ describe("GrantStore", () => {
     expect(grants.allowed(tracker)).toEqual({ network: ["api.example.com"], connectors: [], folders: [] });
     await grants.revoke(KEY, tracker.manifest.id);
     expect(grants.allowed(tracker)).toEqual({ network: [], connectors: [], folders: [] });
-    expect(JSON.parse(await readFile(path.join(dir, GRANTS_FILE), "utf8"))).toEqual({ version: 1, owners: {} });
+    expect(JSON.parse(await readFile(path.join(dir, GRANTS_FILE), "utf8"))).toEqual({ version: 2, owners: {} });
   });
 
   it("forgets the module when its last host is revoked", async () => {

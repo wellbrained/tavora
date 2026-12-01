@@ -107,7 +107,7 @@ const STORES: Pinned[] = [
   {
     name: "grants",
     file: ["grants.json"],
-    sample: "grants.v1.json",
+    sample: "grants.v2.json",
     open: () => GrantStore.load(dir, () => NOW),
     read: (store: GrantStore) => store.get(KEY, "community.someone.tracker") ?? null,
     change: (store: GrantStore) => store.grant(GRANT),

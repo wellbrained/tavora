@@ -33,7 +33,8 @@ export const SUPPORTED_VERSIONS = {
   "library.json": 2,
   "workspace.json": 3,
   "profile.json": 1,
-  "grants.json": 1,
+  /** 2 adds `organize` and `organizeOff`: an older Tavora leaves them out, so the module asks again. */
+  "grants.json": 2,
   "hotkeys.json": 2,
   "overlays.json": 2,
   "game-overlays.json": 5,

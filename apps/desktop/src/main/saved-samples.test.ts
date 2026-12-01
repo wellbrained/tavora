@@ -118,6 +118,12 @@ const SAMPLE_TESTS: Record<string, () => Promise<void>> = {
     await place("grants.v1.json", "grants.json");
     expect((await GrantStore.load(dir)).get(KEY, "community.someone.tracker")).toMatchObject({ version: "1.2.0", network: ["api.example.com"] });
   },
+  "grants.v2.json": async () => {
+    await place("grants.v2.json", "grants.json");
+    const grants = await GrantStore.load(dir);
+    expect(grants.get(KEY, "community.someone.tracker")).toMatchObject({ network: ["api.example.com"], folders: ["Documents/StarCraft II|sc2replay|lnk"], organize: ["Documents/StarCraft II|sc2replay"] });
+    expect(grants.get(KEY, "community.someone.replays")).toMatchObject({ organizeOff: ["Documents/StarCraft II|sc2replay"] });
+  },
   "hotkeys.v2.json": async () => {
     await place("hotkeys.v2.json", "hotkeys.json");
     expect((await HotkeyStore.load(dir)).all()).toMatchObject([{ workspaceId: "poe2", target: "deaths", accelerator: "Ctrl+Shift+D" }]);
