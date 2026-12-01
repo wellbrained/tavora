@@ -825,18 +825,32 @@ export const MAX_INSTALL_NAME_WILDCARDS = 2;
 /**
  * Names starting with a dot that a game's install folder may never offer, even written out exactly: they hold tokens,
  * passwords or what someone typed (`.env`, `.npmrc`, `.git-credentials`...). Lowercase; `.env` also with anything
- * after a dot (`.env.local`).
+ * after it (`.env.local`, `.envrc`).
  */
 export const SECRET_DOT_NAMES: readonly string[] = [
-  ".env", ".npmrc", ".yarnrc", ".yarnrc.yml", ".netrc", ".pgpass", ".git-credentials", ".gitconfig", ".htpasswd", ".dockercfg", ".pypirc", ".s3cfg", ".boto",
+  ".env", ".vault-token", ".terraformrc", ".npmrc", ".yarnrc", ".yarnrc.yml", ".netrc", ".pgpass", ".git-credentials", ".gitconfig", ".htpasswd", ".dockercfg", ".pypirc", ".s3cfg", ".boto",
   ".bash_history", ".zsh_history", ".python_history", ".node_repl_history", ".psql_history", ".mysql_history", ".lesshst", ".viminfo", ".wget-hsts",
 ];
 const INSTALL_NAME = /^(?! )[A-Za-z0-9 _.#*-]{1,64}$/;
 
+/**
+ * Files a pattern in a game's install folder never matches, only a path naming them exactly: kinds that hold keys,
+ * passwords, sign-ins or a program's data (a VPN's `.ovpn`, a password safe's `.kdbx`, `accounts.json`). Lowercase.
+ */
+export const INSTALL_SECRET_EXTENSIONS: readonly string[] = ["ovpn", "kdbx", "kdb", "keychain", "wallet", "gpg", "pgp", "asc", "jks", "keystore", "p7b", "cer", "crt", "der", "token", "cookie", "cookies"];
+export const INSTALL_SECRET_NAMES: readonly string[] = ["accounts.json", "tokens.json", "token.json", "auth.json", "auth.txt", "credentials.json", "passwords.txt", "password.txt", "secrets.json", "config.inc.php", "wp-config.php"];
+
+/** Whether a name is one a pattern in a game's install folder never matches (INSTALL_SECRET_EXTENSIONS, INSTALL_SECRET_NAMES). */
+function isInstallSecretName(name: string): boolean {
+  const lower = asciiLower(name);
+  const dot = lower.lastIndexOf(".");
+  return INSTALL_SECRET_NAMES.includes(lower) || (dot !== -1 && INSTALL_SECRET_EXTENSIONS.includes(lower.slice(dot + 1)));
+}
+
 /** Whether a name starting with a dot is never offered (SECRET_DOT_NAMES), or one of the rest that often hold a secret. */
 function isSecretDotName(name: string): boolean {
   const lower = asciiLower(name);
-  if (SECRET_DOT_NAMES.includes(lower) || lower.startsWith(".env.")) return true;
+  if (SECRET_DOT_NAMES.includes(lower) || lower.startsWith(".env")) return true;
   return isNeverNamed(lower.slice(1)) || SECRET_FILE_NAMES.includes(lower.slice(1));
 }
 
@@ -852,21 +866,29 @@ function isInstallName(value: string, last: boolean): boolean {
   if (!isFolderName(value.replace(/[*#]/g, "x"))) return false;
   const wild = /[*#]/.test(value);
   if (value.startsWith(".")) return last && !wild && !isSecretDotName(value);
-  return !last || wild || !isNeverNamed(value);
+  // A pattern says something of the name (`*.idx`, `data.###`), never just "anything" (`*`, `*.*`).
+  if (wild && !/[A-Za-z0-9]/.test(value)) return false;
+  if (!last) return true;
+  // Nor may it name a kind no pattern may read (a shortcut, a key, a VPN's or password safe's file).
+  if (wild) return !isInstallSecretName(value.replace(/[*#]/g, "x")) && !isNeverNamed(value.replace(/[*#]/g, "x"));
+  return !isNeverNamed(value);
 }
 
 /**
  * A path a `Game/<game>` entry's `files` may list: names inside the install folder joined by `/`, at most
  * MAX_INSTALL_FOLDER_LEVELS folders and then the file (isInstallName), such as `.build.info`, `SC2Data/data/*.idx` or
  * `SC2Data/data/data.###`. A last name `**` stands for every file in every folder below the ones before it
- * (`SC2Data/config/**`), never alone. At most MAX_INSTALL_FILE_PATH characters. What a pattern may not match is up to
- * installFileMatches.
+ * (`SC2Data/config/**`), never alone, and those are named exactly, so it never opens the whole folder (a pattern folder, then `**`). A
+ * pattern has at least one letter or digit, and never names a kind no pattern may read. At most
+ * MAX_INSTALL_FILE_PATH characters. What a pattern may not match is up to installFileMatches.
  */
 export function isInstallFilePath(value: unknown): value is string {
   if (typeof value !== "string" || value.length === 0 || value.length > MAX_INSTALL_FILE_PATH) return false;
   const names = value.split("/");
   if (names.length > MAX_INSTALL_FOLDER_LEVELS + 1) return false;
-  return names.every((name, index) => (name === "**" ? index > 0 && index === names.length - 1 : isInstallName(name, index === names.length - 1)));
+  const deep = names.at(-1) === "**";
+  if (deep && (names.length < 2 || names.slice(0, -1).some((name) => /[*#]/.test(name)))) return false;
+  return names.every((name, index) => (name === "**" ? index === names.length - 1 : isInstallName(name, index === names.length - 1)));
 }
 
 /** Whether a path in `files` names one file exactly, with no `*`, `#` or `**`. */
@@ -889,6 +911,9 @@ function installNameMatches(item: string, name: string): boolean {
 export function installFileMatches(item: string, parts: readonly string[]): boolean {
   const names = item.split("/");
   const name = parts.at(-1) ?? "";
+  const wild = /[*#]/.test(item);
+  // A pattern in another program's folder could take in what it keeps for the user: never these, by pattern.
+  if (wild && isInstallSecretName(name)) return false;
   if (parts.length === 0 || parts.slice(0, -1).some((part) => part.startsWith("."))) return false;
   const deep = names.at(-1) === "**";
   const fixed = deep ? names.slice(0, -1) : names;

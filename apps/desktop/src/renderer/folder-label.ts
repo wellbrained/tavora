@@ -4,7 +4,7 @@ import type { MessageKey } from "../shared/i18n";
 import { folderView, type FolderView } from "../shared/folder-keys";
 import { t } from "./i18n";
 
-const separator = typeof navigator !== "undefined" && /Windows/i.test(navigator.userAgent) ? "\\" : "/";
+export const separator = typeof navigator !== "undefined" && /Windows/i.test(navigator.userAgent) ? "\\" : "/";
 
 export function folderLabel(folder: FolderView | string): string {
   const view = typeof folder === "string" ? folderView(folder) : folder;

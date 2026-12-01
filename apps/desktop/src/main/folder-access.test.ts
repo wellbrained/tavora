@@ -1950,19 +1950,50 @@ describe("a game's install folder", () => {
     expect(await confirmFolders([sc2], picker(install()))).toEqual(new Map([[sc2.path, null]]));
     expect(starts).toEqual([]);
     expect(await confirmFolders([sc2], picker(), new Map([[sc2.path, real(install())]]))).toEqual(new Map([[sc2.path, real(install())]]));
-    // One that isn't the game's anymore counts for nothing.
-    expect(await confirmFolders([sc2], picker(), new Map([[sc2.path, real(install("SC2Data"))]]))).toEqual(new Map([[sc2.path, null]]));
+    // One the step showed that isn't the game's anymore grants nothing, so the step can show where it stands now.
+    expect(await confirmFolders([sc2], picker(), new Map([[sc2.path, real(install("SC2Data"))]]))).toBeNull();
   });
 
-  it("takes the game's folder for one picked inside it, and says when a pick isn't the game's", async () => {
-    expect(await chooseFolder(sc2, picker(install("SC2Data", "data")))).toBe(real(install()));
+  it("takes exactly the folder picked, never one holding it, and says when a pick isn't the game's", async () => {
+    expect(await chooseFolder(sc2, picker(install()))).toBe(real(install()));
     expect(starts).toEqual([undefined]);
-    expect(await chooseFolder(sc2, picker(install("SC2Data")), real(install()))).toBe(real(install()));
+    expect(await chooseFolder(sc2, picker(install()), real(install()))).toBe(real(install()));
     expect(starts.at(-1)).toBe(real(install()));
     expect(refused).not.toHaveBeenCalled();
+    // A folder inside it isn't the game's, and Tavora doesn't climb to one holding it: that could be more than the user saw.
+    expect(await chooseFolder(sc2, picker(install("SC2Data", "data")))).toBeNull();
+    expect(refused).toHaveBeenLastCalledWith(sc2);
+    const outer: FolderAccess = { path: "Game/StarCraft II", files: ["StarCraft II/.build.info"] };
+    expect(await chooseFolder(outer, picker(install()))).toBeNull();
     expect(await chooseFolder(sc2, picker(games()))).toBeNull();
-    expect(refused).toHaveBeenCalledWith(sc2);
     await expect(chooseFolder(sc2, picker(programs()))).resolves.toBeNull();
+  });
+
+  it("shows nothing of a launcher's or a browser's folder inside it", async () => {
+    await chosen.set(sc2.path, real(install()));
+    const all: FolderAccess = { path: "Game/StarCraft II", files: [".build.info", "SC2Data/config/**"] };
+    const granted = folderHost({ folders: () => [all], allowed: () => new Set([folderKey(all)]), chosen, scope: "local/local.sc2", ...picker() });
+    for (const [folder, marker] of [["mmc", "MultiMC.exe"], ["fx", "prefs.js"]] as const) {
+      await mkdir(install("SC2Data", "config", folder), { recursive: true });
+      await writeFile(install("SC2Data", "config", folder, marker), "x");
+      await writeFile(install("SC2Data", "config", folder, "times.json"), "{}");
+      await writeFile(install("SC2Data", "config", folder, "accounts"), "token");
+    }
+    await mkdir(install("SC2Data", "config", "Epic Games", "Launcher"), { recursive: true });
+    await writeFile(install("SC2Data", "config", "Epic Games", "Launcher", "token"), "token");
+    const listed = (await granted.list(all.path)).files.map((file) => file.path);
+    expect(listed.filter((file) => /mmc|fx|Epic/.test(file))).toEqual([]);
+    for (const file of ["SC2Data/config/mmc/accounts", "SC2Data/config/fx/accounts", "SC2Data/config/Epic Games/Launcher/token"]) {
+      await expect(granted.read(all.path, file), file).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    }
+  });
+
+  it("checks the path and its kind before it looks for the folder", async () => {
+    const granted = host(sc2);
+    // Not chosen yet: a path it may never read says so without looking.
+    await expect(granted.read(sc2.path, ".env")).rejects.toMatchObject({ code: "PERMISSION_DENIED" });
+    await expect(granted.read(sc2.path, "../x")).rejects.toMatchObject({ code: "INVALID_PARAMS" });
+    await expect(granted.read(sc2.path, ".build.info")).rejects.toMatchObject({ code: "BAD_REQUEST" });
   });
 
   it("lists and reads only the paths it names: no secret, dot file or other folder, and stops reading when it isn't the game's", async () => {
@@ -2012,6 +2043,8 @@ describe("a game's install folder", () => {
     expect((await serveFolderFile(post({ folder: sc2.path, path: "SC2Data/data/data.000", offset: 0, length: 1, ifModified: 1 }), granted)).status).toBe(409);
     expect((await serveFolderFile(post({ folder: sc2.path, path: "SC2Data/data/data.000", offset: 0, length: MAX_FOLDER_RANGE_BYTES + 1 }), granted)).status).toBe(429);
     expect((await serveFolderFile(post({ folder: sc2.path, path: "SC2Data/data/data.000", length: 1 }), granted)).status).toBe(400);
+    // What the SDK sends for a range left out: refused, never the whole file.
+    expect((await serveFolderFile(post({ folder: sc2.path, path: "SC2Data/data/data.000", offset: null, length: null }), granted)).status).toBe(400);
   });
 
   it("counts every module's reads against its own budget per minute", () => {

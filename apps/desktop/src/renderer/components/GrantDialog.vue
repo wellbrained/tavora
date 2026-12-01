@@ -27,7 +27,7 @@ import { act, aiUsage, closeDialog, dialog, discord, nextUpdateAsk, openPanels, 
 import { t } from "../i18n";
 import { extensionList, type FolderView } from "../../shared/folder-keys";
 import type { GrantFolderChoice } from "../../shared/host-api";
-import { choosePlaceLabel, folderLabel, folderPathLabel, foldersOf } from "../folder-label";
+import { choosePlaceLabel, folderLabel, folderPathLabel, foldersOf, separator } from "../folder-label";
 import { organizeEntries, organizeExtensions, organizeText } from "../../shared/organize-type";
 import ModalDialog from "./ModalDialog.vue";
 import ModuleIcon from "./ModuleIcon.vue";
@@ -176,7 +176,6 @@ const folderRows = computed(() =>
 /** Done waits until every folder there to choose is chosen. */
 const folderStepDone = computed(() => !folderRows.value.some((row) => row.choice === "choose"));
 /** Paths inside a game's install folder as this PC writes them (SC2Data\data\*.idx). */
-const separator = typeof navigator !== "undefined" && /Windows/i.test(navigator.userAgent) ? "\\" : "/";
 const pathList = (paths: readonly string[]) => paths.map((item) => item.split("/").join(separator)).join(", ");
 const choosing = ref<string | null>(null);
 
@@ -317,7 +316,7 @@ async function answer() {
       <span class="text-muted-foreground text-sm" data-testid="grant-from">{{ from }}</span>
     </div>
     <section v-if="step.kind === 'folders'" class="flex flex-col gap-3" :aria-label="t('grant.folderStep.title', { name: module.name })" data-testid="grant-folder-step">
-      <p class="text-muted-foreground text-sm">{{ folderRows.some((row) => row.choice === "choose") ? t("grant.folderStep.intro") : t("grant.folderStep.introFound") }}</p>
+      <p class="text-muted-foreground text-sm">{{ folderRows.some((row) => row.choice === "choose" || (row.view.game !== null && row.choice === "missing")) ? t("grant.folderStep.intro") : t("grant.folderStep.introFound") }}</p>
       <ul class="flex flex-col gap-2">
         <li v-for="row in folderRows" :key="row.key" class="bg-muted flex items-center gap-3 rounded-md px-3 py-2.5 text-sm" :data-choice="row.choice" data-testid="grant-folder-row">
           <span v-if="row.view.game !== null" class="flex min-w-0 flex-1 flex-col gap-0.5">

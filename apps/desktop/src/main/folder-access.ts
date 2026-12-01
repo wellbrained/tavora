@@ -69,7 +69,15 @@ export const LAUNCHER_PROGRAMS: Readonly<Record<string, readonly string[] | null
   "upc.exe": ["games"],
   "ubisoftconnect.exe": ["games"],
   "epicgameslauncher.exe": null,
+  "multimc.exe": null,
+  "prismlauncher.exe": null,
+  "playnite.desktopapp.exe": null,
+  "playnite.fullscreenapp.exe": null,
+  "heroic.exe": null,
+  "itch.exe": null,
 };
+/** A Firefox profile's own files (Firefox, Thunderbird and the browsers built on them): a folder holding both is one. */
+const FIREFOX_PROFILE = ["prefs.js", "times.json"];
 /** The Epic Games Launcher's own folder, by the names on its path: its program lies deep inside, in Portal\Binaries. */
 const EPIC_LAUNCHER = ["epic games", "launcher"];
 
@@ -79,9 +87,25 @@ async function launcherIn(dir: string): Promise<string | null> {
   return items.find((item) => !item.isDirectory() && item.name.toLowerCase() in LAUNCHER_PROGRAMS)?.name.toLowerCase() ?? null;
 }
 
-/** Whether a folder's own items mark it as one no module reads in: a browser profile (PROFILE_MARKER) or a launcher's folder. */
+/**
+ * Whether a folder's own items mark it as one no module reads in: a browser profile (PROFILE_MARKER, or a Firefox
+ * profile's FIREFOX_PROFILE files) or a launcher's folder.
+ */
 function isClosedListing(items: readonly { name: string; isDirectory(): boolean }[]): boolean {
-  return items.some((item) => !item.isDirectory() && (item.name.toLowerCase() === PROFILE_MARKER.toLowerCase() || item.name.toLowerCase() in LAUNCHER_PROGRAMS));
+  const files = items.filter((item) => !item.isDirectory()).map((item) => item.name.toLowerCase());
+  return files.some((name) => name === PROFILE_MARKER.toLowerCase() || name in LAUNCHER_PROGRAMS) || FIREFOX_PROFILE.every((name) => files.includes(name));
+}
+
+/** Whether a folder directly holds what isClosedListing looks for. */
+async function isClosedFolder(dir: string): Promise<boolean> {
+  return isClosedListing(await readdir(dir, { withFileTypes: true }).catch(() => []));
+}
+
+/** Whether names on a path (inside a folder, or from the drive) go through the Epic Games Launcher's own folder. */
+function throughEpicLauncher(names: readonly string[]): boolean {
+  const lower = names.map((name) => name.toLowerCase());
+  for (let at = 0; at + EPIC_LAUNCHER.length <= lower.length; at++) if (EPIC_LAUNCHER.every((name, index) => lower[at + index] === name)) return true;
+  return false;
 }
 
 /** Whether a folder directly holds PROFILE_MARKER (anything but a folder by that name). */
@@ -112,12 +136,8 @@ export async function isBrowserProfile(folder: string): Promise<boolean> {
  * folder was found) or a folder on the way. A launcher's folder above `base` is isLauncherRefused's to say.
  */
 export async function inBrowserProfile(base: string, folders: readonly string[]): Promise<boolean> {
-  if (folders.some(isProfileName)) return true;
-  for (let depth = 0; depth <= folders.length; depth++) {
-    const dir = path.join(base, ...folders.slice(0, depth));
-    if (await holdsProfileMarker(dir)) return true;
-    if (await launcherIn(dir)) return true;
-  }
+  if (folders.some(isProfileName) || throughEpicLauncher([path.basename(base), ...folders])) return true;
+  for (let depth = 0; depth <= folders.length; depth++) if (await isClosedFolder(path.join(base, ...folders.slice(0, depth)))) return true;
   return false;
 }
 
@@ -128,8 +148,7 @@ export async function inBrowserProfile(base: string, folders: readonly string[])
  */
 export async function isLauncherRefused(folder: string): Promise<boolean> {
   const resolved = path.resolve(folder);
-  const names = path.relative(path.parse(resolved).root, resolved).split(path.sep).map((name) => name.toLowerCase());
-  for (let at = 0; at + EPIC_LAUNCHER.length <= names.length; at++) if (EPIC_LAUNCHER.every((name, index) => names[at + index] === name)) return true;
+  if (throughEpicLauncher(path.relative(path.parse(resolved).root, resolved).split(path.sep))) return true;
   for (let dir = resolved; ; ) {
     const program = await launcherIn(dir);
     if (program) {
@@ -314,9 +333,24 @@ export async function holdsInstallFiles(real: string, entry: FolderAccess): Prom
  * launcher's folder or browser profile, and holding the files the entry names exactly.
  */
 async function isUsableInstall(entry: FolderAccess, real: string, places: FolderPlaces): Promise<boolean> {
-  if (isRefusedInstall(real, places) || (await isBrowserProfile(real)) || (await isLauncherRefused(real))) return false;
+  if (isRefusedInstall(real, places)) return false;
+  // Every folder call asks, and the profile and launcher checks read every folder up to the drive: a pass is kept a
+  // few seconds. The game's own files are looked at every time.
+  const key = same(real);
+  const kept = usableInstalls.get(key);
+  if (!(kept !== undefined && Date.now() - kept < USABLE_INSTALL_MS && Date.now() >= kept)) {
+    if ((await isBrowserProfile(real)) || (await isLauncherRefused(real))) {
+      usableInstalls.delete(key);
+      return false;
+    }
+    if (usableInstalls.size > 200) usableInstalls.clear();
+    usableInstalls.set(key, Date.now());
+  }
   return holdsInstallFiles(real, entry);
 }
+/** When each folder last passed isUsableInstall's profile and launcher checks. */
+const usableInstalls = new Map<string, number>();
+const USABLE_INSTALL_MS = 5_000;
 
 /**
  * A folder no module may read, whatever the user picks: a network or device path, a drive, the user's own folder or
@@ -552,7 +586,9 @@ async function pickFolder(entry: FolderAccess, start: string | undefined, picker
   // The dialog opens in the folder itself, where the game's own folders (characters, worlds) invite a click: a folder
   // inside the one an entry in AppData\Local, Roaming or Steam's cloud saves takes stands for it. Only that exact folder
   // is ever taken, never one the user didn't pick their way into.
-  if (isConfirmedFolder(entry)) {
+  // Not for a game's install folder, which any folder holding the game's files could stand for: there, only the folder
+  // the user picked, so a pick never grants more than they saw.
+  if (isConfirmedFolder(entry) && !isGameInstall(entry)) {
     for (let folder = path.dirname(real); folder !== path.dirname(folder); folder = path.dirname(folder)) {
       if (await mayChoose(entry, folder, places)) return folder;
     }
@@ -616,8 +652,10 @@ export async function confirmFolders(entries: readonly FolderAccess[], picker: F
       continue;
     }
     // A game's install folder is the one the user saw in the folder step (found or chosen there), never one Tavora
-    // takes by itself now: without that, the module waits for it (folders.choose).
+    // takes by itself now: without that, the module waits for it (folders.choose). One the step showed that can't be
+    // used anymore (the game updated meanwhile) grants nothing, so the step shows where it stands now.
     if (isGameInstall(entry)) {
+      if (before) return null;
       folders.set(entry.path, null);
       continue;
     }
@@ -689,7 +727,7 @@ export async function listFolder(base: string, entry: FolderAccess): Promise<Fol
       }
       if (isDirectory) {
         // In a game's install folder, only the folders on the way to a path of `files`, so a big install lists fast.
-        const leads = !isGameInstall(entry) || installFolderLeads(entry.files ?? [], [...rel, item.name]);
+        const leads = (!isGameInstall(entry) || installFolderLeads(entry.files ?? [], [...rel, item.name])) && !throughEpicLauncher([path.basename(base), ...rel, item.name]);
         if (leads && rel.length < MAX_FOLDER_LEVELS && !isProfileName(item.name) && !hasDotFolder([item.name])) queue.push({ dir: path.join(dir, item.name), rel: [...rel, item.name] });
         continue;
       }
@@ -771,6 +809,8 @@ export async function revealTarget(base: string, entry: FolderAccess, relative: 
 const reading = new Map<string, number>();
 /** The listing running for each module and folder, shared by every panel of the module. */
 const listings = new Map<string, Promise<FolderListing>>();
+/** What every read costs at least of the budget, so many tiny or empty reads add up too. */
+const MIN_READ_COST = 4096;
 /** What each module read from its folders in the current minute (FOLDER_READ_BUDGET_BYTES), by `scope`. */
 const budgets = new Map<string, { since: number; bytes: number }>();
 
@@ -797,9 +837,11 @@ export function resetReadBudgets(): void {
 /**
  * Opens one file a module may read in a folder for `use`: an extension of `read`, a name in `files` or (in a game's
  * install folder) a path in `files`, inside the folder once links are resolved, a file with one name, the one checked.
- * `scope` names the module, so one module can't hold up the others: two reads at a time each.
+ * `scope` names the module, so one module can't hold up the others: two reads at a time each. The path and its kind
+ * are checked, and the read taken, before the folder is looked up (`base`), so calls the module may not make, or
+ * too many at once, cost the PC nothing.
  */
-async function withFolderFile<T>(base: string, entry: FolderAccess, relative: unknown, scope: string, use: (handle: FileHandle, info: Stats) => Promise<T>): Promise<T> {
+async function withFolderFile<T>(base: string | (() => Promise<string>), entry: FolderAccess, relative: unknown, scope: string, use: (handle: FileHandle, info: Stats) => Promise<T>): Promise<T> {
   const parts = insidePath(relative);
   if (!parts) throw new HostError("INVALID_PARAMS", "Not a file in this folder.");
   if (kindOf(parts, entry) !== "read") throw new HostError("PERMISSION_DENIED", "This module may not read this kind of file.");
@@ -807,12 +849,13 @@ async function withFolderFile<T>(base: string, entry: FolderAccess, relative: un
   if (active >= 2) throw new HostError("QUOTA_EXCEEDED", "Files are already being read. Try again.");
   reading.set(scope, active + 1);
   try {
+    const folder = typeof base === "string" ? base : await base();
     // Missing, not exactly this file (a short name, a link) or in a browser profile: the same answer, so nothing can be
     // learned from it.
-    const real = (await inBrowserProfile(base, parts.slice(0, -1))) ? null : await exactly(base, parts);
-    if (!real || kindOf(path.relative(base, real).split(path.sep), entry) !== "read") throw new HostError("BAD_REQUEST", "Can't find this file. It may have moved.");
+    const real = (await inBrowserProfile(folder, parts.slice(0, -1))) ? null : await exactly(folder, parts);
+    if (!real || kindOf(path.relative(folder, real).split(path.sep), entry) !== "read") throw new HostError("BAD_REQUEST", "Can't find this file. It may have moved.");
     // Only the file just checked, not one swapped in since.
-    const handle = await openChecked(real, async () => (await exactly(base, parts)) === real);
+    const handle = await openChecked(real, async () => (await exactly(folder, parts)) === real);
     if (handle === "moved") throw new HostError("BAD_REQUEST", "Can't find this file. It may have moved.");
     if (handle === "changing") throw new HostError("BAD_REQUEST", "The file changed while being read. Try again.");
     try {
@@ -847,10 +890,10 @@ async function readAt(handle: FileHandle, offset: number, length: number): Promi
  * Reads one file a module may read in a folder (withFolderFile), at most MAX_FOLDER_READ_BYTES, unchanged while it was
  * read, within the module's read budget (spendReadBudget).
  */
-export async function readFolderFile(base: string, entry: FolderAccess, relative: unknown, scope: string): Promise<Buffer> {
+export async function readFolderFile(base: string | (() => Promise<string>), entry: FolderAccess, relative: unknown, scope: string): Promise<Buffer> {
   return withFolderFile(base, entry, relative, scope, async (handle, info) => {
     if (info.size > MAX_FOLDER_READ_BYTES) throw new HostError("QUOTA_EXCEEDED", "This file is bigger than 50 MB.");
-    spendReadBudget(scope, info.size);
+    spendReadBudget(scope, Math.max(info.size, MIN_READ_COST));
     const bytes = await readAt(handle, 0, info.size + 1);
     if (bytes.length !== info.size || (await handle.stat()).mtimeMs !== info.mtimeMs) throw new HostError("BAD_REQUEST", "The file changed while being read. Try again.");
     return bytes;
@@ -873,12 +916,12 @@ export function folderRange(value: { offset?: unknown; length?: unknown; ifModif
  * its modifiedAt as a listing gives it) or changed while it was read, such as a game's update: list again. Within the
  * module's read budget (spendReadBudget).
  */
-export async function readFolderRange(base: string, entry: FolderAccess, relative: unknown, range: FolderRange, scope: string): Promise<Buffer> {
+export async function readFolderRange(base: string | (() => Promise<string>), entry: FolderAccess, relative: unknown, range: FolderRange, scope: string): Promise<Buffer> {
   return withFolderFile(base, entry, relative, scope, async (handle, info) => {
     if (range.ifModified !== undefined && Math.floor(info.mtimeMs) !== range.ifModified) throw new HostError("CONFLICT", "The file changed. List the folder again.");
     if (range.offset > info.size) throw new HostError("INVALID_PARAMS", "offset is past the end of the file.");
     const length = Math.min(range.length, info.size - range.offset);
-    spendReadBudget(scope, length);
+    spendReadBudget(scope, Math.max(length, MIN_READ_COST));
     const bytes = await readAt(handle, range.offset, length);
     const after = await handle.stat();
     if (bytes.length !== length || after.mtimeMs !== info.mtimeMs || after.size !== info.size) throw new HostError("CONFLICT", "The file changed while being read. List the folder again.");
@@ -1086,11 +1129,11 @@ export function folderHost(options: FolderHostOptions): FolderHost {
     },
     read: async (folder, relative) => {
       const entry = need(folder);
-      return readFolderFile(await base(entry), entry, relative, options.scope);
+      return readFolderFile(() => base(entry), entry, relative, options.scope);
     },
     readRange: async (folder, relative, range) => {
       const entry = need(folder);
-      return readFolderRange(await base(entry), entry, relative, range, options.scope);
+      return readFolderRange(() => base(entry), entry, relative, range, options.scope);
     },
     reveal: async (folder, relative) => {
       const entry = need(folder);

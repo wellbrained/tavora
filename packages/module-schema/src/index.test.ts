@@ -262,7 +262,7 @@ describe("validateManifest", () => {
 
   it("knows which paths a game's install folder may list, and what they match", () => {
     for (const path of [".build.info", "SC2Data/config/**", "SC2Data/data/*.idx", "SC2Data/data/data.###", "a/b/c/d/e/f/g/h/file.txt", "a/.hidden", "Data/*_old*", "x"]) expect(isInstallFilePath(path), path).toBe(true);
-    for (const path of ["", "**", "*/**/x", "a/**/b", ".git/config", "a/../b", "./a", "a//b", "a/b/", ".env", ".ENV.local", ".npmrc", ".git-credentials", ".cookies", "x.pem", "a/game.lnk", "Cookies", "a/***", "a/*b*c*d", "a/b/c/d/e/f/g/h/i/file.txt", "con/x.txt", "a\\b", "x".repeat(201)]) expect(isInstallFilePath(path), path).toBe(false);
+    for (const path of ["*/**", "a/*/**", "a/data.#/**", "*", "*.*", "a/#", "a/*.lnk", "a/*.ovpn", "a/*.KDBX", ".envrc", ".env_local", ".vault-token", ".terraformrc", "", "**", "*/**/x", "a/**/b", ".git/config", "a/../b", "./a", "a//b", "a/b/", ".env", ".ENV.local", ".npmrc", ".git-credentials", ".cookies", "x.pem", "a/game.lnk", "Cookies", "a/***", "a/*b*c*d", "a/b/c/d/e/f/g/h/i/file.txt", "con/x.txt", "a\\b", "x".repeat(201)]) expect(isInstallFilePath(path), path).toBe(false);
     expect(isExactInstallPath(".build.info")).toBe(true);
     expect(isExactInstallPath("data/data.###")).toBe(false);
     const matches = (item: string, path: string) => installFileMatches(item, path.split("/"));
@@ -277,6 +277,13 @@ describe("validateManifest", () => {
     for (const path of ["SC2Data/config/.env", "SC2Data/config/.build.info", "SC2Data/config/Cookies", "SC2Data/config/a.lnk", "SC2Data/config/id.pem", "SC2Data/config/.git/x", "SC2Data/data/.idx"]) {
       expect(matches(path.startsWith("SC2Data/data") ? "SC2Data/data/*.idx" : "SC2Data/config/**", path), path).toBe(false);
     }
+    // A pattern never takes in what another program keeps for the user; only a path naming it exactly does.
+    for (const name of ["accounts.json", "Tokens.json", "vpn.ovpn", "safe.kdbx", "auth.txt", "config.inc.php"]) {
+      expect(matches("Config/**", `Config/${name}`), name).toBe(false);
+      expect(matches("Config/*", `Config/${name}`), name).toBe(false);
+    }
+    expect(isInstallFilePath("Config/accounts.json")).toBe(true);
+    expect(matches("Config/accounts.json", "config/Accounts.json")).toBe(true);
     const files = [".build.info", "SC2Data/config/**", "SC2Data/data/*.idx"];
     expect(installFolderLeads(files, ["SC2Data"])).toBe(true);
     expect(installFolderLeads(files, ["SC2Data", "config", "1d", "23"])).toBe(true);
@@ -859,6 +866,9 @@ const cases: [string, unknown, boolean][] = [
     ["x.pem"],
     ["a/**/b.txt", "x.txt"],
     ["a/***.x", "x.txt"],
+    ["x.txt", "*"],
+    ["x.txt", "*/**"],
+    ["x.txt", ".envrc"],
   ].map((files): [string, unknown, boolean] => [`the game folder files ${JSON.stringify(files)}`, { ...valid, minTavora: "1.0.12", permissions: { network: [], folders: [{ path: "Game/StarCraft II", files }] } }, false]),
   ...["Game", "Game/", "Game/A/B", "Game/.hidden", "game/StarCraft II"].map((path): [string, unknown, boolean] => [`the game folder path ${JSON.stringify(path)}`, { ...valid, minTavora: "1.0.12", permissions: { network: [], folders: [{ path, files: ["x.txt"] }] } }, false]),
   ["a game folder with read", { ...valid, minTavora: "1.0.12", permissions: { network: [], folders: [{ path: "Game/StarCraft II", read: ["idx"], files: ["x.txt"] }] } }, false],

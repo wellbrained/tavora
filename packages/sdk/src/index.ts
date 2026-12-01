@@ -1314,7 +1314,8 @@ async function createClient(port: MessagePort, requestTimeoutMs: number): Promis
       readRange: (folder, path, range) => {
         if (!supportsCall(host.host.version, "folders.readRange")) return Promise.reject(new TavoraError({ code: "UNKNOWN_METHOD", message: "Update Tavora to read part of a file." }));
         const { offset, length, ifModified } = range ?? ({} as FolderRange);
-        return readFolderFile({ folder, path, offset, length, ...(ifModified !== undefined ? { ifModified } : {}) });
+        // Sent even when left out (as null), so Tavora refuses the call instead of reading the whole file.
+        return readFolderFile({ folder, path, offset: offset ?? null, length: length ?? null, ...(ifModified !== undefined ? { ifModified } : {}) } as { folder: string; path: string } & FolderRange);
       },
       watch: async (folder, fn) => {
         const off = on("folders.changed", (change) => {

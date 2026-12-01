@@ -143,7 +143,7 @@ import { Streaming } from "./streaming";
 import { unpackedPath } from "./unpacked";
 import { findInstalledGames, matchInstalled, type InstalledGame } from "./launcher-games";
 import { GamesSeen } from "./games-seen";
-import { gameKey } from "./installed-list";
+import { catalogIdFor, gameKey } from "./installed-list";
 import { steamFolderFinder } from "./steam-cloud";
 import { findSteamDir, isSteamAppId, loadAppInfo, lookUpSteamDir } from "./steam-icons";
 import { CLOSE_CAP_MS, documentsFolder, exportsFolder, ModuleView, picturesFolder, REVEAL_CAP_MS } from "./module-view";
@@ -3534,14 +3534,17 @@ export class Host {
 
   /**
    * Where a launcher says a game is installed, by the game's name (launcher-games.ts matchInstalled): only where
-   * Tavora starts looking for a game's install folder, which the user then confirms.
+   * Tavora starts looking for a game's install folder, which the user then confirms. Only a launcher's game (Battle.net,
+   * Steam, Epic, GOG), or an entry of Windows' list of installed programs that is a game Tavora knows (catalogIdFor):
+   * never any other program there, which a module could otherwise ask for by its name.
    */
   private async installFolderOf(game: string): Promise<string | undefined> {
     if (!this.installedForFolders || Date.now() - this.installedForFolders.at > 60_000) {
       const test = this.options.testInstalled;
       this.installedForFolders = { at: Date.now(), games: test ? Promise.resolve(test) : findSteamDir().then((steamDir) => findInstalledGames({ steamDir })).catch(() => []) };
     }
-    return matchInstalled(game, await this.installedForFolders.games)?.folder;
+    const games = (await this.installedForFolders.games).filter((item) => item.source !== "windows" || catalogIdFor(item.name, item.steamAppId) !== null);
+    return matchInstalled(game, games)?.folder;
   }
 
   /** Steam's folder on this PC for folder calls (steam-cloud.ts). Only Windows has its cloud saves. */
