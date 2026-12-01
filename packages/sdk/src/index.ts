@@ -577,7 +577,7 @@ export interface TavoraSDK {
    * them (manifest `permissions.organize`, such as `{ "path": "Documents/StarCraft II", "types": ["sc2replay"] }`, next
    * to the same folder in `permissions.folders`). The user allows it apart from reading the folder. Tavora never replaces
    * a file, and every change can be undone for 7 days. Paths are inside the folder, as `folders.list` gives them; tell a
-   * file by what is in it, not by its path, since it changes. Needs Tavora 1.0.9 or newer: check `sdk.supports("organize.run")`.
+   * file by what is in it, not by its path, since it changes. Needs Tavora 1.0.10 or newer: check `sdk.supports("organize.run")`.
    */
   organize: {
     /** Whether the user allows it and has automatic on, and what can be undone, newest first. Works without the grant. */

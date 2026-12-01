@@ -692,7 +692,7 @@
           "type": "array",
           "minItems": 1,
           "maxItems": 4,
-          "description": "Files the module asks Tavora to organize: Tavora renames them and moves them into folders, and never changes what is in them. Each path is one of permissions.folders, in Documents or Saved Games, with the types in its read. Each needs the user's grant, apart from the one to read the folder, and a minTavora newer than 1.0.8.",
+          "description": "Files the module asks Tavora to organize: Tavora renames them and moves them into folders, and never changes what is in them. Each path is one of permissions.folders, in Documents or Saved Games, with the types in its read. Each needs the user's grant, apart from the one to read the folder, and a minTavora newer than 1.0.9.",
           "items": {
             "type": "object",
             "additionalProperties": false,

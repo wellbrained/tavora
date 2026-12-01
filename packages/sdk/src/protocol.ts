@@ -1001,30 +1001,30 @@ export interface Methods {
   "folders.showInFolder": { params: { folder: string; path: string }; result: null };
   /**
    * Whether Tavora organizes files of a folder for the module (permissions.organize), and what can be undone, also
-   * after the user took the grant back. Tavora 1.0.9 and newer.
+   * after the user took the grant back. Tavora 1.0.10 and newer.
    */
   "organize.state": { params: { folder: string }; result: OrganizeState };
   /**
    * Organizes files, old ones too: Tavora shows the user every new name and folder in its own dialog, and moves them
    * after their yes. Null when they said no. 1 to MAX_ORGANIZE_FILES files, each path once. Only right after a click.
-   * Tavora 1.0.9 and newer.
+   * Tavora 1.0.10 and newer.
    */
   "organize.run": { params: { folder: string; files: OrganizeFile[] }; result: OrganizeResult[] | null };
   /**
    * Organizes new files without asking, while the user has automatic on (PERMISSION_DENIED otherwise): only files that
    * last changed since they turned it on, each once, also after it was undone. Needs no click, and works while the panel
-   * runs with its game. Tavora 1.0.9 and newer.
+   * runs with its game. Tavora 1.0.10 and newer.
    */
   "organize.runNew": { params: { folder: string; files: OrganizeFile[] }; result: OrganizeResult[] };
   /**
    * Turns automatic on, after the user's yes in Tavora's own question, or off at once; answers whether it is on.
    * `example`: a file with the name and folders it would get, which Tavora checks like any other and shows in the
-   * question; nothing moves. Only right after a click. Tavora 1.0.9 and newer.
+   * question; nothing moves. Only right after a click. Tavora 1.0.10 and newer.
    */
   "organize.setAutomatic": { params: { folder: string; on: boolean; example?: OrganizeFile }; result: boolean };
   /**
    * Puts the files of a batch of organize.state back, for 7 days. Files the user moved, whose old name is taken or that
-   * are in use stay, and can be tried again. Works without the grant too. Only right after a click. Tavora 1.0.9 and newer.
+   * are in use stay, and can be tried again. Works without the grant too. Only right after a click. Tavora 1.0.10 and newer.
    */
   "organize.undo": { params: { id: string }; result: OrganizeUndoResult[] };
   /**
@@ -1316,7 +1316,7 @@ export interface Events {
   "folders.changed": FolderChange;
   /**
    * Tavora organized files for the module or put them back, or automatic was turned on or off, here, in another panel or in
-   * Settings: ask organize.state again. Only with capability `organize`. Tavora 1.0.9 and newer.
+   * Settings: ask organize.state again. Only with capability `organize`. Tavora 1.0.10 and newer.
    */
   "organize.changed": null;
   /** The user added, renamed or removed an AI account; ask aiUsage.accounts again. Only with capability `aiUsage`. */
@@ -2669,11 +2669,11 @@ export const METHOD_INFO: Readonly<Record<CallName, MethodInfo>> = {
   "folders.choose": later("0.23.113", "folders", true),
   "folders.showInFolder": later("0.23.116", "folders", true),
   "folders.read": later("0.23.113", "folders"),
-  "organize.state": later("1.0.9"),
-  "organize.run": later("1.0.9", "organize", true),
-  "organize.runNew": later("1.0.9", "organize"),
-  "organize.setAutomatic": later("1.0.9", "organize", true),
-  "organize.undo": later("1.0.9", null, true),
+  "organize.state": later("1.0.10"),
+  "organize.run": later("1.0.10", "organize", true),
+  "organize.runNew": later("1.0.10", "organize"),
+  "organize.setAutomatic": later("1.0.10", "organize", true),
+  "organize.undo": later("1.0.10", null, true),
   "files.exportJson": call("0.19.17", null, true),
   "files.saveJson": call("0.21.13", null, true),
   "files.openJson": call("0.21.13", null, true),

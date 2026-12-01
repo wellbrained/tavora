@@ -319,7 +319,7 @@ export interface CatalogEntry {
   personalWorkspaces: boolean;
   /**
    * `folders`: permissions.folders as grant keys (folderKey); Tavora 0.23.112 and older ignore it. `organize`:
-   * permissions.organize as grant keys (organizeKey), left out when there are none; Tavora 1.0.8 and older ignore it.
+   * permissions.organize as grant keys (organizeKey), left out when there are none; Tavora 1.0.9 and older ignore it.
    */
   permissions: { network: string[]; connectors: string[]; folders: string[]; organize?: string[] };
   /** The fingerprint of the publisher key that signed this version: the module's first key, or its successor. */

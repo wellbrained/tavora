@@ -215,7 +215,7 @@ See [Security](../guide/security.md#folders-on-this-pc).
 
 ### Organizing files
 
-A module that lists folders in `permissions.organize` (Tavora 1.0.9 and newer; set `minTavora` newer than `1.0.8` or check `sdk.supports("organize.run")`) can have Tavora rename files in them and move them into folders, once the user allowed it, with the `organize` capability. It is a grant of its own, apart from the one to read the folder, and the module also lists the same folder in `permissions.folders`. Tavora does the renaming and moving, never the module: there is no call to write, copy, replace or delete a file, the module never learns where the folder is, and what is in a file never changes. Every call names the folder by its manifest `path` and every file by its path inside it, as `folders.list` gives it. Tell a file by what is in it, not by its path or name, since both change.
+A module that lists folders in `permissions.organize` (Tavora 1.0.10 and newer; set `minTavora` newer than `1.0.9` or check `sdk.supports("organize.run")`) can have Tavora rename files in them and move them into folders, once the user allowed it, with the `organize` capability. It is a grant of its own, apart from the one to read the folder, and the module also lists the same folder in `permissions.folders`. Tavora does the renaming and moving, never the module: there is no call to write, copy, replace or delete a file, the module never learns where the folder is, and what is in a file never changes. Every call names the folder by its manifest `path` and every file by its path inside it, as `folders.list` gives it. Tell a file by what is in it, not by its path or name, since both change.
 
 ```ts
 type OrganizeFile = { path: string; name: string; folders: string[] };
@@ -531,11 +531,11 @@ A Tavora older than **Since** throws `UNKNOWN_METHOD` for the call; `sdk.support
 | `folders.choose` | 0.23.113 | `folders` | always |
 | `folders.showInFolder` | 0.23.116 | `folders` | always |
 | `folders.read` | 0.23.113 | `folders` |  |
-| `organize.state` | 1.0.9 |  |  |
-| `organize.run` | 1.0.9 | `organize` | always |
-| `organize.runNew` | 1.0.9 | `organize` |  |
-| `organize.setAutomatic` | 1.0.9 | `organize` | always |
-| `organize.undo` | 1.0.9 |  | always |
+| `organize.state` | 1.0.10 |  |  |
+| `organize.run` | 1.0.10 | `organize` | always |
+| `organize.runNew` | 1.0.10 | `organize` |  |
+| `organize.setAutomatic` | 1.0.10 | `organize` | always |
+| `organize.undo` | 1.0.10 |  | always |
 | `files.exportJson` | 0.19.17 |  | always |
 | `files.saveJson` | 0.21.13 |  | always |
 | `files.openJson` | 0.21.13 |  | always |
@@ -559,7 +559,7 @@ A Tavora older than **Since** throws `UNKNOWN_METHOD` for the call; `sdk.support
 | `systemInfo.connectionChanged` | `SystemConnection` | the connection went down, changed kind or came back; only with the `systemInfo` capability, while the panel watches `connection` and is shown. Tavora 0.21.22+ |
 | `media.changed` | `MediaState` | what plays on the PC changed; only with the `media` capability, while the panel watches (also while hidden) |
 | `folders.changed` | `{ folder, changed, removed, rescan }` | files of the module's types changed in a folder the panel watches (`folders.watch`); only with the `folders` capability. Tavora 0.23.113+ |
-| `organize.changed` | `null` | files were organized or put back for the module, or Automatic was turned on or off, here, in another panel or in Settings; ask `organize.state` again. Only with the `organize` capability. Tavora 1.0.9+ |
+| `organize.changed` | `null` | files were organized or put back for the module, or Automatic was turned on or off, here, in another panel or in Settings; ask `organize.state` again. Only with the `organize` capability. Tavora 1.0.10+ |
 | `discord.state` | `DiscordState` | the connection to the Discord app changed; only with the `discord` capability, after `discord.state` was asked |
 | `discord.event` | `{ event, data }` | a Discord event the panel subscribed to; only with the `discord` capability |
 | `hotkeys.pressed` | `{ action, target }` | the user pressed a hotkey set for this module in the workspace shown now, or in a workspace whose item of the module shows over the game; sent to one panel of the module there, the one used last |
