@@ -30,42 +30,17 @@ export const PATCH_NOTES: readonly PatchNote[] = [
   {
     version: "1.0.12",
     date: "2026-12-01",
-    title: "Modules can read a game's install folder",
+    title: "Keep your replays in order",
     notes: [
-      "A module can ask to read files in the folder a game is installed in, such as StarCraft II's. Tavora finds it and shows you where, so you can check it.",
-      "Tavora only reads the game's files on your drive, never the running game.",
+      "Modules can now rename your files and sort them into folders, starting with StarCraft II replays. Tavora shows every new name and folder first, and nothing moves until you say yes.",
+      "Turn on Automatic, and new replays are sorted right after each match. Turn it off or take it back any time in Settings > Connections > Organize files.",
+      "Clearer folder choices: after Allow, a module's folders show in one list, with the ones Tavora found and a Choose button for the rest. For Steam Cloud, it tells you the number folder is your Steam account.",
+      "Modules can read files in a game's install folder, like StarCraft II's. Tavora finds it and shows you where, and only reads the files on your drive, never the running game.",
       "Allowing a new module's folders in its panel works again.",
     ],
     prs: [
       { number: 1099, title: "Modules can read a game's install folder, and big files in parts" },
-    ],
-    tags: ["calculator", "clock-counter", "modules", "notes", "pdf-viewer", "privacy", "publishing", "sdk", "system-monitor", "todos", "ui-kit", "website", "whiteboard", "workspace"],
-  },
-  {
-    version: "1.0.11",
-    date: "2026-12-01",
-    title: "Clearer folder choices",
-    notes: [
-      "After Allow, a module's folders show in one list: the ones Tavora found, and a Choose button for the ones you pick yourself.",
-      "For Steam Cloud, it says the number folder is your Steam account.",
-      "Picking a folder inside it, like worlds, works too.",
-    ],
-    prs: [
       { number: 1098, title: "Show a module's folders in one list before the folder dialog opens" },
-    ],
-    tags: ["modules", "privacy", "website"],
-  },
-  {
-    version: "1.0.10",
-    date: "2026-12-01",
-    title: "Modules can organize files",
-    notes: [
-      "A module can ask to rename and move files into folders, starting with StarCraft II replays.",
-      "Tavora shows every new name and folder first, and nothing moves until you say yes.",
-      "Turn on Automatic, and new files are organized right after each match.",
-      "Turn it off or take it back any time in Settings > Connections > Organize files.",
-    ],
-    prs: [
       { number: 1096, title: "Modules can have Tavora organize files (permissions.organize)" },
     ],
     tags: ["calculator", "catalog", "clock-counter", "modules", "notes", "pdf-viewer", "privacy", "publishing", "sdk", "service", "settings", "system-monitor", "todos", "ui-kit", "website", "whiteboard", "workspace"],
