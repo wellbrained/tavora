@@ -2,9 +2,9 @@
 // Tavora's question before it saves files for a module (HostViewState.pendingFolderSave): every file, new or replacing
 // one, on the left; what changes in the chosen one on the right. Tavora works the changes out itself, from the file on
 // the drive; the module only sent the new files, and the kit's DiffView draws them. Values of secret-looking settings
-// stay hidden until Show. The module's
-// title and labels are its own words: shown muted, as plain text, under the real place of each file. Nothing is saved
-// before the yes, and Save waits a moment after the dialog shows, so a click meant for something else never says yes.
+// stay hidden until Show. The module's title and labels are its own words: shown muted, as plain text, under the real
+// place of each file. Nothing is saved before the yes, and Save waits a moment after the dialog shows, so a click meant
+// for something else never says yes.
 import { Save } from "@lucide/vue";
 import { computed, onBeforeUnmount, ref } from "vue";
 import { Badge } from "@tavora/official-ui/components/ui/badge";

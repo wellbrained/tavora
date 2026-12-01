@@ -12,6 +12,7 @@ import { uiText } from "../text"
 import type { DiffLine, DiffRow } from "./types"
 
 const props = defineProps<{
+  /** The rows to draw. Pass the same array while they stay the same: a new array hides every shown value again. */
   rows: readonly DiffRow[]
   /** Changed lines left out after the last row, counted in a note. */
   more?: number
@@ -30,11 +31,29 @@ function toggle(index: number) {
   shown.value = next
 }
 
+/**
+ * The secrets of a line inside its text, sorted, and overlapping ones joined, so nothing of a secret shows whatever
+ * order or overlap the caller gave them in.
+ */
+function spans(line: DiffLine): [number, number][] {
+  const sorted = (line.secrets ?? [])
+    .map(([from, to]): [number, number] => [Math.max(0, Math.min(from, line.text.length)), Math.max(0, Math.min(to, line.text.length))])
+    .filter(([from, to]) => to > from)
+    .sort((a, b) => a[0] - b[0])
+  const joined: [number, number][] = []
+  for (const span of sorted) {
+    const last = joined.at(-1)
+    if (last && span[0] <= last[1]) last[1] = Math.max(last[1], span[1])
+    else joined.push([...span])
+  }
+  return joined
+}
+
 /** A line's text in pieces: plain text, and each secret value apart. */
 function pieces(line: DiffLine): { text: string, secret: boolean }[] {
   const out: { text: string, secret: boolean }[] = []
   let at = 0
-  for (const [from, to] of line.secrets ?? []) {
+  for (const [from, to] of spans(line)) {
     if (from > at) out.push({ text: line.text.slice(at, from), secret: false })
     out.push({ text: line.text.slice(from, to), secret: true })
     at = to
@@ -56,11 +75,11 @@ const count = (one: string, many: string, value: number) => (value === 1 ? one :
         <span class="min-w-0 flex-1 pr-2 break-all whitespace-pre-wrap"
           ><template v-for="(piece, at) in pieces(row)" :key="at"
             ><span v-if="piece.secret && shown.has(index)" data-slot="diff-secret">{{ piece.text }}</span
-            ><span v-else-if="piece.secret" data-slot="diff-hidden" class="text-muted-foreground tracking-widest">••••••••</span
+            ><span v-else-if="piece.secret" data-slot="diff-hidden"><span class="text-muted-foreground tracking-widest" aria-hidden="true">••••••••</span><span class="sr-only">{{ uiText.diffHidden }}</span></span
             ><template v-else>{{ piece.text }}</template></template
           ></span
         >
-        <Button v-if="row.secrets?.length" type="button" variant="ghost" size="xs" class="mr-1 font-sans" data-slot="diff-show" @click="toggle(index)">
+        <Button v-if="spans(row).length" type="button" variant="ghost" size="xs" class="mr-1 font-sans" data-slot="diff-show" @click="toggle(index)">
           <component :is="shown.has(index) ? EyeOff : Eye" />{{ shown.has(index) ? uiText.diffHide : uiText.diffShow }}
         </Button>
       </p>
