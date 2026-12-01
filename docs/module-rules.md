@@ -434,10 +434,9 @@ The UI Playground (Tavora features > Settings) shows one page, several pages and
   - run new files with `organize.runNew` after each finished file (a panel that runs with its game too), only while
     Automatic is on, and try again later for `in-use` and `not-finished` instead of looping.
   - **show what happened**: how many files moved, and the skipped ones with a reason in words ("In use", "Name taken"),
-    never silently; the history and Undo of `organize.state().undo` (`organize.undo` from a click), with what could not
-    go back.
+    never silently. There is no undo: say so before the user turns Automatic on or organizes by hand.
   - **recognise a file by what is in it**, not by its name or path (they change), and keep the match when a file
-    moves, is renamed outside Tavora, or is undone. Any saved id that is also a path needs its own saved path.
+    moves or is renamed outside Tavora. Any saved id that is also a path needs its own saved path.
   - read old data and new: what the module saves about organized files stays readable by the previous version
     (see Built-in modules in `CLAUDE.md`), and nothing is lost when an older copy sees a file under a new name.
   - check `sdk.supports("organize.run")` or set `minTavora` newer than `LAST_TAVORA_WITHOUT_ORGANIZE`
@@ -498,7 +497,7 @@ Before you say it is done, check each item and name in your summary any you coul
 - [ ] Each flow keeps one status value (no flags that can disagree); async work uses `useTask` or a run counter.
 - [ ] Empty, loading and error states exist and use the kit; what loads is a `Skeleton` over the real template, a late picture a `FadeImage`.
 - [ ] Menus and tooltips anchor to their element; no hover-only actions.
-- [ ] A module that organizes files only uses `organize.*`, offers by hand from a click, turns Automatic on only from the user's click with an example, shows moved and skipped files with reasons and the history with Undo, and recognises files by their content (see [Behaviour](#4-behaviour), Organizing files).
+- [ ] A module that organizes files only uses `organize.*`, offers by hand from a click, turns Automatic on only from the user's click with an example, shows moved and skipped files with reasons, and recognises files by their content (see [Behaviour](#4-behaviour), Organizing files).
 - [ ] Where a user would wonder why a control is off, it has a `disabled-reason`; no reason squeezed into a label.
 - [ ] Motion uses the kit's tokens, animates only `transform` and `opacity` (colours may fade), and leaves out anything a key starts; game motion only on a board or overlay and looks right with reduced motion.
 - [ ] A row of tools is a `Toolbar`: the strip at the top of a panel and a search and filter header are `variant="bar"` (with `below` for the rows under the tools), a bar over a map or canvas `variant="floating"`; the tools in a bar are `ghost` and one size, except one filled `Button` (`variant="default"`, same height) for the panel's main action.

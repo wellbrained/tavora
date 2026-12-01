@@ -46,7 +46,6 @@ const BEFORE = {
   "organize.run": { grant: "organize", grantFirst: false, systemMonitor: false, inSight: true, window: "always", press: "always" },
   "organize.runNew": { grant: "organize", grantFirst: false, systemMonitor: false, inSight: false, window: "never", press: "never" },
   "organize.setAutomatic": { grant: "organize", grantFirst: false, systemMonitor: false, inSight: true, window: "when-it-opens-one", press: "always" },
-  "organize.undo": { grant: null, grantFirst: null, systemMonitor: false, inSight: true, window: "never", press: "always" },
   "overlay.copyLink": { grant: null, grantFirst: null, systemMonitor: false, inSight: true, window: "when-it-opens-one", press: "always" },
   "overlay.openPage": { grant: null, grantFirst: null, systemMonitor: false, inSight: true, window: "always", press: "always" },
   "overlay.preview": { grant: null, grantFirst: null, systemMonitor: false, inSight: true, window: "always", press: "always" },

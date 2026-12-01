@@ -123,14 +123,13 @@ export interface BridgeContext {
   };
   /**
    * Files Tavora organizes for the module (main/organize-host.ts). Each call that moves files asks the user's grant
-   * again; undo works without it. None of them ever says where a folder is.
+   * again. None of them ever says where a folder is.
    */
   organize?: {
     state(folder: string): Promise<import('@tavora/sdk/protocol').OrganizeState>;
     run(folder: string, files: unknown): Promise<import('@tavora/sdk/protocol').OrganizeResult[] | null>;
     runNew(folder: string, files: unknown): Promise<import('@tavora/sdk/protocol').OrganizeResult[]>;
     setAutomatic(folder: string, on: boolean, example?: unknown): Promise<boolean>;
-    undo(id: string): Promise<import('@tavora/sdk/protocol').OrganizeUndoResult[]>;
   };
   /** Files the user linked to the module (files.pickReadOnly), as the panel's session keeps them (panel-session.ts). */
   readOnlyFiles: {
@@ -489,13 +488,8 @@ const handlers = new Map<string, Handler>([
     const id = fileReference(params);
     await s.context.readOnlyFiles.forget(id); return null;
   }],
-  // Asked without the grant: what can be undone stays the module's to show after the user took organizing back.
+  // Asked without the grant: it says whether the module may organize.
   ['organize.state', async (s,params) => organizeContext(s).state(folderParam(params))],
-  ['organize.undo', async (s,params) => {
-    const id = object(params).id;
-    if (typeof id !== 'string' || !/^[0-9a-f]{16}$/.test(id)) throw new HostError('INVALID_PARAMS','id must be the id of a batch of organize.state.');
-    return organizeContext(s).undo(id);
-  }],
   ['files.check', async (s,params) => {
     const id = fileReference(params);
     return s.context.readOnlyFiles.check(id);

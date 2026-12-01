@@ -1094,11 +1094,9 @@ export interface OrganizeFileView {
 
 export type OrganizeQuestionView = { id: number; moduleId: string; type: string } & ({ files: OrganizeFileView[] } | { automatic: true; example: OrganizeFileView | null });
 
-/** What Tavora organizes for a module: the grant keys it does automatically, and what can be undone, newest first. */
+/** What Tavora organizes for a module: the grant keys it does automatically. */
 export interface OrganizeView {
   automatic: string[];
-  /** `folder`: as the manifest names it. Times are ms since 1970. */
-  undo: { id: string; folder: string; at: number; automatic: boolean; files: number; until: number }[];
 }
 
 /** What a module may do as far as grants decide it (main/grants.ts): hosts for network.fetch and connectors. */

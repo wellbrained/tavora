@@ -4,7 +4,7 @@ import path from "node:path";
 import type { OrganizeFile } from "@tavora/sdk/protocol";
 import { ORGANIZE_TYPES, type FolderAccess, type OrganizeAccess } from "@tavora/module-schema";
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
-import { homeOf, isOrganizeItem, MAX_ORGANIZE_FOLDERS, moveBack, moveFile, ORGANIZE_KINDS, planMove, SETTLED_MS, type PlannedMove } from "./organize-files";
+import { homeOf, isOrganizeItem, MAX_ORGANIZE_FOLDERS, moveFile, ORGANIZE_KINDS, planMove, SETTLED_MS, type PlannedMove } from "./organize-files";
 
 const READ: FolderAccess = { path: "Documents/StarCraft II", read: ["sc2replay", "txt"], names: ["lnk"] };
 const ORGANIZE: OrganizeAccess = { path: "Documents/StarCraft II", types: ["sc2replay"] };
@@ -213,38 +213,6 @@ describe("moveFile", () => {
     const result = await move(item("a.SC2Replay", "Win", ["Ladder"]));
     const written = process.platform === "win32" ? "LADDER" : "Ladder";
     expect(result).toEqual({ to: [...HOME, written, "Win.SC2Replay"] });
-  });
-});
-
-describe("moveBack", () => {
-  async function moved() {
-    await replay("a.SC2Replay", "A");
-    const what = await planned(item("a.SC2Replay", "Win", ["Ladder"]));
-    const result = await moveFile(base, what, READ, ORGANIZE, () => true);
-    if (typeof result === "string") throw new Error(result);
-    return { from: what.from, to: result.to, id: what.id };
-  }
-
-  test("puts the file back where it was", async () => {
-    const done = await moved();
-    expect(await moveBack(base, done)).toBe("done");
-    expect(await readFile(at("a.SC2Replay"), "utf8")).toBe("A");
-  });
-
-  test("replaces nothing when its old name is taken", async () => {
-    const done = await moved();
-    await replay("a.SC2Replay", "a new game");
-    expect(await moveBack(base, done)).toBe("taken");
-    expect([await readFile(at("a.SC2Replay"), "utf8"), await readFile(at("Ladder", "Win.SC2Replay"), "utf8")]).toEqual(["a new game", "A"]);
-  });
-
-  test("leaves one the user moved, and another file put in its place", async () => {
-    const done = await moved();
-    await rename(at("Ladder", "Win.SC2Replay"), at("mine.SC2Replay"));
-    expect(await moveBack(base, done)).toBe("moved");
-    await writeFile(at("Ladder", "Win.SC2Replay"), "another");
-    expect(await moveBack(base, done)).toBe("moved");
-    expect((await readdir(at())).sort()).toEqual(["Ladder", "mine.SC2Replay"]);
   });
 });
 

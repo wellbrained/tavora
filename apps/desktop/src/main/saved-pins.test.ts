@@ -240,7 +240,7 @@ const STORES: Pinned[] = [
     file: ["organize", "local", "local.replays", "organize.json"],
     sample: "organize.v1.json",
     open: async () => new OrganizeStore(dir, "local", "local.replays", async () => "unknown", () => 1_796_140_000_000),
-    read: async (store: OrganizeStore) => ({ since: await store.since("Documents/StarCraft II|sc2replay"), batches: (await store.batches()).map(({ id, at, files }) => ({ id, at, files: files.map((file) => file.to) })) }),
+    read: async (store: OrganizeStore) => ({ since: await store.since("Documents/StarCraft II|sc2replay"), automatic: await store.automatic() }),
     change: (store: OrganizeStore) => store.setAutomatic("Saved Games/My Game|sc2replay", true),
   },
   {

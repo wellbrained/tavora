@@ -36,7 +36,6 @@ import {
   type OrganizeFile,
   type OrganizeResult,
   type OrganizeState,
-  type OrganizeUndoResult,
   type PickNear,
   type ReadOnlyFile,
   type ReadOnlyFileState,
@@ -113,12 +112,10 @@ export type {
   FolderEntry,
   FolderListing,
   FolderState,
-  OrganizeBatch,
   OrganizeFile,
   OrganizeResult,
   OrganizeSkip,
   OrganizeState,
-  OrganizeUndoResult,
   PickNear,
   PickNearFile,
   PickNearFolder,
@@ -576,11 +573,11 @@ export interface TavoraSDK {
    * Files Tavora organizes for the module: it renames them and moves them into folders, and never changes what is in
    * them (manifest `permissions.organize`, such as `{ "path": "Documents/StarCraft II", "types": ["sc2replay"] }`, next
    * to the same folder in `permissions.folders`). The user allows it apart from reading the folder. Tavora never replaces
-   * a file, and every change can be undone for 7 days. Paths are inside the folder, as `folders.list` gives them; tell a
+   * a file, deletes one or changes what is in it. There is no undo: offer your own way back if your module needs one. Paths are inside the folder, as `folders.list` gives them; tell a
    * file by what is in it, not by its path, since it changes. Needs Tavora 1.0.10 or newer: check `sdk.supports("organize.run")`.
    */
   organize: {
-    /** Whether the user allows it and has automatic on, and what can be undone, newest first. Works without the grant. */
+    /** Whether the user allows it and has automatic on. Works without the grant. */
     state(folder: string): Promise<OrganizeState>;
     /**
      * Organizes files, old ones too: the user sees every new name and folder in Tavora's dialog first. Null when they
@@ -599,9 +596,7 @@ export interface TavoraSDK {
      * press. Needs capability `organize`.
      */
     setAutomatic(folder: string, on: boolean, example?: OrganizeFile): Promise<boolean>;
-    /** Puts the files of a batch of `state().undo` back. Call it from a click or key press. Works without the grant. */
-    undo(id: string): Promise<OrganizeUndoResult[]>;
-    /** Calls `fn` when something was organized or undone, or automatic changed, anywhere; returns a function that stops it. */
+    /** Calls `fn` when something was organized, or automatic changed, anywhere; returns a function that stops it. */
     onChange(fn: () => void): () => void;
   };
   pictures: {
@@ -1324,7 +1319,6 @@ async function createClient(port: MessagePort, requestTimeoutMs: number): Promis
       run: (folder, files) => call("organize.run", { folder, files }, MENU_TIMEOUT_MS),
       runNew: (folder, files) => call("organize.runNew", { folder, files }, MENU_TIMEOUT_MS),
       setAutomatic: (folder, automatic, example) => call("organize.setAutomatic", { folder, on: automatic, ...(example ? { example } : {}) }, MENU_TIMEOUT_MS),
-      undo: (id) => call("organize.undo", { id }, MENU_TIMEOUT_MS),
       onChange: (fn) => on("organize.changed", () => fn()),
     },
     files: {

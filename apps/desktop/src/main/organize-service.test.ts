@@ -21,7 +21,6 @@ const service = () =>
     grants: () => ({ allowed: () => ({ network: [], connectors: [], folders: [] }), revoke: async () => undefined, organizeSince: () => granted }),
     questions: new PendingQuestions({ installedOwner: () => "local" }),
     find: async () => null,
-    usable: async () => false,
     changed: () => void changes++,
     grantChanged: () => undefined,
   });

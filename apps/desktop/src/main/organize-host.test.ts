@@ -2,10 +2,10 @@ import { mkdir, mkdtemp, readdir, readFile, realpath, rename, rm, utimes, writeF
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { folderKey, organizeKey, type FolderAccess, type OrganizeAccess } from "@tavora/module-schema";
-import { afterEach, beforeEach, describe, expect, test } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { MAX_ORGANIZE_FILES } from "@tavora/sdk/protocol";
 import { findMoved, OrganizeHost, type OrganizeHostOptions, type OrganizeQuestion } from "./organize-host";
-import { ORGANIZE_DIR, OrganizeStore, UNDO_MS } from "./organize-store";
+import { ORGANIZE_DIR, OrganizeStore, type FindMoved } from "./organize-store";
 
 const FOLDER = "Documents/StarCraft II";
 const READ: FolderAccess = { path: FOLDER, read: ["sc2replay"] };
@@ -63,7 +63,6 @@ beforeEach(async () => {
     allowed: () => grants,
     grantedSince: (key) => (grants.organize?.includes(key) ? grantedAt : null),
     find: async () => base,
-    usable: async () => true,
     confirm: async (question) => void asked.push(question) === undefined,
     confirmAutomatic: async () => true,
     changed: () => void changes++,
@@ -90,7 +89,7 @@ describe("by hand", () => {
     await replay("a.SC2Replay");
     options.confirm = async () => false;
     expect(await host.organize(FOLDER, [item("a.SC2Replay", "Win", ["Ladder"])])).toBeNull();
-    expect([await readdir(file("")), await host.history(), changes]).toEqual([["a.SC2Replay"], [], 0]);
+    expect([await readdir(file("")), changes]).toEqual([["a.SC2Replay"], 0]);
   });
 
   test("asks nothing when there is nothing to move", async () => {
@@ -198,16 +197,13 @@ describe("automatically", () => {
     expect(asked).toEqual([]);
   });
 
-  test("each file once: not again for another name, nor after it was undone, also once the undo has run out", async () => {
+  test("each file once: not again for another name, nor after a restart, nor once the user put it back", async () => {
     await automaticOn();
     await replay("a.SC2Replay");
     await host.organizeNew(FOLDER, [item("a.SC2Replay", "Win")]);
     expect(await host.organizeNew(FOLDER, [item("Win.SC2Replay", "Other")])).toEqual([{ path: `${HOME}/Win.SC2Replay`, skipped: "not-new" }]);
-    await host.undo((await host.history())[0]!.id);
-    expect(await host.organizeNew(FOLDER, [item("a.SC2Replay", "Win")])).toEqual([{ path: `${HOME}/a.SC2Replay`, skipped: "not-new" }]);
-    clock += UNDO_MS + DAY;
-    await replay("b.SC2Replay");
-    await host.organizeNew(FOLDER, [item("b.SC2Replay", "B")]);
+    clock += 30 * DAY;
+    await rename(file("Win.SC2Replay"), file("a.SC2Replay"));
     restart();
     expect(await host.organizeNew(FOLDER, [item("a.SC2Replay", "Win")])).toEqual([{ path: `${HOME}/a.SC2Replay`, skipped: "not-new" }]);
   });
@@ -243,73 +239,6 @@ describe("automatically", () => {
   });
 });
 
-describe("undo", () => {
-  test("never takes a history whose files would leave their home or become another kind of file", async () => {
-    await replay("a.SC2Replay");
-    await host.organize(FOLDER, [item("a.SC2Replay", "Win")]);
-    const good = await readFile(saved(), "utf8");
-    // Where it went, as the file says: outside its home, as a program, or out of the folder.
-    for (const to of ["Desktop/Win.SC2Replay", `${HOME}/Win.exe`, `${HOME}/../Win.SC2Replay`]) {
-      await writeFile(saved(), good.replace(`${HOME}/Win.SC2Replay`, to));
-      restart();
-      expect(await host.history(), to).toEqual([]);
-    }
-  });
-
-  async function organized(): Promise<string> {
-    await replay("a.SC2Replay");
-    await replay("b.SC2Replay");
-    await host.organize(FOLDER, [item("a.SC2Replay", "Win", ["Ladder"]), item("b.SC2Replay", "Loss")]);
-    return (await host.history())[0]!.id;
-  }
-
-  test("puts everything back, also after a restart and once the grant was taken back", async () => {
-    const id = await organized();
-    expect((await host.state(FOLDER)).undo).toEqual([{ id, at: clock, automatic: false, files: 2, until: clock + UNDO_MS }]);
-    grants = { folders: [] };
-    restart();
-    expect(await host.undo(id)).toEqual([
-      { path: `${HOME}/Loss.SC2Replay`, to: `${HOME}/b.SC2Replay` },
-      { path: `${HOME}/Ladder/Win.SC2Replay`, to: `${HOME}/a.SC2Replay` },
-    ]);
-    expect([await here(), await host.history()]).toEqual([["a.SC2Replay", "b.SC2Replay"], []]);
-  });
-
-  test("leaves a file whose old name is taken, replaces nothing, and can try again", async () => {
-    const id = await organized();
-    await replay("a.SC2Replay");
-    await writeFile(file("a.SC2Replay"), "a new game");
-    expect(await host.undo(id)).toContainEqual({ path: `${HOME}/Ladder/Win.SC2Replay`, skipped: "name-taken" });
-    expect([await readFile(file("a.SC2Replay"), "utf8"), await readFile(file("Ladder/Win.SC2Replay"), "utf8")]).toEqual(["a new game", "a.SC2Replay"]);
-    expect((await host.history())[0]).toMatchObject({ id, files: 1 });
-    await rename(file("a.SC2Replay"), file("mine.SC2Replay"));
-    expect(await host.undo(id)).toEqual([{ path: `${HOME}/Ladder/Win.SC2Replay`, to: `${HOME}/a.SC2Replay` }]);
-    expect(await host.history()).toEqual([]);
-  });
-
-  test("leaves a file the user moved, and counts one that is back already", async () => {
-    const id = await organized();
-    await rename(file("Loss.SC2Replay"), file("mine.SC2Replay"));
-    await rename(file("Ladder/Win.SC2Replay"), file("a.SC2Replay"));
-    expect(await host.undo(id)).toEqual([
-      { path: `${HOME}/Loss.SC2Replay`, skipped: "moved" },
-      { path: `${HOME}/Ladder/Win.SC2Replay`, to: `${HOME}/a.SC2Replay` },
-    ]);
-    expect(await here()).toEqual(["a.SC2Replay", "mine.SC2Replay"]);
-  });
-
-  test("is gone after 7 days, and moves nothing in a folder Tavora may not touch any more", async () => {
-    const id = await organized();
-    options.usable = async () => false;
-    await expect(host.undo(id)).rejects.toMatchObject({ code: "BAD_REQUEST" });
-    options.usable = async () => true;
-    clock += UNDO_MS;
-    expect(await host.history()).toEqual([]);
-    await expect(host.undo(id)).rejects.toMatchObject({ code: "BAD_REQUEST" });
-    expect(await here()).toEqual(["Ladder/Win.SC2Replay", "Loss.SC2Replay"]);
-  });
-});
-
 describe("after a crash", () => {
   /** A batch saved before its files move, with Tavora ending before it is finished. */
   async function crashed(move: () => Promise<void>): Promise<void> {
@@ -323,7 +252,7 @@ describe("after a crash", () => {
     await move();
   }
 
-  test("finds what moved by its id, also under a number, and undoes it", async () => {
+  test("finds what moved by its id, also under a number, and never moves it again", async () => {
     await crashed(async () => {
       // The second file had not moved yet, and the first got a number.
       await rename(file("Loss.SC2Replay"), file("b.SC2Replay"));
@@ -331,38 +260,54 @@ describe("after a crash", () => {
       await writeFile(file("Ladder/Win.SC2Replay"), "another");
     });
     restart();
-    const [batch] = await host.history();
-    expect(batch).toMatchObject({ files: 1, automatic: true });
-    expect(await host.undo(batch!.id)).toEqual([{ path: `${HOME}/Ladder/Win (2).SC2Replay`, to: `${HOME}/a.SC2Replay` }]);
-    expect(await here()).toEqual(["Ladder/Win.SC2Replay", "a.SC2Replay", "b.SC2Replay"]);
     // What had moved isn't new any more, what hadn't still is.
-    expect(await host.organizeNew(FOLDER, [item("a.SC2Replay", "Win"), item("b.SC2Replay", "Loss")])).toEqual([
-      { path: `${HOME}/a.SC2Replay`, skipped: "not-new" },
+    expect(await host.organizeNew(FOLDER, [item("Ladder/Win (2).SC2Replay", "Win"), item("b.SC2Replay", "Loss")])).toEqual([
+      { path: `${HOME}/Ladder/Win (2).SC2Replay`, skipped: "not-new" },
       { path: `${HOME}/b.SC2Replay`, to: `${HOME}/Loss.SC2Replay` },
     ]);
+    expect(await here()).toEqual(["Ladder/Win (2).SC2Replay", "Ladder/Win.SC2Replay", "Loss.SC2Replay"]);
   });
 
   test("keeps the batch while its folder can't be looked at, and settles it once it can", async () => {
     await crashed(async () => {});
     const away = path.join(dir, "unplugged");
     await rename(base, away);
-    restart();
-    expect(await host.history()).toEqual([]);
+    const looked = vi.fn<FindMoved>(findMoved);
+    restart(newStore(looked));
+    await host.state(FOLDER);
+    expect(await looked.mock.results[0]!.value).toBe("unknown");
     // Saving something else meanwhile doesn't drop it.
     await host.setAutomatic(FOLDER, false);
     await rename(away, base);
-    restart();
-    expect(await host.history()).toMatchObject([{ files: 2 }]);
+    looked.mockClear();
+    restart(newStore(looked));
+    await host.state(FOLDER);
+    expect(looked.mock.calls.map(([batch]) => batch.files.length)).toEqual([2]);
+    expect(await looked.mock.results[0]!.value).toHaveLength(2);
   });
 });
 
-test("a saved file that names places outside the folder is never followed", async () => {
+test("a saved file that names places outside the folder, or other kinds of files, is never followed", async () => {
   await mkdir(path.dirname(saved()), { recursive: true });
-  const one = { from: `${HOME}/a.SC2Replay`, home: HOME, folders: [], name: "Win", extension: ".SC2Replay", id: "1:42", modifiedAt: 1, to: `${HOME}/Win.SC2Replay` };
-  const batch = (files: unknown[]) => ({ id: "0123456789abcdef", at: clock, automatic: false, folder: FOLDER, base, open: false, files });
-  const wrong = [{ ...one, from: "../a" }, { ...one, to: "C:/a" }, { ...one, name: "../../a" }, { ...one, folders: [".."] }, { ...one, id: "x" }, null];
-  await writeFile(saved(), JSON.stringify({ version: 1, automatic: { "Documents/Game|exe": 1 }, handled: "all", batches: [batch([...wrong, one]), { ...batch([one]), base: "relative" }] }));
-  const batches = await newStore().batches();
-  expect(batches).toHaveLength(1);
-  expect(batches[0]!.files).toHaveLength(1);
+  const one = { from: `${HOME}/a.SC2Replay`, home: HOME, folders: [], name: "Win", extension: ".SC2Replay", id: "1:42", modifiedAt: 1, to: null };
+  const batch = (files: unknown[], open = true) => ({ id: "0123456789abcdef", at: clock, automatic: false, folder: FOLDER, base, open, files });
+  const wrong = [
+    { ...one, from: "../a" },
+    { ...one, to: "C:/a" },
+    { ...one, to: "Desktop/Win.SC2Replay" },
+    { ...one, to: `${HOME}/Win.exe` },
+    { ...one, from: `${HOME}/a.exe`, extension: ".exe" },
+    { ...one, name: "../../a" },
+    { ...one, folders: [".."] },
+    { ...one, id: "x" },
+    null,
+  ];
+  await writeFile(
+    saved(),
+    JSON.stringify({ version: 1, automatic: { "Documents/Game|exe": 1 }, handled: "all", batches: [batch([...wrong, one]), { ...batch([one]), base: "relative" }, batch([one], false), batch(wrong)] }),
+  );
+  const looked = vi.fn<FindMoved>(async () => "unknown");
+  expect(await newStore(looked).automatic()).toEqual([]);
+  // Only the one well-formed file of the one open batch is looked for.
+  expect(looked.mock.calls.map(([found]) => found.files.length)).toEqual([1]);
 });

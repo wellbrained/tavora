@@ -2,7 +2,6 @@
 // panels and Settings, and Tavora's own questions, asked for the panel that clicked or for Settings. What a module may do
 // is organize-host.ts, the moves are organize-files.ts.
 import { parseOrganizeKey, type FolderAccess } from "@tavora/module-schema";
-import type { OrganizeUndoResult } from "@tavora/sdk/protocol";
 import type { OrganizeView } from "../shared/host-api";
 import type { GrantStore } from "./grants";
 import { LibraryError } from "./library";
@@ -19,8 +18,6 @@ export interface OrganizeServiceOptions {
   questions: PendingQuestions;
   /** Where a module's granted folder really is, or null (findFolder). */
   find(module: InstalledModule, entry: FolderAccess): Promise<string | null>;
-  /** Whether a folder files were organized in is still that folder, and one Tavora may touch. */
-  usable(base: string): Promise<boolean>;
   /** Something the host UI shows changed. */
   changed(): void;
   /** A grant changed outside the consent dialog: the module's pages start again with what it has now. */
@@ -68,7 +65,6 @@ export class OrganizeService {
       allowed,
       grantedSince: (key) => ((found) => (found ? this.options.grants().organizeSince(found, key) : null))(current()),
       find: (entry) => this.options.find(module, entry),
-      usable: (base) => this.options.usable(base),
       confirm: ask,
       confirmAutomatic: ask,
       changed: () => this.changed(owner, id),
@@ -118,8 +114,8 @@ export class OrganizeService {
   }
 
   /**
-   * Settings: takes back organizing only. The module goes on reading; automatic is off, also when it is allowed again,
-   * and what was done can still be undone. Always safe, so it doesn't matter which copy is installed now.
+   * Settings: takes back organizing only. The module goes on reading; automatic is off, also when it is allowed again.
+   * Always safe, so it doesn't matter which copy is installed now.
    */
   async takeBack({ owner, id }: ShownOwner, key: string): Promise<void> {
     await this.options.grants().revoke(owner, id, { network: [], connectors: [], folders: [], organize: [key] });
@@ -130,11 +126,6 @@ export class OrganizeService {
       this.changed(owner, id);
       this.options.grantChanged(id);
     }
-  }
-
-  /** Settings: puts the files of a batch back, whatever the module may do now. */
-  async undo(shown: ShownOwner, batch: string): Promise<OrganizeUndoResult[]> {
-    return this.of(this.shown(shown), { module: shown.id }).undo(batch);
   }
 
   /** Everything granted to the module was taken back: automatic is off for all of it. */
@@ -196,17 +187,18 @@ export class OrganizeService {
     if (this.reading.has(key)) return;
     this.reading.add(key);
     const store = this.store(owner, id);
-    Promise.all([store.automatic(), store.views()])
-      .then(async ([automatic, undo]) => {
+    store
+      .automatic()
+      .then(async (automatic) => {
         const since = new Map<string, number>();
         for (const on of automatic) since.set(on, (await store.since(on)) ?? 0);
         this.since.set(key, since);
-        this.views.set(key, { automatic, undo });
+        this.views.set(key, { automatic });
       })
       .catch((error: unknown) => {
         // Not read: shown as nothing, and read again after the next change. What can't be read is never written over.
         console.error("[tavora] what was organized couldn't be read", error);
-        this.views.set(key, { automatic: [], undo: [] });
+        this.views.set(key, { automatic: [] });
       })
       .finally(() => {
         this.reading.delete(key);

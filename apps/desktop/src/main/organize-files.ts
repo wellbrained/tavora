@@ -205,25 +205,6 @@ export async function moveFile(
   return "name-taken";
 }
 
-/** Puts an organized file back where it was. Never replaces anything, and only that same file, still where Tavora put it. */
-export async function moveBack(base: string, moved: { from: string[]; to: string[]; id: FileId }): Promise<"done" | "moved" | "taken" | "in-use"> {
-  if (!(await isFileAt(base, moved.to, moved.id))) return "moved";
-  const folder = moved.from.slice(0, -1);
-  // Its old folder was there when it was organized; one the user removed or replaced since isn't made again.
-  if (!(await isRealFolder(base, folder)) || !(await isFileAt(base, moved.to, moved.id))) return "moved";
-  const result = await renameNew(path.join(base, ...moved.to), path.join(base, ...moved.from)).catch(async (error: unknown) => {
-    if (await isFileSpelledAt(base, moved.from, moved.id)) return "done" as const;
-    throw error;
-  });
-  // Whatever Windows answered, the file is back, spelled so: it moved.
-  if (result !== "done" && (await isFileSpelledAt(base, moved.from, moved.id))) return "done";
-  if (result === "taken") return "taken";
-  if (result !== "done") return result === "held" || result === "denied" ? "in-use" : "moved";
-  if (await isFileAt(base, moved.from, moved.id)) return "done";
-  await renameNew(path.join(base, ...moved.from), path.join(base, ...moved.to)).catch(() => undefined);
-  return "moved";
-}
-
 /** Whether this very file is at exactly this path inside `base`, with no other name. */
 export async function isFileAt(base: string, parts: string[], id: FileId): Promise<boolean> {
   const real = await exactly(base, parts);

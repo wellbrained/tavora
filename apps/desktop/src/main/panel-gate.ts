@@ -70,12 +70,11 @@ export const GATED_CALLS = {
   "folders.watch": { grant: "folders", grantAfterParams: true },
   "folders.choose": { grant: "folders", grantAfterParams: true, ...windowed },
   "folders.showInFolder": { grant: "folders", grantAfterParams: true, ...windowed },
-  // Organizing files: its own grant. What was done can be seen and undone without it, so organize.state needs nothing.
+  // Organizing files: its own grant. organize.state needs nothing: it says whether the module may.
   "organize.run": { grant: "organize", grantAfterParams: true, ...windowed },
   "organize.runNew": { grant: "organize", grantAfterParams: true },
   // Only turning it on asks, in Tavora's window.
   "organize.setAutomatic": { grant: "organize", grantAfterParams: true, inSight: true, window: "when-it-opens-one", press: true },
-  "organize.undo": clicked,
   // Files the user linked: no grant, the pick is the user's.
   "files.pickReadOnly": windowed,
   "files.showInFolder": windowed,

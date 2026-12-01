@@ -154,7 +154,6 @@ const ACCEPTED: [{ type: string; [field: string]: unknown }][] = [
   [{ type: "set-organize-automatic", owner: "local", moduleId: "local.me.mine", key: "Documents/StarCraft II|sc2replay", on: true }],
   [{ type: "revoke-organize", owner: "local", moduleId: "local.me.mine", key: "Documents/StarCraft II|sc2replay" }],
   [{ type: "allow-organize", owner: "local", moduleId: "local.me.mine", key: "Documents/StarCraft II|sc2replay" }],
-  [{ type: "undo-organize", owner: "local", moduleId: "local.me.mine", batch: "0123456789abcdef" }],
   [{ type: "set-module-with-game", owner: "local", moduleId: "local.me.mine", on: false }],
   [{ type: "choose-module-folder", owner: "local", moduleId: "local.me.mine", folder: "Documents/My Game" }],
   [{ type: "set-online-search", enabled: false }],

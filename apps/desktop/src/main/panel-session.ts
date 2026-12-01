@@ -49,7 +49,7 @@ export interface PanelConnectors {
    * Files Tavora organizes for the module (permissions.organize), the grant asked on every call and before every file;
    * a question ends with this panel. None for a host without them.
    */
-  organize?: Pick<OrganizeHost, "state" | "organize" | "organizeNew" | "setAutomatic" | "undo"> & { granted(): boolean; onChanged(listener: () => void): () => void };
+  organize?: Pick<OrganizeHost, "state" | "organize" | "organizeNew" | "setAutomatic"> & { granted(): boolean; onChanged(listener: () => void): () => void };
   /** The ai-usage connector, for a module granted it. */
   aiUsage: BridgeContext["aiUsage"];
   /** The leaderboards connector for this module (leaderboards.ts); `show` asks the user in this panel. */
@@ -284,10 +284,6 @@ export class PanelSession {
       setAutomatic: async (folder, on, example) => {
         await this.gate.enter("organize.setAutomatic", { opensWindow: on });
         return organize.setAutomatic(folder, on, example);
-      },
-      undo: async (id) => {
-        await this.gate.enter("organize.undo");
-        return organize.undo(id);
       },
     };
   }

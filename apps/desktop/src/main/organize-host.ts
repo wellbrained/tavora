@@ -3,14 +3,14 @@
 //
 // - By hand: the user sees every old and new name and folder in Tavora's own dialog, and nothing moves before their yes.
 // - Automatically: only once the user turned it on in Tavora's own question, and only files that are new since then.
-// - Undo: for 7 days, from the module or Settings, also after the grant was taken back.
+// - No undo (Nik, 2026-12-01: not for replays): nothing is replaced, deleted or changed inside, so nothing is lost.
 // Every call asks the grant again, and so does every file right before it moves.
 import { stat } from "node:fs/promises";
 import { organizeKey, type FolderAccess, type OrganizeAccess } from "@tavora/module-schema";
-import { MAX_ORGANIZE_FILES, type OrganizeBatch, type OrganizeFile, type OrganizeResult, type OrganizeSkip, type OrganizeState, type OrganizeUndoResult } from "@tavora/sdk/protocol";
+import { MAX_ORGANIZE_FILES, type OrganizeFile, type OrganizeResult, type OrganizeSkip, type OrganizeState } from "@tavora/sdk/protocol";
 import { HostError } from "./errors";
 import { grantedFolder } from "./folder-access";
-import { isFileAt, isOrganizeItem, MAX_NUMBER, moveBack, moveFile, planMove, targetOf, type PlannedMove } from "./organize-files";
+import { isFileAt, isOrganizeItem, MAX_NUMBER, moveFile, planMove, targetOf, type PlannedMove } from "./organize-files";
 import { fileIdText, type FindMoved, type OrganizeStore } from "./organize-store";
 
 /** One file as Tavora's questions show it: where it is below its home, and the folders and name it gets. */
@@ -43,8 +43,6 @@ export interface OrganizeHostOptions {
   grantedSince(key: string): number | null;
   /** Where a granted folder really is, or null when it isn't there (findFolder). */
   find(entry: FolderAccess): Promise<string | null>;
-  /** Whether a folder files were organized in is still that folder, and one Tavora may touch. */
-  usable(base: string): Promise<boolean>;
   /** Tavora's own dialog with every file that would move. */
   confirm(question: OrganizeQuestion): Promise<boolean>;
   /** Tavora's own question to turn automatic on. */
@@ -132,13 +130,7 @@ export class OrganizeHost {
 
   async state(folder: unknown): Promise<OrganizeState> {
     const entries = this.entries(folder);
-    const batches = typeof folder === "string" ? (await this.history()).filter((batch) => batch.folder === folder) : [];
-    return { allowed: entries !== null, automatic: entries !== null && (await this.automaticOn(entries.key)), undo: batches.map(({ folder: _folder, ...view }) => view) };
-  }
-
-  /** What can be undone, newest first, whatever the module may do now. */
-  history(): Promise<(OrganizeBatch & { folder: string })[]> {
-    return this.options.store.views();
+    return { allowed: entries !== null, automatic: entries !== null && (await this.automaticOn(entries.key)) };
   }
 
   /** After a click: shows the user every file that would move, and moves them after their yes. Null: they said no. */
@@ -193,44 +185,11 @@ export class OrganizeHost {
     return true;
   }
 
-  /** The example for the question: the module's, when it could really be done, else the last file organized here. */
+  /** The example for the question: the module's, when it could really be done. */
   private async example(read: FolderAccess, organize: OrganizeAccess, wanted: OrganizeFile | undefined): Promise<OrganizeShownFile | null> {
     const base = wanted ? await this.options.find(read) : null;
     const plan = wanted && base ? await planMove(base, wanted, read, organize) : null;
-    if (plan && typeof plan !== "string") return shownFile(plan);
-    const last = (await this.options.store.batches()).find((batch) => batch.folder === read.path)?.files.at(-1);
-    return last ? { ...shownFile(last), folder: last.to!.slice(last.home.length, -1), name: last.to!.at(-1)! } : null;
-  }
-
-  /** Puts the files of a batch back. Files the user moved, whose old name is taken or that are in use stay. */
-  async undo(id: unknown): Promise<OrganizeUndoResult[]> {
-    const find = async () => (await this.options.store.batches()).find((batch) => batch.id === id);
-    const first = await find();
-    if (!first) throw new HostError("BAD_REQUEST", "This can't be undone any more.");
-    const results = await inTurn(first.base, async () => {
-      // As it is in its turn: another undo may have been first.
-      const batch = await find();
-      if (!batch) return [];
-      if (!(await this.options.usable(batch.base))) throw new HostError("BAD_REQUEST", "Can't find this folder.");
-      const answers: OrganizeUndoResult[] = [];
-      const back = new Set<string>();
-      // The last one first, as each may have made room for the one after it.
-      for (const file of [...batch.files].reverse()) {
-        const to = file.to!;
-        let result = await moveBack(batch.base, { from: file.from, to, id: file.id }).catch((error: unknown) => {
-          console.error("[tavora] putting a file back failed", error);
-          return "in-use" as const;
-        });
-        // Back already, put there by the user or by an undo that Tavora ended in.
-        if (result === "moved" && (await isFileAt(batch.base, file.from, file.id))) result = "done";
-        if (result === "done") back.add(fileIdText(file.id));
-        answers.push(result === "done" ? { path: to.join("/"), to: file.from.join("/") } : { path: to.join("/"), skipped: result === "taken" ? "name-taken" : result });
-      }
-      if (back.size > 0) await this.options.store.undone(batch.id, back);
-      return answers;
-    });
-    this.options.changed();
-    return results;
+    return plan && typeof plan !== "string" ? shownFile(plan) : null;
   }
 
   private plan(base: string, items: readonly OrganizeFile[], read: FolderAccess, organize: OrganizeAccess): Promise<{ plans: PlannedMove[]; results: OrganizeResult[] }> {

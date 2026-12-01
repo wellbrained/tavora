@@ -1,7 +1,7 @@
 // What Tavora keeps about the files it organizes for one module (organize-host.ts): whether it does so automatically and
-// since when, which files it had already, and what it did in the last 7 days, to undo it. Kept per publisher and
-// module, on this PC only (outside backups and cloud copies), and by Tavora, so it survives updates of the module and
-// the grant being taken back.
+// since when, and which files it had already, so none is taken as new again. Kept per publisher and module, on this PC
+// only (outside backups and cloud copies), and by Tavora, so it survives updates of the module and the grant being
+// taken back. There is no undo (Nik, 2026-12-01: not for replays).
 //
 // A batch is saved whole before its first file moves, with each file's id and where it may go. So after a crash in
 // between, each file is looked for by its id: where it was (it didn't move) or in one of those places (it did).
@@ -9,15 +9,14 @@
 import { randomBytes } from "node:crypto";
 import path from "node:path";
 import { isModuleId, isOwnerId, parseOrganizeKey } from "@tavora/module-schema";
-import type { OrganizeBatch } from "@tavora/sdk/protocol";
 import { insidePath } from "./folder-access";
 import type { FileId } from "./fsutil";
 import { homeOf, ORGANIZE_KINDS, type PlannedMove } from "./organize-files";
 import { SAVED_FILES, SavedFile } from "./saved-file";
 
 export const ORGANIZE_DIR = "organize";
-/** How long a batch can be undone. */
-export const UNDO_MS = 7 * 24 * 60 * 60 * 1000;
+/** How long a batch a crash left open is looked for again, while its folder can't be reached; then it is dropped. */
+export const OPEN_BATCH_MS = 7 * 24 * 60 * 60 * 1000;
 /** Most files kept as handled. Past that the oldest go, and everything up to them counts as not new. */
 export const MAX_HANDLED = 5_000;
 
@@ -26,7 +25,7 @@ export interface BatchFile extends PlannedMove {
   to: string[] | null;
 }
 
-/** Files organized together: by hand at one time, or automatically. */
+/** Files organized together, by hand at one time or automatically: kept only until it is known where they went. */
 export interface Batch {
   id: string;
   /** When (ms since 1970). */
@@ -40,7 +39,7 @@ export interface Batch {
   files: BatchFile[];
 }
 
-/** A file Tavora organized before, so it is never taken as a new one again, also after it was undone. */
+/** A file Tavora organized before, so it is never taken as a new one again. */
 interface Handled {
   id: string;
   modifiedAt: number;
@@ -75,7 +74,7 @@ function readBatchFile(raw: unknown): BatchFile | null {
   // Where it may go is inside the folder too, whatever the file says.
   const target = insidePath([...homeParts, ...(list(folders) as string[]), `${name}${extension}`].join("/"));
   if (!target || target.length !== homeParts.length + list(folders).length + 1) return null;
-  // And it never leaves its home or becomes another kind of file, whatever the file says: undo renames by these.
+  // And it never leaves its home or becomes another kind of file, whatever the file says: a crash is settled by these.
   const type = extension.slice(1).toLowerCase();
   const below = (parts: readonly string[]) => parts.length > homeParts.length && homeParts.every((part, index) => part.toLowerCase() === parts[index]!.toLowerCase());
   const ofType = (parts: readonly string[]) => path.extname(parts.at(-1)!).toLowerCase() === extension.toLowerCase();
@@ -88,7 +87,7 @@ function readBatch(raw: unknown): Batch | null {
   const { id, at, automatic, folder, base, open, files } = record(raw);
   if (typeof id !== "string" || !/^[0-9a-f]{16}$/.test(id) || !isTime(at) || typeof folder !== "string" || typeof base !== "string" || !path.isAbsolute(base)) return null;
   const kept = list(files).map(readBatchFile).filter((file) => file !== null);
-  // Nothing of it could be read: nothing to undo or to settle.
+  // Nothing of it could be read: nothing to settle.
   return kept.length > 0 ? { id, at, automatic: automatic === true, folder, base, open: open === true, files: kept } : null;
 }
 
@@ -100,7 +99,8 @@ function readState(saved: Record<string, unknown> | null): State {
     const { id, modifiedAt } = record(raw);
     return readFileId(id) && isTime(modifiedAt) ? [{ id: id as string, modifiedAt }] : [];
   });
-  return { automatic, handled, batches: list(saved?.batches).map(readBatch).filter((batch) => batch !== null) };
+  // Only batches a crash left open; a finished one is in `handled` (one a development build kept is dropped).
+  return { automatic, handled, batches: list(saved?.batches).map(readBatch).filter((batch): batch is Batch => batch !== null && batch.open) };
 }
 
 const writeState = ({ automatic, handled, batches }: State) => ({
@@ -176,11 +176,10 @@ export class OrganizeStore {
     return state;
   }
 
-  /** Drops what didn't move from a batch that is done, and keeps what did as handled. An empty batch goes. */
+  /** A batch that is done: what moved is kept as handled, and the batch goes. */
   private settle(state: State, batch: Batch): void {
-    batch.open = false;
+    state.batches = state.batches.filter((other) => other !== batch);
     batch.files = batch.files.filter((file) => file.to !== null);
-    if (batch.files.length === 0) state.batches = state.batches.filter((other) => other !== batch);
     const known = new Set(state.handled.map((one) => one.id));
     for (const file of batch.files) if (!known.has(fileIdText(file.id))) state.handled.push({ id: fileIdText(file.id), modifiedAt: file.modifiedAt });
     this.trim(state);
@@ -203,7 +202,7 @@ export class OrganizeStore {
       const state = await this.state();
       const next: State = { automatic: new Map(state.automatic), handled: [...state.handled], batches: state.batches.map((batch) => ({ ...batch, files: [...batch.files] })) };
       const result = apply(next);
-      next.batches = next.batches.filter((batch) => batch.at + UNDO_MS > this.now());
+      next.batches = next.batches.filter((batch) => batch.at + OPEN_BATCH_MS > this.now());
       // The data was deleted meanwhile: nothing of it comes back.
       if (generation !== this.generation) throw new Error("The module's data was deleted.");
       await this.file.write(writeState(next));
@@ -222,11 +221,6 @@ export class OrganizeStore {
   /** The keys Tavora organizes automatically. */
   async automatic(): Promise<string[]> {
     return [...(await this.state()).automatic.keys()];
-  }
-
-  /** The batches that can still be undone, as the host UI and modules see them: never where the folder is on the PC. */
-  async views(): Promise<(OrganizeBatch & { folder: string })[]> {
-    return (await this.batches()).map(({ id, at, automatic, folder, files }) => ({ id, at, automatic, folder, files: files.length, until: at + UNDO_MS }));
   }
 
   /** Turns automatic on (from now: what is there already isn't new) or off. On again while it is on changes nothing. */
@@ -264,19 +258,4 @@ export class OrganizeStore {
     });
   }
 
-  /** The batches that can still be undone, newest first. */
-  async batches(): Promise<readonly Readonly<Batch>[]> {
-    const { batches } = await this.state();
-    return batches.filter((batch) => !batch.open && batch.at + UNDO_MS > this.now()).sort((a, b) => b.at - a.at);
-  }
-
-  /** Files of a batch that are back where they were; the rest can still be undone. They stay handled. */
-  undone(id: string, files: ReadonlySet<string>): Promise<void> {
-    return this.change((state) => {
-      const batch = state.batches.find((one) => one.id === id);
-      if (!batch) return;
-      batch.files = batch.files.filter((file) => !files.has(fileIdText(file.id)));
-      if (batch.files.length === 0) state.batches = state.batches.filter((one) => one !== batch);
-    });
-  }
 }

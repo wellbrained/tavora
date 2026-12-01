@@ -2288,12 +2288,6 @@ export class Host {
       "set-organize-automatic": (action) => this.organize.setAutomatic({ owner: action.owner, id: action.moduleId }, action.key, action.on),
       "revoke-organize": (action) => this.organize.takeBack({ owner: action.owner, id: action.moduleId }, action.key),
       "allow-organize": async (action) => void (await this.lifecycle.grant({ owner: action.owner, id: action.moduleId }, [], [], [], false, [action.key])),
-      "undo-organize": async (action) => {
-        const results = await this.organize.undo({ owner: action.owner, id: action.moduleId }, action.batch);
-        const left = results.filter((result) => "skipped" in result).length;
-        if (left > 0) this.notice = translate(this.language, "organize.undoLeft", { count: left });
-        this.pushState();
-      },
       "revoke-module": async (action) => {
         await this.lifecycle.revoke({ owner: action.owner, id: action.moduleId });
         await this.organize.revoked(action.owner, action.moduleId);
@@ -3495,10 +3489,6 @@ export class Host {
       const places = await this.folderPicker(module).places();
       const found = await findFolder(entry, this.chosenFolders(module), places);
       return found && (await isOrganizableFolder(found, places)) ? found : null;
-    },
-    usable: async (base) => {
-      const steam = await this.steamFolder();
-      return isOrganizableFolder(base, { ...this.folderPlaces(), steam: steam.current, steamSeen: steam.seen });
     },
     changed: () => this.pushStateSoon(),
     grantChanged: (moduleId) => {

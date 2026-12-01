@@ -733,7 +733,6 @@ describe("asking for a new port", () => {
 });
 
 describe("organize", () => {
-  const BATCH = "0123456789abcdef";
   const FOLDER = "Documents/StarCraft II";
   const FILES = [{ path: "Replays/Multiplayer/a.SC2Replay", name: "b", folders: ["1v1"] }];
   /** A panel whose organizing records every call, granted or not. */
@@ -746,7 +745,6 @@ describe("organize", () => {
         run: async (...args) => (calls.push(["run", ...args]), []),
         runNew: async (...args) => (calls.push(["runNew", ...args]), []),
         setAutomatic: async (...args) => (calls.push(["setAutomatic", ...args]), args[1]),
-        undo: async (...args) => (calls.push(["undo", ...args]), []),
       },
     });
 
@@ -758,29 +756,26 @@ describe("organize", () => {
       "organize.run": { folder: FOLDER, files: FILES },
       "organize.runNew": { folder: FOLDER, files: FILES },
       "organize.setAutomatic": { folder: FOLDER, on: false },
-      "organize.undo": { id: BATCH },
     };
     const names = Object.keys(METHOD_INFO).filter((name) => name.startsWith("organize."));
     expect(names.sort()).toEqual(Object.keys(params).sort());
     for (const name of names) expect(await call(p, name, params[name]), name).toMatchObject({ ok: true });
-    expect(calls.map(([what]) => what).sort()).toEqual(["run", "runNew", "setAutomatic", "state", "undo"]);
+    expect(calls.map(([what]) => what).sort()).toEqual(["run", "runNew", "setAutomatic", "state"]);
   });
 
-  it("answers what can be undone and undoes without the grant, and moves nothing without it", async () => {
+  it("answers whether it may without the grant, and moves nothing without it", async () => {
     const calls: unknown[][] = [];
     const p = await organizing(calls, false);
     expect(await call(p, "organize.state", { folder: FOLDER })).toMatchObject({ ok: true, result: { allowed: false } });
-    expect(await call(p, "organize.undo", { id: BATCH })).toMatchObject({ ok: true });
     expect(await call(p, "organize.run", { folder: FOLDER, files: FILES })).toMatchObject({ ok: false, error: { code: "PERMISSION_DENIED" } });
-    expect(calls.map(([what]) => what)).toEqual(["state", "undo"]);
+    expect(calls.map(([what]) => what)).toEqual(["state"]);
   });
 
-  it("refuses a folder that is not a manifest path and an id that is no batch's, before the host hears of it", async () => {
+  it("refuses a folder that is not a manifest path, before the host hears of it", async () => {
     const calls: unknown[][] = [];
     const p = await organizing(calls);
-    expect(await call(p, "organize.state", { folder: "C:/Users" })).toMatchObject({ ok: false, error: { code: "INVALID_PARAMS" } });
-    for (const id of ["", "x", BATCH.toUpperCase(), `${BATCH}0`, 7, null]) {
-      expect(await call(p, "organize.undo", { id }), String(id)).toMatchObject({ ok: false, error: { code: "INVALID_PARAMS" } });
+    for (const name of ["organize.state", "organize.run", "organize.runNew", "organize.setAutomatic"]) {
+      expect(await call(p, name, { folder: "C:/Users", files: FILES, on: false }), name).toMatchObject({ ok: false, error: { code: "INVALID_PARAMS" } });
     }
     expect(calls).toEqual([]);
   });

@@ -130,7 +130,8 @@ const SAMPLE_TESTS: Record<string, () => Promise<void>> = {
     const store = new OrganizeStore(dir, "local", "local.replays", async () => "unknown", () => 1_796_140_000_000);
     expect(await store.since("Documents/StarCraft II|sc2replay")).toBe(1_796_110_000_000);
     expect(await store.isNew("Documents/StarCraft II|sc2replay", { id: { dev: 1n, ino: 42n }, modifiedAt: 1_796_120_000_000 })).toBe(false);
-    expect(await store.batches()).toMatchObject([{ id: "0123456789abcdef", automatic: true, files: [{ from: ["Accounts", "1", "2-S2-1-9", "Replays", "Multiplayer", "Rainfall LE (2).SC2Replay"], to: ["Accounts", "1", "2-S2-1-9", "Replays", "Multiplayer", "Ladder", "Win.SC2Replay"] }] }]);
+    // A finished batch a development build kept is dropped: its file is in `handled` already.
+    expect(await store.automatic()).toEqual(["Documents/StarCraft II|sc2replay"]);
   },
   "hotkeys.v2.json": async () => {
     await place("hotkeys.v2.json", "hotkeys.json");
