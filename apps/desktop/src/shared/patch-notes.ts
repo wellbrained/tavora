@@ -28,6 +28,18 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    version: "1.0.6",
+    date: "2026-12-01",
+    title: "Safer file access in the Browser panel",
+    notes: [
+      "Websites can't open or save files on your PC directly any more. Uploading files still works.",
+    ],
+    prs: [
+      { number: 1090, title: "Turn off Chromium's file system pickers for every page" },
+    ],
+    tags: ["privacy", "website"],
+  },
+  {
     version: "1.0.5",
     date: "2026-12-01",
     title: "New look for notifications and tooltips",
