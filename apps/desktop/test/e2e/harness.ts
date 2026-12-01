@@ -216,6 +216,25 @@ export async function inModule<T>(app: ElectronApplication, moduleId: string, sc
   ) as Promise<T>;
 }
 
+/**
+ * Chromium's File System Access pickers a page finds in its own window and in an empty frame of its own. The frame is a
+ * window of its own, where nothing a preload or the page changed in its window counts. Only asks for them: opens none.
+ */
+export const FILE_SYSTEM_PICKERS = `(() => {
+  const pickers = (target) => ["showOpenFilePicker", "showSaveFilePicker", "showDirectoryPicker"].filter((name) => name in target);
+  const frame = document.createElement("iframe");
+  document.body.append(frame);
+  const found = { secure: frame.contentWindow.isSecureContext, page: pickers(window), frame: pickers(frame.contentWindow) };
+  frame.remove();
+  return found;
+})()`;
+export interface FoundPickers {
+  /** Chromium has these pickers only in a secure context; without one, finding none would prove nothing. */
+  secure: boolean;
+  page: string[];
+  frame: string[];
+}
+
 /** Waits until a module panel shows the expected text in a data-testid element. */
 export async function expectModuleText(
   app: ElectronApplication,

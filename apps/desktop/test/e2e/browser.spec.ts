@@ -10,7 +10,7 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { expect, test, type ElectronApplication, type Page } from "@playwright/test";
-import { hostToast, launch, openModule, openWorkspace } from "./harness";
+import { FILE_SYSTEM_PICKERS, type FoundPickers, hostToast, launch, openModule, openWorkspace } from "./harness";
 
 const BROWSER = "tavora.browser";
 /** A name EasyList blocks (`||doubleclick.net^`), resolved to the test server. */
@@ -47,6 +47,8 @@ const ARGS = () => [`--host-resolver-rules=MAP public.test 127.0.0.1, MAP other.
 
 const PAGES: Record<string, (request: IncomingMessage) => string> = {
   "/page": () => `<title>Test page</title><h1>Hello</h1>`,
+  // The policy module pages have: it keeps frames from loading anything, but an empty one needs nothing loaded.
+  "/no-frames": () => `<meta http-equiv="Content-Security-Policy" content="frame-src 'none'; child-src 'none'"><title>No frames</title><body></body>`,
   "/ads": () => `<title>Ads</title><script src="http://${AD_HOST}:${port}/tag/js/gpt.js"></script><h1>Ads</h1>`,
   "/opener": () => `<title>Opener</title>
     <a id="blank" href="${publicUrl("/page")}" target="_blank" style="position:fixed;inset:0;display:block">open</a>
@@ -248,6 +250,33 @@ test("a page cannot reach Tavora, modules, other schemes or the local network (B
   expect(permissions.notifications).toBe("denied");
   expect(permissions.geolocation).toBe("denied 1");
   expect(permissions.camera).not.toBe("granted");
+
+  await app.close();
+});
+
+test("a page in the Browser panel has none of Chromium's file system pickers, nor has a frame of its own", async () => {
+  const { app, page } = await launch(undefined, [], { args: ARGS() });
+  await openModule(page, BROWSER);
+  // Pages on this PC are a secure context, like https pages: Chromium has the pickers only there.
+  await go(page, localUrl("/no-frames"));
+  await waitForPage(app, localUrl("/no-frames"));
+  expect(await inPage<FoundPickers>(app, localUrl("/"), FILE_SYSTEM_PICKERS)).toEqual({ secure: true, page: [], frame: [] });
+
+  // The control: the same page in a window without the app's switch, its own pickers taken away as the module preload
+  // does. An empty frame still has them, so the check above can fail, and it is the switch that closes them.
+  const control = await app.evaluate(
+    async ({ app, BrowserWindow }, { url, script }) => {
+      app.commandLine.removeSwitch("disable-blink-features");
+      // With a feature list of its own a window never takes a spare process, which still has the app's switch.
+      const window = new BrowserWindow({ show: false, webPreferences: { partition: "picker-control", sandbox: true, disableBlinkFeatures: "FileSystemObserver" } });
+      await window.loadURL(url);
+      const found: unknown = await window.webContents.executeJavaScript(script);
+      window.destroy();
+      return found;
+    },
+    { url: localUrl("/no-frames"), script: `for (const name of ["showOpenFilePicker", "showSaveFilePicker", "showDirectoryPicker"]) delete window[name]; ${FILE_SYSTEM_PICKERS}` },
+  );
+  expect(control).toEqual({ secure: true, page: [], frame: ["showOpenFilePicker", "showSaveFilePicker", "showDirectoryPicker"] });
 
   await app.close();
 });
