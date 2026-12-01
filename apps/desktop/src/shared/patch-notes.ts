@@ -28,6 +28,20 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    version: "1.0.11",
+    date: "2026-12-01",
+    title: "Clearer folder choices",
+    notes: [
+      "After Allow, a module's folders show in one list: the ones Tavora found, and a Choose button for the ones you pick yourself.",
+      "For Steam Cloud, it says the number folder is your Steam account.",
+      "Picking a folder inside it, like worlds, works too.",
+    ],
+    prs: [
+      { number: 1098, title: "Show a module's folders in one list before the folder dialog opens" },
+    ],
+    tags: ["modules", "privacy", "website"],
+  },
+  {
     version: "1.0.10",
     date: "2026-12-01",
     title: "Modules can organize files",
