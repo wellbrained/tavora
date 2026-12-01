@@ -28,6 +28,20 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    version: "1.0.12",
+    date: "2026-12-01",
+    title: "Modules can read a game's install folder",
+    notes: [
+      "A module can ask to read files in the folder a game is installed in, such as StarCraft II's. Tavora finds it and shows you where, so you can check it.",
+      "Tavora only reads the game's files on your drive, never the running game.",
+      "Allowing a new module's folders in its panel works again.",
+    ],
+    prs: [
+      { number: 1099, title: "Modules can read a game's install folder, and big files in parts" },
+    ],
+    tags: ["calculator", "clock-counter", "modules", "notes", "pdf-viewer", "privacy", "publishing", "sdk", "system-monitor", "todos", "ui-kit", "website", "whiteboard", "workspace"],
+  },
+  {
     version: "1.0.11",
     date: "2026-12-01",
     title: "Clearer folder choices",

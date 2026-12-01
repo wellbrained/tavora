@@ -644,12 +644,5 @@
     "notes": [
       "Dragging notes no longer swaps them back and forth under the pointer."
     ]
-  },
-  {
-    "version": "0.6.14",
-    "date": "2026-11-02",
-    "notes": [
-      "Loads a little lighter: the app keeps only the Latin letters of its fonts."
-    ]
   }
 ]
