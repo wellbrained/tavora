@@ -97,6 +97,7 @@ import {
   type OverlaySource,
   type PageResponse,
   type PanelContent,
+  type FolderRange,
   type PanelLaunch,
   type PanelOpenManyResult,
   type PanelOpenResult,
@@ -111,6 +112,7 @@ export type {
   FolderChange,
   FolderEntry,
   FolderListing,
+  FolderRange,
   FolderState,
   OrganizeFile,
   OrganizeResult,
@@ -207,7 +209,7 @@ export { AUDIO_TYPES, BLOB_ID, BLOB_TYPES, DEFAULT_THEME_FONT, OVERLAY_FONT_PATH
 const MENU_TIMEOUT_MS = 60 * 60_000;
 
 /** Version of this SDK package, sent to the host during the handshake. */
-export const SDK_VERSION = "0.4.19";
+export const SDK_VERSION = "0.4.20";
 
 /**
  * The oldest Tavora that has everything this SDK version offers, worked out from the table of calls
@@ -543,8 +545,10 @@ export interface TavoraSDK {
    * joined by `/`; the module never learns where the folder is. Only the files the manifest lists show: extensions in
    * `read`, and names and patterns in `files`, can be read, extensions in `names` only listed. Needs capability `folders` and
    * Tavora 0.23.113 or newer: check `sdk.supports("folders.list")`, `sdk.supports("folders.files")` for
-   * `files`, `sdk.supports("folders.appdata")` for folders in AppData/Local and AppData/Roaming and
-   * `sdk.supports("folders.steamCloud")` for Steam's cloud saves (`"Steam cloud/892970"`).
+   * `files`, `sdk.supports("folders.appdata")` for folders in AppData/Local and AppData/Roaming,
+   * `sdk.supports("folders.steamCloud")` for Steam's cloud saves (`"Steam cloud/892970"`) and `sdk.supports("folders.game")`
+   * for a game's install folder (`"Game/StarCraft II"`, with paths inside it in `files`). Tavora only ever reads files on
+   * the drive, never a running game.
    */
   folders: {
     /** Whether the folder can be read now: `missing` when it isn't where the manifest says (offer folders.choose). */
@@ -553,6 +557,15 @@ export interface TavoraSDK {
     list(folder: string): Promise<FolderListing>;
     /** Reads one file of a `read` extension or named in `files`, at most 50 MB. */
     read(folder: string, path: string): Promise<Uint8Array>;
+    /**
+     * Reads part of a file `read` may read, for files of any size (a game's 1 GB data files): `length` bytes from
+     * `offset`, at most 16 MB (`MAX_FOLDER_RANGE_BYTES`), fewer at the end of the file. Pass the file's `modifiedAt` from
+     * folders.list as `ifModified`: when the file changed since (the game updated), the read fails with CONFLICT, so list
+     * again and start over. A module reads at most 1 GB a minute from its folders, folders.read included
+     * (QUOTA_EXCEEDED past it, try again in a minute). Needs Tavora 1.0.12 or newer: check
+     * `sdk.supports("folders.readRange")`.
+     */
+    readRange(folder: string, path: string, range: FolderRange): Promise<Uint8Array>;
     /** Tells `fn` about files added, changed or removed while the panel is open; returns a function that stops it. */
     watch(folder: string, fn: (change: FolderChange) => void): Promise<() => void>;
     /**
@@ -1070,6 +1083,21 @@ async function createClient(port: MessagePort, requestTimeoutMs: number): Promis
     });
   }
 
+  /** folders.read and folders.readRange: a POST to the page's own FOLDER_READ_PATH, the bytes back. */
+  async function readFolderFile(body: { folder: string; path: string } | ({ folder: string; path: string } & FolderRange)): Promise<Uint8Array> {
+    let response: Response;
+    try {
+      response = await fetch(new URL(FOLDER_READ_PATH, window.location.href), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    } catch {
+      throw new TavoraError({ code: "INTERNAL", message: "could not read the file" });
+    }
+    if (!response.ok) {
+      const answer = (await response.json().catch(() => null)) as { error?: ErrorPayload } | null;
+      throw new TavoraError(answer?.error ?? { code: "INTERNAL", message: `could not read the file (${response.status})` });
+    }
+    return new Uint8Array(await response.arrayBuffer());
+  }
+
   function on<E extends EventName>(event: E, fn: (data: Events[E]) => void): Unsubscribe {
     let set = listeners.get(event);
     if (!set) listeners.set(event, (set = new Set()));
@@ -1282,18 +1310,12 @@ async function createClient(port: MessagePort, requestTimeoutMs: number): Promis
     folders: {
       state: (folder) => call("folders.state", { folder }),
       list: (folder) => call("folders.list", { folder }),
-      read: async (folder, path) => {
-        let response: Response;
-        try {
-          response = await fetch(new URL(FOLDER_READ_PATH, window.location.href), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ folder, path }) });
-        } catch {
-          throw new TavoraError({ code: "INTERNAL", message: "could not read the file" });
-        }
-        if (!response.ok) {
-          const body = (await response.json().catch(() => null)) as { error?: ErrorPayload } | null;
-          throw new TavoraError(body?.error ?? { code: "INTERNAL", message: `could not read the file (${response.status})` });
-        }
-        return new Uint8Array(await response.arrayBuffer());
+      read: (folder, path) => readFolderFile({ folder, path }),
+      readRange: (folder, path, range) => {
+        if (!supportsCall(host.host.version, "folders.readRange")) return Promise.reject(new TavoraError({ code: "UNKNOWN_METHOD", message: "Update Tavora to read part of a file." }));
+        const { offset, length, ifModified } = range ?? ({} as FolderRange);
+        // Sent even when left out (as null), so Tavora refuses the call instead of reading the whole file.
+        return readFolderFile({ folder, path, offset: offset ?? null, length: length ?? null, ...(ifModified !== undefined ? { ifModified } : {}) } as { folder: string; path: string } & FolderRange);
       },
       watch: async (folder, fn) => {
         const off = on("folders.changed", (change) => {

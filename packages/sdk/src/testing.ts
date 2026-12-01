@@ -1306,6 +1306,7 @@ export function createMemoryHost(options: MemoryHostOptions = {}): { sdk: Tavora
       state: (folder) => call("folders.state", { folder }),
       list: (folder) => call("folders.list", { folder }),
       read: (folder, path) => call("folders.read", { folder, path }),
+      readRange: (folder, path, range) => call("folders.readRange", { folder, path, ...range }),
       watch: async (folder, fn) => {
         const off = on("folders.changed", (change) => {
           if (change.folder === folder) fn(change);

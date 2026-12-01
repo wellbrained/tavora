@@ -636,3 +636,73 @@ describe("the consent dialog's folder step", () => {
     expect(bridge.act.mock.calls.some(([action]) => "update" in action && action.update === "")).toBe(false);
   });
 });
+
+describe("the folder step for a game's install folder", () => {
+  const SC2 = "Game/StarCraft II|||.build.info,SC2Data/data/*.idx";
+  const grant: GrantRequest = { kind: "grant", moduleId: MODULE, slot: null, review: true };
+  const rows = () => [...root.querySelectorAll('[data-testid="grant-folder-row"]')].map((row) => [row.textContent?.replace(/\s+/g, " ").trim(), row.getAttribute("data-choice")]);
+  const types = () => bridge.act.mock.calls.map(([action]) => action.type);
+
+  beforeEach(() => {
+    const base = hostState();
+    const asks = { network: [], connectors: [], folders: [SC2] };
+    state.value = { ...base, modules: base.modules.map((item, index) => (index === 0 ? { ...item, permissions: { asks, missing: asks, granted: { network: [], connectors: [], folders: [] } } } : item)) } as unknown as HostViewState;
+  });
+
+  function main(first: "found" | "missing") {
+    let choice: "found" | "chosen" | "missing" = first;
+    bridge.act.mockImplementation(async (action) => {
+      if (action.type === "grant-folder-choices") {
+        return { ok: true, folderChoices: [{ key: SC2, choice, ...(choice === "missing" ? {} : { place: choice === "found" ? "G:\\Blizzard Games\\StarCraft II" : "D:\\Games\\StarCraft II" }) }] };
+      }
+      if (action.type === "choose-grant-folder") {
+        choice = "chosen";
+        return { ok: true };
+      }
+      return { ok: true };
+    });
+  }
+
+  it("names the game and the paths it reads, and that it never reads the running game", async () => {
+    main("found");
+    dialog.value = grant;
+    mount(GrantDialog, () => ({ request: grant }));
+    await settle();
+    const text = root.querySelector('[data-testid="grant-folders"]')?.textContent ?? "";
+    expect(text).toContain("StarCraft II's install folder");
+    expect(root.querySelector('[data-testid="grant-folder-paths"]')?.textContent).toMatch(/^Can read: \.build\.info, SC2Data.data.\*\.idx \(\* is any text/);
+    expect(text).toContain("never the running game");
+  });
+
+  it("always shows where it was found before Done, which grants it; Change chooses another", async () => {
+    main("found");
+    dialog.value = grant;
+    mount(GrantDialog, () => ({ request: grant }));
+    await settle();
+    button("grant-allow").click();
+    await settle();
+    expect(types()).toEqual(["grant-folder-choices"]);
+    expect(rows()).toEqual([[expect.stringMatching(/StarCraft II's install folder.*G:\\Blizzard Games\\StarCraft II.*Found.*Change/), "found"]]);
+    button("grant-folder-choose").click();
+    await settle();
+    await settle();
+    expect(rows()).toEqual([[expect.stringMatching(/D:\\Games\\StarCraft II.*Chosen.*Change/), "chosen"]]);
+    button("grant-folder-done").click();
+    await settle();
+    expect(bridge.act.mock.calls.at(-1)![0]).toMatchObject({ type: "grant-module", folders: [SC2] });
+    expect(dialog.value).toBeNull();
+  });
+
+  it("offers Choose when it wasn't found, without holding up Done", async () => {
+    main("missing");
+    dialog.value = grant;
+    mount(GrantDialog, () => ({ request: grant }));
+    await settle();
+    button("grant-allow").click();
+    await settle();
+    expect(rows()).toEqual([[expect.stringMatching(/StarCraft II's install folder.*Not found.*Choose/), "missing"]]);
+    button("grant-folder-done").click();
+    await settle();
+    expect(bridge.act.mock.calls.at(-1)![0]).toMatchObject({ type: "grant-module", folders: [SC2] });
+  });
+});

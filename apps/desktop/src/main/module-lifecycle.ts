@@ -4,7 +4,7 @@
 // that asks for more is granted only what the user was shown. The host lends it its panels, the
 // recycle bin and the module list; the steps and their order live here.
 import path from "node:path";
-import { folderKey, isConfirmedFolder, LOCAL_OWNER, OFFICIAL_OWNER, organizeKey, parseFolderKey, type Connector, type FolderAccess } from "@tavora/module-schema";
+import { folderKey, isConfirmedFolder, isGameInstall, LOCAL_OWNER, OFFICIAL_OWNER, organizeKey, parseFolderKey, type Connector, type FolderAccess } from "@tavora/module-schema";
 import type { CatalogClient } from "./catalog-client";
 import { CatalogUpdater, asksNothing, type CatalogInstalled } from "./catalog-updates";
 import type { ConfirmedFolders, FolderChoice } from "./folder-access";
@@ -82,8 +82,13 @@ export interface ModuleLifecycleOptions {
   confirmFolders(module: InstalledModule, folders: readonly FolderAccess[], picked: ReadonlyMap<string, string>): Promise<ConfirmedFolders | null>;
   /** Where a folder of the module stands before its grant (folder-access.ts folderChoice). */
   folderChoice(module: InstalledModule, folder: FolderAccess): Promise<FolderChoice>;
-  /** The system's folder dialog for one folder the user confirms (folder-access.ts chooseFolder): the real folder, or null. */
-  chooseFolder(module: InstalledModule, folder: FolderAccess): Promise<string | null>;
+  /**
+   * The system's folder dialog for one folder the user confirms (folder-access.ts chooseFolder), starting at `start`
+   * when given: the real folder, or null.
+   */
+  chooseFolder(module: InstalledModule, folder: FolderAccess, start?: string): Promise<string | null>;
+  /** A game's install folder Tavora finds by itself for the folder step (folder-access.ts guessInstall), or null. */
+  guessInstall(module: InstalledModule, folder: FolderAccess): Promise<string | null>;
   /** Keeps the folders the user confirmed for this owner's module. */
   keepFolders(module: InstalledModule, folders: ConfirmedFolders): Promise<void>;
   /** Moves a module's folder to the recycle bin. */
@@ -108,6 +113,8 @@ export class ModuleLifecycle {
    * succeeds.
    */
   private readonly picked = new Map<string, Map<string, string>>();
+  /** Which of `picked` are game install folders Tavora found by itself (guessInstall), shown as found, not chosen. */
+  private readonly guessed = new Map<string, Set<string>>();
   /** The update the user said yes to, per module: a second press gets the same one, so grants and reloads run once. */
   private readonly applying = new Map<string, Promise<string | null>>();
   /** Keeps modules installed from the catalog up to date (catalog-updates.ts). */
@@ -207,6 +214,7 @@ export class ModuleLifecycle {
     if (updated) {
       if (confirmed.size > 0) await this.options.keepFolders(updated, confirmed);
       this.picked.delete(pickedKey(updated));
+      this.guessed.delete(pickedKey(updated));
       await this.options.grants().grant(updated, { ...asks, folders: asks.folders.filter((key) => shown.includes(key)) });
       if (!asksNothing(asks)) this.options.panels.reload(moduleId);
     }
@@ -235,6 +243,7 @@ export class ModuleLifecycle {
     await step(() => this.options.panels.close(moduleId));
     await step(() => this.options.removed?.(module.owner, moduleId));
     this.picked.delete(pickedKey(module));
+    this.guessed.delete(pickedKey(module));
     await step(() => this.options.grants().revoke(module.owner, moduleId));
     await step(() => this.options.grantsChanged?.());
     this.updates.forget(moduleId);
@@ -264,6 +273,7 @@ export class ModuleLifecycle {
     if (confirmed.size > 0) await this.options.keepFolders(current, confirmed);
     await this.options.grants().grant(current, { network, connectors, folders: shown, ...(organize.length > 0 ? { organize } : {}), ...(withGame ? { withGame: true } : {}) });
     this.picked.delete(pickedKey(current));
+    this.guessed.delete(pickedKey(current));
     this.options.grantsChanged?.();
     this.options.panels.reload(module.id);
     return true;
@@ -279,14 +289,32 @@ export class ModuleLifecycle {
    * The consent dialog's folder step: where each of these grant keys stands (folder-access.ts folderChoice), `chosen`
    * for one the user chose in it already. Only keys the copy shown (or, with `update`, that pending version) asks for.
    */
-  async folderChoices(module: ShownModule, keys: readonly string[], update?: string): Promise<{ key: string; choice: FolderChoice | "chosen" }[]> {
+  async folderChoices(module: ShownModule, keys: readonly string[], update?: string): Promise<{ key: string; choice: FolderChoice | "chosen"; place?: string }[]> {
     const { copy, asked } = this.askingCopy(module, update);
-    const picked = this.picked.get(pickedKey(copy));
-    const rows: { key: string; choice: FolderChoice | "chosen" }[] = [];
+    const id = pickedKey(copy);
+    const rows: { key: string; choice: FolderChoice | "chosen"; place?: string }[] = [];
     for (const key of keys) {
       const entry = asked.includes(key) ? parseFolderKey(key) : null;
       if (!entry) continue;
-      rows.push({ key, choice: picked?.has(entry.path) ? "chosen" : await this.options.folderChoice(copy, entry) });
+      const picked = this.picked.get(id)?.get(entry.path);
+      if (isGameInstall(entry)) {
+        // A game's install folder: the one chosen in this step, else the one Tavora finds, which the step shows and
+        // Done takes (as if chosen). Only what the user saw here is ever granted (confirmFolders).
+        if (picked) {
+          rows.push({ key, choice: this.guessed.get(id)?.has(entry.path) ? "found" : "chosen", place: picked });
+          continue;
+        }
+        const found = await this.options.guessInstall(copy, entry);
+        if (!found) {
+          rows.push({ key, choice: "missing" });
+          continue;
+        }
+        this.picked.set(id, new Map(this.picked.get(id)).set(entry.path, found));
+        this.guessed.set(id, new Set(this.guessed.get(id)).add(entry.path));
+        rows.push({ key, choice: "found", place: found });
+        continue;
+      }
+      rows.push({ key, choice: picked ? "chosen" : await this.options.folderChoice(copy, entry) });
     }
     return rows;
   }
@@ -296,12 +324,15 @@ export class ModuleLifecycle {
     const { copy, asked } = this.askingCopy(module, update);
     const entry = asked.includes(key) ? parseFolderKey(key) : null;
     if (!entry || !isConfirmedFolder(entry)) throw new LibraryError("error.moduleMissing");
-    const real = await this.options.chooseFolder(copy, entry);
+    const id = pickedKey(copy);
+    const real = await this.options.chooseFolder(copy, entry, isGameInstall(entry) ? this.picked.get(id)?.get(entry.path) : undefined);
     if (!real) return false;
     // The dialog may have been open a while: only while the same owner's copy is still there.
     if (!sameOwner(copy, this.options.modules()) && !sameOwner(copy, this.options.blocked())) throw new LibraryError("error.moduleMissing");
-    const id = pickedKey(copy);
     this.picked.set(id, new Map(this.picked.get(id)).set(entry.path, real));
+    const guessed = new Set(this.guessed.get(id));
+    guessed.delete(entry.path);
+    this.guessed.set(id, guessed);
     return true;
   }
 
@@ -353,6 +384,7 @@ export class ModuleLifecycle {
    */
   forgetGrantFolders(module: ShownModule): void {
     this.picked.delete(pickedKey({ owner: module.owner, manifest: { id: module.id } }));
+    this.guessed.delete(pickedKey({ owner: module.owner, manifest: { id: module.id } }));
   }
 
   /** What every install goes by. A module stopped by a block still counts as installed, so a fixed zip is its update. */

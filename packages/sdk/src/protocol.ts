@@ -974,8 +974,31 @@ export type OrganizeSkip = "missing" | "in-use" | "not-finished" | "not-allowed"
 export type OrganizeResult = { path: string; to: string } | { path: string; skipped: OrganizeSkip };
 /** Whether Tavora may organize files of a folder for the module now, and does so automatically. */
 export interface OrganizeState { allowed: boolean; automatic: boolean }
-/** Where folders.read asks for a file, by POST with `{ folder, path }` as JSON. */
+/**
+ * Where folders.read asks for a file, by POST with `{ folder, path }` as JSON, and folders.readRange for part of one, with
+ * `{ folder, path, offset, length, ifModified? }`.
+ */
 export const FOLDER_READ_PATH = '/_folders/read';
+/** The most bytes one folders.readRange gives. */
+export const MAX_FOLDER_RANGE_BYTES = 16 * 1024 * 1024;
+/**
+ * The most bytes a module may read from its folders per FOLDER_READ_WINDOW_MS, folders.read and folders.readRange
+ * together: past it, a read fails with QUOTA_EXCEEDED until the minute is over.
+ */
+export const FOLDER_READ_BUDGET_BYTES = 1024 * 1024 * 1024;
+export const FOLDER_READ_WINDOW_MS = 60_000;
+/** What folders.readRange reads: `length` bytes from `offset`, fewer at the end of the file. */
+export interface FolderRange {
+  /** Where to start, in bytes from the file's start: a whole number, at most the file's size. */
+  offset: number;
+  /** How many bytes: 1 to MAX_FOLDER_RANGE_BYTES. */
+  length: number;
+  /**
+   * The file's `modifiedAt` as folders.list gave it. When the file changed since (a game's update), the read fails with
+   * CONFLICT: list the folder again and start over.
+   */
+  ifModified?: number;
+}
 export interface Methods {
   /** Whether a folder of permissions.folders can be read now, without saying where it is. Tavora 0.23.113 and newer. */
   "folders.state": { params: { folder: string }; result: FolderState };
@@ -2414,6 +2437,7 @@ export interface HttpCalls {
   "clipboard.writeImage": { params: { png: Blob }; result: null };
   "files.read": { params: { id: string }; result: Uint8Array };
   "folders.read": { params: { folder: string; path: string }; result: Uint8Array };
+  "folders.readRange": { params: { folder: string; path: string } & FolderRange; result: Uint8Array };
   "files.exportJson": { params: { value: JsonValue; name?: string }; result: { fileName: string } };
   "files.saveJson": { params: { value: JsonValue; name?: string }; result: { fileName: string } | null };
   "files.openJson": { params: undefined; result: { fileName: string; value: JsonValue } | null };
@@ -2528,6 +2552,12 @@ export const FOLDER_FILES_TAVORA = "1.0.1";
 export const FOLDER_APPDATA_TAVORA = FOLDER_FILES_TAVORA;
 /** The first Tavora with Steam cloud in `permissions.folders`: the same one. */
 export const FOLDER_STEAM_CLOUD_TAVORA = FOLDER_FILES_TAVORA;
+/**
+ * The first Tavora that takes a game's install folder (`Game/<game>`, with paths in `files`) in a manifest's
+ * `permissions.folders`, and has folders.readRange: the one place that number is written for `sdk.supports("folders.game")`
+ * and `sdk.supports("folders.readRange")`. Set it to the version the pull request merges as, right before merging.
+ */
+export const FOLDER_GAME_TAVORA = "1.0.12";
 /**
  * The first Tavora whose file picker can start in a folder of the manifest's `permissions.folders` (`near.folder` in
  * files.pickReadOnly): the one place that number is written. Set it to the version the pull request merges as, right
@@ -2660,6 +2690,7 @@ export const METHOD_INFO: Readonly<Record<CallName, MethodInfo>> = {
   "folders.choose": later("0.23.113", "folders", true),
   "folders.showInFolder": later("0.23.116", "folders", true),
   "folders.read": later("0.23.113", "folders"),
+  "folders.readRange": later(FOLDER_GAME_TAVORA, "folders"),
   "organize.state": later("1.0.10"),
   "organize.run": later("1.0.10", "organize", true),
   "organize.runNew": later("1.0.10", "organize"),
@@ -2707,17 +2738,19 @@ const SDK_CALLS = { "panel.openDialog": "panel.setDialog", "panel.closeDialog": 
 /**
  * Params of an existing call that only a newer Tavora knows. An older one rejects the unknown key (INVALID_PARAMS) for the
  * whole call, so the SDK leaves the key out there. They never raise `MIN_TAVORA`. `folders.files`,
- * `folders.appdata` and `folders.steamCloud` are about the manifest's `permissions.folders` (`files`, and paths in
- * AppData/Local, AppData/Roaming and Steam cloud), which the SDK never sends.
+ * `folders.appdata`, `folders.steamCloud` and `folders.game` are about the manifest's `permissions.folders` (`files`, and
+ * paths in AppData/Local, AppData/Roaming, Steam cloud and Game), which the SDK never sends.
  */
-export const FIELD_SINCE = { "ui.tooltip.pinnable": "0.23.91", "ui.tooltip.skin": ITEM_CARD_TAVORA, "ui.tooltip.per": ITEM_CARD_PER_TAVORA, "ui.tooltip.boxBorder": ITEM_CARD_BOX_BORDER_TAVORA, "ui.tooltip.propertyIcon": ITEM_CARD_ICON_TAVORA, "ui.tooltip.anchorBox": TOOLTIP_ANCHOR_BOX_TAVORA, "ui.tooltip.unit": UNIT_CARD_TAVORA, "ui.tooltip.columns": ITEM_CARD_COLUMNS_TAVORA, "ui.tooltip.artTags": ITEM_CARD_ART_TAGS_TAVORA, "ui.showMenu.disabledReason": MENU_DISABLED_REASON_TAVORA, "ui.tooltip.formatting": TOOLTIP_FORMATTING_TAVORA, "folders.files": FOLDER_FILES_TAVORA, "folders.appdata": FOLDER_APPDATA_TAVORA, "folders.steamCloud": FOLDER_STEAM_CLOUD_TAVORA, "files.pickInFolder": PICK_IN_FOLDER_TAVORA } as const;
+export const FIELD_SINCE = { "ui.tooltip.pinnable": "0.23.91", "ui.tooltip.skin": ITEM_CARD_TAVORA, "ui.tooltip.per": ITEM_CARD_PER_TAVORA, "ui.tooltip.boxBorder": ITEM_CARD_BOX_BORDER_TAVORA, "ui.tooltip.propertyIcon": ITEM_CARD_ICON_TAVORA, "ui.tooltip.anchorBox": TOOLTIP_ANCHOR_BOX_TAVORA, "ui.tooltip.unit": UNIT_CARD_TAVORA, "ui.tooltip.columns": ITEM_CARD_COLUMNS_TAVORA, "ui.tooltip.artTags": ITEM_CARD_ART_TAGS_TAVORA, "ui.showMenu.disabledReason": MENU_DISABLED_REASON_TAVORA, "ui.tooltip.formatting": TOOLTIP_FORMATTING_TAVORA, "folders.files": FOLDER_FILES_TAVORA, "folders.appdata": FOLDER_APPDATA_TAVORA, "folders.steamCloud": FOLDER_STEAM_CLOUD_TAVORA, "folders.game": FOLDER_GAME_TAVORA, "files.pickInFolder": PICK_IN_FOLDER_TAVORA } as const;
 
 /** A protocol call, a param or manifest field only newer Tavoras know (`ui.tooltip.pinnable`, `folders.files`), or one of the SDK calls named differently on the wire (`panel.openDialog`). */
 export type SupportedCall = CallName | keyof typeof SDK_CALLS | keyof typeof FIELD_SINCE;
 
 /** Whether a Tavora of this version answers the call. */
 export function supportsCall(version: string, call: SupportedCall): boolean {
-  if (call in FIELD_SINCE) return versionAtLeast(version, FIELD_SINCE[call as keyof typeof FIELD_SINCE]);
-  const method = call in SDK_CALLS ? SDK_CALLS[call as keyof typeof SDK_CALLS] : (call as CallName);
-  return versionAtLeast(version, METHOD_INFO[method].since);
+  // A name this SDK doesn't know (a newer SDK's, a typo, `toString`) is never supported: false, never a throw.
+  if (typeof call !== "string") return false;
+  if (Object.hasOwn(FIELD_SINCE, call)) return versionAtLeast(version, FIELD_SINCE[call as keyof typeof FIELD_SINCE]);
+  const method = Object.hasOwn(SDK_CALLS, call) ? SDK_CALLS[call as keyof typeof SDK_CALLS] : (call as CallName);
+  return Object.hasOwn(METHOD_INFO, method) ? versionAtLeast(version, METHOD_INFO[method].since) : false;
 }

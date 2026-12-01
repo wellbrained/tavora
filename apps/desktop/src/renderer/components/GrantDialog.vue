@@ -15,6 +15,9 @@
 // one of them is there to choose, Allow first shows the folder step (`step`): every folder it asks for, with what Tavora
 // found and a Choose button for the rest, which opens the system's dialog for that one folder. Done then grants (or
 // updates) as Allow did; Back goes back to the question. Decision of 2026-12-01 (Nik): one list of folders.
+// A game's install folder (`Game/<game>`) always shows the folder step: the folder Tavora found, with its place on this
+// PC, which Done takes, and Change to choose another; Choose when none was found, which doesn't hold up Done (decision
+// of 2026-12-01, Nik: picture A).
 import { Check, Cpu, Folder, FolderPen, FolderSearch, Gamepad2, Gauge, Globe, Headphones, Monitor, Music, Radio, ShieldCheck, Trophy } from "@lucide/vue";
 import { computed, ref, watch } from "vue";
 import { TextLink } from "@tavora/official-ui/components/ui/text-link";
@@ -24,7 +27,7 @@ import { act, aiUsage, closeDialog, dialog, discord, nextUpdateAsk, openPanels, 
 import { t } from "../i18n";
 import { extensionList, type FolderView } from "../../shared/folder-keys";
 import type { GrantFolderChoice } from "../../shared/host-api";
-import { choosePlaceLabel, folderLabel, folderPathLabel, foldersOf } from "../folder-label";
+import { choosePlaceLabel, folderLabel, folderPathLabel, foldersOf, separator } from "../folder-label";
 import { organizeEntries, organizeExtensions, organizeText } from "../../shared/organize-type";
 import ModalDialog from "./ModalDialog.vue";
 import ModuleIcon from "./ModuleIcon.vue";
@@ -172,6 +175,8 @@ const folderRows = computed(() =>
 );
 /** Done waits until every folder there to choose is chosen. */
 const folderStepDone = computed(() => !folderRows.value.some((row) => row.choice === "choose"));
+/** Paths inside a game's install folder as this PC writes them (SC2Data\data\*.idx). */
+const pathList = (paths: readonly string[]) => paths.map((item) => item.split("/").join(separator)).join(", ");
 const choosing = ref<string | null>(null);
 
 /**
@@ -239,7 +244,8 @@ async function allow() {
     error.value = null;
     const rows = await folderChoices(request, current.owner, current.id).finally(() => (busy.value = false));
     if (!rows || props.request !== request) return;
-    if (rows.some((row) => row.choice === "choose")) {
+    // A game's install folder is always shown, so the user sees where it is before Done.
+    if (rows.some((row) => row.choice === "choose" || folders.value.some((folder) => folder.key === row.key && folder.game !== null))) {
       step.value = { kind: "folders", rows };
       return;
     }
@@ -310,14 +316,25 @@ async function answer() {
       <span class="text-muted-foreground text-sm" data-testid="grant-from">{{ from }}</span>
     </div>
     <section v-if="step.kind === 'folders'" class="flex flex-col gap-3" :aria-label="t('grant.folderStep.title', { name: module.name })" data-testid="grant-folder-step">
-      <p class="text-muted-foreground text-sm">{{ t("grant.folderStep.intro") }}</p>
+      <p class="text-muted-foreground text-sm">{{ folderRows.some((row) => row.choice === "choose" || (row.view.game !== null && row.choice === "missing")) ? t("grant.folderStep.intro") : t("grant.folderStep.introFound") }}</p>
       <ul class="flex flex-col gap-2">
         <li v-for="row in folderRows" :key="row.key" class="bg-muted flex items-center gap-3 rounded-md px-3 py-2.5 text-sm" :data-choice="row.choice" data-testid="grant-folder-row">
-          <span class="flex min-w-0 flex-1 flex-col gap-0.5">
+          <span v-if="row.view.game !== null" class="flex min-w-0 flex-1 flex-col gap-0.5">
+            <span class="font-medium">{{ folderLabel(row.view) }}</span>
+            <span v-if="row.place" class="text-muted-foreground font-mono break-all" data-testid="grant-folder-place">{{ row.place }}</span>
+          </span>
+          <span v-else class="flex min-w-0 flex-1 flex-col gap-0.5">
             <span class="font-mono break-all">{{ row.view.confirmed ? choosePlaceLabel(row.view) : folderLabel(row.view) }}</span>
             <span v-if="row.view.steamAppId !== null && row.choice === 'choose'" class="text-muted-foreground">{{ t("grant.folderStep.steamAccount") }}</span>
           </span>
-          <Button v-if="row.choice === 'choose'" variant="outline" size="sm" :disabled="(choosing !== null && choosing !== row.key) || busy" data-testid="grant-folder-choose" :action="() => chooseStepFolder(row.key)">
+          <template v-if="row.view.game !== null">
+            <span v-if="row.choice === 'missing'" class="text-muted-foreground shrink-0">{{ t("grant.folderStep.notFound") }}</span>
+            <span v-else class="text-muted-foreground flex shrink-0 items-center gap-1"><Check class="size-4" /> {{ row.choice === "chosen" ? t("grant.folderStep.chosen") : t("grant.folderStep.found") }}</span>
+            <Button variant="outline" size="sm" :disabled="(choosing !== null && choosing !== row.key) || busy" data-testid="grant-folder-choose" :action="() => chooseStepFolder(row.key)">
+              {{ row.choice === "missing" ? t("grant.folderStep.choose") : t("grant.folderStep.change") }}
+            </Button>
+          </template>
+          <Button v-else-if="row.choice === 'choose'" variant="outline" size="sm" :disabled="(choosing !== null && choosing !== row.key) || busy" data-testid="grant-folder-choose" :action="() => chooseStepFolder(row.key)">
             {{ t("grant.folderStep.choose") }}
           </Button>
           <span v-else-if="row.choice === 'missing'" class="text-muted-foreground shrink-0">{{ t("grant.folderStep.missing") }}</span>
@@ -386,14 +403,16 @@ async function answer() {
       <h3 class="flex items-center gap-2 font-medium"><Folder class="size-4" /> {{ t("grant.folders") }}</h3>
       <ul class="bg-muted flex flex-col gap-2 rounded-md px-3 py-2 text-sm" data-testid="grant-folders">
         <li v-for="folder in folders" :key="folder.key" class="flex flex-col gap-0.5">
-          <span class="font-mono break-all">{{ folderLabel(folder) }}</span>
+          <span :class="folder.game !== null ? 'font-medium' : 'font-mono break-all'">{{ folderLabel(folder) }}</span>
+          <span v-if="folder.paths.length" class="text-muted-foreground wrap-anywhere" data-testid="grant-folder-paths">{{ t("grant.folderPaths", { paths: pathList(folder.paths) }) }}</span>
+          <span v-if="folder.game !== null" class="text-muted-foreground">{{ t("grant.folderFilesOnly") }}</span>
           <span v-if="steamGame(folder)" class="text-muted-foreground wrap-anywhere" data-testid="grant-folder-game">{{ t("grant.folderSteam", { game: steamGame(folder)! }) }}</span>
           <span v-if="folder.read.length" class="text-muted-foreground">{{ t("grant.folderRead", { types: extensionList(folder.read) }) }}</span>
           <span v-if="folder.files.length" class="text-muted-foreground wrap-anywhere">{{ t("grant.folderFiles", { names: folder.files.join(", ") }) }}</span>
           <span v-if="folder.patterns.length" class="text-muted-foreground wrap-anywhere">{{ t("grant.folderPatterns", { names: folder.patterns.join(", ") }) }}</span>
           <span v-if="folder.anyFile" class="text-muted-foreground">{{ t("grant.folderAnyFile") }}</span>
           <span v-if="folder.nameOnly.length" class="text-muted-foreground">{{ t("grant.folderNames", { types: extensionList(folder.nameOnly) }) }}</span>
-          <span v-if="folder.confirmed" data-testid="grant-folder-confirm">{{ t("grant.folderConfirm") }}</span>
+          <span v-if="folder.confirmed" data-testid="grant-folder-confirm">{{ folder.game !== null ? t("grant.folderConfirmGame") : t("grant.folderConfirm") }}</span>
         </li>
       </ul>
       <p class="text-muted-foreground text-sm">{{ t(organizes ? "grant.foldersNoteOrganize" : "grant.foldersNote") }}</p>

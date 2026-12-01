@@ -1147,6 +1147,12 @@ export interface ModuleMenu {
 export interface GrantFolderChoice {
   key: string;
   choice: "found" | "choose" | "chosen" | "missing";
+  /**
+   * A game's install folder (`Game/<game>`): where it is on this PC, found by Tavora or chosen (`found`, `chosen`),
+   * shown so the user can check it before Done; none when it wasn't found (`missing`). Only Tavora's window sees it,
+   * never a module.
+   */
+  place?: string;
 }
 
 export type ActionResult =

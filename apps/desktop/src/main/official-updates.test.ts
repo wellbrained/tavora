@@ -535,6 +535,7 @@ describe("the module lifecycle", () => {
       confirmFolders: async () => new Map(),
       folderChoice: async () => "found",
       chooseFolder: async () => null,
+      guessInstall: async () => null,
       keepFolders: async () => undefined,
       trash: async () => undefined,
       // Like the host: a module now loaded from another folder has its panels started again here.

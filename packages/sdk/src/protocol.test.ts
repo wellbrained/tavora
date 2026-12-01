@@ -39,6 +39,11 @@ describe("supports", () => {
     expect(supportsCall("0.21.92", "storage.compareAndSet")).toBe(true);
     expect(supportsCall("0.21.94", "panel.openDialog")).toBe(false);
     expect(supportsCall("0.21.95", "panel.openDialog")).toBe(true);
+    // A name this SDK doesn't know is never supported, and never throws.
+    for (const name of ["folders.nothing", "toString", "constructor", "__proto__", "", 7]) expect(supportsCall("9.9.9", name as never), String(name)).toBe(false);
+    expect(supportsCall("1.0.11", "folders.readRange")).toBe(false);
+    expect(supportsCall("1.0.12", "folders.readRange")).toBe(true);
+    expect(supportsCall("1.0.12", "folders.game")).toBe(true);
   });
 
   it("is on the sdk, and agrees with what the memory host throws", async () => {

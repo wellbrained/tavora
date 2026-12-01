@@ -42,15 +42,25 @@ const leaderboardQuestion = computed(() => {
   const pending = state.value?.pendingLeaderboard;
   return pending && pending.instanceId === id ? pending : null;
 });
-/** The question this panel shows: what its module asks for on request now, or the access it still needs. */
+/**
+ * The question this panel shows: what its module asks for on request now, or the access it still needs. The same
+ * question stays the same object while the state changes around it: the dialog takes a new object for a new question
+ * (it starts over and drops an answer on its way, such as the folder step after Allow).
+ */
+let shownQuestion: GrantRequest | null = null;
 const question = computed<GrantRequest | null>(() => {
-  if (panel.value?.question !== "ask" || leaderboardQuestion.value) return null;
+  if (panel.value?.question !== "ask" || leaderboardQuestion.value) return (shownQuestion = null);
   const pending = state.value?.pendingConnector;
-  if (pending && pending.moduleId === panel.value.moduleId) {
-    return { kind: "grant", moduleId: pending.moduleId, slot: null, review: true, onRequest: { id: pending.id, connectors: [...pending.connectors] } };
-  }
-  return { kind: "grant", moduleId: panel.value.moduleId, slot: null, review: false };
+  const next: GrantRequest =
+    pending && pending.moduleId === panel.value.moduleId
+      ? { kind: "grant", moduleId: pending.moduleId, slot: null, review: true, onRequest: { id: pending.id, connectors: [...pending.connectors] } }
+      : { kind: "grant", moduleId: panel.value.moduleId, slot: null, review: false };
+  return (shownQuestion = shownQuestion && sameQuestion(shownQuestion, next) ? shownQuestion : next);
 });
+
+function sameQuestion(a: GrantRequest, b: GrantRequest): boolean {
+  return a.moduleId === b.moduleId && a.onRequest?.id === b.onRequest?.id && a.onRequest?.connectors.join() === b.onRequest?.connectors.join();
+}
 const updateWaiting = computed(() => (panel.value?.paused ? null : (module.value?.update ?? null)));
 
 // Discord and AI Usage left Tavora for the catalog: their panels install them from there with one press.

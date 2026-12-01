@@ -20,7 +20,7 @@ function zipOf(version: string, key: KeyObject | null, network: string[] = [], f
   const files: ZipFile[] = [
     {
       name: "tavora.module.json",
-      data: Buffer.from(JSON.stringify({ id: ID, name: "Tracker", version, apiVersion: "1", entry: "dist/index.html", games: [], viewport: { minWidth: 100, minHeight: 100 }, ...(folders ? { minTavora: "1.0.1" } : {}), permissions: { network, ...(folders ? { folders } : {}) } })),
+      data: Buffer.from(JSON.stringify({ id: ID, name: "Tracker", version, apiVersion: "1", entry: "dist/index.html", games: [], viewport: { minWidth: 100, minHeight: 100 }, ...(folders ? { minTavora: folders.some((entry) => entry.path.startsWith("Game/")) ? "1.0.12" : "1.0.1" } : {}), permissions: { network, ...(folders ? { folders } : {}) } })),
     },
     { name: "dist/index.html", data: Buffer.from(`<p>${version}</p>`) },
   ];
@@ -81,6 +81,9 @@ async function setup(tavoraVersion = TAVORA) {
     // What the folder step's dialog brings back for one folder, and what a grant found already chosen.
     choose: async (entry: FolderAccess): Promise<string | null> => `stepped ${entry.path}`,
     picked: [] as Array<Record<string, string>>,
+    // Where Tavora finds a game's install folder by itself; where each dialog started.
+    guess: async (_entry: FolderAccess): Promise<string | null> => null,
+    starts: [] as Array<string | undefined>,
   };
   const publish = (entry: CatalogEntry, zip: Buffer) => {
     catalog.index = [entry];
@@ -131,7 +134,11 @@ async function setup(tavoraVersion = TAVORA) {
       return folders.answer(entries);
     },
     folderChoice: async (_module, entry) => (isConfirmedFolder(entry) ? "choose" : "found"),
-    chooseFolder: async (_module, entry) => folders.choose(entry),
+    chooseFolder: async (_module, entry, start) => {
+      folders.starts.push(start);
+      return folders.choose(entry);
+    },
+    guessInstall: async (_module, entry) => folders.guess(entry),
     keepFolders: async (module, picked) => {
       steps.push("keep folders");
       folders.kept.push({ owner: module.owner, id: module.manifest.id, folders: Object.fromEntries(picked) });
@@ -280,7 +287,7 @@ describe("ModuleLifecycle", () => {
     const keys = (...entries: FolderAccess[]) => entries.map(folderKey);
 
     async function installed(...entries: FolderAccess[]) {
-      const made = await setup("1.0.1");
+      const made = await setup(entries.some((entry) => entry.path.startsWith("Game/")) ? "1.0.12" : "1.0.1");
       const key = generateKeyPairSync("ed25519").privateKey;
       const shown = { owner: fingerprint(key), id: ID };
       await made.lifecycle.installFile(await made.zipFile(zipOf("1.0.0", key, ["api.example.com"], entries)));
@@ -339,6 +346,36 @@ describe("ModuleLifecycle", () => {
       expect(await lifecycle.grant(shown, [], [], keys(stardew))).toBe(true);
       expect(folders.picked).toEqual([{}]);
       expect(folders.asked).toEqual([stardew.path]);
+    });
+
+    it("shows a game's install folder Tavora found, grants it on Done, and lets the user choose another", async () => {
+      const sc2: FolderAccess = { path: "Game/StarCraft II", files: [".build.info"] };
+      const { lifecycle, folders, grants, shown } = await installed(documents, sc2);
+      folders.guess = async () => "G:\\Blizzard Games\\StarCraft II";
+      expect(await lifecycle.folderChoices(shown, keys(documents, sc2))).toEqual([
+        { key: folderKey(documents), choice: "found" },
+        { key: folderKey(sc2), choice: "found", place: "G:\\Blizzard Games\\StarCraft II" },
+      ]);
+      // Change opens the dialog where it was found; what the user picks there is chosen.
+      expect(await lifecycle.chooseGrantFolder(shown, folderKey(sc2))).toBe(true);
+      expect(folders.starts).toEqual(["G:\\Blizzard Games\\StarCraft II"]);
+      expect(await lifecycle.folderChoices(shown, keys(sc2))).toEqual([{ key: folderKey(sc2), choice: "chosen", place: `stepped ${sc2.path}` }]);
+      expect(await lifecycle.grant(shown, [], [], keys(documents, sc2))).toBe(true);
+      expect(folders.picked).toEqual([{ [sc2.path]: `stepped ${sc2.path}` }]);
+      expect(grants.get(shown.owner, ID)?.folders.sort()).toEqual(keys(documents, sc2).sort());
+    });
+
+    it("grants the found install folder only once the folder step showed it, and says when none was found", async () => {
+      const sc2: FolderAccess = { path: "Game/StarCraft II", files: [".build.info"] };
+      const { lifecycle, folders, shown } = await installed(sc2);
+      expect(await lifecycle.folderChoices(shown, keys(sc2))).toEqual([{ key: folderKey(sc2), choice: "missing" }]);
+      expect(await lifecycle.grant(shown, [], [], keys(sc2))).toBe(true);
+      expect(folders.picked).toEqual([{}]);
+      folders.guess = async () => "D:\\Games\\StarCraft II";
+      expect(await lifecycle.folderChoices(shown, keys(sc2))).toEqual([{ key: folderKey(sc2), choice: "found", place: "D:\\Games\\StarCraft II" }]);
+      lifecycle.forgetGrantFolders(shown);
+      expect(await lifecycle.grant(shown, [], [], keys(sc2))).toBe(true);
+      expect(folders.picked.at(-1)).toEqual({});
     });
 
     it("keeps nothing when the folder step's dialog was closed", async () => {

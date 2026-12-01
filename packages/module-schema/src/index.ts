@@ -667,12 +667,20 @@ export interface FolderAccess {
  * two hold other programs' sign-ins too, so the folders of APPDATA_REFUSED_FOLDERS are never allowed there, and the user
  * confirms each folder in the system's folder dialog (isConfirmedFolder). `Steam cloud/<app id>` is the folder where Steam
  * keeps one game's cloud saves (`userdata\<account>\<app id>\remote` in Steam's folder): Tavora finds Steam and the
- * account, which no manifest can name, and the user confirms it too. Never the user's folder itself or a drive.
+ * account, which no manifest can name, and the user confirms it too. `Game/<game>` is the folder a game is installed
+ * in, which can be anywhere on a local drive (GAME_ROOT): Tavora finds it in Windows' list of installed programs or the
+ * user chooses it, and the user confirms it too. Never the user's folder itself or a drive.
  */
-export const FOLDER_ROOTS = ["Documents", "Saved Games", "AppData/LocalLow", "AppData/Local", "AppData/Roaming", "Steam cloud"] as const;
+export const FOLDER_ROOTS = ["Documents", "Saved Games", "AppData/LocalLow", "AppData/Local", "AppData/Roaming", "Steam cloud", "Game"] as const;
 export type FolderRoot = (typeof FOLDER_ROOTS)[number];
 /** The root of FOLDER_ROOTS for Steam's cloud saves, the only one that isn't a fixed place on the PC. */
 export const STEAM_CLOUD_ROOT = "Steam cloud";
+/**
+ * The root of FOLDER_ROOTS for a game's install folder: `Game/<game>` names exactly one folder, by the game's name as
+ * Windows' list of installed programs has it (`Game/StarCraft II`), and its `files` are paths inside it
+ * (isInstallFilePath). It isn't a fixed place either.
+ */
+export const GAME_ROOT = "Game";
 /** Steam app ids no module may read the cloud folder of: the Steam client's own settings (7) and screenshots (760). */
 export const STEAM_CLOUD_REFUSED_APPS: readonly string[] = ["7", "760"];
 /** A Steam app id as a path names it: up to nine digits, no leading zero. */
@@ -808,6 +816,128 @@ export function folderFileMatches(item: string, name: string): boolean {
   return parts.length < 3 || lower.slice(first.length, lower.length - last.length).includes(parts[1]!);
 }
 
+/** Most characters of one path in a game's install folder (isInstallFilePath). */
+export const MAX_INSTALL_FILE_PATH = 200;
+/** Most folders such a path goes through before the file, as deep as Tavora lists a folder. */
+export const MAX_INSTALL_FOLDER_LEVELS = 8;
+/** Most `*` in one name of such a path; `#` (one digit) has no limit but the name's length. */
+export const MAX_INSTALL_NAME_WILDCARDS = 2;
+/**
+ * Names starting with a dot that a game's install folder may never offer, even written out exactly: they hold tokens,
+ * passwords or what someone typed (`.env`, `.npmrc`, `.git-credentials`...). Lowercase; `.env` also with anything
+ * after it (`.env.local`, `.envrc`).
+ */
+export const SECRET_DOT_NAMES: readonly string[] = [
+  ".env", ".vault-token", ".terraformrc", ".npmrc", ".yarnrc", ".yarnrc.yml", ".netrc", ".pgpass", ".git-credentials", ".gitconfig", ".htpasswd", ".dockercfg", ".pypirc", ".s3cfg", ".boto",
+  ".bash_history", ".zsh_history", ".python_history", ".node_repl_history", ".psql_history", ".mysql_history", ".lesshst", ".viminfo", ".wget-hsts",
+];
+const INSTALL_NAME = /^(?! )[A-Za-z0-9 _.#*-]{1,64}$/;
+
+/**
+ * Files a pattern in a game's install folder never matches, only a path naming them exactly: kinds that hold keys,
+ * passwords, sign-ins or a program's data (a VPN's `.ovpn`, a password safe's `.kdbx`, `accounts.json`). Lowercase.
+ */
+export const INSTALL_SECRET_EXTENSIONS: readonly string[] = ["ovpn", "kdbx", "kdb", "keychain", "wallet", "gpg", "pgp", "asc", "jks", "keystore", "p7b", "cer", "crt", "der", "token", "cookie", "cookies"];
+export const INSTALL_SECRET_NAMES: readonly string[] = ["accounts.json", "tokens.json", "token.json", "auth.json", "auth.txt", "credentials.json", "passwords.txt", "password.txt", "secrets.json", "config.inc.php", "wp-config.php"];
+
+/** Whether a name is one a pattern in a game's install folder never matches (INSTALL_SECRET_EXTENSIONS, INSTALL_SECRET_NAMES). */
+function isInstallSecretName(name: string): boolean {
+  const lower = asciiLower(name);
+  const dot = lower.lastIndexOf(".");
+  return INSTALL_SECRET_NAMES.includes(lower) || (dot !== -1 && INSTALL_SECRET_EXTENSIONS.includes(lower.slice(dot + 1)));
+}
+
+/** Whether a name starting with a dot is never offered (SECRET_DOT_NAMES), or one of the rest that often hold a secret. */
+function isSecretDotName(name: string): boolean {
+  const lower = asciiLower(name);
+  if (SECRET_DOT_NAMES.includes(lower) || lower.startsWith(".env")) return true;
+  return isNeverNamed(lower.slice(1)) || SECRET_FILE_NAMES.includes(lower.slice(1));
+}
+
+/**
+ * One name of a path in a game's install folder: 1 to 64 letters (A to Z), digits, spaces, `_`, `.`, `-`, `#` (one
+ * digit) and up to MAX_INSTALL_NAME_WILDCARDS `*` (any run of characters, not next to each other), a name Windows
+ * allows once those are letters. `last`: the file's own name, which may start with a dot when written out exactly
+ * (`.build.info`) and isn't one of SECRET_DOT_NAMES; folders on the way never start with one.
+ */
+function isInstallName(value: string, last: boolean): boolean {
+  if (!INSTALL_NAME.test(value) || value.includes("**")) return false;
+  if (value.split("*").length - 1 > MAX_INSTALL_NAME_WILDCARDS) return false;
+  if (!isFolderName(value.replace(/[*#]/g, "x"))) return false;
+  const wild = /[*#]/.test(value);
+  if (value.startsWith(".")) return last && !wild && !isSecretDotName(value);
+  // A pattern says something of the name (`*.idx`, `data.###`), never just "anything" (`*`, `*.*`).
+  if (wild && !/[A-Za-z0-9]/.test(value)) return false;
+  if (!last) return true;
+  // Nor may it name a kind no pattern may read (a shortcut, a key, a VPN's or password safe's file).
+  if (wild) return !isInstallSecretName(value.replace(/[*#]/g, "x")) && !isNeverNamed(value.replace(/[*#]/g, "x"));
+  return !isNeverNamed(value);
+}
+
+/**
+ * A path a `Game/<game>` entry's `files` may list: names inside the install folder joined by `/`, at most
+ * MAX_INSTALL_FOLDER_LEVELS folders and then the file (isInstallName), such as `.build.info`, `SC2Data/data/*.idx` or
+ * `SC2Data/data/data.###`. A last name `**` stands for every file in every folder below the ones before it
+ * (`SC2Data/config/**`), never alone, and those are named exactly, so it never opens the whole folder (a pattern folder, then `**`). A
+ * pattern has at least one letter or digit, and never names a kind no pattern may read. At most
+ * MAX_INSTALL_FILE_PATH characters. What a pattern may not match is up to installFileMatches.
+ */
+export function isInstallFilePath(value: unknown): value is string {
+  if (typeof value !== "string" || value.length === 0 || value.length > MAX_INSTALL_FILE_PATH) return false;
+  const names = value.split("/");
+  if (names.length > MAX_INSTALL_FOLDER_LEVELS + 1) return false;
+  const deep = names.at(-1) === "**";
+  if (deep && (names.length < 2 || names.slice(0, -1).some((name) => /[*#]/.test(name)))) return false;
+  return names.every((name, index) => (name === "**" ? index === names.length - 1 : isInstallName(name, index === names.length - 1)));
+}
+
+/** Whether a path in `files` names one file exactly, with no `*`, `#` or `**`. */
+export function isExactInstallPath(value: string): boolean {
+  return !/[*#]/.test(value);
+}
+
+/** Whether one name of a path matches a name of `files` (any case; `*` any run of characters, `#` one digit). */
+function installNameMatches(item: string, name: string): boolean {
+  if (!/[*#]/.test(item)) return asciiLower(item) === asciiLower(name);
+  const pattern = asciiLower(item).replace(/[.+?^${}()|[\]\\-]/g, "\\$&").replace(/\*/g, "[^/]*").replace(/#/g, "[0-9]");
+  return new RegExp(`^${pattern}$`).test(asciiLower(name));
+}
+
+/**
+ * Whether a path of `files` in a game's install folder (isInstallFilePath) matches a file there, by its names inside
+ * the folder (`parts`). Never a name that can hold a secret (isNeverNamed), or one starting with a dot unless `files`
+ * writes it out exactly and it isn't a secret one (SECRET_DOT_NAMES); never through a folder that starts with a dot.
+ */
+export function installFileMatches(item: string, parts: readonly string[]): boolean {
+  const names = item.split("/");
+  const name = parts.at(-1) ?? "";
+  const wild = /[*#]/.test(item);
+  // A pattern in another program's folder could take in what it keeps for the user: never these, by pattern.
+  if (wild && isInstallSecretName(name)) return false;
+  if (parts.length === 0 || parts.slice(0, -1).some((part) => part.startsWith("."))) return false;
+  const deep = names.at(-1) === "**";
+  const fixed = deep ? names.slice(0, -1) : names;
+  if (deep ? parts.length <= fixed.length : parts.length !== fixed.length) return false;
+  if (!fixed.every((part, index) => installNameMatches(part, parts[index]!))) return false;
+  const exact = !deep && !/[*#]/.test(names.at(-1)!);
+  if (name.startsWith(".")) return exact && !isSecretDotName(name);
+  return !isNeverNamed(name);
+}
+
+/**
+ * The folders of a game's install folder a listing goes into to find the files `files` names: whether `folders`
+ * (names inside the folder) lead toward a path of `files`, so a listing skips the rest of a big install.
+ */
+export function installFolderLeads(files: readonly string[], folders: readonly string[]): boolean {
+  return files.some((item) => {
+    const names = item.split("/");
+    const deep = names.at(-1) === "**";
+    const fixed = names.slice(0, -1);
+    if (folders.length > fixed.length) return deep && fixed.every((part, index) => installNameMatches(part, folders[index]!));
+    return folders.every((part, index) => installNameMatches(fixed[index]!, part));
+  });
+}
+
 /**
  * A `permissions.folders` path split into its root of FOLDER_ROOTS (matched exactly, case too) and the folder names
  * below it, or null when it starts at none of them. Only splits; isFolderPath checks the names.
@@ -847,26 +977,33 @@ export function isSteamCloudGameFolder(names: readonly string[]): boolean {
 }
 
 /**
- * Whether the user confirms this folder in the system's folder dialog: one in AppData\Local, AppData\Roaming or Steam's
- * cloud saves. Tavora then reads exactly the folder chosen there, never the manifest's place by itself.
+ * Whether the user confirms this folder before its grant: one in AppData\Local, AppData\Roaming or Steam's cloud saves
+ * (in the system's folder dialog), or a game's install folder (isGameInstall: the one Tavora found, or one they choose).
+ * Tavora then reads exactly the folder confirmed, never the manifest's place by itself.
  */
 export function isConfirmedFolder(entry: Pick<FolderAccess, "path">): boolean {
   const root = splitFolderPath(entry.path)?.root;
-  return isAppDataRoot(root) || root === STEAM_CLOUD_ROOT;
+  return isAppDataRoot(root) || root === STEAM_CLOUD_ROOT || root === GAME_ROOT;
+}
+
+/** Whether an entry is a game's install folder (`Game/<game>`), whose `files` are paths inside it. */
+export function isGameInstall(entry: Pick<FolderAccess, "path">): boolean {
+  return splitFolderPath(entry.path)?.root === GAME_ROOT;
 }
 
 /**
  * A `permissions.folders` path: a root of FOLDER_ROOTS, then 1 to MAX_FOLDER_DEPTH folder names, joined by `/`. Below
  * AppData/LocalLow, at least LOCALLOW_MIN_DEPTH names, the first not one of LOCALLOW_REFUSED_FOLDERS; below AppData/Local
  * and AppData/Roaming, at least APPDATA_MIN_DEPTH, the first not one of APPDATA_REFUSED_FOLDERS; below Steam cloud, first
- * a Steam app id, not one of STEAM_CLOUD_REFUSED_APPS. No name starts with a dot (`.git`, `.config`): such folders hold
- * other programs' settings and sign-ins.
+ * a Steam app id, not one of STEAM_CLOUD_REFUSED_APPS; below Game, exactly one name, the game's. No name starts with a
+ * dot (`.git`, `.config`): such folders hold other programs' settings and sign-ins.
  */
 export function isFolderPath(value: unknown): value is string {
   if (typeof value !== "string" || value.length > 400) return false;
   const split = splitFolderPath(value);
   if (!split) return false;
   const { root, names } = split;
+  if (root === GAME_ROOT && names.length !== 1) return false;
   if (root === "AppData/LocalLow" && !isLocalLowGameFolder(names)) return false;
   if (isAppDataRoot(root) && !isAppDataGameFolder(names)) return false;
   if (root === STEAM_CLOUD_ROOT && !isSteamCloudGameFolder(names)) return false;
@@ -895,6 +1032,7 @@ export function folderAccessProblem(value: unknown): string | null {
 /** What a folder entry must look like, without the rules the host also enforces on every folder (Tavora's own, key files). */
 function folderShapeProblem(value: unknown): string | null {
   if (!isRecord(value) || Object.keys(value).some((key) => key !== "path" && key !== "read" && key !== "names" && key !== "files")) return "must be { path, read, names, files }";
+  if (typeof value.path === "string" && value.path.startsWith(`${GAME_ROOT}/`)) return installShapeProblem(value);
   // A path that is fine but for its AppData or Steam cloud rule or a dot-folder says so; any other fault gets the general message.
   const low = typeof value.path === "string" && value.path.length <= 400 ? splitFolderPath(value.path) : null;
   if (low?.root === "AppData/LocalLow" && low.names.length <= MAX_FOLDER_DEPTH && low.names.every((name) => isFolderName(name)) && !isLocalLowGameFolder(low.names)) {
@@ -935,6 +1073,24 @@ function folderShapeProblem(value: unknown): string | null {
   if (read.length + names.length === 0 && files === undefined) return "must list extensions in read or names, or file names or patterns in files";
   if (read.some((item) => names.includes(item))) return "lists an extension in both read and names";
   if (read.some((item) => NAME_ONLY_EXTENSIONS.includes(item))) return `may list ${NAME_ONLY_EXTENSIONS.join(" and ")} only in names`;
+  return null;
+}
+
+/**
+ * What a game's install folder entry must look like: `{ path: "Game/<game>", files }`, the game's name as one folder
+ * name, and 1 to MAX_FOLDER_FILE_NAMES paths inside the install (isInstallFilePath), at least one of them exact, so
+ * Tavora can tell the folder is the game's. No `read` or `names`.
+ */
+function installShapeProblem(value: Record<string, unknown>): string | null {
+  if ("read" in value || "names" in value) return `a ${GAME_ROOT}/ folder lists paths in files only, never read or names`;
+  if (!isFolderPath(value.path)) return `path must be ${GAME_ROOT}/ and the game's name as one folder, such as ${GAME_ROOT}/StarCraft II`;
+  const { files } = value;
+  if (!Array.isArray(files) || files.length === 0 || files.length > MAX_FOLDER_FILE_NAMES) return `files must list 1 to ${MAX_FOLDER_FILE_NAMES} paths inside the game's folder`;
+  if (!files.every(isInstallFilePath)) {
+    return `files in a ${GAME_ROOT}/ folder must be paths inside it joined by /, at most ${MAX_INSTALL_FOLDER_LEVELS} folders deep, of letters (A to Z), digits, spaces, _, ., - with # for a digit and up to ${MAX_INSTALL_NAME_WILDCARDS} * per name, ** only last for every file below; only the file's own name may start with a dot, written out, and never a secret one (.env, .npmrc...), a shortcut or a key file`;
+  }
+  if (new Set(files.map((item) => asciiLower(item))).size !== files.length) return "files lists a path twice (case doesn't count)";
+  if (!files.some(isExactInstallPath)) return "files must name at least one file exactly (no *, # or **), so Tavora can tell the folder is the game's";
   return null;
 }
 
@@ -1055,6 +1211,8 @@ export const LAST_TAVORA_WITHOUT_APPDATA_FOLDERS = LAST_TAVORA_WITHOUT_FOLDER_FI
 export const LAST_TAVORA_WITHOUT_STEAM_CLOUD_FOLDERS = LAST_TAVORA_WITHOUT_FOLDER_FILES;
 /** The last Tavora that refuses `permissions.organize`; a manifest with it needs a newer `minTavora`. */
 export const LAST_TAVORA_WITHOUT_ORGANIZE = "1.0.9";
+/** The last Tavora that refuses a game's install folder (`Game/<game>`) in `permissions.folders`; a manifest with one needs a newer `minTavora`. */
+export const LAST_TAVORA_WITHOUT_GAME_FOLDERS = "1.0.11";
 /** How many rows and columns a `panelLayout` may hold inside each other (the outer one counts), and the most a part's `size` may be. */
 export const MAX_PANEL_LAYOUT_DEPTH = 3;
 export const MAX_PANEL_LAYOUT_SIZE = 10_000;
@@ -1563,6 +1721,12 @@ export function validateManifest(input: unknown): ManifestResult {
           !needsNewerTavora({ minTavora: typeof input.minTavora === "string" ? input.minTavora : "" }, LAST_TAVORA_WITHOUT_STEAM_CLOUD_FOLDERS)
         ) {
           errors.push(`${STEAM_CLOUD_ROOT} in permissions.folders needs a minTavora newer than ${LAST_TAVORA_WITHOUT_STEAM_CLOUD_FOLDERS}, because older Tavoras refuse it`);
+        } else if (
+          folders.some((entry) => isGameInstall(entry as FolderAccess)) &&
+          !officialId(input) &&
+          !needsNewerTavora({ minTavora: typeof input.minTavora === "string" ? input.minTavora : "" }, LAST_TAVORA_WITHOUT_GAME_FOLDERS)
+        ) {
+          errors.push(`${GAME_ROOT}/ in permissions.folders needs a minTavora newer than ${LAST_TAVORA_WITHOUT_GAME_FOLDERS}, because older Tavoras refuse it`);
         }
       }
     }
