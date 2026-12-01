@@ -156,6 +156,26 @@ describe("newAsks", () => {
   });
 });
 
+describe("newAsks for organizing files", () => {
+  const none = { network: [], connectors: [], folders: [] };
+  const folders = [{ path: "Documents/StarCraft II", read: ["sc2replay"] }];
+  const reads = { ...none, folders: ["Documents/StarCraft II|sc2replay|"] };
+  const organize = [{ path: "Documents/StarCraft II", types: ["sc2replay"] }];
+
+  it("asks when a version brings it, also where the installed one reads that folder, so it never installs by itself", () => {
+    const asks = newAsks(reads, { network: [], folders, organize });
+    expect(asks).toEqual({ ...none, organize: ["Documents/StarCraft II|sc2replay"] });
+    expect(asksNothing(asks)).toBe(false);
+  });
+
+  it("asks nothing when the installed version asks for the same, or the new one no longer does", () => {
+    const before = { ...reads, organize: ["Documents/StarCraft II|sc2replay"] };
+    expect(asksNothing(newAsks(before, { network: [], folders, organize }))).toBe(true);
+    expect(asksNothing(newAsks(before, { network: [], folders }))).toBe(true);
+    expect(newAsks({ ...reads, organize: ["Documents/Other|sc2replay"] }, { network: [], folders, organize }).organize).toEqual(["Documents/StarCraft II|sc2replay"]);
+  });
+});
+
 describe("notesSince", () => {
   const versions: CatalogVersion[] = [
     { version: "1.3.0", publishedAt: "2026-10-18T10:00:00.000Z", notes: ["Three."] },

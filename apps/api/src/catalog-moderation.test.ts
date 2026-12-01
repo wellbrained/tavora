@@ -38,6 +38,9 @@ interface ZipOptions {
   description?: string;
   network?: string[];
   connectors?: string[];
+  /** permissions.folders and permissions.organize, with the minTavora they need. */
+  folders?: object[];
+  organize?: object[];
   translations?: Record<string, { name?: string; description?: string }>;
   readme?: string;
   notes?: string[];
@@ -47,7 +50,7 @@ interface ZipOptions {
 }
 
 function moduleZip(key: KeyObject, options: ZipOptions = {}): Buffer {
-  const { id = "wellbrained.timer", version = "1.0.0", name = "Timer", description, network = [], connectors, translations, readme, notes, icon, screenshots = [], extra = [] } = options;
+  const { id = "wellbrained.timer", version = "1.0.0", name = "Timer", description, network = [], connectors, folders, organize, translations, readme, notes, icon, screenshots = [], extra = [] } = options;
   const manifest = {
     id,
     name,
@@ -63,7 +66,8 @@ function moduleZip(key: KeyObject, options: ZipOptions = {}): Buffer {
     ...(notes ? { changelog: "changelog.json" } : {}),
     ...(icon ? { icon: "icon.png" } : {}),
     ...(screenshots.length ? { screenshots: screenshots.map((_, index) => `shot${index}.png`) } : {}),
-    permissions: { network, ...(connectors ? { connectors } : {}) },
+    ...(folders || organize ? { minTavora: "1.0.8" } : {}),
+    permissions: { network, ...(connectors ? { connectors } : {}), ...(folders ? { folders } : {}), ...(organize ? { organize } : {}) },
   };
   const files: ZipFile[] = [
     { name: "tavora.module.json", data: Buffer.from(JSON.stringify(manifest)) },
@@ -208,6 +212,34 @@ describe("check 2: permissions", () => {
     // 1.0.0 listed with a.example.com: asking for the same lists, for another waits.
     expect(await verdict(await send(key, moduleZip(key, { name: "Plain", network: ["a.example.com"], version: "1.0.2" })))).toBe("listed");
     expect(await verdict(await send(key, moduleZip(key, { name: "Plain", network: ["a.example.com", "b.example.com"], version: "1.0.3" })))).toBe("permissions");
+  });
+});
+
+describe("check 2: organizing files", () => {
+  const folders = ["Documents/StarCraft II", "Documents/Other"].map((path) => ({ path, read: ["sc2replay"] }));
+  const organize = (...paths: string[]) => paths.map((path) => ({ path, types: ["sc2replay"] }));
+
+  it("holds a version that newly organizes files or does it in another folder, also where it read them before", async () => {
+    const { developer, send, verdict, post, get, catalog } = setup();
+    const { key } = developer("dev@example.com");
+    const version = (number: string, list?: object[]) => moduleZip(key, { name: "Replays", version: number, folders, ...(list ? { organize: list } : {}) });
+    const approve = async () => expect((await post("/approve", { sha256: catalog.waitingVersions()[0]!.sha256 })).status).toBe(200);
+
+    expect(await verdict(await send(key, version("1.0.0")))).toBe("permissions");
+    await approve();
+    expect(await verdict(await send(key, version("1.0.1")))).toBe("listed");
+    expect(await verdict(await send(key, version("1.1.0", organize("Documents/StarCraft II"))))).toBe("permissions");
+    const { waiting } = (await (await get("/waiting")).json()) as { waiting: { module: { permissions: unknown }; reasons: { check: string; detail: string }[] }[] };
+    expect(waiting[0]!.module.permissions).toEqual({
+      network: [],
+      connectors: [],
+      folders: ["Documents/StarCraft II|sc2replay|", "Documents/Other|sc2replay|"],
+      organize: ["Documents/StarCraft II|sc2replay"],
+    });
+    expect(waiting[0]!.reasons.find((reason) => reason.check === "permissions")!.detail).toContain("organize Documents/StarCraft II|sc2replay");
+    await approve();
+    expect(await verdict(await send(key, version("1.1.1", organize("Documents/StarCraft II"))))).toBe("listed");
+    expect(await verdict(await send(key, version("1.2.0", organize("Documents/Other"))))).toBe("permissions");
   });
 });
 

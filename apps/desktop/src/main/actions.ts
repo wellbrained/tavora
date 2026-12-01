@@ -1,4 +1,4 @@
-import { isConnector, isFolderPath, isGameId, isModuleId, isNetworkEntry, isOwnerId, isPanelTypeId, MAX_FOLDERS, MAX_NETWORK_HOSTS, parseFolderKey } from "@tavora/module-schema";
+import { isConnector, isFolderPath, isGameId, isModuleId, isNetworkEntry, isOwnerId, isPanelTypeId, MAX_FOLDERS, MAX_NETWORK_HOSTS, parseFolderKey, parseOrganizeKey } from "@tavora/module-schema";
 import type { ActionResult, HostAction, HostActionType } from "../shared/host-api";
 import { check, hostActionTable, parseHostAction, parsed, type HostChecks } from "../shared/host-actions";
 import { isSite, MAX_ADDRESS } from "./browser-url";
@@ -40,6 +40,9 @@ const CHECKS: HostChecks = {
   ),
   folderKeys: check(
     (value) => Array.isArray(value) && value.length <= MAX_FOLDERS && value.every((key) => parseFolderKey(key) !== null) && new Set(value).size === value.length,
+  ),
+  organizeKeys: check(
+    (value) => Array.isArray(value) && value.length <= MAX_FOLDERS && value.every((key) => parseOrganizeKey(key) !== null) && new Set(value).size === value.length,
   ),
   folderPath: check(isFolderPath),
   connector: check(isConnector),

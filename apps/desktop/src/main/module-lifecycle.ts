@@ -4,7 +4,7 @@
 // that asks for more is granted only what the user was shown. The host lends it its panels, the
 // recycle bin and the module list; the steps and their order live here.
 import path from "node:path";
-import { folderKey, isConfirmedFolder, LOCAL_OWNER, OFFICIAL_OWNER, parseFolderKey, type Connector, type FolderAccess } from "@tavora/module-schema";
+import { folderKey, isConfirmedFolder, LOCAL_OWNER, OFFICIAL_OWNER, organizeKey, parseFolderKey, type Connector, type FolderAccess } from "@tavora/module-schema";
 import type { CatalogClient } from "./catalog-client";
 import { CatalogUpdater, asksNothing, type CatalogInstalled } from "./catalog-updates";
 import type { ConfirmedFolders } from "./folder-access";
@@ -239,7 +239,7 @@ export class ModuleLifecycle {
    * the new grant. Folders that need it (isConfirmedFolder) are confirmed in the folder dialog first: without that
    * nothing at all is granted, and the answer is false.
    */
-  async grant(module: ShownModule, network: string[], connectors: Connector[], folders: string[] = [], withGame = false): Promise<boolean> {
+  async grant(module: ShownModule, network: string[], connectors: Connector[], folders: string[] = [], withGame = false, organize: string[] = []): Promise<boolean> {
     const asked = (this.shownCopy(module).manifest.permissions.folders ?? []).map(folderKey);
     const shown = folders.filter((key) => asked.includes(key));
     const confirmed = await this.confirm(this.shownCopy(module), shown);
@@ -247,7 +247,7 @@ export class ModuleLifecycle {
     // The copy there now: the dialog may have been open a while.
     const current = this.shownCopy(module);
     if (confirmed.size > 0) await this.options.keepFolders(current, confirmed);
-    await this.options.grants().grant(current, { network, connectors, folders: shown, ...(withGame ? { withGame: true } : {}) });
+    await this.options.grants().grant(current, { network, connectors, folders: shown, ...(organize.length > 0 ? { organize } : {}), ...(withGame ? { withGame: true } : {}) });
     this.options.grantsChanged?.();
     this.options.panels.reload(module.id);
     return true;
@@ -317,8 +317,8 @@ export class ModuleLifecycle {
     if (this.options.official?.on) {
       for (const [id, module] of this.options.modules()) {
         if (module.provenance !== "official" || module.builtIn || module.shippedVersion === undefined) continue;
-        const { network, connectors = [], folders = [] } = module.manifest.permissions;
-        installed.push({ id, owner: module.owner, version: module.manifest.version, asks: { network: [...network], connectors: [...connectors], folders: folders.map(folderKey), ...withGameAsk(module) }, ...gamesOf(module), official: true });
+        const { network, connectors = [], folders = [], organize = [] } = module.manifest.permissions;
+        installed.push({ id, owner: module.owner, version: module.manifest.version, asks: { network: [...network], connectors: [...connectors], folders: folders.map(folderKey), ...(organize.length > 0 ? { organize: organize.map(organizeKey) } : {}), ...withGameAsk(module) }, ...gamesOf(module), official: true });
       }
     }
     for (const id of this.options.catalogIds()) {
@@ -331,8 +331,8 @@ export class ModuleLifecycle {
         installed.push({ id, owner: module.owner, version: "0.0.0", asks: { network: [], connectors: [], folders: [] } });
         continue;
       }
-      const { network, connectors = [], folders = [] } = module.manifest.permissions;
-      installed.push({ id, owner: module.owner, version: module.manifest.version, asks: { network: [...network], connectors: [...connectors], folders: folders.map(folderKey), ...withGameAsk(module) }, ...gamesOf(module) });
+      const { network, connectors = [], folders = [], organize = [] } = module.manifest.permissions;
+      installed.push({ id, owner: module.owner, version: module.manifest.version, asks: { network: [...network], connectors: [...connectors], folders: folders.map(folderKey), ...(organize.length > 0 ? { organize: organize.map(organizeKey) } : {}), ...withGameAsk(module) }, ...gamesOf(module) });
     }
     return installed;
   }

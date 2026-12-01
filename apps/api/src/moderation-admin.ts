@@ -1,6 +1,6 @@
 import { readZipEntry } from "@tavora/pack";
 import { Hono } from "hono";
-import { catalogListingProblem } from "@tavora/module-schema";
+import { catalogListingProblem, folderKey, organizeKey } from "@tavora/module-schema";
 import { accountLifecycle, type AccountLifecycle } from "./account-lifecycle.ts";
 import type { AccountStore } from "./account-store.ts";
 import { CatalogError, checkCatalogZip, isOfficialId, type CatalogStore, type ReviewReason, type WaitingVersion } from "./catalog.ts";
@@ -92,7 +92,12 @@ function describe(waiting: WaitingVersion, catalog: CatalogStore, accounts: Acco
       homepage: manifest.homepage ?? null,
       support: manifest.support ?? null,
       games: manifest.games,
-      permissions: { network: manifest.permissions.network, connectors: manifest.permissions.connectors ?? [] },
+      permissions: {
+        network: manifest.permissions.network,
+        connectors: manifest.permissions.connectors ?? [],
+        folders: (manifest.permissions.folders ?? []).map(folderKey),
+        organize: (manifest.permissions.organize ?? []).map(organizeKey),
+      },
       notes: waiting.notes,
       readme: waiting.readme === null ? null : waiting.readme.slice(0, MAX_README),
       pictures: [

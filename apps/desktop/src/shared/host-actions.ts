@@ -53,6 +53,8 @@ export interface HostChecks {
   networkHosts: Field<string[]>;
   /** Grant keys of permissions.folders (module-schema folderKey). */
   folderKeys: Field<string[]>;
+  /** Grant keys of permissions.organize (module-schema organizeKey). */
+  organizeKeys: Field<string[]>;
   /** A permissions.folders path, such as Documents/My Game. */
   folderPath: Field<string>;
   connector: Field<ModuleConnector>;
@@ -405,7 +407,7 @@ export function hostActionTable(c: HostChecks) {
      * The user's yes in the consent dialog: exactly what it showed, for the owner it showed (only what the module still
      * asks for is granted, and nothing while another owner's copy holds the id).
      */
-    "grant-module": { owner: c.ownerId, moduleId: c.moduleId, network: c.networkHosts, connectors: list(c.connector, { max: Infinity, unique: true }), folders: optional(c.folderKeys), withGame: optional(bool) },
+    "grant-module": { owner: c.ownerId, moduleId: c.moduleId, network: c.networkHosts, connectors: list(c.connector, { max: Infinity, unique: true }), folders: optional(c.folderKeys), organize: optional(c.organizeKeys), withGame: optional(bool) },
     /** Settings > Connections: whether a module's panel runs while its game runs (only for one that asks for it). */
     "set-module-with-game": { owner: c.ownerId, moduleId: c.moduleId, on: bool },
     /** Settings: shows the system's folder dialog so the user can say where one of a module's granted folders is (for the owner Settings showed). */

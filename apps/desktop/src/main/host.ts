@@ -6,7 +6,7 @@ import os from "node:os";
 import { mkdir, readdir, readFile, realpath, rm, stat } from "node:fs/promises";
 import path from "node:path";
 import { Worker } from "node:worker_threads";
-import { allowsPersonalWorkspaces, continuingPanelType, folderKey, isModuleId, OFFICIAL_PINS, officialOn, panelTypes, translateManifest, withGamePanelType, type ModuleManifest } from "@tavora/module-schema";
+import { allowsPersonalWorkspaces, continuingPanelType, folderKey, isModuleId, OFFICIAL_PINS, officialOn, organizeKey, panelTypes, translateManifest, withGamePanelType, type ModuleManifest } from "@tavora/module-schema";
 import {
   app,
   BrowserWindow,
@@ -2268,7 +2268,7 @@ export class Host {
       "reload-modules": async () => void (await this.modulePanels.reload()),
       "remove-module": (action) => this.lifecycle.remove(action.moduleId),
       "grant-module": async (action) =>
-        (await this.lifecycle.grant({ owner: action.owner, id: action.moduleId }, action.network, action.connectors, action.folders ?? [], action.withGame === true))
+        (await this.lifecycle.grant({ owner: action.owner, id: action.moduleId }, action.network, action.connectors, action.folders ?? [], action.withGame === true, action.organize ?? []))
           ? { ok: true }
           : { ok: true, cancelled: true },
       "set-module-with-game": (action) => this.lifecycle.setWithGame({ owner: action.owner, id: action.moduleId }, action.on),
@@ -3930,6 +3930,7 @@ export class Host {
             network: [...module.manifest.permissions.network],
             connectors: [...(module.manifest.permissions.connectors ?? [])],
             folders: (module.manifest.permissions.folders ?? []).map(folderKey),
+            ...(module.manifest.permissions.organize ? { organize: module.manifest.permissions.organize.map(organizeKey) } : {}),
             ...(withGamePanelType(module.manifest) ? { withGame: true } : {}),
           },
           granted: this.grants.allowed(module),
@@ -3940,7 +3941,7 @@ export class Host {
         notes: this.notesSeen.view(module),
         update: ((pending) =>
           pending
-            ? { version: pending.version, asks: { network: [...pending.asks.network], connectors: [...pending.asks.connectors], folders: [...pending.asks.folders], ...(pending.asks.withGame ? { withGame: true } : {}) }, notes: pending.notes }
+            ? { version: pending.version, asks: { network: [...pending.asks.network], connectors: [...pending.asks.connectors], folders: [...pending.asks.folders], ...(pending.asks.organize ? { organize: [...pending.asks.organize] } : {}), ...(pending.asks.withGame ? { withGame: true } : {}) }, notes: pending.notes }
             : null)(
           this.lifecycle.updates.pending(module.manifest.id),
         ),

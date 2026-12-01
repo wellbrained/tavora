@@ -1085,6 +1085,8 @@ export interface ModulePermissions {
   connectors: ModuleConnector[];
   /** Folders on this PC it may read (permissions.folders), each as its grant key (module-schema folderKey, parseFolderKey). */
   folders: string[];
+  /** Files Tavora organizes for it, each as its grant key (module-schema organizeKey); left out when there are none. */
+  organize?: string[];
   /** Runs a panel hidden while its game runs (a panel type's `withGame`); left out when not. */
   withGame?: boolean;
 }
