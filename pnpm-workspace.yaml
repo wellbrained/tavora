@@ -26,8 +26,9 @@ overrides:
   vitepress>vite: 6.4.5
   ajv>fast-uri: 3.1.9
   mermaid>katex: 0.18.11
-  app-builder-lib>minimatch: 11.0.3
-  "@electron/universal>minimatch": 11.0.3
+  app-builder-lib>minimatch: 11.0.9
+  "@electron/universal>minimatch": 11.0.9
+  minimatch@>=11.0.0 <11.0.7: 11.0.9
   cross-spawn@>=7.0.0 <7.1.0: 7.1.2
 
 auditConfig:
