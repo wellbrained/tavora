@@ -27,7 +27,7 @@ import {
   type WebContents,
   type WebContentsView,
 } from "electron";
-import type { GameChange, TavoraWorkspace } from "@tavora/sdk/protocol";
+import type { TavoraWorkspace } from "@tavora/sdk/protocol";
 import type { AccountView, ActionResult, AiUsageView, BrowserCommand, CatalogListResult, CatalogPageResult, CatalogReviewsResult, DeveloperLink, InstalledGameView, LegalPage, LicenceList, ModulePageResult, WorkspaceView, HostViewState, OnlineSearchResult, PanelPlacement, ReleaseStatus, Screen, SteamLibraryResult, SteamShareResult, UnlistedGame } from "../shared/host-api";
 import { MAX_PICKER_COVERS } from "../shared/host-api";
 import { GameNames } from "./game-names";
@@ -42,6 +42,7 @@ import { WorkspaceLibrary } from "./workspace-library";
 import { PanelDialogs } from "./panel-dialogs";
 import { ConnectorQuestions } from "./panel-gate";
 import { FolderSaveService } from "./folder-save-host";
+import { GameRunning } from "./game-running";
 import { OrganizeService } from "./organize-service";
 import { PanelQuestions } from "./panel-questions";
 import type { PanelConnectors } from "./panel-session";
@@ -3282,7 +3283,7 @@ export class Host {
       folders: this.folderHostOf(module),
       organize: this.organize.of(module, { panel: record.instanceId }),
       folderSaves: this.folderSaves.of(module, { panel: record.instanceId }, workspace.id),
-      games: this.gamesOf(module),
+      games: this.gameStates.of(() => sameOwner(module, this.modules)?.manifest.games ?? []),
       leaderboards: this.moduleBoards.of(module, (question) => this.panelQuestions.askLeaderboard(record.instanceId, record.moduleId, question)),
       aiUsage: { accounts: () => this.aiUsage.accountInfos(), read: (accountId) => this.aiUsage.read(accountId) },
       discord: this.discord,
@@ -3518,41 +3519,17 @@ export class Host {
     },
   });
 
-  /** The games running now, by every id Tavora knows them by (workspaceGameIds), for game.running. */
-  private runningGameIds = new Set<string>();
-  /** Told when a game starts or stops: the panels of modules whose manifest names it (panelConnectors games). */
-  private readonly gameListeners = new Set<(change: GameChange) => void>();
+  /** Whether the games a module's manifest names run (game-running.ts); the game watch runs while a panel listens. */
+  private readonly gameStates = new GameRunning({ listenersChanged: () => this.syncGameWatcher() });
 
-  /** The game ids of the running game workspaces; each one that started or stopped is told to the listeners. */
+  /** The game ids of the running game workspaces, for game.running. */
   private gameIdsRunning(running: ReadonlySet<string>): void {
     const next = new Set<string>();
     for (const workspaceId of running) {
       const entry = this.library.workspaces[workspaceId];
       if (entry) for (const id of workspaceGameIds(entry)) next.add(id);
     }
-    const before = this.runningGameIds;
-    this.runningGameIds = next;
-    const changes = [...[...next].filter((id) => !before.has(id)).map((game) => ({ game, running: true })), ...[...before].filter((id) => !next.has(id)).map((game) => ({ game, running: false }))];
-    for (const change of changes) for (const listener of [...this.gameListeners]) listener(change);
-  }
-
-  /**
-   * Whether the games a module's manifest names run (game.running): only those, for the copy installed now, yes or no.
-   * A module for any game (`games` empty) gets none.
-   */
-  private gamesOf(module: InstalledModule): NonNullable<PanelConnectors["games"]> {
-    const games = () => sameOwner(module, this.modules)?.manifest.games ?? [];
-    return {
-      running: (game) => {
-        if (!games().includes(game)) throw new HostError("PERMISSION_DENIED", "A module may only ask about the games its manifest names.");
-        return this.runningGameIds.has(game);
-      },
-      onChange: (listener) => {
-        const relay = (change: GameChange) => void (games().includes(change.game) && listener(change));
-        this.gameListeners.add(relay);
-        return () => void this.gameListeners.delete(relay);
-      },
-    };
+    this.gameStates.update(next);
   }
 
   /** Files Tavora saves for modules after the user's yes (folder-save-host.ts), for every panel and Settings. */
@@ -4279,7 +4256,8 @@ export class Host {
 
   /** Looks at the running programs while "When a game starts", game overlays or a panel running with its game need it. */
   private syncGameWatcher(): void {
-    if (this.library.gameStart !== "off" || this.gameOverlays?.needsWatcher() || this.withGameWanted()) this.gameWatcher.start();
+    // A panel that listens for its games (game.running) keeps it running too, so it never hears from a watch that is off.
+    if (this.library.gameStart !== "off" || this.gameOverlays?.needsWatcher() || this.withGameWanted() || this.gameStates?.watched) this.gameWatcher.start();
     else this.gameWatcher.stop();
   }
 

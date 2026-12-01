@@ -335,9 +335,12 @@ export class PanelGate {
     return this.options.page() === page && (grant === undefined || this.options.granted().has(grant));
   }
 
-  /** Tells `page` what a connector said, only while it is the panel's page and the grant lasts; false when it was not told. */
-  send<E extends EventName>(page: GatePage, grant: Capability, event: E, data: Events[E]): boolean {
-    if (!this.live(page, grant)) return false;
+  /**
+   * Tells `page` what a connector said, only while it is the panel's page and the grant lasts (`null`: one that needs no
+   * grant, such as game.changed); false when it was not told.
+   */
+  send<E extends EventName>(page: GatePage, grant: Capability | null, event: E, data: Events[E]): boolean {
+    if (!this.live(page, grant ?? undefined)) return false;
     page.emit(event, data);
     return true;
   }

@@ -372,7 +372,7 @@ While it runs only for the game (the hidden panel, or the panel of a workspace n
 
 ### Whether a game runs
 
-- `game.running({ game })` (Tavora 1.0.15 and newer, `sdk.game.running(game)`, check `sdk.supports("game.running")`): `true` while `game` runs, as Tavora sees it (the same as for panels that run with their game). `game` is an id of the manifest's `games`; any other id, and every id for a module made for any game (an empty `games`), is `PERMISSION_DENIED`. Needs no permission and no click.
+- `game.running({ game })` (Tavora 1.0.15 and newer, `sdk.game.running(game)`, check `sdk.supports("game.running")`): `true` while `game` runs, as Tavora sees it (the same as for panels that run with their game). `game` is an id of the manifest's `games`; any other id, every id for a module made for any game (an empty `games`), and a game the user added by name (`local-…`) is `PERMISSION_DENIED`. Needs no permission and no click. Ask it when the page starts: a page that loads while the game runs hears no change for it.
 - The event `game.changed` with `{ game, running }` comes to every panel of the module when one of its games starts or stops (`sdk.game.onChange`).
 - Yes or no only: never the game's process, window, memory or any other program, and nothing about a game the manifest doesn't name. See [Security](../guide/security.md#knowing-when-a-game-runs).
 

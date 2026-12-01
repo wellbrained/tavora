@@ -145,6 +145,11 @@ export interface MemoryHostOptions {
   /** The panel types of the manifest; `panels.open` refuses another one with INVALID_PARAMS. Default: any. */
   panelTypes?: string[];
   /**
+   * The manifest's `games`: as in Tavora, `game.running` refuses another id with PERMISSION_DENIED, and every id when the
+   * list is empty (a module for any game). Default: any id. It answers `false` unless scripted with `host.answer`.
+   */
+  games?: string[];
+  /**
    * The boards of the manifest's `leaderboards`, by `id` and `name`. As in Tavora, `leaderboards.submit` and
    * `leaderboards.top` refuse another board with INVALID_PARAMS, and `leaderboards.mine` lists every one of them, with
    * no standing where the user has none (signed out too). Default: any board id, and `mine` lists none. @since 0.4.13
@@ -408,6 +413,8 @@ interface Shared {
   onRequest: Set<Capability>;
   consent: "allow" | "deny";
   panelTypes: string[] | null;
+  /** The manifest's `games` (`games` option), or null for any. */
+  games: string[] | null;
   /** The manifest's boards (`leaderboards` option), or null for any. */
   boards: { id: string; name: string }[] | null;
   /** The same boards with what their kind says (`kind`, `daily`, `order`, `minGames`), for the size of a submit. */
@@ -982,6 +989,11 @@ const record = (params: unknown): Record<string, unknown> => (params !== null &&
  * clipboard) take the press first there, and here too.
  */
 const CHECKS_BEFORE_PRESS: Partial<Record<CallName, (panel: Panel, params: unknown) => void>> = {
+  "game.running": ({ shared }, params) => {
+    const game = record(params).game;
+    if (typeof game !== "string" || game.length === 0) fail("INVALID_PARAMS", "params.game must be an id of the manifest's games");
+    if (shared.games && !shared.games.includes(game)) fail("PERMISSION_DENIED", `${game} is not one of this module's games`);
+  },
   "links.open": (_, params) => {
     const raw = record(params).url;
     if (typeof raw !== "string" || raw.length === 0 || raw.length > LINK_MAX) fail("INVALID_PARAMS", "params.url must be a web address");
@@ -1127,6 +1139,7 @@ export function createMemoryHost(options: MemoryHostOptions = {}): { sdk: Tavora
     onRequest: new Set(options.onRequest ?? []),
     consent: options.consent ?? "allow",
     panelTypes: options.panelTypes ?? null,
+    games: options.games ?? null,
     boards: options.leaderboards?.map((board) => ({ id: board.id, name: board.name })) ?? null,
     declared: new Map((options.leaderboards ?? []).map((board) => [board.id, { ...board, kind: board.kind ?? "score" }])),
     settings: new Map(),

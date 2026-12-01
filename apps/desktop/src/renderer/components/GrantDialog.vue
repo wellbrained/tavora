@@ -95,7 +95,7 @@ const savePaths = (paths: readonly string[]) => paths.map((item) => item.split("
 /** Whether files in a folder it reads may be organized too: then nothing says they can't change. */
 const organizes = computed(() => organize.value.length > 0 || (module.value?.permissions.granted.organize?.length ?? 0) > 0);
 /** The games whose running it may know (game.running): those its manifest names. Not repeated when an update asks for more. */
-const knowsGames = computed(() => (update.value ? [] : (module.value?.games ?? [])));
+const knowsGames = computed(() => (update.value || props.request.onRequest ? [] : (module.value?.games ?? [])));
 /** Running a panel out of sight while the module's game runs. */
 const withGame = computed(() => asks.value?.withGame === true);
 const aiAccounts = computed(() => aiUsage.value?.accounts ?? []);

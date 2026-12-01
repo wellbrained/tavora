@@ -70,6 +70,7 @@ const BEFORE = {
 
 /** What the connectors told a page before the gate, from the same script: the grant each event needed when sent, and whether a refused one ended the watch. */
 const EVENTS_BEFORE = {
+  "game.changed": { grant: "none", livePageOnly: true, stopsWatch: false },
   "aiUsage.accountsChanged": { grant: "aiUsage", livePageOnly: false, stopsWatch: false },
   "discord.event": { grant: "discord", livePageOnly: true, stopsWatch: false },
   "discord.state": { grant: "discord", livePageOnly: true, stopsWatch: false },
@@ -112,7 +113,7 @@ describe("the gate's table", () => {
     const lines = source.split("\n");
     const events: Record<string, { grant: string; livePageOnly: boolean; stopsWatch: boolean }> = {};
     for (const line of lines) {
-      for (const m of line.matchAll(/(if \(!)?this\.gate\.send\((?:bridge|page)\(\), "(\w+)", "([\w.]+)"/g)) events[m[3]!] = { grant: m[2]!, livePageOnly: true, stopsWatch: m[1] !== undefined && /\) this\.stop\w+\(\);$/.test(line) };
+      for (const m of line.matchAll(/(if \(!)?this\.gate\.send\((?:bridge|page)\(\), (?:"(\w+)"|null), "([\w.]+)"/g)) events[m[3]!] = { grant: m[2] ?? "none", livePageOnly: true, stopsWatch: m[1] !== undefined && /\) this\.stop\w+\(\);$/.test(line) };
       const any = line.match(/this\.gate\.granted\(\)\.has\("(\w+)"\)\) this\.bridge\?\.emit\("([\w.]+)"/);
       if (any) events[any[2]!] = { grant: any[1]!, livePageOnly: false, stopsWatch: false };
     }

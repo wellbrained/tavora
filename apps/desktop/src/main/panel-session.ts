@@ -292,19 +292,6 @@ export class PanelSession {
    * Organizing files as this panel uses it. Its page hears of every change, its own too, while the grant lasts (like
    * folders.changed, also while the panel is hidden).
    */
-  /**
-   * Whether the module's games run, as this panel's page asks; it hears of each start and stop while it is the panel's
-   * page, also while the panel is hidden or runs with its game.
-   */
-  private gamesFor(page: () => GatePage, games: NonNullable<PanelConnectors["games"]>): NonNullable<BridgeContext["gameRunning"]> {
-    this.stopGames?.();
-    this.stopGames = games.onChange((change) => {
-      const now = page();
-      if (this.gate.live(now)) now.emit("game.changed", change);
-    });
-    return (game) => games.running(game);
-  }
-
   private organizeFor(page: () => GatePage, organize: NonNullable<PanelConnectors["organize"]>): NonNullable<BridgeContext["organize"]> {
     this.stopOrganize?.();
     this.stopOrganize = organize.onChanged(() => void this.gate.send(page(), "organize", "organize.changed", null));
@@ -321,6 +308,16 @@ export class PanelSession {
         return organize.setAutomatic(folder, on, example);
       },
     };
+  }
+
+  /**
+   * Whether the module's games run, as this panel's page asks; it hears of each start and stop while it is the panel's
+   * page, also while the panel is hidden or runs with its game.
+   */
+  private gamesFor(page: () => GatePage, games: NonNullable<PanelConnectors["games"]>): NonNullable<BridgeContext["gameRunning"]> {
+    this.stopGames?.();
+    this.stopGames = games.onChange((change) => void this.gate.send(page(), null, "game.changed", change));
+    return (game) => games.running(game);
   }
 
   private stopFolderWatches(): void {

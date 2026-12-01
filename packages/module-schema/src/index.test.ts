@@ -287,7 +287,7 @@ describe("validateManifest", () => {
     const settings = { path: "AppData/Local/MyGame", read: ["ini"] };
     const manifest = (permissions: object) => ({ ...valid, minTavora: "1.0.13", permissions: { network: [], ...permissions } });
     expect(validateManifest(manifest({ folders: [settings], network: ["localhost:6119"], connectors: ["media", "ai-usage", "system-info"] })).ok).toBe(true);
-    for (const out of [{ network: ["api.example.com"] }, { connectors: ["discord"] }, { connectors: ["leaderboards"] }]) {
+    for (const out of [{ network: ["api.example.com"] }, { connectors: ["discord"] }, { connectors: ["leaderboards"] }, { connectors: ["stream-overlay"], onRequest: ["stream-overlay"] }]) {
       const result = validateManifest(manifest({ folders: [settings], ...out }));
       expect(result.ok, JSON.stringify(out)).toBe(false);
       expect(result.ok ? [] : result.errors.join(" "), JSON.stringify(out)).toMatch(/may only reach this PC/);
@@ -304,6 +304,12 @@ describe("validateManifest", () => {
     expect(readsSecretFiles({ path: "Game/StarCraft II", files: [".build.info", "SC2Data/data/*.idx", "SC2Data/data/data.###"] })).toBe(false);
     expect(readsSecretFiles({ path: "Game/StarCraft II", files: [".build.info", "Config*"] })).toBe(true);
     expect(readsSecretFiles({ path: "Game/StarCraft II", files: [".build.info", "Data/x.JSON"] })).toBe(true);
+    // * stands for any run of characters, dots too: only a type after the last * is fixed.
+    for (const item of ["Config/*ni", "*xt", "*son", "*fg", "*.*i", "*.tx*t", "a.i*i", "Config/*i"]) expect(readsSecretFiles({ path: "Game/StarCraft II", files: [".build.info", item] }), item).toBe(true);
+    for (const item of ["*.idx", "data.###", "Xjson", "readme-txt"]) expect(readsSecretFiles({ path: "Game/StarCraft II", files: [".build.info", item] }), item).toBe(false);
+    // A name's every type counts, and the launcher and log types too.
+    expect(readsSecretFiles({ path: "Documents/Game", files: ["settings.ini.old"] })).toBe(true);
+    for (const type of ["env", "config", "vdf", "log", "jsonc"]) expect(readsSecretFiles({ path: "Documents/Game", read: [type] }), type).toBe(true);
     expect(reachesOut({ network: ["localhost:6119", "api.example.com"], connectors: ["media", "discord"] })).toEqual(["api.example.com", "the discord connector"]);
   });
 

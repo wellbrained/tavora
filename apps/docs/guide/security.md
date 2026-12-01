@@ -160,20 +160,19 @@ A module that saves files chooses what is in them, within the rules above, so al
 
 ## Files that can hold secrets
 
-A game's settings files often hold passwords, tokens or sign-ins next to everything else (`ServerPassword=`, an API key in a JSON file). So a module that reads or saves such files may only reach this PC, and what it reads can't leave it:
+A game's settings files often hold passwords, tokens or sign-ins next to everything else (`ServerPassword=`, an API key in a JSON file, a launcher's `.vdf`, a log that wrote one out). So a module that reads or saves such files may only reach this PC, and what it reads can't leave it:
 
-- **Which files.** A folder entry counts when it reads or saves files of a type that often holds such settings: `.ini`, `.cfg`, `.conf`, `.json`, `.xml`, `.yaml`, `.yml`, `.toml`, `.properties` and `.txt` (`SECRET_FILE_TYPES` in `@tavora/module-schema`). That is a type in `read`, an exact name in `files`, a `save` pattern, or a path in a game's install folder that can match one (`**`, or a name with `*` and no fixed type). Seeing only names (`names`) doesn't count.
-- **Only this PC.** Such a module may list only `localhost:<port>` in `permissions.network`: no website, and not the `discord` or `leaderboards` connector, which send what a module gives them to Discord or to Tavora's service. Connectors that stay on this PC (media, system info, AI usage, stream overlays) are fine.
-- **Everywhere it counts.** `validateManifest` refuses such a manifest, whatever its version or `minTavora`: Tavora doesn't install or load it, and the catalog doesn't take it. A module that needs both splits into one that reads the files and one that reaches the website.
-- **Later, by the rules.** Tavora's signed rules from the catalog may name more types, or mark one game's folder whose files of these types hold no secrets, without a new Tavora. Today the list is the one built into Tavora.
+- **Which files.** A folder entry counts when it reads or saves files of a type that often holds such settings: `.ini`, `.cfg`, `.conf`, `.cnf`, `.config`, `.json`, `.jsonc`, `.json5`, `.xml`, `.yaml`, `.yml`, `.toml`, `.properties`, `.env`, `.vdf`, `.txt` and `.log` (`SECRET_FILE_TYPES` in `@tavora/module-schema`). That is a type in `read`, an exact name in `files` with such a type anywhere after a dot (`settings.ini.old`), a `save` pattern, or a path in a game's install folder that can match one: `**`, or a name with `*` and no type fixed after its last `*` (`*ni` matches `settings.ini`). Seeing only names (`names`) doesn't count.
+- **Only this PC.** Such a module may list only `localhost:<port>` in `permissions.network`: no website, and not the `discord`, `leaderboards` or `stream-overlay` connector, which send what a module gives them to Discord, to Tavora's service, or to a page in OBS that can reach the internet and shows it on stream. Connectors that stay in Tavora (media, system info, AI usage) are fine.
+- **Everywhere it counts.** `validateManifest` refuses such a manifest, whatever its version or `minTavora`: Tavora doesn't install or load it, and the catalog doesn't take it. A module that needs both splits into one that reads the files and one that reaches the website.
 
 ## Knowing when a game runs
 
 A module can ask whether one of the games its manifest names in `games` runs now (`game.running`, Tavora 1.0.15 and newer), and hears when one starts or stops (`game.changed`). Tavora answers from the same watch it uses for panels that run with their game.
 
-- **Yes or no, and only its own games.** The answer is `true` or `false`. Never the game's process, window, memory or files, never another program, and never a game the manifest doesn't name: such an id is refused, and a module made for any game (an empty `games`) gets none.
-- **No permission of its own.** It is about the module's own game, so the Allow dialog only says it ("Know when StarCraft II is running", "Only whether it runs"). A module with websites could still tell its server when the user plays; the dialog says so plainly, and Settings shows the websites it may reach.
-- **Every panel of the module** hears the change, also one that is hidden or runs with its game.
+- **Yes or no, and only its own games.** The answer is `true` or `false`. Never the game's process, window, memory or files, never another program, and never a game the manifest doesn't name: such an id is refused, and a module made for any game (an empty `games`) gets none. A game the user added by name has an id of its own on this PC (`local-` and the name), which no module gets either, so a module can't find the user's own games by guessing names.
+- **No permission of its own.** It is about the module's own game. When the Allow dialog asks about something else, it says this too ("Know when StarCraft II is running", "Only whether it runs"); a module that asks for nothing else gets no dialog for it, and an update that adds a game isn't asked about. A module with websites can tell its server when the user plays its game.
+- **Every panel of the module** hears the change, also one that is hidden or runs with its game. While one listens, Tavora keeps watching for games, also with "When a game starts" off. The first change may come for a game that was already running when Tavora began watching, so a page asks `game.running` when it starts.
 
 ## Running with the game
 

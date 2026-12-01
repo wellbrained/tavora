@@ -843,34 +843,45 @@ export function isSecretKeyName(name: string): boolean {
 
 /**
  * File types that often hold passwords, tokens or sign-ins next to a game's settings (`ServerPassword=`, an API key in a
- * JSON file). A module that reads or saves them (readsSecretFiles) may only reach this PC (reachesOut), so what it reads
- * can't leave it. The copy built into Tavora; the signed rules from the catalog may name more, or a game's folder whose
- * files of these types hold none, later.
+ * JSON file, a launcher's `.vdf` or `.config`, an `.env`, a log that wrote one out). A module that reads or saves them
+ * (readsSecretFiles) may only reach this PC (reachesOut), so what it reads can't leave it.
  */
-export const SECRET_FILE_TYPES: readonly string[] = ["ini", "cfg", "conf", "json", "xml", "yaml", "yml", "toml", "properties", "txt"];
-/** Connectors that send what a module gives them off this PC: to Discord, or to Tavora's service for the leaderboards. */
-export const OUTBOUND_CONNECTORS: readonly Connector[] = ["discord", "leaderboards"];
+export const SECRET_FILE_TYPES: readonly string[] = ["ini", "cfg", "conf", "cnf", "config", "json", "jsonc", "json5", "xml", "yaml", "yml", "toml", "properties", "env", "vdf", "txt", "log"];
+/**
+ * Connectors that can send what a module gives them off this PC: to Discord, to Tavora's service for the leaderboards,
+ * and to a stream overlay page in OBS, which can reach the internet itself and shows what it gets on stream.
+ */
+export const OUTBOUND_CONNECTORS: readonly Connector[] = ["discord", "leaderboards", "stream-overlay"];
 
-/** Whether a path in a game's install folder (isInstallFilePath) can match a file of SECRET_FILE_TYPES. */
+/** Whether a name's types, after any of its dots (`settings.ini.bak` holds an ini), include one of SECRET_FILE_TYPES. */
+const namesSecretType = (name: string) => name.split(".").slice(1).some((part) => SECRET_FILE_TYPES.includes(asciiLower(part)));
+
+/**
+ * Whether a name of a game's install folder path (isInstallFilePath) can match a file of SECRET_FILE_TYPES. `*` stands for
+ * any run of characters, dots too, so only the text after the last `*` is fixed: a type is known only when that text
+ * holds a dot (`*.idx`, with `#` a digit), and a name with `*` and no such type (`*ni`, `*.*i`) may end in any.
+ */
 function installPathMaySecret(item: string): boolean {
   const name = item.split("/").at(-1) ?? "";
   if (name === "**") return true;
-  const extension = /.([A-Za-z0-9]+)$/.exec(name)?.[1];
-  // A fixed extension decides; a name with * and no fixed one may end in any.
-  if (extension !== undefined) return SECRET_FILE_TYPES.includes(asciiLower(extension));
-  return name.includes("*");
+  if (!name.includes("*")) return namesSecretType(name);
+  const tail = name.slice(name.lastIndexOf("*") + 1);
+  if (!tail.includes(".")) return true;
+  // A type with a digit placeholder matches digits only, which no type of the list is.
+  return namesSecretType(tail);
 }
 
 /**
- * Whether a folder entry reads or saves files of SECRET_FILE_TYPES: by `read`, an exact name in `files`, a `save`
- * pattern, or a path of a game's install folder that can match one. Seeing only names (`names`) doesn't count.
+ * Whether a folder entry reads or saves files of SECRET_FILE_TYPES: by `read`, an exact name in `files` (any of its
+ * types: `settings.ini.old` counts), a `save` pattern, or a path of a game's install folder that can match one. Seeing
+ * only names (`names`) doesn't count.
  */
 export function readsSecretFiles(entry: FolderAccess): boolean {
-  const ofType = (name: string) => SECRET_FILE_TYPES.includes(asciiLower(name.split(".").at(-1) ?? "")) && name.includes(".");
   if ((entry.read ?? []).some((type) => SECRET_FILE_TYPES.includes(type))) return true;
   if ((entry.save ?? []).some((pattern) => SECRET_FILE_TYPES.includes(savePatternType(pattern) ?? ""))) return true;
   if (isGameInstall(entry)) return (entry.files ?? []).some(installPathMaySecret);
-  return (entry.files ?? []).some((item) => !item.includes("*") && ofType(item));
+  // A pattern in `files` only matches names without a dot (folderFileMatches), so it never names a type.
+  return (entry.files ?? []).some((item) => !item.includes("*") && namesSecretType(item));
 }
 
 /**

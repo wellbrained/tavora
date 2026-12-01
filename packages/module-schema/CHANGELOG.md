@@ -4,7 +4,7 @@ What changed in `@tavora/module-schema`, newest first.
 
 ## 0.2.12
 
-- A module whose `permissions.folders` reads or saves files that can hold passwords or tokens may only reach this PC: `validateManifest` refuses it with a website in `permissions.network` (`localhost:<port>` is fine) or the `discord` or `leaderboards` connector (`OUTBOUND_CONNECTORS`), whatever its version or `minTavora`. Such files are those of `SECRET_FILE_TYPES` (`ini`, `cfg`, `conf`, `json`, `xml`, `yaml`, `yml`, `toml`, `properties`, `txt`) in `read`, an exact name in `files`, a `save` pattern, or a path of a game's install folder that can match one (`**`, or a name with `*` and no fixed type); `names` don't count. `readsSecretFiles(entry)` and `reachesOut(permissions)` tell each part. The JSON Schema can't check this one.
+- A module whose `permissions.folders` reads or saves files that can hold passwords or tokens may only reach this PC: `validateManifest` refuses it with a website in `permissions.network` (`localhost:<port>` is fine) or the `discord`, `leaderboards` or `stream-overlay` connector (`OUTBOUND_CONNECTORS`), whatever its version or `minTavora`. Such files are those of `SECRET_FILE_TYPES` (`ini`, `cfg`, `conf`, `cnf`, `config`, `json`, `jsonc`, `json5`, `xml`, `yaml`, `yml`, `toml`, `properties`, `env`, `vdf`, `txt`, `log`) in `read`, an exact name in `files` with such a type after any of its dots, a `save` pattern, or a path of a game's install folder that can match one (`**`, or a name with `*` and no type fixed after its last `*`); `names` don't count. `readsSecretFiles(entry)` and `reachesOut(permissions)` tell each part. The JSON Schema can't check this one.
 
 ## 0.2.11
 
