@@ -27,5 +27,8 @@ describe("NavList badge", () => {
     expect(badge("accent")).toContain("bg-primary-fill")
     expect(badge("red")).toContain("bg-destructive")
     expect(badge("red")).not.toContain("bg-primary-fill")
+    // A filled one is a 20px tag (a single digit is square); a plain count is just text.
+    for (const id of ["accent", "red"]) expect(badge(id)).toContain("h-5 min-w-5")
+    expect(badge("plain")).not.toContain("h-5")
   })
 })
