@@ -28,6 +28,20 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    version: "1.0.17",
+    date: "2026-12-02",
+    title: "Clearer menus and lists",
+    notes: [
+      "Headings in menus look like headings now, not like rows you can click.",
+      "Red remove buttons stay red when you point at them.",
+      "A ticked menu entry that's off says why.",
+    ],
+    prs: [
+      { number: 1111, title: "Kit fixes: menu labels, red ghost button, red NavList badge, Picker description, checkbox reason" },
+    ],
+    tags: ["calculator", "catalog", "clock-counter", "notes", "overlays", "pdf-viewer", "system-monitor", "todos", "ui-kit", "whiteboard", "workspace"],
+  },
+  {
     version: "1.0.16",
     date: "2026-12-02",
     title: "File types modules may use come from the catalog",

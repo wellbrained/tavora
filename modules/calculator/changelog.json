@@ -634,12 +634,5 @@
     "notes": [
       "Uses the font you pick in Tavora's settings."
     ]
-  },
-  {
-    "version": "0.1.26",
-    "date": "2026-11-14",
-    "notes": [
-      "Deleting a saved value moves the focus to the next one; Undo gives it back."
-    ]
   }
 ]
