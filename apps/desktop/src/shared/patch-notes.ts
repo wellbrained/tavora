@@ -30,73 +30,30 @@ export const PATCH_NOTES: readonly PatchNote[] = [
   {
     version: "1.0.16",
     date: "2026-12-02",
-    title: "File types modules may use come from the catalog",
-    notes: [
-      "Which file types modules may save or organize now comes from a list Tavora signs, so new games need no Tavora update.",
-      "Programs, scripts and shortcuts can still never be saved.",
-    ],
-    prs: [
-      { number: 1107, title: "File types modules may use come from signed catalog rules" },
-    ],
-    tags: ["catalog", "modules", "privacy", "publishing", "service", "settings", "updates", "website"],
-  },
-  {
-    version: "1.0.15",
-    date: "2026-12-02",
-    title: "Modules know when their game runs",
-    notes: [
-      "A module can ask whether one of its games is running, and hears when it starts or stops. It only ever gets yes or no.",
-      "A module that reads or saves settings files, which can hold passwords, can only reach this PC, never a website.",
-    ],
-    prs: [
-      { number: 1105, title: "Modules know when their game runs; settings files mean this PC only" },
-    ],
-    tags: ["calculator", "catalog", "clock-counter", "notes", "pdf-viewer", "privacy", "publishing", "sdk", "service", "system-monitor", "todos", "ui-kit", "website", "whiteboard", "workspace"],
-  },
-  {
-    version: "1.0.14",
-    date: "2026-12-01",
-    title: "More room in toolbars",
-    notes: [
-      "Buttons, selects and fields in a toolbar get a little more space around them.",
-    ],
-    prs: [
-      { number: 1104, title: "Kit: 8px beside boxed controls in a bar toolbar" },
-    ],
-    tags: ["calculator", "clock-counter", "notes", "pdf-viewer", "system-monitor", "todos", "ui-kit", "whiteboard"],
-  },
-  {
-    version: "1.0.13",
-    date: "2026-12-01",
-    title: "Modules can save files after you say yes",
-    notes: [
-      "A module can ask to save files into a folder you allowed, such as hotkey profiles or a game's settings.",
-      "Tavora shows every file first, new or replaced, with what changes in it. Nothing is saved until you say yes.",
-      "Passwords and keys in those files stay hidden until you press Show.",
-      "Changed your mind? Undo puts the old files back, right after the save or later in Settings > Connections > Saved files.",
-    ],
-    prs: [
-      { number: 1101, title: "Modules can save files after you say yes (folders.save)" },
-    ],
-    tags: ["calculator", "catalog", "clock-counter", "modules", "notes", "pdf-viewer", "privacy", "publishing", "sdk", "service", "settings", "system-monitor", "todos", "ui-kit", "website", "whiteboard", "workspace"],
-  },
-  {
-    version: "1.0.12",
-    date: "2026-12-01",
-    title: "Keep your replays in order",
+    title: "Sort replays and save hotkeys",
     notes: [
       "Modules can now rename your files and sort them into folders, starting with StarCraft II replays. Tavora shows every new name and folder first, and nothing moves until you say yes.",
       "Turn on Automatic, and new replays are sorted right after each match. Turn it off or take it back any time in Settings > Connections > Organize files.",
+      "Modules can save files into a folder you allowed, like hotkey profiles or a game's settings. Tavora shows every file and what changes in it first, and nothing is saved until you say yes.",
+      "Changed your mind? Undo puts the old files back, right after the save or later in Settings > Connections > Saved files. Passwords and keys in those files stay hidden until you press Show.",
       "Clearer folder choices: after Allow, a module's folders show in one list, with the ones Tavora found and a Choose button for the rest. For Steam Cloud, it tells you the number folder is your Steam account.",
-      "Modules can read files in a game's install folder, like StarCraft II's. Tavora finds it and shows you where, and only reads the files on your drive, never the running game.",
+      "Modules can read a game's install folder, like StarCraft II's. Tavora finds it and shows you where, and only reads the files on your drive, never the running game.",
       "Allowing a new module's folders in its panel works again.",
+      "Buttons, selects and fields in a toolbar get a little more space around them.",
+      "A module can ask whether its game is running. It only ever gets yes or no.",
+      "A module that reads or saves settings files, which can hold passwords, can only reach this PC, never a website.",
+      "The file types modules may save or sort come from a list Tavora signs, so new games need no Tavora update. Programs, scripts and shortcuts can never be saved.",
     ],
     prs: [
+      { number: 1107, title: "File types modules may use come from signed catalog rules" },
+      { number: 1105, title: "Modules know when their game runs; settings files mean this PC only" },
+      { number: 1104, title: "Kit: 8px beside boxed controls in a bar toolbar" },
+      { number: 1101, title: "Modules can save files after you say yes (folders.save)" },
       { number: 1099, title: "Modules can read a game's install folder, and big files in parts" },
       { number: 1098, title: "Show a module's folders in one list before the folder dialog opens" },
       { number: 1096, title: "Modules can have Tavora organize files (permissions.organize)" },
     ],
-    tags: ["calculator", "catalog", "clock-counter", "modules", "notes", "pdf-viewer", "privacy", "publishing", "sdk", "service", "settings", "system-monitor", "todos", "ui-kit", "website", "whiteboard", "workspace"],
+    tags: ["calculator", "catalog", "clock-counter", "modules", "notes", "pdf-viewer", "privacy", "publishing", "sdk", "service", "settings", "system-monitor", "todos", "ui-kit", "updates", "website", "whiteboard", "workspace"],
   },
   {
     version: "1.0.9",
