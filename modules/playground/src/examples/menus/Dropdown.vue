@@ -19,6 +19,7 @@ import {
 import { ref } from "vue";
 
 const showRead = ref(true);
+const synced = ref(false);
 const sort = ref("recent");
 // A choice inside a submenu: the submenu's entry shows that it holds the chosen one (`chosen`).
 const format = ref("number");
@@ -46,6 +47,7 @@ const decimals = ref("2");
         </DropdownMenuSub>
         <DropdownMenuSeparator />
         <DropdownMenuCheckboxItem v-model="showRead">Show read notes</DropdownMenuCheckboxItem>
+        <DropdownMenuCheckboxItem v-model="synced" disabled disabled-reason="Sign in first.">Sync to cloud</DropdownMenuCheckboxItem>
         <DropdownMenuSeparator />
         <DropdownMenuLabel>Sort by</DropdownMenuLabel>
         <DropdownMenuRadioGroup v-model="sort">

@@ -60,6 +60,9 @@ const variants = cva(
           "bg-secondary text-secondary-foreground shadow-[inset_0_1px_0_color-mix(in_srgb,white_5%,transparent)] hover:bg-[color-mix(in_srgb,var(--foreground)_10%,var(--secondary))] " + PRESS,
         ghost:
           "hover:bg-[color-mix(in_srgb,var(--foreground)_10%,var(--accent))] hover:text-accent-foreground",
+        // A ghost that removes or deletes: red text, and a red tint on hover (it never turns white).
+        "ghost-danger":
+          "text-destructive hover:bg-destructive/10 hover:text-destructive dark:hover:bg-destructive/20 focus-visible:ring-destructive/20 dark:focus-visible:ring-destructive/40",
         link: "text-primary underline-offset-4 hover:underline",
         bare: BARE,
       },
@@ -96,6 +99,7 @@ const variants = cva(
       { variant: "outline", soft: true, class: "hover:bg-background hover:text-inherit hover:border-border dark:hover:bg-input/10 dark:hover:border-input" },
       { variant: "secondary", soft: true, class: "hover:bg-secondary" },
       { variant: "ghost", soft: true, class: "hover:bg-transparent hover:text-inherit" },
+      { variant: "ghost-danger", soft: true, class: "hover:bg-transparent dark:hover:bg-transparent" },
       { variant: "link", soft: true, class: "hover:no-underline" },
     ],
     defaultVariants: {

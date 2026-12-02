@@ -82,6 +82,17 @@ describe("Picker", () => {
     expect(document.querySelector("[data-testid=pick-filters] [data-testid=only-endless]")).not.toBeNull()
   })
 
+  it("shows an option's description under its label in the list only, and leaves options without one as they were", async () => {
+    await mount({ modelValue: "fast", options: [{ value: "fast", label: "Fast", description: "Quick to load." }, { value: "best", label: "Best" }] })
+    const fast = document.querySelector<HTMLElement>("[data-testid=pick-option-fast]")!
+    const best = document.querySelector<HTMLElement>("[data-testid=pick-option-best]")!
+    expect(fast.textContent).toContain("Quick to load.")
+    expect(fast.className).toContain("h-auto")
+    expect(best.className).not.toContain("h-auto")
+    expect(best.textContent?.trim()).toBe("Best")
+    expect(document.querySelector("[aria-haspopup=listbox]")!.textContent).not.toContain("Quick to load.")
+  })
+
   it("puts options without groups right in the list, with no group around them", async () => {
     await mount({ options: OPTIONS.map(({ group: _group, ...option }) => option) })
     expect(rows()).toEqual(["tower", "gold", "free", "towers"])

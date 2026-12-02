@@ -5,6 +5,7 @@ import {
   ContextMenuCheckboxItem,
   ContextMenuContent,
   ContextMenuItem,
+  ContextMenuLabel,
   ContextMenuRadioGroup,
   ContextMenuRadioItem,
   ContextMenuShortcut,
@@ -17,6 +18,7 @@ import {
 import { ref } from "vue";
 
 const pinned = ref(true);
+const synced = ref(false);
 const sort = ref("name");
 </script>
 
@@ -38,7 +40,9 @@ const sort = ref("name");
       </ContextMenuSub>
       <ContextMenuSeparator />
       <ContextMenuCheckboxItem v-model="pinned">Pinned</ContextMenuCheckboxItem>
+      <ContextMenuCheckboxItem v-model="synced" disabled disabled-reason="Sign in first.">Synced</ContextMenuCheckboxItem>
       <ContextMenuSeparator />
+      <ContextMenuLabel>Sort</ContextMenuLabel>
       <ContextMenuRadioGroup v-model="sort">
         <ContextMenuRadioItem value="name">By name</ContextMenuRadioItem>
         <ContextMenuRadioItem value="date">By date</ContextMenuRadioItem>

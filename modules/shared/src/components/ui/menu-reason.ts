@@ -1,4 +1,5 @@
-// Why a menu row is off, shown in the row where its hint sits (DropdownMenuItem, DropdownMenuRadioItem, ContextMenuItem).
+// Why a menu row is off, shown in the row where its hint sits (DropdownMenuItem, DropdownMenuRadioItem, DropdownMenuCheckboxItem, ContextMenuItem,
+// ContextMenuCheckboxItem).
 // Screen readers get it as the row's description, so the text itself is hidden from them. A long one is cut with "…" and gives
 // way before the label does.
 

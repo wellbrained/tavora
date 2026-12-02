@@ -4,8 +4,8 @@ import { createApp, defineComponent, h, ref, type App, type Component } from "vu
 import { installTitleTooltips } from "../../title-tooltips"
 import { Button } from "./button"
 import { Checkbox } from "./checkbox"
-import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger } from "./context-menu"
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuShortcut, DropdownMenuTrigger } from "./dropdown-menu"
+import { ContextMenu, ContextMenuCheckboxItem, ContextMenuContent, ContextMenuItem, ContextMenuTrigger } from "./context-menu"
+import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuItem, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuShortcut, DropdownMenuTrigger } from "./dropdown-menu"
 import { Input } from "./input"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "./select"
 import { Switch, SwitchField } from "./switch"
@@ -389,6 +389,51 @@ describe("menu items with a reason", () => {
     expect(document.activeElement).toBe(choice("Gas"))
     press(choice("Gas"), "Enter")
     expect(picked).toHaveBeenCalledWith("gas")
+  })
+
+  it("a checkbox row with a reason is reached, says why and can't be ticked, in both menus", async () => {
+    const ticked = vi.fn()
+    const rows = (Item: typeof DropdownMenuCheckboxItem | typeof ContextMenuCheckboxItem) => [
+      h(Item, { modelValue: true }, () => "Read"),
+      h(Item, { modelValue: false, disabled: true, disabledReason: REASON, "onUpdate:modelValue": ticked }, () => "Sync"),
+      h(Item, { modelValue: false, disabled: true }, () => "Plain"),
+      h(Item, { modelValue: false, "onUpdate:modelValue": ticked }, () => "Last"),
+    ]
+    mount(defineComponent({
+      render: () => h("div", null, [
+        h(DropdownMenu, { open: true, modal: false }, () => [h(DropdownMenuTrigger, null, () => "Menu"), h(DropdownMenuContent, null, () => rows(DropdownMenuCheckboxItem))]),
+        h(ContextMenu, { modal: false }, () => [h(ContextMenuTrigger, null, () => "Area"), h(ContextMenuContent, null, () => rows(ContextMenuCheckboxItem))]),
+      ]),
+    }))
+    document.querySelector("[data-slot=context-menu-trigger]")!.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 10, clientY: 10 }))
+    await wait(20)
+    const all = (name: string) => [...document.querySelectorAll<HTMLElement>("[role=menuitemcheckbox]")].filter((el) => label(el) === name)
+    expect(all("Sync")).toHaveLength(2)
+    for (const sync of all("Sync")) {
+      expect(sync.hasAttribute("data-disabled")).toBe(false)
+      expect(sync.getAttribute("aria-disabled")).toBe("true")
+      showsReason(sync)
+      press(sync, "Enter")
+      press(sync, " ")
+      sync.click()
+    }
+    for (const plain of all("Plain")) {
+      expect(plain.getAttribute("data-disabled")).toBe("")
+      expect(shown(plain)).toBeNull()
+    }
+    await wait(20)
+    expect(ticked).not.toHaveBeenCalled()
+
+    const [read, sync, , last] = document.querySelectorAll<HTMLElement>("[data-slot=dropdown-menu-checkbox-item]")
+    read!.focus()
+    press(read!, "ArrowDown")
+    await wait()
+    expect(document.activeElement).toBe(sync)
+    expect(tooltip()).toBeNull()
+    press(sync!, "ArrowDown")
+    expect(document.activeElement).toBe(last)
+    press(last!, "Enter")
+    expect(ticked).toHaveBeenCalledWith(true)
   })
 
   it("a destructive row is only red while it can be chosen, in both menus", async () => {

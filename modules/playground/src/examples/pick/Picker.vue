@@ -8,6 +8,7 @@ const game = ref("satisfactory");
 const server = ref("long");
 const off = ref("one");
 const language = ref("en");
+const quality = ref("balanced");
 const LANGUAGES = [
   { value: "en", label: "English", keywords: "englisch" },
   { value: "de", label: "Deutsch", keywords: "german" },
@@ -26,6 +27,16 @@ const LANGUAGES = [
         { value: 'satisfactory', label: 'Satisfactory' },
         { value: 'enshrouded', label: 'Enshrouded' },
         { value: 'poe2', label: 'Path of Exile 2' },
+      ]"
+    />
+    <!-- A short line under each choice in the list; the button shows the label only. -->
+    <Picker
+      v-model="quality"
+      label="Quality"
+      :options="[
+        { value: 'fast', label: 'Fast', description: 'Quick to load, less detail.' },
+        { value: 'balanced', label: 'Balanced', description: 'Good for most PCs.' },
+        { value: 'best', label: 'Best', description: 'Sharpest, needs a strong PC.' },
       ]"
     />
     <Picker v-model="language" label="Language" search="Search languages" empty="No language found" :options="LANGUAGES" />

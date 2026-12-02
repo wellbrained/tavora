@@ -1,5 +1,12 @@
 [
   {
+    "version": "0.3.114",
+    "date": "2026-12-02",
+    "notes": [
+      "Menu headings look like headings now."
+    ]
+  },
+  {
     "version": "0.3.113",
     "date": "2026-12-01",
     "notes": [
