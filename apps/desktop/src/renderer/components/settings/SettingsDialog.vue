@@ -145,7 +145,8 @@ const navGroups = computed<NavGroup[]>(() =>
     icon: group.icon,
     class: PLATE_TURN[group.id],
     items: group.sections.map((item) => {
-      const fresh = item.id !== entry.value && hasNewSettings(item.id);
+      // The New mark stays while its page is open, so it points at the rows that say New; it goes when the page is left.
+      const fresh = hasNewSettings(item.id);
       return {
         id: item.id,
         label: menuLabel(item.id, makesModules.value),
