@@ -127,7 +127,7 @@ function items(): MenuItem[] {
         </DropdownMenuSubContent>
       </DropdownMenuSub>
       <DropdownMenuSeparator />
-      <DropdownMenuLabel class="text-muted-foreground text-xs font-normal">{{ t("layouts.grid") }}</DropdownMenuLabel>
+      <DropdownMenuLabel>{{ t("layouts.grid") }}</DropdownMenuLabel>
       <GridPicker />
     </template>
   </MenuButton>

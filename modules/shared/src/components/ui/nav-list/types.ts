@@ -8,10 +8,10 @@ export interface NavItem {
   level?: number;
   /** A small number or word at the end, such as a count. */
   badge?: string | number;
-  /** Draws the badge as a filled tag, for something that wants attention. Same as `badgeTone: "accent"`. */
+  /** Draws the badge as a filled tag, for something that wants attention. */
   badgeAccent?: boolean;
-  /** Draws the badge as a filled tag: `accent` for something that wants attention, `destructive` (red) for errors or problems. */
-  badgeTone?: "accent" | "destructive";
+  /** `destructive` draws the badge as a filled red tag, for errors or problems (it wins over `badgeAccent`). */
+  badgeTone?: "destructive";
   /** A small dot at the end for something that is on or off, such as an overlay; `statusLabel` names it for screen readers. */
   status?: "on" | "off";
   statusLabel?: string;

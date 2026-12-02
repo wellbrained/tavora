@@ -406,7 +406,7 @@ function endDrag(settled: boolean) {
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent side="bottom" align="end" class="max-w-72 min-w-52" data-testid="strip-hidden-menu">
-          <DropdownMenuLabel class="text-muted-foreground truncate text-xs font-normal">{{ moreLabel }}</DropdownMenuLabel>
+          <DropdownMenuLabel class="truncate">{{ moreLabel }}</DropdownMenuLabel>
           <!-- The open tab is in the list when it was scrolled away; the kit marks it as the chosen row. -->
           <DropdownMenuRadioGroup :model-value="modelValue">
             <DropdownMenuRadioItem v-for="tab in hiddenTabs" :key="tab.id" :value="tab.id" class="pl-2" :data-tab-id="tab.id" data-testid="strip-hidden-tab" @select="pickHidden(tab.id)">

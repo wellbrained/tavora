@@ -85,7 +85,7 @@ function onKey(event: KeyboardEvent) {
           :class="cn('size-[7px] flex-none rounded-full', item.status === 'on' ? 'bg-success' : 'shadow-[inset_0_0_0_1.5px_var(--input)]')"
         />
         <!-- rules-allow: palette white on the red fill, as on the destructive Button -->
-        <span v-if="item.badge !== undefined" :data-testid="item.badgeTestid" :class="cn('text-xs tabular-nums', item.badgeTone === 'destructive' ? 'bg-destructive rounded-sm px-1.5 text-white dark:bg-destructive/80' : item.badgeAccent || item.badgeTone === 'accent' ? 'bg-primary-fill text-primary-fill-foreground rounded-sm px-1.5' : item.id === modelValue ? 'text-primary' : 'text-muted-foreground')">{{ item.badge }}</span>
+        <span v-if="item.badge !== undefined" :data-testid="item.badgeTestid" :class="cn('text-xs tabular-nums', item.badgeTone === 'destructive' ? 'bg-destructive rounded-sm px-1.5 text-white dark:bg-destructive/80' : item.badgeAccent ? 'bg-primary-fill text-primary-fill-foreground rounded-sm px-1.5' : item.id === modelValue ? 'text-primary' : 'text-muted-foreground')">{{ item.badge }}</span>
       </button>
     </div>
   </nav>

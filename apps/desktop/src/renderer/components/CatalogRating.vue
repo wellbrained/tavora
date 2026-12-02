@@ -46,7 +46,7 @@ const rows = computed(() =>
       </Button>
     </DropdownMenuTrigger>
     <DropdownMenuContent align="start" class="w-64" data-testid="catalog-rating-breakdown">
-      <DropdownMenuLabel class="flex items-center gap-2 font-normal">
+      <DropdownMenuLabel class="text-foreground flex items-center gap-2 font-normal">
         <StarRating :model-value="shown.average" :label="t('catalog.rating.label', { average })" />
         <span class="text-sm">{{ t("catalog.rating.label", { average }) }}</span>
       </DropdownMenuLabel>

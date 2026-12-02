@@ -15,7 +15,7 @@ const track = useFloating();
       <slot />
     </ContextMenuTrigger>
     <ContextMenuContent data-testid="menu" class="max-w-72 min-w-52" :side="side ?? 'right'" align="start">
-      <ContextMenuLabel class="text-muted-foreground truncate text-xs font-normal">{{ title }}</ContextMenuLabel>
+      <ContextMenuLabel class="truncate">{{ title }}</ContextMenuLabel>
       <MenuEntries :items="items()" kind="context" />
     </ContextMenuContent>
   </ContextMenu>
