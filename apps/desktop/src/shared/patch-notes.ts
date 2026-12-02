@@ -28,6 +28,19 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    version: "1.0.18",
+    date: "2026-12-03",
+    title: "New marks in Settings",
+    notes: [
+      "The New mark in the Settings menu stays while you are on that page, so you can see which row is new.",
+      "A page only says New when you can see its new row.",
+    ],
+    prs: [
+      { number: 1113, title: "Settings: New stays on its page and skips hidden rows" },
+    ],
+    tags: ["settings"],
+  },
+  {
     version: "1.0.17",
     date: "2026-12-02",
     title: "Sort replays and save hotkeys",
