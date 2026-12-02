@@ -28,7 +28,7 @@ const track = useFloating();
       </Button>
     </DropdownMenuTrigger>
     <DropdownMenuContent data-testid="menu" side="bottom" align="end" class="max-w-72 min-w-56">
-      <DropdownMenuLabel class="text-muted-foreground truncate text-xs font-normal">{{ t("workspace.modulesHere") }}</DropdownMenuLabel>
+      <DropdownMenuLabel class="truncate">{{ t("workspace.modulesHere") }}</DropdownMenuLabel>
       <MenuEntries :items="workspaceModulesMenu()" kind="dropdown" />
     </DropdownMenuContent>
   </DropdownMenu>

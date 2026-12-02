@@ -97,9 +97,8 @@ function press(action: FrameAction) {
       </DropdownMenu>
       <Button
         v-else
-        variant="ghost"
+        :variant="action.id === 'remove' ? 'ghost-danger' : 'ghost'"
         size="icon-sm"
-        :class="action.id === 'remove' && 'text-destructive hover:text-destructive'"
         :disabled="action.disabled"
         :aria-label="action.label"
         :data-testid="`layout-frame-${action.id}`"

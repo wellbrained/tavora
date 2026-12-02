@@ -42,7 +42,7 @@ const track = useFloating();
       </Button>
     </DropdownMenuTrigger>
     <DropdownMenuContent data-testid="menu" :side="side" :align="align" :class="cn('max-w-72 min-w-52', menuClass)">
-      <DropdownMenuLabel class="text-muted-foreground truncate text-xs font-normal">{{ title }}</DropdownMenuLabel>
+      <DropdownMenuLabel class="truncate">{{ title }}</DropdownMenuLabel>
       <MenuEntries :items="items()" kind="dropdown" />
       <slot name="after" />
     </DropdownMenuContent>

@@ -10,6 +10,8 @@ export interface NavItem {
   badge?: string | number;
   /** Draws the badge as a filled tag, for something that wants attention. */
   badgeAccent?: boolean;
+  /** `destructive` draws the badge as a filled red tag, for errors or problems (it wins over `badgeAccent`). */
+  badgeTone?: "destructive";
   /** A small dot at the end for something that is on or off, such as an overlay; `statusLabel` names it for screen readers. */
   status?: "on" | "off";
   statusLabel?: string;

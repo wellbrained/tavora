@@ -1,6 +1,8 @@
 export interface PickerOption<V extends string = string> {
   value: V
   label: string
+  /** One short line under the label in the open list, saying what the choice does. The button shows the label only. */
+  description?: string
   /** Other words that find the option when searching, besides its label. */
   keywords?: string
   /**

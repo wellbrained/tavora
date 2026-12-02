@@ -2,6 +2,7 @@
 // One choice from a list: a button showing the current one, and under it the list. With `search`
 // set, a field on top narrows the list by label and keywords, and Enter picks the first match.
 // Arrow keys, Home and End move through the list, as in any listbox.
+// An option's `description` is one short line under its label in the list (not with the `option` or `value` slot).
 // Options with a `group` are listed under its heading. Slots, all optional: `value` (a choice as the button shows it, with
 // a picture or icon: the button stays as wide as the widest choice, and the list rows show it too unless `option` is set.
 // It is rendered once for every choice, so give nothing in it an id or test id), `current` (what the button shows; then the
@@ -182,11 +183,15 @@ function pick(value: unknown) {
             <DefineRow v-slot="{ option }">
               <ListboxItem
                 :value="option.value"
-                :class="rowClass"
+                :class="cn(rowClass, option.description && !slots.option && !slots.value && 'h-auto min-h-[var(--style-control-height,32px)] py-1.5')"
                 :data-testid="part(`option-${option.value}`)"
               >
                 <slot name="option" :option="option">
                   <span v-if="slots.value" :class="cn('flex-1', valueClass)"><slot name="value" :option="option" /></span>
+                  <span v-else-if="option.description" class="flex min-w-0 flex-1 flex-col">
+                    <span class="truncate">{{ option.label }}</span>
+                    <span class="text-muted-foreground truncate text-xs font-normal">{{ option.description }}</span>
+                  </span>
                   <span v-else class="flex-1 truncate">{{ option.label }}</span>
                 </slot>
               </ListboxItem>

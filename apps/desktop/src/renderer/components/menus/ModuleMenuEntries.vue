@@ -61,7 +61,7 @@ const rows = computed<Row[]>(() => {
     <template v-else>
     <template v-for="entry in [row.entry]" :key="entry.type">
     <DropdownMenuSeparator v-if="entry.type === 'separator'" />
-    <DropdownMenuLabel v-else-if="entry.type === 'heading'" class="text-muted-foreground truncate text-xs font-normal">{{ entry.label }}</DropdownMenuLabel>
+    <DropdownMenuLabel v-else-if="entry.type === 'heading'" class="truncate">{{ entry.label }}</DropdownMenuLabel>
     <DropdownMenuSub v-else-if="entry.type === 'submenu'">
       <DropdownMenuSubTrigger :disabled="entry.disabled" :data-testid="`module-menu-sub-${prefix ?? ''}${row.index}`">
         <span v-if="entry.color" class="size-3 flex-none rounded-full border" :style="{ background: entry.color }" aria-hidden="true" />

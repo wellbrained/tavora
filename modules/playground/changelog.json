@@ -1,5 +1,12 @@
 [
   {
+    "version": "0.1.141",
+    "date": "2026-12-02",
+    "notes": [
+      "New examples: red ghost buttons, red counts, Picker descriptions."
+    ]
+  },
+  {
     "version": "0.1.140",
     "date": "2026-12-01",
     "notes": [
