@@ -19,9 +19,9 @@ export interface NewSettingsLists {
 
 export function createNewSettings(lists: NewSettingsLists, store: NewSettingsStore, hidden: Readonly<Ref<ReadonlySet<string>>>) {
   // On the first run nothing is new: New is for what comes later.
-  const kept = store.load();
-  const seen = ref(new Set(kept ?? lists.fresh.map(([id]) => id)));
-  if (!kept) store.save([...seen.value]);
+  const stored = store.load();
+  const seen = ref(new Set(stored ?? lists.fresh.map(([id]) => id)));
+  if (!stored) store.save([...seen.value]);
 
   /** The new settings shown on this run and not seen yet, with their page and its menu entry. */
   const unseen = computed(() =>
