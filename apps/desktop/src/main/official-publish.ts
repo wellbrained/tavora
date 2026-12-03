@@ -64,6 +64,8 @@ export const HOST_ONLY: ReadonlySet<string> = new Set(
     "main/installed-list.ts",
     "main/launcher-games.ts",
     "main/game-watch.ts",
+    // How Start game opens a game, for the host window (start-plan.ts).
+    "main/start-plan.ts",
     "main/steam-import.ts",
     "main/steam-appinfo.ts",
     "main/steam-shortcuts.ts",
