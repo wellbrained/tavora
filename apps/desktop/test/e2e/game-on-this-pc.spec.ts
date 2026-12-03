@@ -51,7 +51,7 @@ test("a game no launcher knows is shown to Tavora from its menu, and forgotten a
     // Something that is not a program is refused with a friendly toast, and the dialog stays as it was.
     await pickFile(app, "D:\\itch\\PathOfExile\\readme.txt");
     await page.getByTestId("game-program-pick").click();
-    await expect(hostToast(page)).toContainText("Pick the game's program");
+    await expect(hostToast(page)).toContainText("Pick the file that starts the game.");
     await expect(page.getByTestId("game-program-missing")).toBeVisible();
     // So is a program in Windows' app folder.
     await pickFile(app, "C:\\Program Files\\WindowsApps\\Game_1.0_x64\\Game.exe");

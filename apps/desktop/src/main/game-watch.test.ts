@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { gameFolderKey, GameWatcher, POLL_SECONDS, runningGames, runningNotInLibrary, unlistedToOffer } from "./game-watch";
+import { gameFolderKey, GameWatcher, pickedFolderKey, POLL_SECONDS, runningGames, runningNotInLibrary, unlistedToOffer } from "./game-watch";
 import type { UnlistedGame } from "../shared/host-api";
 import type { InstalledGame } from "./launcher-games";
 import { addWorkspace, emptyLibrary, liveWorkspaces, markOpened, restoreWorkspace, trashWorkspace } from "./library";
@@ -131,6 +131,27 @@ describe("runningGames with programs the user picked", () => {
     expect(runningGames(liveWorkspaces(library), [], ["D:\\Games\\Other\\Other.exe", "D:\\Games\\Another.exe"], null, picked).size).toBe(0);
   });
 
+  it("counts a game in the library twice once, as the entry opened most recently, also next to what a launcher found", () => {
+    const library = emptyLibrary();
+    addWorkspace(library, { name: "Hades" }, day(1));
+    // A second entry for the same game (as the library can hold, e.g. after a Steam import).
+    library.workspaces["hades-again"] = { ...library.workspaces["local-hades"]!, id: "hades-again", addedAt: day(2).toISOString() };
+    const picked = new Map([["local-hades", HADES]]);
+    // Picked for the older entry: the newer one counts, once.
+    expect([...runningGames(liveWorkspaces(library), [], [HADES], null, picked)]).toEqual(["hades-again"]);
+    // A launcher found it too: still once.
+    const found: InstalledGame = { source: "gog", name: "Hades", file: HADES, index: 0, folder: "D:\\itch\\Hades" };
+    expect([...runningGames(liveWorkspaces(library), [found], [HADES], null, picked)]).toEqual(["hades-again"]);
+    expect([...runningGames(liveWorkspaces(library), [found], [HADES], null, new Map([["hades-again", HADES], ...picked]))]).toEqual(["hades-again"]);
+  });
+
+  it("takes a path as Windows does: slashes, doubled separators, case", () => {
+    const library = emptyLibrary();
+    addWorkspace(library, { name: "Hades" }, day(1));
+    const picked = new Map([["local-hades", "D:/itch//Hades/Hades.exe"]]);
+    expect([...runningGames(liveWorkspaces(library), [], ["d:\\ITCH\\Hades\\Hades2.exe"], null, picked)]).toEqual(["local-hades"]);
+  });
+
   it("counts a game picked next to one a launcher found, and takes the programs once", () => {
     const library = emptyLibrary();
     addWorkspace(library, { name: "Fortnite" }, day(1));
@@ -138,6 +159,48 @@ describe("runningGames with programs the user picked", () => {
     const picked = new Map([["local-hades", HADES]]);
     const programs = new Map([[1, FORTNITE.file], [2, HADES]]).values();
     expect([...runningGames(liveWorkspaces(library), [FORTNITE], programs, null, picked)].sort()).toEqual(["local-fortnite", "local-hades"]);
+  });
+});
+
+describe("pickedFolderKey", () => {
+  it("keeps a game's own folder, with the trailing separator, lowercased", () => {
+    expect(pickedFolderKey("D:\\itch\\Hades\\Hades.exe")).toBe("d:\\itch\\hades\\");
+    expect(pickedFolderKey("C:\\Users\\Ann\\Games\\Hades\\Hades.exe")).toBe("c:\\users\\ann\\games\\hades\\");
+    expect(pickedFolderKey("C:\\Program Files\\Hades\\Hades.exe")).toBe("c:\\program files\\hades\\");
+  });
+
+  it.each([
+    "D:\\Hades.exe",
+    "D:\\Games\\Hades.exe",
+    "C:\\Program Files\\Hades.exe",
+    "C:\\Program Files (x86)\\Hades.exe",
+    "C:\\ProgramData\\Hades.exe",
+    "C:\\Windows\\Hades.exe",
+    "C:\\Windows\\System32\\Hades.exe",
+    "C:\\Windows\\SysWOW64\\Hades.exe",
+    "C:\\Windows\\Fonts\\Hades.exe",
+    "C:\\Users\\Ann\\Hades.exe",
+    "C:\\Users\\Ann\\Desktop\\Hades.exe",
+    "C:\\Users\\Ann\\Downloads\\Hades.exe",
+    "C:\\Users\\Ann\\Documents\\Hades.exe",
+    "C:\\Users\\Ann\\OneDrive\\Hades.exe",
+    "C:\\Users\\Ann\\OneDrive - Work\\Hades.exe",
+    "C:\\Users\\Ann\\AppData\\Hades.exe",
+    "C:\\Users\\Ann\\AppData\\Local\\Hades.exe",
+    "C:\\Users\\Ann\\AppData\\Roaming\\Hades.exe",
+    "C:\\Users\\Ann\\AppData\\LocalLow\\Hades.exe",
+    "C:\\Users\\Ann\\AppData\\Local\\Temp\\Hades.exe",
+    "C:\\Users\\Ann\\AppData\\Local\\Temp\\x\\Hades.exe",
+    "D:\\Temp\\Hades\\Hades.exe",
+  ])("is too broad for %s, so only that file counts", (file) => expect(pickedFolderKey(file)).toBeNull());
+
+  it("counts only the exact file in a profile area, not other programs there", () => {
+    const library = emptyLibrary();
+    addWorkspace(library, { name: "Hades" }, day(1));
+    const picked = new Map([["local-hades", "C:\\Users\\Ann\\Downloads\\Hades.exe"]]);
+    expect(runningGames(liveWorkspaces(library), [], ["C:\\Users\\Ann\\Downloads\\Other.exe"], null, picked).size).toBe(0);
+    expect(runningGames(liveWorkspaces(library), [], ["C:\\Windows\\System32\\notepad.exe"], null, new Map([["local-hades", "C:\\Windows\\System32\\Hades.exe"]])).size).toBe(0);
+    expect([...runningGames(liveWorkspaces(library), [], ["c:\\users\\ann\\downloads\\hades.exe"], null, picked)]).toEqual(["local-hades"]);
   });
 });
 

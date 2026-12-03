@@ -149,17 +149,46 @@ export function runningGames(
     if (matches.length) folders.set(key, matches);
   }
   for (const matches of foldersRunning(folders, list)) add(matches);
-  if (picked?.size) for (const entry of games) if (pickedRunning(picked.get(entry.id), list)) running.add(entry.id);
+  if (picked?.size) {
+    for (const entry of games) {
+      if (!pickedRunning(picked.get(entry.id), list)) continue;
+      // As a launcher's game: a game in the library twice counts once, as the entry opened most recently (also when a
+      // launcher's find named it already: the same entry is added again, which changes nothing).
+      const ref: GameRef = entry.catalogId === null ? { name: entry.name, steamAppId: entry.steamAppId } : { name: entry.name, steamAppId: entry.steamAppId, catalogId: entry.catalogId };
+      const same = games.filter((other) => entryIsGame(other, ref));
+      add(exactEdition(same.length ? same : [entry], entry.steamAppId ? [entry.steamAppId] : []));
+    }
+  }
   return running;
+}
+
+/** The folders that are never one game's own, whatever is below them: Windows' own and temporary ones. */
+const SYSTEM_SEGMENT = /^(system32|syswow64|temp)$/i;
+/** A user's own profile areas, which hold many programs; below them (a game's own folder) is fine. */
+const PROFILE_AREA = /^[a-z]:\\users\\[^\\]+(\\(desktop|downloads|documents|onedrive[^\\]*|appdata(\\(local(\\temp)?|roaming|locallow))?))?$/i;
+
+/**
+ * The folder, with the trailing separator and lowercased, whose running programs stand for a program the user picked;
+ * null when the folder is too broad to stand for one game (a launcher's or system folder, a profile area, a temp folder), so
+ * only that very file counts.
+ */
+export function pickedFolderKey(file: string): string | null {
+  const folder = path.win32.dirname(path.win32.normalize(file));
+  const key = gameFolderKey(folder);
+  if (!key) return null;
+  const parts = folder.split("\\").filter(Boolean);
+  if (parts[1]?.toLowerCase() === "windows" || parts.slice(1).some((part) => SYSTEM_SEGMENT.test(part))) return null;
+  if (PROFILE_AREA.test(folder)) return null;
+  return key;
 }
 
 /** Whether a program the user picked for a game runs: any program in its folder, or that very file when the folder is too broad. */
 function pickedRunning(file: string | undefined, programs: readonly string[]): boolean {
   if (!file) return false;
-  const key = gameFolderKey(path.win32.dirname(file));
-  const own = file.toLowerCase();
+  const own = path.win32.normalize(file).toLowerCase();
+  const key = pickedFolderKey(file);
   return programs.some((program) => {
-    const lower = program.toLowerCase();
+    const lower = path.win32.normalize(program).toLowerCase();
     // The file itself always counts: the user picked that one.
     if (lower === own) return true;
     return key !== null && lower.startsWith(key) && !NOT_THE_GAME.test(path.win32.basename(program));
@@ -354,7 +383,20 @@ export class GameWatcher {
 
   /** After a game's program was picked or forgotten: looks again at once, and a game that runs already counts as running, not just started. */
   programChanged(workspaceId: string): void {
+    this.pickedCache = null;
     this.update(workspaceId);
+  }
+
+  /**
+   * The picked programs as of the last look or change (`update`), so `gamesOf`, asked at every window change, doesn't read
+   * them from the library each time. A game picked or forgotten always comes through `programChanged`; a game in Trash is
+   * left out by `runningGames` itself, since it only looks at the live entries.
+   */
+  private pickedCache: ReadonlyMap<string, string> | null = null;
+
+  private pickedNow(): ReadonlyMap<string, string> | undefined {
+    this.pickedCache ??= this.options.picked?.() ?? null;
+    return this.pickedCache ?? undefined;
   }
 
   /** The library games running as of the last look. */
@@ -364,7 +406,7 @@ export class GameWatcher {
 
   /** The library games a program belongs to, by the install folders the watcher knows (the program in front, for game overlays). */
   gamesOf(program: string): Set<string> {
-    return runningGames(this.options.entries(), this.installedKnown ? this.installed : [], [program], null, this.options.picked?.());
+    return runningGames(this.options.entries(), this.installedKnown ? this.installed : [], [program], null, this.pickedNow());
   }
 
   private look(): void {
@@ -390,7 +432,8 @@ export class GameWatcher {
       if (seen.size) this.options.onSeen(seen);
     }
     this.updateUnlisted();
-    const running = runningGames(this.options.entries(), this.installed, this.state.programs.values(), this.state.steamAppId, this.options.picked?.());
+    this.pickedCache = this.options.picked?.() ?? null;
+    const running = runningGames(this.options.entries(), this.installed, this.state.programs.values(), this.state.steamAppId, this.pickedNow());
     if (this.reported && sameIds(running, this.running)) return;
     const first = !this.reported;
     this.reported = true;

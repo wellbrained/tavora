@@ -203,7 +203,7 @@ function ownItems(workspace: WorkspaceView): MenuItem[] {
         },
       ],
     },
-    // For games no launcher knows: show Tavora where the game is, so it sees when you play.
+    // For every game: shows where Tavora found it, and lets you pick the game yourself when no launcher knows it.
     ...(workspace.kind === "game"
       ? [{ label: t("menu.gameProgram"), testid: "menu-game-program", glyph: AppWindow, run: () => (dialog.value = { kind: "game-program", workspaceId: workspace.id }) } satisfies MenuItem]
       : []),

@@ -1,48 +1,53 @@
 <script setup lang="ts">
 // Game on this PC (rail menu of a game workspace): where Tavora thinks the game is, and, for a game no launcher knows
-// (itch, portable ones), a way to show it the game's program, so it sees when you play. Main looks at the launchers and
-// opens the system's file dialog (main/host.ts); nothing here reads a file.
+// (itch, portable ones), a way to show it the game, so it sees when you play. Main looks at the launchers and opens the
+// system's file dialog (main/host.ts); nothing here reads a file. Like ShareIconsDialog it is a plain request, so the
+// buttons close it with `dialog = null`, and work it waited for closes it only through `closeDialog(request)`.
 import { AppWindow, FolderOpen } from "@lucide/vue";
-import { computed, shallowRef } from "vue";
+import { computed, shallowRef, watch } from "vue";
 import { DialogButton, DialogFooter } from "@tavora/official-ui/components/ui/dialog";
 import { useTask } from "@tavora/official-ui/use-task";
 import type { GameProgramView } from "../../shared/host-api";
-import { act, api, dialog, state, type GameProgramRequest } from "../host";
+import { act, api, closeDialog, dialog, state, type GameProgramRequest } from "../host";
 import { t } from "../i18n";
 import ModalDialog from "./ModalDialog.vue";
 
 const props = defineProps<{ request: GameProgramRequest }>();
 
-/** Looking for the game, then what main found and what the user picked. */
-type Look = { status: "looking" } | { status: "ready"; view: GameProgramView };
-const look = shallowRef<Look>({ status: "looking" });
-/** Looking again after a pick or a removal: the newest look wins. */
-const looker = useTask({ mode: "latest", describe: () => t("error.generic") });
-/** The pick or removal being made; its error shows as the action's toast. */
-const changer = useTask({ describe: () => t("error.generic") });
+/** Everything the dialog waits for (looking for the game, then a pick or a removal) is this one task: `idle`, `running` or `failed`. */
+const task = useTask({ describe: () => t("error.generic") });
+/** What main found and what the user picked; null until the first look has answered. */
+const view = shallowRef<GameProgramView | null>(null);
+/** A look that could not be made counts as nothing found, so Pick still works. */
+const NOTHING: GameProgramView = { picked: null, found: null };
 
 const name = computed(() => state.value!.library.workspaces[props.request.workspaceId]?.name ?? "");
-const status = computed(() => (look.value.status === "looking" ? "looking" : changer.state.value.status));
-const view = computed(() => (look.value.status === "ready" ? look.value.view : null));
+// The game went to Trash (or was deleted) while the dialog was open: there is nothing to show.
+watch(
+  () => state.value?.library.workspaces[props.request.workspaceId] === undefined,
+  (gone) => {
+    if (gone) closeDialog(props.request);
+  },
+  { immediate: true },
+);
 
-/** The program shown: the one picked, else the one a launcher found; null when neither. */
+/** The file shown: the one picked, else the one a launcher found; null when neither. */
 const shown = computed(() => {
   const current = view.value;
   if (!current) return null;
-  if (current.picked) return { file: current.picked, folder: current.picked.replace(/[\\/][^\\/]*$/, ""), label: t("gameProgram.source.picked") };
+  if (current.picked) return { ...current.picked, label: t("gameProgram.source.picked") };
   return current.found ? { file: current.found.file, folder: current.found.folder, label: t(`gameProgram.source.${current.found.source}`) } : null;
 });
 const fileName = computed(() => shown.value?.file.split(/[\\/]/).at(-1) ?? "");
 const description = computed(() => (view.value ? t(shown.value ? "gameProgram.text.known" : "gameProgram.text.missing") : undefined));
 
 async function find() {
-  const found = await looker.run(() => api.gameProgram(props.request.workspaceId));
-  if (found) look.value = { status: "ready", view: found };
+  view.value = await api.gameProgram(props.request.workspaceId).catch(() => NOTHING);
 }
-void find();
+void task.run(find);
 
-async function change(type: "pick-game-program" | "clear-game-program") {
-  await changer.run(async () => {
+function change(type: "pick-game-program" | "clear-game-program") {
+  return task.run(async () => {
     const result = await act({ type, workspaceId: props.request.workspaceId });
     // Closing the file dialog is no failure and changes nothing; the look is the same then.
     if (result.ok) await find();
@@ -56,8 +61,8 @@ async function change(type: "pick-game-program" | "clear-game-program") {
     :description="description"
     :icon="AppWindow"
     testid="game-program-dialog"
-    :status="status"
-    :busy="changer.busy.value"
+    :status="task.state.value.status"
+    :busy="task.busy.value"
     size="md"
     @close="dialog = null"
   >
@@ -77,10 +82,10 @@ async function change(type: "pick-game-program" | "clear-game-program") {
     </div>
     <DialogFooter>
       <div class="mr-auto flex flex-wrap gap-2">
-        <DialogButton type="button" variant="secondary" :icon="FolderOpen" :busy="changer.busy.value" :disabled="!view || changer.busy.value" data-testid="game-program-pick" @click="change('pick-game-program')">
+        <DialogButton type="button" variant="secondary" :icon="FolderOpen" :busy="task.busy.value" :disabled="!view || task.busy.value" data-testid="game-program-pick" @click="change('pick-game-program')">
           {{ shown ? t("gameProgram.pickOther") : t("gameProgram.pick") }}
         </DialogButton>
-        <DialogButton v-if="view?.picked" type="button" variant="ghost-danger" :disabled="changer.busy.value" data-testid="game-program-remove" @click="change('clear-game-program')">
+        <DialogButton v-if="view?.picked" type="button" variant="ghost-danger" :busy="task.busy.value" :disabled="task.busy.value" data-testid="game-program-remove" @click="change('clear-game-program')">
           {{ t("gameProgram.remove") }}
         </DialogButton>
       </div>

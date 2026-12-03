@@ -1265,8 +1265,8 @@ export type ActionResult =
 
 /** What Game on this PC shows for a game workspace: the program the user picked, and the one a launcher found, read on this PC and kept on it. */
 export interface GameProgramView {
-  /** The program the user showed Tavora (an absolute path), or null. */
-  picked: string | null;
+  /** The file the user showed Tavora (an absolute path) and its folder, or null. */
+  picked: { file: string; folder: string } | null;
   /** The game a launcher installed that goes with it: its program, its folder and which launcher knows it. */
   found: { file: string; folder: string; source: "battlenet" | "epic" | "gog" | "steam" | "windows" } | null;
 }

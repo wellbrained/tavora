@@ -955,6 +955,12 @@ describe("game on this PC", () => {
     }
   });
 
+  it("reads a saved path in its normal form", () => {
+    const library = libraryWith("Hades");
+    library.pc = { gamePrograms: { "local-hades": "D:\\itch\\\\Hades\\.\\Hades.exe" } };
+    expect(gameProgramOf(library, "local-hades")).toBe(HADES);
+  });
+
   it("forgets the program of a game deleted for good, but keeps it in Trash", () => {
     const library = libraryWith("Hades");
     setGameProgram(library, "local-hades", HADES);

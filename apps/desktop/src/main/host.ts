@@ -3861,8 +3861,9 @@ export class Host {
   private async gameProgramView(workspaceId: string): Promise<GameProgramView> {
     const workspace = this.gameWorkspace(workspaceId);
     const found = matchInstalled(workspace.name, await this.launcherGames(), workspace.steamAppId);
+    const picked = gameProgramOf(this.library, workspaceId);
     return {
-      picked: gameProgramOf(this.library, workspaceId),
+      picked: picked ? { file: picked, folder: path.win32.dirname(picked) } : null,
       found: found ? { file: found.file, folder: found.folder ?? path.win32.dirname(found.file), source: found.source } : null,
     };
   }
@@ -3871,7 +3872,7 @@ export class Host {
   private async pickGameProgram(workspaceId: string): Promise<void> {
     const workspace = this.gameWorkspace(workspaceId);
     const view = await this.gameProgramView(workspaceId);
-    const start = view.picked ? path.win32.dirname(view.picked) : view.found?.folder;
+    const start = view.picked?.folder ?? view.found?.folder;
     const result = await dialog.showOpenDialog(this.window, {
       title: translate(this.language, "dialog.gameProgram", { game: workspace.name }),
       ...(start ? { defaultPath: start } : {}),

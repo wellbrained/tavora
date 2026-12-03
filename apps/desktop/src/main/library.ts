@@ -1144,7 +1144,7 @@ const GAME_PROGRAM = /^[A-Za-z]:\\.*[^\\]\.exe$/i;
  */
 export function gameProgramOf(library: Pick<Library, "pc">, id: string): string | null {
   const file = asRecord(library.pc.gamePrograms)[id];
-  return typeof file === "string" && GAME_PROGRAM.test(file) ? file : null;
+  return typeof file === "string" && GAME_PROGRAM.test(file) ? path.win32.normalize(file) : null;
 }
 
 /** The picked programs of the live game workspaces, by workspace id. */
