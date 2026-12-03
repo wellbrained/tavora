@@ -21,25 +21,21 @@ const props = defineProps<{ moduleId: string; version: string; previous: string 
 const emit = defineEmits<{ close: [] }>();
 
 const reason = ref("");
-/** The work behind the button: it always ends (a throw shows as an error), so the button is usable again. */
+/** The work behind the button, one status (idle, running, failed): a refusal or a throw shows as its error. */
 const task = useTask({ describe: () => t("error.generic") });
 const busy = task.busy;
-/** The catalog's own answer when it did not take the version back; a request that threw is the task's error. */
-const answered = ref<string | null>(null);
-const error = computed(() => answered.value ?? task.error.value);
-const length = computed(() => [...reason.value.trim()].length);
+const error = task.error;
+/** The reason as it is sent: one line, spaces joined, trimmed; counted in characters, as the catalog counts it. */
+const sent = computed(() => reason.value.replace(/\s+/g, " ").trim());
+const length = computed(() => [...sent.value].length);
 const tooLong = computed(() => length.value > MAX_REASON);
 const message = computed(() => (props.previous ? t("takeBack.message", { previous: props.previous, version: props.version }) : t("takeBack.messageNoPrevious", { version: props.version })));
 
 async function takeBack() {
   if (busy.value || tooLong.value) return;
-  answered.value = null;
-  const result = await task.run(() => act({ type: "take-back-catalog-version", moduleId: props.moduleId, version: props.version, reason: reason.value.trim() || null }, { quiet: true }));
+  const result = await task.run(() => act({ type: "take-back-catalog-version", moduleId: props.moduleId, version: props.version, reason: sent.value || null }, { quiet: true }));
   if (!result) return;
-  if (!result.ok) {
-    answered.value = result.error;
-    return;
-  }
+  if (!result.ok) return task.fail(result.error);
   showToast(t("takeBack.done", { version: props.version }));
   void refreshReleaseStatuses();
   emit("close");

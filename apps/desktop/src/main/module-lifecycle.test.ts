@@ -1,11 +1,11 @@
 import { createHash, generateKeyPairSync, type KeyObject } from "node:crypto";
 import { existsSync } from "node:fs";
-import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { folderKey, isConfirmedFolder, LOCAL_OWNER, type FolderAccess } from "@tavora/module-schema";
 import { fingerprint, signFiles, writeZip, type ZipFile } from "@tavora/pack";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { CatalogEntry, CatalogVersion } from "./catalog-client";
 import { GrantStore } from "./grants";
 import { loadInstalledModules } from "./installed-modules";
@@ -710,7 +710,12 @@ describe("Install this version", () => {
 
   it("goes back to an older version the catalog still hands out, keeps its grant and data owner, and keeps that version", async () => {
     const { lifecycle, modules, grants, owner, kept, userData } = await installedAt110();
+    // What the module saved, under its owner: going back leaves it where it is.
+    const saved = path.join(userData, "module-data", owner, ID, "notes.json");
+    await mkdir(path.dirname(saved), { recursive: true });
+    await writeFile(saved, "{\"kept\":true}");
     expect(await lifecycle.installCatalogVersion(ID, "1.0.0")).toEqual({ id: ID });
+    expect(await readFile(saved, "utf8")).toBe("{\"kept\":true}");
     expect(modules().get(ID)).toMatchObject({ owner, manifest: { version: "1.0.0" } });
     expect(grants.get(owner, ID)).toBeDefined();
     expect((await readOwnerRecords(userData))[ID]).toMatchObject({ owner, catalog: true });
@@ -744,8 +749,11 @@ describe("Install this version", () => {
     const { lifecycle, modules, grants, owner, kept } = await installedAt110([], ["api.example.com"]);
     expect(await lifecycle.installCatalogVersion(ID, "1.0.0")).toEqual({ id: ID, asks: true });
     expect(modules().get(ID)?.manifest.version).toBe("1.1.0");
-    expect(lifecycle.updates.pending(ID)).toMatchObject({ version: "1.0.0", back: "chosen", asks: { network: ["api.example.com"] } });
-    expect(await lifecycle.applyUpdate(ID, "1.0.0")).toBe(ID);
+    expect(lifecycle.updates.goingBack(ID)).toMatchObject({ version: "1.0.0", back: "chosen", asks: { network: ["api.example.com"] } });
+    // It isn't an update: a yes to an update at that version finds none.
+    expect(lifecycle.updates.pending(ID)).toBeUndefined();
+    await expect(lifecycle.applyUpdate(ID, "1.0.0")).rejects.toMatchObject({ key: "error.updateGone" });
+    expect(await lifecycle.applyUpdate(ID, "1.0.0", true)).toBe(ID);
     expect(modules().get(ID)?.manifest.version).toBe("1.0.0");
     expect(grants.get(owner, ID)).toMatchObject({ network: ["api.example.com"] });
     expect(kept.has(`${owner}:${ID}`)).toBe(true);
@@ -762,6 +770,59 @@ describe("Install this version", () => {
     expect(modules().get(ID)?.manifest.version).toBe("1.0.0");
     await lifecycle.applyUpdate(ID, "1.1.0");
     expect(modules().get(ID)?.manifest.version).toBe("1.1.0");
+    expect(kept.has(`${owner}:${ID}`)).toBe(false);
+  });
+  it("no longer waits once the consent dialog for it is cancelled", async () => {
+    const { lifecycle } = await installedAt110([], ["api.example.com"]);
+    await lifecycle.installCatalogVersion(ID, "1.0.0");
+    lifecycle.forgetGoingBack(ID);
+    expect(lifecycle.updates.goingBack(ID)).toBeUndefined();
+    await expect(lifecycle.applyUpdate(ID, "1.0.0", true)).rejects.toMatchObject({ key: "error.updateGone" });
+  });
+
+  it("refuses a zip that isn't exactly the version picked", async () => {
+    const { lifecycle, catalog, key, owner, modules } = await installedAt110([], []);
+    const other = zipOf("0.9.0", key);
+    catalog.zips.set(createHash("sha256").update(other).digest("hex"), other);
+    catalog.versions = [catalog.versions[0]!, { version: "1.0.0", publishedAt: "", notes: [], zip: listing("1.0.0", other, owner).zip, available: true }];
+    await expect(lifecycle.installCatalogVersion(ID, "1.0.0")).rejects.toMatchObject({ key: "error.goBackGone" });
+    expect(modules().get(ID)?.manifest.version).toBe("1.1.0");
+  });
+
+  it("refuses while an install of the module is going, and keeps nothing", async () => {
+    const { lifecycle, kept, owner, modules } = await installedAt110([], []);
+    vi.spyOn(lifecycle.updates, "busy").mockReturnValue(true);
+    await expect(lifecycle.installCatalogVersion(ID, "1.0.0")).rejects.toMatchObject({ key: "error.goBackBusy" });
+    expect(kept.has(`${owner}:${ID}`)).toBe(false);
+    expect(modules().get(ID)?.manifest.version).toBe("1.1.0");
+  });
+
+  it("Keep this version goes off when the module is removed or replaced by a zip picked by hand", async () => {
+    const first = await installedAt110([], []);
+    await first.lifecycle.installCatalogVersion(ID, "1.0.0");
+    expect(first.kept.has(`${first.owner}:${ID}`)).toBe(true);
+    await first.lifecycle.remove(ID);
+    expect(first.kept.size).toBe(0);
+
+    const second = await installedAt110([], []);
+    await second.lifecycle.installCatalogVersion(ID, "1.0.0");
+    await second.lifecycle.installFile(await second.zipFile(zipOf("1.5.0", second.key)));
+    expect(second.kept.size).toBe(0);
+  });
+
+  it("offers the version served again after a take-back as an update, which asks for more and installs on the user's yes", async () => {
+    const { lifecycle, publish, catalog, older, owner, modules, grants, kept, state } = await installedAt110([], ["api.example.com"]);
+    state.autoUpdate = true;
+    kept.add(`${owner}:${ID}`);
+    publish(listing("1.0.0", older, owner), older);
+    catalog.versions = [{ version: "1.1.0", publishedAt: "", notes: [], pulled: true, reason: "Crashes on start" }, catalog.versions[1]!];
+    const { updated, waiting } = await lifecycle.updates.check();
+    expect(updated).toEqual([]);
+    expect(waiting.map((item) => [item.version, item.back, item.reason])).toEqual([["1.0.0", "taken-back", "Crashes on start"]]);
+    expect(await lifecycle.applyUpdate(ID, "1.0.0")).toBe(ID);
+    expect(modules().get(ID)?.manifest.version).toBe("1.0.0");
+    expect(grants.get(owner, ID)).toMatchObject({ network: ["api.example.com"] });
+    // Pressing Update lets it update by itself again.
     expect(kept.has(`${owner}:${ID}`)).toBe(false);
   });
 });

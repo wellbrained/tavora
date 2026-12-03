@@ -1492,6 +1492,7 @@ export const en = {
   "error.updateGone": "That update is no longer waiting. Check for updates again.",
   "error.goBackOnlyCatalog": "Only modules from the catalog can go back to an older version.",
   "error.goBackGone": "This version can't be installed any more.",
+  "error.goBackBusy": "This module is updating right now. Try again in a moment.",
   "error.catalogUnreachable": "Tavora's service can't be reached right now. Try again later.",
   "error.catalogUnavailable": "Community modules are switched off right now.",
   "error.catalogBusy": "Community modules are busy. Try again in a minute.",

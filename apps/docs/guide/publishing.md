@@ -119,7 +119,7 @@ TAVORA_PUBLISH_TOKEN=tvp_… vp dlx @tavora/pack pull <zip or sha256> --key publ
 :::
 
 - The catalog stops handing out that version and serves your previous one again.
-- Players who installed it keep it, and can still report it. Their Tavora offers the version the catalog serves again as an update, with your reason ("Fixes: …"), and installs it by itself for those who turned on Update modules automatically.
+- Players who installed it keep it, and can still report it. Their Tavora offers the version the catalog serves again as an update, with your reason ("Fixes: …"). It always waits for them to press Update, also with Update modules automatically on.
 - A pulled version can't come back, and its number can't be used again: publish the fix as a higher version.
 - Your module keeps at least one version players can install. You can't pull the last one, or one whose previous version was blocked or its key revoked; to take a whole module down, write to tavora.app@gmail.com.
 - Only an account that holds the module's key can pull, whoever uploaded the version.
@@ -144,7 +144,7 @@ While online features are on, users' Tavora looks for updates a little after sta
 - Users who turn on **Update modules automatically** in Settings > Modules get an update that asks for nothing new at once, with a notice pointing to your patch notes.
 - An update that asks for a network host or connector the installed version didn't ask for always waits for the user's yes, even with that setting on. The installed version keeps running until they allow it, and the patch notes show in the dialog.
 - Users get the latest version, and an older or equal version can't be published. A [pulled](#pull-a-version) version is skipped, and its patch notes don't show with an update.
-- On your module's page, users can go back to an older version the catalog still keeps (**Install this version**, for the newest 3 versions). Their data and permissions stay. Tavora then keeps that version (**Keep this version** in the module's ⋯ menu in Settings > Modules) until they press Update. Make sure an older version doesn't break on data a newer one saved.
+- On your module's page, users can go back to an older version the catalog still keeps (**Install this version**; the catalog keeps a few recent versions). Their data and permissions stay. Tavora then keeps that version (**Keep this version** in the module's ⋯ menu in Settings > Modules) until they press Update. Make sure an older version doesn't break on data a newer one saved.
 
 A zip a user installed by hand with Install zip isn't updated from the catalog. Once they install your module from Browse, it is.
 

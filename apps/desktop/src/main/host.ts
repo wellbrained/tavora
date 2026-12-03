@@ -112,11 +112,12 @@ import {
   type Library,
 } from "./library";
 import { fontStylesheet } from "./module-fonts";
+import type { PendingUpdate } from "./catalog-updates";
 import { setOverlayFont } from "./overlay-font";
 import { moduleBaseCss } from "./module-style";
 import { backupData, backupsDir } from "./backup";
 import { hasLibrary, loadLibrary, SavedData, WORKSPACE_FILE } from "./saved-data";
-import { CatalogClient } from "./catalog-client";
+import { CatalogClient, MAX_TAKE_BACK_REASON } from "./catalog-client";
 import { OnlineSearch } from "./online";
 import { countAppUpdate } from "./usage-counts";
 import { askedName, sendModuleRequest } from "./module-request";
@@ -2011,7 +2012,10 @@ export class Host {
     if (!this.library.onlineSearch) throw new UserError("error.catalogOff");
     const { entry } = await this.catalog.details(moduleId);
     if (entry.version !== version) throw new UserError("takeBack.error.changed");
-    await this.account.pullVersion(entry.zip.sha256, reason?.replace(/\s+/g, " ").trim() || null);
+    // Counted as the catalog counts it: characters (code points) of one line, trimmed.
+    const text = reason?.replace(/\s+/g, " ").trim() || null;
+    if (text && [...text].length > MAX_TAKE_BACK_REASON) throw new UserError("takeBack.error.reason");
+    await this.account.pullVersion(entry.zip.sha256, text);
   }
 
   /** The project folder a dev module was loaded from, for Publish and Save as zip. */
@@ -2384,7 +2388,8 @@ export class Host {
       "unrate-catalog-module": (action) => this.moduleCatalog.unrate(action.moduleId),
       "reply-catalog-review": (action) => this.moduleCatalog.reply(action.reviewId, action.text),
       "report-catalog-review": (action) => this.moduleCatalog.reportReview(action.reviewId),
-      "apply-module-update": async (action) => (await this.lifecycle.applyUpdate(action.moduleId, action.version)) ?? { ok: true, cancelled: true },
+      "apply-module-update": async (action) => (await this.lifecycle.applyUpdate(action.moduleId, action.version, action.goingBack === true)) ?? { ok: true, cancelled: true },
+      "forget-going-back": (action) => this.lifecycle.forgetGoingBack(action.moduleId),
       "install-catalog-version": async (action) => ({ ok: true, ...(await this.lifecycle.installCatalogVersion(action.moduleId, action.version)) }),
       "keep-module-version": (action) => {
         const module = this.modules.get(action.moduleId) ?? this.blockedModules.get(action.moduleId);
@@ -4123,12 +4128,14 @@ export class Host {
         organize: this.organize.view(module),
         usedIn: this.workspacesUsing(module.manifest.id),
         notes: this.notesSeen.view(module),
-        ...((pending) => {
-          const view = pending && { version: pending.version, asks: { network: [...pending.asks.network], connectors: [...pending.asks.connectors], folders: [...pending.asks.folders], ...(pending.asks.organize ? { organize: [...pending.asks.organize] } : {}), ...(pending.asks.withGame ? { withGame: true } : {}) } };
-          // An older version the user picked that waits for their yes isn't an update: only its own dialog shows it.
-          if (view && pending.back === "chosen") return { update: null, goingBack: view };
-          return { update: view ? { ...view, notes: pending.notes, ...(pending.back === "taken-back" ? { takenBack: { reason: pending.reason ?? null } } : {}) } : null };
-        })(this.lifecycle.updates.pending(module.manifest.id)),
+        ...((pending, back) => {
+          const view = (waiting: PendingUpdate) => ({ version: waiting.version, asks: { network: [...waiting.asks.network], connectors: [...waiting.asks.connectors], folders: [...waiting.asks.folders], ...(waiting.asks.organize ? { organize: [...waiting.asks.organize] } : {}), ...(waiting.asks.withGame ? { withGame: true } : {}) } });
+          return {
+            update: pending ? { ...view(pending), notes: pending.notes, ...(pending.back === "taken-back" ? { takenBack: { reason: pending.reason ?? null } } : {}) } : null,
+            // An older version the user picked that waits for their yes isn't an update: only its own dialog shows it.
+            ...(back ? { goingBack: view(back) } : {}),
+          };
+        })(this.lifecycle.updates.pending(module.manifest.id), this.lifecycle.updates.goingBack(module.manifest.id)),
         ...((blocked) => (blocked ? { updateNeedsNewer: { ...blocked } } : {}))(this.lifecycle.updates.needsNewer(module.manifest.id)),
         ...(this.catalogModules.has(module.manifest.id) && isVersionKept(this.library, module.owner, module.manifest.id) ? { keepVersion: true as const } : {}),
       })),

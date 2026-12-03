@@ -50,7 +50,8 @@ const takingBack = ref<{ version: string; previous: string | null } | null>(null
 const pageLoad = useTask({ describe: () => t("catalog.pageMissing") });
 async function openTakeBack() {
   const page = await pageLoad.run(() => api.catalogPage(id.value));
-  if (page === undefined) return;
+  // It threw: the load says so (a newer load that took over says nothing).
+  if (page === undefined) return pageLoad.error.value ? showToast(pageLoad.error.value) : undefined;
   if (page.status !== "ok") return showToast(page.status === "off" ? t("error.catalogOff") : t("catalog.pageMissing"));
   takingBack.value = { version: page.module.version, previous: versionAfterTakeBack(page.versions, page.module.version) };
 }

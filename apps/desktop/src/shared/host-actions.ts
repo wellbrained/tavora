@@ -479,7 +479,7 @@ export function hostActionTable(c: HostChecks) {
     /** Reports a review to Tavora after the user pressed Report. Sends only the review's id. */
     "report-catalog-review": { reviewId },
     /** The user said yes to a catalog update that asks for more: installs exactly that version and grants what it asked for. */
-    "apply-module-update": { moduleId: c.moduleId, version: filled(64) },
+    "apply-module-update": { moduleId: c.moduleId, version: filled(64), goingBack: optional(bool) },
     /**
      * Install this version on a catalog module's page: goes back to that older version of a module installed from the catalog.
      * The main process reads the version's zip from the catalog again; answers `asks` when it waits for the user's yes first.
@@ -488,7 +488,10 @@ export function hostActionTable(c: HostChecks) {
     /** Keep this version (Settings > Modules): a catalog module's updates never install by themselves while it is on. */
     "keep-module-version": { moduleId: c.moduleId, on: bool },
     /** Settings > Developer: takes back the version of the developer's module the catalog lists now, with an optional reason for players. */
-    "take-back-catalog-version": { moduleId: c.moduleId, version: filled(64), reason: nullable(text(200)) },
+    /** The reason is counted in characters, after spaces are joined, by the main process (the catalog's rule); this is only a cap. */
+    "take-back-catalog-version": { moduleId: c.moduleId, version: filled(64), reason: nullable(text(2000)) },
+    /** The user cancelled the consent dialog for an older version they picked (Install this version): it no longer waits. */
+    "forget-going-back": { moduleId: c.moduleId },
     /** Deletes the data a module that is not installed left behind (owner as in leftoverModuleData). */
     "delete-module-data": { owner: c.ownerId, moduleId: c.moduleId },
     /** Moves a signed module's data from its unsigned local copy to it; Tavora restarts to do it. */
