@@ -661,6 +661,7 @@ export function deleteTrashedWorkspace(library: Library, id: string): WorkspaceE
   const workspace = library.workspaces[id];
   if (!workspace || workspace.trashedAt === null) throw new LibraryError("error.workspace.notInTrash");
   delete library.workspaces[id];
+  setGameProgram(library, id, null);
   return workspace;
 }
 
@@ -1130,6 +1131,42 @@ export const trayNoticeShown = (library: Pick<Library, "pc">): boolean => librar
 
 export function setTrayNoticeShown(library: Library): void {
   library.pc.trayNoticeShown = true;
+}
+
+// ── Game on this PC ──────────────────────────────────────────────────────
+
+/** An absolute Windows path of a program: a drive, folders and a name ending in .exe. */
+const GAME_PROGRAM = /^[A-Za-z]:\\.*[^\\]\.exe$/i;
+
+/**
+ * The program a game workspace's game runs from, as the user showed Tavora (Game on this PC), or null. Kept in `pc`
+ * (this PC's own) as `gamePrograms`, workspace id to file; read defensively, and left out while no game has one.
+ */
+export function gameProgramOf(library: Pick<Library, "pc">, id: string): string | null {
+  const file = asRecord(library.pc.gamePrograms)[id];
+  return typeof file === "string" && GAME_PROGRAM.test(file) ? file : null;
+}
+
+/** The picked programs of the live game workspaces, by workspace id. */
+export function gameProgramsOf(library: Library): ReadonlyMap<string, string> {
+  const programs = new Map<string, string>();
+  for (const workspace of liveWorkspaces(library)) {
+    const file = workspace.kind === "game" ? gameProgramOf(library, workspace.id) : null;
+    if (file) programs.set(workspace.id, file);
+  }
+  return programs;
+}
+
+/** Sets the program of a game workspace's game, or forgets it (null); with none left, `gamePrograms` is left out, so nothing new is written. */
+export function setGameProgram(library: Library, id: string, file: string | null): void {
+  const programs = { ...asRecord(library.pc.gamePrograms) };
+  if (file === null) delete programs[id];
+  else programs[id] = file;
+  if (Object.keys(programs).length) library.pc = { ...library.pc, gamePrograms: programs };
+  else {
+    const { gamePrograms: _none, ...rest } = library.pc;
+    library.pc = rest;
+  }
 }
 
 function asRecord(value: unknown): Record<string, unknown> {

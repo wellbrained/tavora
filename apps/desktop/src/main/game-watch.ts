@@ -10,10 +10,11 @@ import { workspaceGameIds } from "./workspace-game";
 /**
  * Notices which games of the library are running, so Tavora can switch to one
  * when it starts (Settings > General, "When a game starts"), and which games
- * not in the library are, so the rail can offer to add them. Two signs, both
+ * not in the library are, so the rail can offer to add them. Three signs, all
  * read on this PC only and never sent anywhere:
  *  - Steam's own note of the game it runs (`RunningAppID` in the registry), matched by Steam id;
- *  - a running program inside the install folder of a game a launcher installed (launcher-games.ts).
+ *  - a running program inside the install folder of a game a launcher installed (launcher-games.ts);
+ *  - for a game the user showed Tavora (Game on this PC), a running program in the folder of the program they picked.
  * Tavora looks at the running programs every few seconds (program-list.ts). Windows only.
  */
 
@@ -114,10 +115,19 @@ function mostRecent(entries: readonly WorkspaceEntry[]): WorkspaceEntry | undefi
 /**
  * The ids of the library games running now. `programs` are the paths of running programs, `steamAppId` the game
  * Steam runs (0 or null for none). A game in the library twice counts once, as the entry opened most recently;
- * a game installed twice (two launchers) counts when either copy runs.
+ * a game installed twice (two launchers) counts when either copy runs. `picked` are the programs the user showed Tavora
+ * (workspace id to file, Game on this PC): that game counts as running when a program runs inside the file's folder, or,
+ * when the folder is too broad to stand for one game, when that very file runs.
  */
-export function runningGames(entries: readonly WorkspaceEntry[], installed: readonly InstalledGame[], programs: Iterable<string>, steamAppId: number | null): Set<string> {
+export function runningGames(
+  entries: readonly WorkspaceEntry[],
+  installed: readonly InstalledGame[],
+  programs: Iterable<string>,
+  steamAppId: number | null,
+  picked?: ReadonlyMap<string, string>,
+): Set<string> {
   const games = liveGames(entries);
+  const list = [...programs];
   const running = new Set<string>();
   const add = (matches: WorkspaceEntry[]) => {
     const pick = mostRecent(matches);
@@ -138,8 +148,22 @@ export function runningGames(entries: readonly WorkspaceEntry[], installed: read
     );
     if (matches.length) folders.set(key, matches);
   }
-  for (const matches of foldersRunning(folders, programs)) add(matches);
+  for (const matches of foldersRunning(folders, list)) add(matches);
+  if (picked?.size) for (const entry of games) if (pickedRunning(picked.get(entry.id), list)) running.add(entry.id);
   return running;
+}
+
+/** Whether a program the user picked for a game runs: any program in its folder, or that very file when the folder is too broad. */
+function pickedRunning(file: string | undefined, programs: readonly string[]): boolean {
+  if (!file) return false;
+  const key = gameFolderKey(path.win32.dirname(file));
+  const own = file.toLowerCase();
+  return programs.some((program) => {
+    const lower = program.toLowerCase();
+    // The file itself always counts: the user picked that one.
+    if (lower === own) return true;
+    return key !== null && lower.startsWith(key) && !NOT_THE_GAME.test(path.win32.basename(program));
+  });
 }
 
 /** The installed games running now, library or not: Steam's running game, or a running program inside a game's own install folder. */
@@ -218,6 +242,8 @@ export interface GameWatcherOptions {
   onSeen?: (keys: ReadonlySet<string>) => void;
   /** Names an installed game for `onSeen`. */
   keyOf?: (game: InstalledGame) => string;
+  /** The programs the user showed Tavora for their games (Game on this PC): workspace id to file; read at every look. */
+  picked?: () => ReadonlyMap<string, string>;
   /** Looks at the running programs; a test stands in for Windows. */
   probe?: ProgramProbe;
   /**
@@ -326,6 +352,11 @@ export class GameWatcher {
     return this.refreshInstalled(addedId);
   }
 
+  /** After a game's program was picked or forgotten: looks again at once, and a game that runs already counts as running, not just started. */
+  programChanged(workspaceId: string): void {
+    this.update(workspaceId);
+  }
+
   /** The library games running as of the last look. */
   get runningNow(): ReadonlySet<string> {
     return this.running;
@@ -333,7 +364,7 @@ export class GameWatcher {
 
   /** The library games a program belongs to, by the install folders the watcher knows (the program in front, for game overlays). */
   gamesOf(program: string): Set<string> {
-    return this.installedKnown ? runningGames(this.options.entries(), this.installed, [program], null) : new Set();
+    return runningGames(this.options.entries(), this.installedKnown ? this.installed : [], [program], null, this.options.picked?.());
   }
 
   private look(): void {
@@ -359,7 +390,7 @@ export class GameWatcher {
       if (seen.size) this.options.onSeen(seen);
     }
     this.updateUnlisted();
-    const running = runningGames(this.options.entries(), this.installed, this.state.programs.values(), this.state.steamAppId);
+    const running = runningGames(this.options.entries(), this.installed, this.state.programs.values(), this.state.steamAppId, this.options.picked?.());
     if (this.reported && sameIds(running, this.running)) return;
     const first = !this.reported;
     this.reported = true;

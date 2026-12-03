@@ -100,6 +100,47 @@ describe("runningGames", () => {
   });
 });
 
+describe("runningGames with programs the user picked", () => {
+  const HADES = "D:\\itch\\Hades\\Hades.exe";
+
+  it("finds a game no launcher knows by a program in the folder of the one picked", () => {
+    const library = emptyLibrary();
+    addWorkspace(library, { name: "Hades" }, day(1));
+    const picked = new Map([["local-hades", HADES]]);
+    expect(runningGames(liveWorkspaces(library), [], ["C:\\Windows\\explorer.exe"], null, picked).size).toBe(0);
+    expect([...runningGames(liveWorkspaces(library), [], ["d:\\ITCH\\hades\\x64\\Hades2.exe"], null, picked)]).toEqual(["local-hades"]);
+    // Without the picked list, as before.
+    expect(runningGames(liveWorkspaces(library), [], ["D:\\itch\\Hades\\Hades.exe"], null).size).toBe(0);
+  });
+
+  it("ignores helpers in the folder, and a game in Trash, and a program of another folder", () => {
+    const library = emptyLibrary();
+    const hades = addWorkspace(library, { name: "Hades" }, day(1));
+    const picked = new Map([["local-hades", HADES]]);
+    expect(runningGames(liveWorkspaces(library), [], ["D:\\itch\\Hades\\CrashReportClient.exe", "D:\\itch\\Hades2\\Hades.exe"], null, picked).size).toBe(0);
+    trashWorkspace(library, hades, day(2));
+    expect(runningGames(liveWorkspaces(library), [], [HADES], null, picked).size).toBe(0);
+  });
+
+  it("counts only that very program when its folder is too broad for one game", () => {
+    const library = emptyLibrary();
+    addWorkspace(library, { name: "Hades" }, day(1));
+    const loose = "D:\\Games\\Hades.exe";
+    const picked = new Map([["local-hades", loose]]);
+    expect([...runningGames(liveWorkspaces(library), [], ["d:\\games\\hades.EXE"], null, picked)]).toEqual(["local-hades"]);
+    expect(runningGames(liveWorkspaces(library), [], ["D:\\Games\\Other\\Other.exe", "D:\\Games\\Another.exe"], null, picked).size).toBe(0);
+  });
+
+  it("counts a game picked next to one a launcher found, and takes the programs once", () => {
+    const library = emptyLibrary();
+    addWorkspace(library, { name: "Fortnite" }, day(1));
+    addWorkspace(library, { name: "Hades" }, day(1));
+    const picked = new Map([["local-hades", HADES]]);
+    const programs = new Map([[1, FORTNITE.file], [2, HADES]]).values();
+    expect([...runningGames(liveWorkspaces(library), [FORTNITE], programs, null, picked)].sort()).toEqual(["local-fortnite", "local-hades"]);
+  });
+});
+
 describe("runningNotInLibrary", () => {
   const KINGS: InstalledGame = { source: "steam", name: "9 Kings", steamAppId: 2784470, file: "E:\\Steam\\steamapps\\common\\9 Kings\\9Kings.exe", index: 0, folder: "E:\\Steam\\steamapps\\common\\9 Kings" };
   // Steam writes its games into Windows' list of programs too, without the id.
@@ -438,6 +479,42 @@ describe("GameWatcher", () => {
     expect([...watcher.gamesOf(FORTNITE_EXE)]).toEqual(["local-fortnite"]);
     expect(watcher.gamesOf("C:\Windows\explorer.exe").size).toBe(0);
     watcher.stop();
+  });
+
+  it("sees a game the user picked, also for the window in front, and counts it as running at once when it runs already", async () => {
+    vi.useFakeTimers();
+    try {
+      const library = emptyLibrary();
+      addWorkspace(library, { name: "Hades" }, day(1));
+      const hades = "D:\\itch\\Hades\\Hades.exe";
+      let picked = new Map<string, string>();
+      const changes: [string[], boolean][] = [];
+      const watcher = new GameWatcher({
+        entries: () => liveWorkspaces(library),
+        picked: () => picked,
+        findInstalled: async () => [],
+        onChange: (running, initial) => changes.push([[...running], initial]),
+        probe: () => look([[1, hades]]),
+        platform: "win32",
+      });
+      watcher.start();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(changes).toEqual([[[], true]]);
+      expect(watcher.gamesOf(hades).size).toBe(0);
+      // Picked while it runs: it runs, and did not just start.
+      picked = new Map([["local-hades", hades]]);
+      watcher.programChanged("local-hades");
+      expect(changes.slice(1)).toEqual([[["local-hades"], true]]);
+      expect([...watcher.gamesOf(hades)]).toEqual(["local-hades"]);
+      expect(watcher.gamesOf("C:\\Windows\\explorer.exe").size).toBe(0);
+      // Removed: it no longer runs, as far as Tavora knows.
+      picked = new Map();
+      watcher.programChanged("local-hades");
+      expect(changes.at(-1)).toEqual([[], false]);
+      watcher.stop();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("stops looking when Windows can't be asked", async () => {

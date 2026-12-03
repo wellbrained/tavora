@@ -3,6 +3,7 @@
 import {
   ArrowDown,
   ArrowRight,
+  AppWindow,
   ArrowUp,
   CaseSensitive,
   Folder,
@@ -202,6 +203,10 @@ function ownItems(workspace: WorkspaceView): MenuItem[] {
         },
       ],
     },
+    // For games no launcher knows: show Tavora where the game is, so it sees when you play.
+    ...(workspace.kind === "game"
+      ? [{ label: t("menu.gameProgram"), testid: "menu-game-program", glyph: AppWindow, run: () => (dialog.value = { kind: "game-program", workspaceId: workspace.id }) } satisfies MenuItem]
+      : []),
     // Overlay setups are for games, while overlays are on in Settings (and on Windows).
     ...overlayItems(workspace),
     // Only for a game workspace whose game's icon Tavora does not have yet: the whole item is the offer.

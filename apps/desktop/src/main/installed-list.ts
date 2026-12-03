@@ -111,21 +111,22 @@ export async function withInstallDates(games: readonly InstalledGame[]): Promise
   );
 }
 
-/** Tests only: a JSON list of `{ name, steamAppId?, installedAt? }` as the installed games, never the PC's own. Bad input gives none. */
+/** Tests only: a JSON list of `{ name, steamAppId?, installedAt?, file?, folder?, source? }` as the installed games, never the PC's own. Bad input gives none. */
 export function parseTestInstalled(text: string): InstalledGame[] {
   try {
     const list = JSON.parse(text) as unknown;
     if (!Array.isArray(list)) return [];
     return list.flatMap((item): InstalledGame[] => {
       if (typeof item !== "object" || item === null) return [];
-      const { name, steamAppId, installedAt } = item as Record<string, unknown>;
+      const { name, steamAppId, installedAt, file, folder, source } = item as Record<string, unknown>;
       if (typeof name !== "string") return [];
       return [
         {
-          source: "epic",
+          source: source === "steam" || source === "gog" || source === "battlenet" || source === "windows" ? source : "epic",
           name,
-          file: "C:\Test\game.exe",
+          file: typeof file === "string" ? file : "C:\Test\game.exe",
           index: 0,
+          ...(typeof folder === "string" ? { folder } : {}),
           ...(typeof steamAppId === "number" ? { steamAppId } : {}),
           ...(typeof installedAt === "number" ? { installedAt } : {}),
         },
