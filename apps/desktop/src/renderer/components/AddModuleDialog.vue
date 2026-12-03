@@ -159,7 +159,7 @@ const navGroups = computed<NavGroup[]>(() => [
       viewItem("all"),
       viewItem("inWorkspace"),
       ...(updateCount.value || needsNewerCount.value || view.value === "updates"
-        ? [{ id: "updates", label: t("addModule.category.updates"), icon: CloudDownload, badge: updateCount.value, badgeAccent: true, badgeTestid: "module-updates-count", title: t("addModule.about.updates"), testid: "module-category-updates" }]
+        ? [{ id: "updates", label: t("addModule.category.updates"), icon: CloudDownload, badge: updateCount.value === 0 && needsNewerCount.value > 0 ? undefined : updateCount.value, badgeAccent: true, badgeTestid: "module-updates-count", title: t("addModule.about.updates"), testid: "module-category-updates" }]
         : []),
       ...(makesModules.value || view.value === "development" ? [viewItem("development")] : []),
     ],
