@@ -28,6 +28,20 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    version: "1.0.26",
+    date: "2026-12-03",
+    title: "Tavora stays in the tray",
+    notes: [
+      "Closing the window keeps Tavora running in the tray, so it still sees your games and shows your overlays. Right-click its icon to quit.",
+      "Prefer it to quit? Pick Quit under \"When you close the window\" in Settings > General.",
+      "New in Settings > General: Start with Windows, in the tray or with the window.",
+    ],
+    prs: [
+      { number: 1123, title: "Tavora stays in the tray, and can start with Windows" },
+    ],
+    tags: ["games", "privacy", "settings", "updates", "website"],
+  },
+  {
     version: "1.0.25",
     date: "2026-12-03",
     title: "Saves that fail try again, and backups run every day",
