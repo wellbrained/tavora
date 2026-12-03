@@ -165,8 +165,8 @@ export const NEW_SETTINGS: readonly (readonly [id: string, since: string])[] = [
   ["community-discord", "1.0.3"],
   ["community-email", "1.0.3"],
   ["saved-files", "1.0.13"],
-  ["close-action", "1.0.24"],
-  ["start-with-windows", "1.0.24"],
+  ["close-action", "1.0.25"],
+  ["start-with-windows", "1.0.25"],
 ];
 
 export interface SettingEntry {
