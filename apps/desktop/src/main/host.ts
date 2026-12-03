@@ -38,6 +38,7 @@ import { ownKeys } from "./own-keys";
 import { isVoicePaused } from "../shared/discord-voice";
 import { UserError } from "./messages";
 import { UndoGoneError, UndoShelf } from "./undo-shelf";
+import { lookAtGames } from "./game-start";
 import { WorkspaceLibrary } from "./workspace-library";
 import { PanelDialogs } from "./panel-dialogs";
 import { ConnectorQuestions } from "./panel-gate";
@@ -305,6 +306,11 @@ export interface HostOptions {
   discordAuthorizeUrl?: string | undefined;
   /** Tests only: keep the window invisible, so e2e runs don't flash on screen. */
   hidden?: boolean;
+  /**
+   * Started by the installer right after an update (`--updated`): Tavora comes back to the workspace the user was in, so
+   * a game running already doesn't switch it or ask (gamesRunning).
+   */
+  afterUpdate?: boolean;
   /** Development only: how the window comes back after `pnpm dev` restarts Tavora (background-window.ts). */
   windowStart?: WindowStart | undefined;
   /** Tests only: pretend the system is in this mode, so a test does not depend on the PC it runs on. */
@@ -603,6 +609,11 @@ export class Host {
   });
   /** True once the window has closed. */
   private windowClosed = false;
+  /**
+   * Whether the game watcher's first look still counts as Tavora's start: used up by that first look, and dropped when
+   * the watcher didn't begin with Tavora. A look when the watcher begins later (a setting or a module changed) starts nothing.
+   */
+  private firstLookAtStart = true;
   /** Saves the host page was asked for and has not answered yet, by number (pageSaved). */
   private readonly pageSaves = new Map<number, () => void>();
   private pageSaveSeq = 0;
@@ -1353,6 +1364,7 @@ export class Host {
       host.saveLibrary();
     }
     host.syncGameWatcher();
+    if (!host.gameWatcher.active) host.firstLookAtStart = false;
     host.gameOverlays.start();
     // The start or stop key works from the first moment, before anything changes.
     host.streaming.sync();
@@ -2811,10 +2823,12 @@ export class Host {
 
   // ── Games starting and closing ───────────────────────────────────────
 
-  /** The running games changed (game-watch.ts). Games already running when the watch began start nothing. */
+  /** The running games changed (game-watch.ts); what that starts or closes is game-start.ts's call. */
   private gamesRunning(running: ReadonlySet<string>, initial: boolean): void {
     // The watcher stops when the window closes and reports every game as closed: there is nothing left to switch.
     if (this.windowClosed) return;
+    const atStart = initial && this.firstLookAtStart;
+    if (initial) this.firstLookAtStart = false;
     // Modules hear which of their games started or stopped (game.running), whatever the switch below says.
     this.gameIdsRunning(running);
     // Game overlays forget the window of a game that stopped, whatever the switch below says.
@@ -2827,14 +2841,10 @@ export class Host {
       this.pushState();
       return;
     }
-    const before = this.running;
-    const started = [...running].filter((id) => !before.includes(id));
-    this.running = [...before.filter((id) => running.has(id)), ...started];
-    if (!initial) {
-      for (const id of before) if (!running.has(id)) this.gameClosed(id);
-      // Several at once is rare; the last one counts.
-      if (started.length) this.gameStarted(started.at(-1)!);
-    }
+    const look = lookAtGames(this.running, running, { initial, atStart, afterUpdate: this.options.afterUpdate === true });
+    this.running = look.running;
+    for (const id of look.closed) this.gameClosed(id);
+    if (look.started) this.gameStarted(look.started);
     this.pushState();
   }
 

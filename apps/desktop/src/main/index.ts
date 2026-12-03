@@ -221,6 +221,8 @@ if (!app.requestSingleInstanceLock()) {
         grayscaleText,
         restart,
         hidden: !app.isPackaged && process.env.TAVORA_HIDDEN === "1",
+        // The installer starts Tavora with --updated after an update (unsafe-switches.ts).
+        afterUpdate: process.argv.slice(1).some((arg) => arg.toLowerCase() === "--updated"),
         windowStart,
         moduleStorageLimit: !app.isPackaged && process.env.TAVORA_MODULE_STORAGE_LIMIT_MB ? Number(process.env.TAVORA_MODULE_STORAGE_LIMIT_MB) * 1024 * 1024 : undefined,
         // Tests only: network.fetch reaches these names on a local server over plain http; a packaged app never does.
