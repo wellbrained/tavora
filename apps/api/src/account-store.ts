@@ -67,9 +67,9 @@ export const MAX_PUBLISH_TOKENS = 10;
 export const UNSENT_NOTICE_MS = 30 * DAY_MS;
 export const MAX_UNSENT_NOTICES = 50;
 
-/** A notice about an account's publishing that couldn't go out: a version published, sent for review, or taken back. */
+/** A notice about an account's publishing that couldn't go out: a version published, sent for review, taken back, or pulled. Tavora 1.0.20 and older leave out "pulled". */
 export interface UnsentNotice {
-  kind: "published" | "waiting" | "withdrawn";
+  kind: "published" | "waiting" | "withdrawn" | "pulled";
   id: string;
   name: string;
   version: string;

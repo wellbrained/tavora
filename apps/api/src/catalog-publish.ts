@@ -1,14 +1,15 @@
 import type { Context } from "hono";
 import { fileRulesGaps } from "@tavora/module-schema";
-import { PUBLISH_STATEMENT, ZIP_LIMITS } from "@tavora/pack";
+import { PUBLISH_STATEMENT, PULL_STATEMENT, ZIP_LIMITS } from "@tavora/pack";
 import { PUBLISH_TOKEN_PREFIX, type AccountStore, type UnsentNotice } from "./account-store.ts";
 import { bearerToken, fail as refuse, tooMany } from "./sign-in.ts";
 import { MAIL_RESERVED, NOTICES_PER_ACCOUNT, noticeRoom } from "./accounts.ts";
 import { CatalogError, checkCatalogZip, checkReleaseVersion, isOfficialId, type CatalogStore, type CheckedZip, type ReviewReason } from "./catalog.ts";
 import { catalogTrust, keyRefusal, OFFICIAL_PINS, officialOn, type OfficialPins } from "./catalog-trust.ts";
-import { mailLanguage, publishedMail, withdrawnMail, type Mail, type MailLanguage, type Mailer } from "./mail.ts";
+import { mailLanguage, publishedMail, pulledMail, withdrawnMail, type Mail, type MailLanguage, type Mailer } from "./mail.ts";
 import { waitingMail, waitingNoticeMail } from "./moderation-mail.ts";
 import { reviewUpload, runChecks } from "./moderation.ts";
+import { checkModuleText, checkReviewText } from "./review-filter.ts";
 import { signedStatement } from "./publishers.ts";
 import { createRateLimiter, type RateLimiter } from "./rate-limit.ts";
 import { FREE_AFTER_BYTES, freeMemory, heldBytes, readUpload, uploadMemory, type MemoryTicket, type ReadLimits, type UploadMemory, zipPlan } from "./upload-memory.ts";
@@ -110,6 +111,31 @@ interface CatalogFull {
 }
 /** What a limit check says: a refusal, a full catalog, or null when there is room. */
 type LimitCheck = Response | CatalogFull | null;
+
+/** The longest reason a developer may give for pulling a version, in characters. */
+export const MAX_PULL_REASON = 200;
+
+/**
+ * The reason sent with a pull, as it is kept and shown on the module's page: one line of plain text, trimmed, at most
+ * MAX_PULL_REASON characters, through the word filter of the publish texts, and without links, email addresses or HTML tags.
+ * Null for none; a refusal code for one that can't be kept.
+ */
+export function pullReason(value: unknown): { reason: string | null } | { refused: "bad-reason" | "reason-link" | "reason-unclear" | "reason-words" } {
+  if (value === undefined || value === null) return { reason: null };
+  if (typeof value !== "string") return { refused: "bad-reason" };
+  const text = value
+    .replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (!text) return { reason: null };
+  if ([...text].length > MAX_PULL_REASON || /<[a-z!/?]/i.test(text)) return { refused: "bad-reason" };
+  const read = checkReviewText(text);
+  if (read === "link") return { refused: "reason-link" };
+  // Only a person could tell ("freerobux.App now"), and nobody looks at a reason before it shows: said as unclear.
+  if (read === "hold") return { refused: "reason-unclear" };
+  if (read === "words" || checkModuleText(text) !== "ok") return { refused: "reason-words" };
+  return { reason: text };
+}
 
 /** A publish token that doesn't work (any more): said as such, so CI doesn't read it as a client to update. */
 const TOKEN_GONE = "This publish token doesn't work any more: it was removed, ran out, or your account's email changed. Make a new one in Tavora (Settings > Publishing > Publisher keys and CI).";
@@ -556,5 +582,86 @@ export function publishHandlers({ catalog, store, clientKey, rateLimiter, waitin
     return context.json({ status: "withdrawn", id: version.id, version: version.version, sha256 });
   };
 
-  return { handler, waiting, withdraw };
+  /**
+   * Pulls a listed version (decided 2026-12-03): POST /v1/catalog/versions/:sha256/pull with an optional `{ reason }`. The
+   * catalog serves the module's previous listed version from then on (CatalogStore.pull); the account hears of it like a publish.
+   * Who may follows the key, not the upload: the account must hold the module now, by a linked key (not paused or banned) that
+   * is its owner key, the key that signed the version, or a successor of the owner key in this account. Signed in from Tavora
+   * that is enough. With a publish token the key must also sign PULL_STATEMENT and the hash (X-Tavora-Signature), and be
+   * neither revoked nor reported as leaked, so a leaked token alone can't roll a module back.
+   */
+  const pull = async (context: Context) => {
+    const wait = waitingLimiter.check(clientKey(context.req.raw));
+    if (wait > 0) return tooMany(context, wait, "Too many requests. Wait a while and try again.");
+    if (!catalog || !store) return refuse(context, 503, "unavailable", "Publishing is not available right now.");
+    const by = uploader(store, context, now());
+    if (!by) return refuse(context, 401, "sign-in-needed", sentToken(context) ? TOKEN_GONE : "Sign in to pull a version.");
+    // A banned or suspended developer can't remove what the maintainer may be about to judge either.
+    const stopped = stoppedAccount(store, by.accountId, context);
+    if (stopped) return stopped;
+    const text = await context.req.text().catch(() => "");
+    let body: unknown = {};
+    try {
+      if (text.trim()) body = JSON.parse(text);
+    } catch {
+      body = null;
+    }
+    if (typeof body !== "object" || body === null || Array.isArray(body)) return refuse(context, 400, "bad-request", "Send { reason }, or nothing.");
+    const given = pullReason((body as { reason?: unknown }).reason);
+    if ("refused" in given) {
+      if (given.refused === "reason-link") return refuse(context, 400, "reason-link", "The reason can't hold links or email addresses.");
+      if (given.refused === "reason-unclear") return refuse(context, 400, "reason-unclear", "Part of the reason reads like a web address. Add a space after the full stop, or say it another way.");
+      if (given.refused === "reason-words") return refuse(context, 400, "reason-words", "Some words in the reason aren't allowed.");
+      return refuse(context, 400, "bad-reason", `Write the reason as plain text of at most ${MAX_PULL_REASON} characters.`);
+    }
+    const sha256 = context.req.param("sha256") ?? "";
+    const notFound = () => refuse(context, 404, "not-found", "No version of yours with this hash is listed.");
+    const target = /^[0-9a-f]{64}$/.test(sha256) ? catalog.pullTarget(sha256) : null;
+    if (!target) return notFound();
+    const trust = catalogTrust(catalog, catalogueKey);
+    const paused = store.pausedKeys(by.accountId);
+    const holding = store
+      .keys(by.accountId)
+      .map((linked) => linked.fingerprint)
+      .filter((fingerprint) => {
+        if (paused.has(fingerprint) || store.isBannedKey(fingerprint)) return false;
+        if (fingerprint === target.owner || fingerprint === target.signer) return true;
+        const first = trust.firstKey(fingerprint);
+        return first.account === by.accountId && first.key === target.owner;
+      });
+    if (holding.length === 0) return notFound();
+    if (by.token !== null) {
+      const signature = context.req.header("x-tavora-signature");
+      const signed = holding.some((fingerprint) => {
+        const key = store.publisherKey(fingerprint);
+        // Never with a revoked key or one reported as leaked: whoever has the token may have that key too.
+        return key !== null && keyRefusal(store, trust, fingerprint, "", by.accountId) === null && signedStatement(Buffer.from(key.publicKey, "base64"), `${PULL_STATEMENT}\n${sha256}`, signature);
+      });
+      if (!signed) return refuse(context, 403, "bad-signature", "Sign the pull with the publisher key of this module: tavora-pack pull <zip or sha256> --key <file>.");
+    }
+    const blocks = trust.signed("blocks")?.blocked ?? [];
+    // The version served next must be one players' Tavora runs: not blocked, and its key not revoked for it.
+    const runs = (next: { sha256: string; signedSha256: string | null; signer: string }) =>
+      !blocks.some((block) => block.sha256 === next.sha256 || (next.signedSha256 !== null && block.sha256 === next.signedSha256)) && !trust.revoked(next.signer, next.sha256);
+    const pulled = catalog.pull(sha256, given.reason, new Date(now()), runs);
+    if ("refused" in pulled) {
+      switch (pulled.refused) {
+        case "waiting":
+          return refuse(context, 409, "still-waiting", "This version is still waiting for review. Withdraw it instead.");
+        case "pulled":
+          return refuse(context, 409, "already-pulled", "This version was pulled already.");
+        case "taken-down":
+          return refuse(context, 409, "taken-down", "This module was taken down. Write to tavora.app@gmail.com about it.");
+        case "last-version":
+          return refuse(context, 409, "last-version", "Players would have no version left to install. Publish a fixed version instead, or write to tavora.app@gmail.com to take the module down.");
+        default:
+          return notFound();
+      }
+    }
+    const module = { id: pulled.id, name: pulled.name, version: pulled.version };
+    await tellAccount(store, context, by.accountId, "pulled", module, (to, language) => pulledMail(to, module, pulled.current, by.token, language), now());
+    return context.json({ status: "pulled", id: pulled.id, version: pulled.version, sha256, current: pulled.current });
+  };
+
+  return { handler, waiting, withdraw, pull };
 }

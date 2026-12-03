@@ -194,6 +194,29 @@ export function withdrawnMail(to: string, module: { id: string; name: string; ve
       };
 }
 
+/** After every pull of a listed version, like withdrawnMail: a stolen publish token can't take one off unnoticed. */
+export function pulledMail(to: string, module: { id: string; name: string; version: string }, current: string, token: string | null, language: MailLanguage): Mail {
+  return language === "de"
+    ? {
+        to,
+        subject: `${module.name} ${module.version} wurde zurückgenommen`,
+        text:
+          `${module.name} ${module.version} (${module.id}) gibt es im Katalog nicht mehr: Die Version wurde ` +
+          (token === null ? "in Tavora zurückgenommen." : `mit dem Veröffentlichungs-Token „${token}“ zurückgenommen.`) +
+          ` Wer das Modul installiert, bekommt jetzt ${current}.\n\n` +
+          "Wenn du das nicht warst, schreib uns sofort an tavora.app@gmail.com und entferne deine Tokens in Tavora: Einstellungen > Entwicklung > Veröffentlichen.\n\nTavora\n",
+      }
+    : {
+        to,
+        subject: `${module.name} ${module.version} was pulled`,
+        text:
+          `${module.name} ${module.version} (${module.id}) is no longer in the catalog: it was pulled` +
+          (token === null ? " in Tavora." : ` with the publish token "${token}".`) +
+          ` Players who install the module get ${current} now.\n\n` +
+          "If this wasn't you, write to tavora.app@gmail.com right away, and remove your tokens in Tavora: Settings > Developer > Publishing.\n\nTavora\n",
+      };
+}
+
 // ── Test inbox ───────────────────────────────────────────────────────────
 
 export interface TestInbox extends Mailer {

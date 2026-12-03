@@ -2,6 +2,10 @@
 
 What changed in `@tavora/module-schema`, newest first.
 
+## 0.2.14
+
+- `API_REASONS` adds the answers of pulling a listed version: `already-pulled`, `bad-reason`, `last-version`, `reason-link`, `reason-unclear`, `reason-words` and `still-waiting`.
+
 ## 0.2.13
 
 - File rules (`FileRules`): which file types modules may save (`save`) and have Tavora organize (`organize`, each an `OrganizeRule` with the folders its files stay in, `home`, and where, `roots`), and setting names Tavora masks on top of its own (`secretWords`, `secretEndings`). Tavora's copy is `BUILT_IN_FILE_RULES`; the catalogue signs newer ones (the `rules` list of `@tavora/pack`).

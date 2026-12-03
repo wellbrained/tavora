@@ -2,6 +2,11 @@
 
 What changed in `@tavora/pack`, newest first.
 
+## 0.4.1
+
+- `tavora-pack pull <zip | sha256> --key <key file> [--reason <text>]` takes a listed version off the catalog: it's never handed out again, and the catalog serves your previous version. It needs `TAVORA_PUBLISH_TOKEN` and the module's publisher key, which signs the pull (`PULL_STATEMENT`, `pullSignature`), so a leaked token alone pulls nothing. The reason (at most 200 characters, no links) shows on your module's page. The catalog keeps at least one version players can install, and a pulled number can't be published again, so the fix ships as a higher version. `pullVersion` does the same from code. `tavora-pack withdraw` stays for versions waiting for review.
+- Packs with `@tavora/module-schema` 0.2.14.
+
 ## 0.4.0
 
 - `tavora-pack check [folder…]` checks your module against Tavora's module rules (the same check Tavora's own modules pass: theme colours, the type scale, the kit's controls, saving on suspend, and so on) and its English texts against its German ones (the same keys, `{placeholders}` and `.one`/`.other`). It fails on anything new, so it fits CI. Known breaks go in `module-rules-baseline.json` with `--update-baseline`; a real exception gets a `// rules-allow: <rule> <reason>` comment. `--all`, `--summary` and `--json` show more. The texts are read from your text files (`texts.ts`, `locales.ts`, `i18n.ts` and the like) through your module's own Vite.

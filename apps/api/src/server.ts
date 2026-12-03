@@ -129,6 +129,10 @@ if (copies) setInterval(sweepCopies, 60 * 60_000).unref();
 const catalog = new CatalogStore(path.join(stateDir, "catalog"));
 // The signed hash of each version from before it was kept (S7), so a block can name it too, and its file hashes for the copy check.
 backfillAtStart(catalog);
+// Pulled versions keep their zip, private, for 30 days and while a report names it; then it goes. Once an hour is plenty.
+const dropPulledZips = guarded("Deleting pulled zips", () => catalog.dropPulledZips(new Date()));
+dropPulledZips();
+setInterval(dropPulledZips, 60 * 60_000).unref();
 // Ratings and reviews of catalog modules, keyed by account: their own file, in the daily backup.
 const reviews = accountStore ? new ReviewStore(path.join(stateDir, "reviews.sqlite")) : undefined;
 // Conversations between users and developers, and with Tavora (conversations.ts): their own file, in the daily backup.
