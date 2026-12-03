@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { closeSync, createReadStream, fstatSync, mkdirSync, openSync, readFileSync, readSync, rmSync, statSync } from "node:fs";
+import { closeSync, createReadStream, existsSync, fstatSync, mkdirSync, openSync, readFileSync, readSync, rmSync, statSync } from "node:fs";
 import { open, stat, type FileHandle } from "node:fs/promises";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -216,8 +216,11 @@ export interface ReviewInfo {
 /** listed: handed out; waiting: a person looks at it first; pulled: its developer took it off the catalog for good. */
 export type VersionStatus = "listed" | "waiting" | "pulled";
 
-/** Why pull() refused: no such version of this account, still waiting, pulled already, the module taken down, or nothing left to serve. */
+/** Why pull() refused: no such version, still waiting, pulled already, the module taken down, or nothing left to serve. */
 export type PullRefusal = "not-found" | "waiting" | "pulled" | "taken-down" | "last-version";
+
+/** How long a pulled version's zip is kept, private, for reports and the maintainer, before dropPulledZips() deletes it. */
+export const PULLED_ZIP_DAYS = 30;
 
 /** What pull() did: the version it pulled and the one the catalog serves now, or why it refused. */
 export type PullResult = { refused: PullRefusal } | { id: string; name: string; version: string; current: string };
@@ -700,7 +703,8 @@ export class CatalogStore {
   storedBytes(accountId?: string): number {
     const row = (accountId === undefined
       ? this.db.prepare("select coalesce(sum(size), 0) as n from versions where zip_removed is null").get()
-      : this.db.prepare("select coalesce(sum(size), 0) as n from versions where account_id = ? and zip_removed is null").get(accountId)) as { n: number };
+      : // A pulled zip kept for reports doesn't count against its account's room.
+        this.db.prepare("select coalesce(sum(size), 0) as n from versions where account_id = ? and zip_removed is null and status <> 'pulled'").get(accountId)) as { n: number };
     return row.n;
   }
 
@@ -726,6 +730,7 @@ export class CatalogStore {
    * stay (notes, signed lists, reports); the zips are gone for good and no longer handed out. Returns how many.
    */
   prune(moduleId: string, keep: number, now: Date = new Date()): number {
+    this.dropPulledZips(now, moduleId);
     const old = this.storedBeyond(moduleId, keep);
     const mark = this.db.prepare("update versions set zip_removed = ? where sha256 = ?");
     for (const version of old) {
@@ -754,22 +759,25 @@ export class CatalogStore {
     if (!used) rmSync(path.join(this.shots, `${picture.sha256}.${picture.type}`), { force: true });
   }
 
-  /** The zips (SHA-256) a key signed that the catalog listed before a moment, oldest first. A version approved later is not one. */
+  /**
+   * The zips (SHA-256) a key signed that the catalog listed before a moment, oldest first. A version approved later is not one.
+   * A pulled version counts like a listed one: it was handed out, so players who installed it before a revocation keep it allowed.
+   */
   signedBy(fingerprint: string, before: Date): string[] {
     return (
       this.db
-        .prepare("select v.sha256 from versions v join modules m on m.id = v.module_id where coalesce(v.signer, m.owner) = ? and coalesce(v.listed_at, v.published_at) < ? and v.status = 'listed' order by v.seq")
+        .prepare("select v.sha256 from versions v join modules m on m.id = v.module_id where coalesce(v.signer, m.owner) = ? and coalesce(v.listed_at, v.published_at) < ? and v.status in ('listed', 'pulled') order by v.seq")
         .all(fingerprint, before.toISOString()) as unknown as { sha256: string }[]
     ).map((row) => row.sha256);
   }
 
-  /** The versions a key signed that the catalog listed from `from` up to `to` (no end when null), oldest first. */
+  /** The versions a key signed that the catalog listed from `from` up to `to` (no end when null), oldest first; pulled ones too, as in signedBy. */
   signedBetween(fingerprint: string, from: Date, to: Date | null): { sha256: string; id: string; version: string; listedAt: string }[] {
     return (
       this.db
         .prepare(
           `select v.sha256, v.module_id as id, v.version, coalesce(v.listed_at, v.published_at) as listed_at from versions v join modules m on m.id = v.module_id
-           where coalesce(v.signer, m.owner) = ? and v.status = 'listed' and coalesce(v.listed_at, v.published_at) >= ? and (? is null or coalesce(v.listed_at, v.published_at) < ?) order by v.seq`,
+           where coalesce(v.signer, m.owner) = ? and v.status in ('listed', 'pulled') and coalesce(v.listed_at, v.published_at) >= ? and (? is null or coalesce(v.listed_at, v.published_at) < ?) order by v.seq`,
         )
         .all(fingerprint, from.toISOString(), to?.toISOString() ?? null, to?.toISOString() ?? null) as unknown as { sha256: string; id: string; version: string; listed_at: string }[]
     ).map((row) => ({ sha256: row.sha256, id: row.id, version: row.version, listedAt: row.listed_at }));
@@ -928,32 +936,65 @@ export class CatalogStore {
     return waiting;
   }
 
+  /** A version as a pull sees it: its module's owner key and the key that signed it, to tell who holds it; null without one. */
+  pullTarget(sha256: string): { id: string; version: string; status: VersionStatus; owner: string; signer: string } | null {
+    const row = this.db.prepare("select v.module_id, v.version, v.status, m.owner, coalesce(v.signer, m.owner) as signer from versions v join modules m on m.id = v.module_id where v.sha256 = ?").get(sha256) as
+      | { module_id: string; version: string; status: VersionStatus; owner: string; signer: string }
+      | undefined;
+    return row ? { id: row.module_id, version: row.version, status: row.status, owner: row.owner, signer: row.signer } : null;
+  }
+
   /**
-   * Pulls a listed version for the account that uploaded it (decided 2026-12-03): it is never listed or handed out again, its zip
-   * is deleted, and its row stays as 'pulled' with the reason and the time, so its number can't be used again (versionConflict
-   * counts every row). The module must keep a listed version with its zip as its newest, so it always has one to serve: the last
-   * one is refused, and taking a whole module down is for Tavora. Players who installed the pulled version keep it.
+   * Pulls a listed version (decided 2026-12-03); who may is the route's to check (catalog-publish.ts). It is never listed or
+   * handed out again, and its row stays as 'pulled' with the reason and the time, so its number can't be used again
+   * (versionConflict counts every row). Its zip stays, private, for reports and the maintainer until dropPulledZips() deletes
+   * it. The version the catalog serves from then on, the newest other listed one, must still have its zip and be one players'
+   * Tavora runs (`runs`: not blocked, its signer not revoked for it), so a module always has one to serve: otherwise
+   * `last-version`, and taking a whole module down is for Tavora. Players who installed the pulled version keep it.
    */
-  pull(sha256: string, accountId: string, reason: string | null, now: Date = new Date()): PullResult {
-    const row = this.db
-      .prepare("select v.module_id, v.version, v.status, v.account_id, v.manifest, v.screenshots, v.icon, m.listed from versions v join modules m on m.id = v.module_id where v.sha256 = ?")
-      .get(sha256) as { module_id: string; version: string; status: VersionStatus; account_id: string | null; manifest: string; screenshots: string | null; icon: string | null; listed: number } | undefined;
-    if (!row || row.account_id === null || row.account_id !== accountId) return { refused: "not-found" };
+  pull(sha256: string, reason: string | null, now: Date = new Date(), runs: (next: { sha256: string; signedSha256: string | null; signer: string }) => boolean = () => true): PullResult {
+    const row = this.db.prepare("select v.module_id, v.version, v.status, v.manifest, m.listed from versions v join modules m on m.id = v.module_id where v.sha256 = ?").get(sha256) as
+      | { module_id: string; version: string; status: VersionStatus; manifest: string; listed: number }
+      | undefined;
+    if (!row) return { refused: "not-found" };
     if (row.status !== "listed") return { refused: row.status };
     if (row.listed !== 1) return { refused: "taken-down" };
-    // What the catalog serves once it is gone: the newest other listed version, which must still have its zip.
-    const next = this.db.prepare("select version, zip_removed from versions where module_id = ? and status = 'listed' and sha256 <> ? order by seq desc limit 1").get(row.module_id, sha256) as
-      | { version: string; zip_removed: string | null }
-      | undefined;
-    if (!next || next.zip_removed !== null) return { refused: "last-version" };
-    const at = now.toISOString();
-    // The row first: a zip that is not counted any more is never handed out, even if deleting the file fails.
-    this.db.prepare("update versions set status = 'pulled', pulled_at = ?, pull_reason = ?, zip_removed = ? where sha256 = ? and status = 'listed'").run(at, reason, at, sha256);
-    this.checkedZips.delete(sha256);
-    rmSync(this.zipPath(sha256), { force: true });
-    const pictures = [...(row.screenshots ? (JSON.parse(row.screenshots) as CatalogScreenshot[]) : []), ...(row.icon ? [JSON.parse(row.icon) as CatalogScreenshot] : [])];
-    for (const picture of pictures) this.dropPictureIfUnused(picture);
+    const next = this.db
+      .prepare("select v.version, v.sha256, v.signed_sha256, v.zip_removed, coalesce(v.signer, m.owner) as signer from versions v join modules m on m.id = v.module_id where v.module_id = ? and v.status = 'listed' and v.sha256 <> ? order by v.seq desc limit 1")
+      .get(row.module_id, sha256) as { version: string; sha256: string; signed_sha256: string | null; zip_removed: string | null; signer: string } | undefined;
+    if (!next || next.zip_removed !== null || !runs({ sha256: next.sha256, signedSha256: next.signed_sha256, signer: next.signer })) return { refused: "last-version" };
+    this.db.prepare("update versions set status = 'pulled', pulled_at = ?, pull_reason = ? where sha256 = ? and status = 'listed'").run(now.toISOString(), reason, sha256);
     return { id: row.module_id, name: (JSON.parse(row.manifest) as ModuleManifest).name, version: row.version, current: next.version };
+  }
+
+  /**
+   * Deletes the zips of versions pulled at least PULLED_ZIP_DAYS ago that no open report names, with the pictures nothing else
+   * uses (of one module, or every one). Until then a pulled zip is kept, never served, for reports and the maintainer's look.
+   * A zip is marked removed only once its file is really gone; one that can't be deleted now is tried again next time.
+   */
+  dropPulledZips(now: Date = new Date(), moduleId?: string): number {
+    const before = new Date(now.getTime() - PULLED_ZIP_DAYS * 86_400_000).toISOString();
+    const rows = this.db
+      .prepare(
+        `select sha256, screenshots, icon from versions v where status = 'pulled' and zip_removed is null and pulled_at <= ? and (? is null or module_id = ?)
+         and not exists (select 1 from reports r where r.sha256 = v.sha256)`,
+      )
+      .all(before, moduleId ?? null, moduleId ?? null) as unknown as { sha256: string; screenshots: string | null; icon: string | null }[];
+    let dropped = 0;
+    for (const row of rows) {
+      try {
+        rmSync(this.zipPath(row.sha256), { force: true });
+      } catch {
+        continue;
+      }
+      if (existsSync(this.zipPath(row.sha256))) continue;
+      this.db.prepare("update versions set zip_removed = ? where sha256 = ? and zip_removed is null").run(now.toISOString(), row.sha256);
+      this.checkedZips.delete(row.sha256);
+      dropped++;
+      const pictures = [...(row.screenshots ? (JSON.parse(row.screenshots) as CatalogScreenshot[]) : []), ...(row.icon ? [JSON.parse(row.icon) as CatalogScreenshot] : [])];
+      for (const picture of pictures) this.dropPictureIfUnused(picture);
+    }
+    return dropped;
   }
 
   /** Remembers a declined zip, so exactly this zip is not taken again. */
@@ -1261,12 +1302,13 @@ export class CatalogStore {
   }
 
   /**
-   * Records a user's report of a zip. Only a zip the catalog lists, under that module id and key
+   * Records a user's report of a zip. Only a zip the catalog lists or a pulled one, under that module id and key
    * (the module's owner, or the key that signed that version), can be reported. Reports hide nothing: a person decides on the admin page (C12).
    */
   report(input: { id: string; owner: string; sha256: string }, now: Date = new Date(), sender?: { accountId: string; reason: string | null; note: string | null }): boolean {
     const known = this.db
-      .prepare("select 1 from versions v join modules m on m.id = v.module_id where v.sha256 = ? and m.id = ? and (m.owner = ? or v.signer = ?) and m.listed = 1 and v.status = 'listed'")
+      // A pulled version too: players who installed it still run it, and its zip is kept while a report is open.
+      .prepare("select 1 from versions v join modules m on m.id = v.module_id where v.sha256 = ? and m.id = ? and (m.owner = ? or v.signer = ?) and m.listed = 1 and v.status in ('listed', 'pulled')")
       .get(input.sha256, input.id, input.owner, input.owner);
     if (!known) return false;
     // One report per account and zip: pressing again only updates its reason and note.

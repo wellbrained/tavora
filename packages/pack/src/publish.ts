@@ -144,12 +144,37 @@ export async function publishZip(options: {
   return { id: answer.id, version: answer.version, sha256: answer.sha256, status: answer.status === "waiting" ? "waiting" : "published", reasons };
 }
 
-/** What `tavora-pack withdraw` did: took back a version waiting for review, or pulled a listed one (the catalog serves `current` now). */
-export type TakenBack = { status: "withdrawn"; id: string; version: string } | { status: "pulled"; id: string; version: string; current: string };
+/** Takes back a version that waits for review (its zip's SHA-256). Resolves with what was withdrawn. */
+export async function withdrawVersion(options: { token: string | undefined; sha256: string; apiUrl?: string; fetch?: typeof fetch }): Promise<{ id: string; version: string }> {
+  if (!options.token) throw new PublishError(MESSAGES["sign-in-needed"]!);
+  if (!/^[0-9a-f]{64}$/.test(options.sha256)) throw new PublishError("Give the zip's SHA-256 (64 letters and digits), or the zip file.");
+  const url = `${(options.apiUrl ?? DEFAULT_API_URL).replace(/\/+$/, "")}/v1/catalog/waiting/${options.sha256}`;
+  let response: Response;
+  try {
+    response = await (options.fetch ?? fetch)(url, { method: "DELETE", headers: { Accept: "application/json", Authorization: `Bearer ${options.token}` }, redirect: "error", signal: AbortSignal.timeout(30_000) });
+  } catch {
+    throw new PublishError(`Tavora's service could not be reached (${url}). Check your internet connection.`);
+  }
+  const answer = (await response.json().catch(() => ({}))) as { reason?: unknown; id?: unknown; version?: unknown };
+  if (response.ok && typeof answer.id === "string" && typeof answer.version === "string") return { id: answer.id, version: answer.version };
+  if (apiReason(answer) === "not-waiting") throw new PublishError("None of your versions with this hash is waiting for review. To take a listed version off the catalog, use tavora-pack pull.");
+  if (apiReason(answer) === "sign-in-needed") throw new PublishError(MESSAGES["token-not-working"]!);
+  throw new PublishError(`The service refused the request (${response.status}).`);
+}
+
+/** What is signed to pull a version: this line, then the zip's SHA-256 in hex. Nothing else Tavora signs starts like it. */
+export const PULL_STATEMENT = "tavora-catalog-pull-1";
+
+/** The signature (base64) the service checks before a publish token pulls a version: this key over the pull statement and the hash. */
+export function pullSignature(key: KeyObject, sha256: string): string {
+  return sign(null, Buffer.from(`${PULL_STATEMENT}\n${sha256}`, "utf8"), key).toString("base64");
+}
 
 /** What the catalog says when it won't pull a version. */
 const PULL_MESSAGES: Partial<Record<ApiReason, string>> = {
-  "not-found": "None of your versions with this hash is waiting for review or listed.",
+  "not-found": "None of your modules has a listed version with this hash.",
+  "bad-signature": "The pull must be signed with this module's publisher key, linked to your account. Pass it with --key <file>.",
+  "still-waiting": "This version is still waiting for review. Take it back with tavora-pack withdraw.",
   "last-version": "Players would have no version left to install, so this one stays. Publish a fixed version instead, or write to tavora.app@gmail.com to take the module down.",
   "already-pulled": "This version was pulled already.",
   "taken-down": "This module was taken down. Write to tavora.app@gmail.com about it.",
@@ -159,38 +184,35 @@ const PULL_MESSAGES: Partial<Record<ApiReason, string>> = {
 };
 
 /**
- * Takes a version off the catalog by its zip's SHA-256: one waiting for review is withdrawn (its zip goes), a listed one is
- * pulled, so it's never handed out again and the catalog serves the module's previous version. A pulled version's number
- * can't be used again: the fix ships as a higher version. `reason` (pulls only, at most 200 characters) shows on the module's page.
+ * Pulls a listed version by its zip's SHA-256: it's never handed out again, and the catalog serves the module's previous
+ * version. Needs a publish token and the module's publisher key, which signs the pull, so a leaked token alone pulls nothing.
+ * A pulled version's number can't be used again: the fix ships as a higher version. `reason` (at most 200 characters) shows
+ * on the module's page. Resolves with what was pulled and the version the catalog serves now.
  */
-export async function withdrawVersion(options: { token: string | undefined; sha256: string; reason?: string | undefined; apiUrl?: string; fetch?: typeof fetch }): Promise<TakenBack> {
+export async function pullVersion(options: { key: KeyObject; token: string | undefined; sha256: string; reason?: string | undefined; apiUrl?: string; fetch?: typeof fetch }): Promise<{ id: string; version: string; current: string }> {
   if (!options.token) throw new PublishError(MESSAGES["sign-in-needed"]!);
   if (!/^[0-9a-f]{64}$/.test(options.sha256)) throw new PublishError("Give the zip's SHA-256 (64 letters and digits), or the zip file.");
-  const base = `${(options.apiUrl ?? DEFAULT_API_URL).replace(/\/+$/, "")}/v1/catalog`;
-  const ask = async (url: string, init: RequestInit) => {
-    let response: Response;
-    try {
-      response = await (options.fetch ?? fetch)(url, { ...init, headers: { Accept: "application/json", Authorization: `Bearer ${options.token}`, ...(init.headers as Record<string, string> | undefined) }, redirect: "error", signal: AbortSignal.timeout(30_000) });
-    } catch {
-      throw new PublishError(`Tavora's service could not be reached (${url}). Check your internet connection.`);
-    }
-    const answer = (await response.json().catch(() => ({}))) as { reason?: unknown; error?: unknown; id?: unknown; version?: unknown; current?: unknown };
-    if (apiReason(answer) === "sign-in-needed") throw new PublishError(MESSAGES["token-not-working"]!);
-    return { response, answer };
-  };
-  const waiting = await ask(`${base}/waiting/${options.sha256}`, { method: "DELETE" });
-  if (waiting.response.ok && typeof waiting.answer.id === "string" && typeof waiting.answer.version === "string") return { status: "withdrawn", id: waiting.answer.id, version: waiting.answer.version };
-  if (apiReason(waiting.answer) !== "not-waiting") throw new PublishError(typeof waiting.answer.error === "string" ? waiting.answer.error : `The service refused the request (${waiting.response.status}).`);
-  // Not waiting: a listed version is pulled.
+  const url = `${(options.apiUrl ?? DEFAULT_API_URL).replace(/\/+$/, "")}/v1/catalog/versions/${options.sha256}/pull`;
   const reason = options.reason?.trim();
-  const pulled = await ask(`${base}/versions/${options.sha256}/pull`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(reason ? { reason } : {}) });
-  const { answer } = pulled;
-  if (pulled.response.ok && typeof answer.id === "string" && typeof answer.version === "string" && typeof answer.current === "string") return { status: "pulled", id: answer.id, version: answer.version, current: answer.current };
+  let response: Response;
+  try {
+    response = await (options.fetch ?? fetch)(url, {
+      method: "POST",
+      headers: { Accept: "application/json", "Content-Type": "application/json", Authorization: `Bearer ${options.token}`, "X-Tavora-Signature": pullSignature(options.key, options.sha256) },
+      body: JSON.stringify(reason ? { reason } : {}),
+      redirect: "error",
+      signal: AbortSignal.timeout(30_000),
+    });
+  } catch {
+    throw new PublishError(`Tavora's service could not be reached (${url}). Check your internet connection.`);
+  }
+  const answer = (await response.json().catch(() => ({}))) as { reason?: unknown; error?: unknown; id?: unknown; version?: unknown; current?: unknown };
+  if (response.ok && typeof answer.id === "string" && typeof answer.version === "string" && typeof answer.current === "string") return { id: answer.id, version: answer.version, current: answer.current };
   const sent = apiReason(answer);
-  const known = sent === undefined ? undefined : PULL_MESSAGES[sent];
+  const known = sent === "sign-in-needed" ? MESSAGES["token-not-working"] : sent === undefined ? undefined : PULL_MESSAGES[sent];
   // A service from before pulls has no such route.
-  if (!known && pulled.response.status === 404) throw new PublishError(PULL_MESSAGES["not-found"]!);
-  throw new PublishError(known ?? (typeof answer.error === "string" ? answer.error : `The service refused the request (${pulled.response.status}).`));
+  if (!known && response.status === 404) throw new PublishError("Tavora's service can't pull versions yet. Try again later.");
+  throw new PublishError(known ?? (typeof answer.error === "string" ? answer.error : `The service refused the request (${response.status}).`));
 }
 
 /**

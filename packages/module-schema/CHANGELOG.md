@@ -4,7 +4,7 @@ What changed in `@tavora/module-schema`, newest first.
 
 ## 0.2.14
 
-- `API_REASONS` adds the answers of pulling a listed version: `already-pulled`, `bad-reason`, `last-version`, `reason-link`, `reason-words` and `still-waiting`.
+- `API_REASONS` adds the answers of pulling a listed version: `already-pulled`, `bad-reason`, `last-version`, `reason-link`, `reason-unclear`, `reason-words` and `still-waiting`.
 
 ## 0.2.13
 

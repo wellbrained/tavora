@@ -73,6 +73,7 @@ export const API_REASONS = [
   "prefix-reserved",
   "prefix-taken",
   "reason-link",
+  "reason-unclear",
   "reason-words",
   "review-link",
   "review-words",

@@ -12,9 +12,11 @@
 // tavora-pack key <file>
 //   Makes a new Ed25519 publisher key in a file that must not exist yet, and prints its fingerprint.
 //   For keys that sign outside Tavora (such as Tavora's own); keep the file safe and never commit it.
-// tavora-pack withdraw <file.zip | sha256> [--reason <text>]
-//   Takes back a version that is waiting for review, or pulls a listed one so the catalog serves the version before it
-//   (TAVORA_PUBLISH_TOKEN). The reason, for a pull, shows on the module's page. No key needed.
+// tavora-pack withdraw <file.zip | sha256>
+//   Takes back a version that is waiting for review (TAVORA_PUBLISH_TOKEN). No key needed.
+// tavora-pack pull <file.zip | sha256> --key <key file> [--reason <text>]
+//   Takes a listed version off the catalog for good, so players get the version before it (TAVORA_PUBLISH_TOKEN, and the
+//   module's key signs the pull). The reason shows on the module's page. The fix ships as a higher version.
 // tavora-pack check [folder…] [--update-baseline] [--all] [--summary] [--json]
 //   Checks the module in this folder (or the ones named) against Tavora's module rules and its English texts against
 //   its German ones. Fails on anything new, for CI; known breaks go in module-rules-baseline.json (check.ts).
@@ -31,7 +33,7 @@ import { commandOf } from "./command.ts";
 import { createKeyFile, loadExistingKey } from "./keys.ts";
 import { DEFAULT_API_URL, LinkError, linkKey } from "./link.ts";
 import { packModule, PackError } from "./pack.ts";
-import { CATALOG_RULES_URL, catalogWarning, PublishError, publishZip, withdrawVersion } from "./publish.ts";
+import { CATALOG_RULES_URL, catalogWarning, PublishError, publishZip, pullVersion, withdrawVersion } from "./publish.ts";
 import { fingerprint } from "./signature.ts";
 
 const USAGE = [
@@ -39,7 +41,8 @@ const USAGE = [
   "       tavora-pack link <code> --key <key file>",
   "       tavora-pack key <new key file>",
   "       tavora-pack publish <file.zip> --key <key file>",
-  "       tavora-pack withdraw <file.zip | sha256> [--reason <text>]",
+  "       tavora-pack withdraw <file.zip | sha256>",
+  "       tavora-pack pull <file.zip | sha256> --key <key file> [--reason <text>]",
   "       tavora-pack check [folder…] [--update-baseline] [--all] [--summary] [--json]",
 ].join("\n");
 
@@ -96,9 +99,10 @@ async function main(): Promise<number> {
   const linking = asked === "link";
   const publishing = asked === "publish";
   const withdrawing = asked === "withdraw";
+  const pulling = asked === "pull";
   const making = asked === "key";
   const command = asked !== null;
-  if (values.help || positionals.length !== (command ? 2 : 1) || (command && values.out) || (!command && values.api) || (!withdrawing && values.reason !== undefined)) {
+  if (values.help || positionals.length !== (command ? 2 : 1) || (command && values.out) || (!command && values.api) || (!pulling && values.reason !== undefined)) {
     console.error(USAGE);
     return values.help ? 0 : 2;
   }
@@ -115,9 +119,9 @@ async function main(): Promise<number> {
     console.log(`Fingerprint ${fingerprint(key)}`);
     return 0;
   }
-  if (withdrawing) {
-    const target = positionals[1]!;
-    const sha256 = /^[0-9a-f]{64}$/i.test(target)
+  // The zip's SHA-256, from the hash itself or the zip file.
+  const hashOf = async (target: string) =>
+    /^[0-9a-f]{64}$/i.test(target)
       ? target.toLowerCase()
       : createHash("sha256")
           .update(
@@ -126,16 +130,14 @@ async function main(): Promise<number> {
             }),
           )
           .digest("hex");
-    const done = await withdrawVersion({ token: process.env.TAVORA_PUBLISH_TOKEN?.trim() || undefined, sha256, reason: values.reason, apiUrl: values.api ?? DEFAULT_API_URL });
-    if (done.status === "withdrawn") console.log(`Withdrawn: ${done.id} ${done.version} is not waiting for review any more.`);
-    else {
-      console.log(`Pulled: ${done.id} ${done.version} is no longer handed out. Players get ${done.current} from the catalog now.`);
-      console.log("Players who installed it keep it until the next update. Publish the fix as a higher version.");
-    }
+  if (withdrawing) {
+    const sha256 = await hashOf(positionals[1]!);
+    const withdrawn = await withdrawVersion({ token: process.env.TAVORA_PUBLISH_TOKEN?.trim() || undefined, sha256, apiUrl: values.api ?? DEFAULT_API_URL });
+    console.log(`Withdrawn: ${withdrawn.id} ${withdrawn.version} is not waiting for review any more.`);
     return 0;
   }
   if (!values.key) {
-    console.error(`tavora-pack: ${NO_KEY}`);
+    console.error(pulling ? "tavora-pack: Pulling needs the module's publisher key to sign it: --key <key file>." : `tavora-pack: ${NO_KEY}`);
     return 2;
   }
 
@@ -144,6 +146,15 @@ async function main(): Promise<number> {
     const linked = await linkKey({ key, code: positionals[1]!, apiUrl: values.api ?? DEFAULT_API_URL });
     console.log(`Linked publisher key ${linked.fingerprint} to your Tavora account.`);
     console.log(linked.name ? `Users now see your modules as "by ${linked.name}".` : "Choose a developer name in Tavora so users see it.");
+    return 0;
+  }
+
+  if (pulling) {
+    const sha256 = await hashOf(positionals[1]!);
+    const key = await keyFrom(values.key, (message) => new PublishError(message));
+    const pulled = await pullVersion({ key, token: process.env.TAVORA_PUBLISH_TOKEN?.trim() || undefined, sha256, reason: values.reason, apiUrl: values.api ?? DEFAULT_API_URL });
+    console.log(`Pulled: ${pulled.id} ${pulled.version} is no longer handed out. Players get ${pulled.current} from the catalog now.`);
+    console.log("Players who installed it keep it until your next update. Publish the fix as a higher version.");
     return 0;
   }
 

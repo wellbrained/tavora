@@ -1,5 +1,5 @@
 /** The commands of tavora-pack; anything else is a module folder to pack. */
-export const COMMANDS = ["link", "publish", "withdraw", "key", "check"] as const;
+export const COMMANDS = ["link", "publish", "withdraw", "pull", "key", "check"] as const;
 export type Command = (typeof COMMANDS)[number];
 
 /**

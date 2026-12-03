@@ -4,7 +4,7 @@ What changed in `@tavora/pack`, newest first.
 
 ## 0.4.1
 
-- `tavora-pack withdraw <zip | sha256>` also pulls a listed version: it's never handed out again, and the catalog serves your previous version. `--reason <text>` (at most 200 characters, no links) shows on your module's page. A version waiting for review is withdrawn as before. The catalog keeps at least one version: the last one with its zip can't be pulled, and a pulled number can't be published again, so the fix ships as a higher version. `withdrawVersion` returns `status` (`withdrawn` or `pulled`, with `current`) and takes `reason`.
+- `tavora-pack pull <zip | sha256> --key <key file> [--reason <text>]` takes a listed version off the catalog: it's never handed out again, and the catalog serves your previous version. It needs `TAVORA_PUBLISH_TOKEN` and the module's publisher key, which signs the pull (`PULL_STATEMENT`, `pullSignature`), so a leaked token alone pulls nothing. The reason (at most 200 characters, no links) shows on your module's page. The catalog keeps at least one version players can install, and a pulled number can't be published again, so the fix ships as a higher version. `pullVersion` does the same from code. `tavora-pack withdraw` stays for versions waiting for review.
 - Packs with `@tavora/module-schema` 0.2.14.
 
 ## 0.4.0
