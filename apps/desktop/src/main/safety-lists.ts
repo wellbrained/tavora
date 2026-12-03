@@ -142,6 +142,11 @@ export class SafetyLists implements SafetyCheck {
     return this.firstKeyChain(fingerprint).key;
   }
 
+  /** Whether a key successions list is held: before it, `firstKey` answers every key itself. */
+  successionsKnown(): boolean {
+    return this.list("successions") !== null;
+  }
+
   /** The first key and the account the succession steps on the way belong to (null without a step); shared with the catalogue service. */
   firstKeyChain(fingerprint: string): { key: string; account: string | null } {
     return firstKeyOf(this.list("successions")?.successions ?? [], fingerprint);

@@ -812,6 +812,24 @@ export interface UnlistedGame {
 /** Why the user's data can't be saved right now, or null when it is. */
 export type SaveFailing = "disk-full" | "failing" | null;
 
+/**
+ * A catalog module new for the user's games (main/new-modules.ts): shown on the rail, on Home and as a dot on its game's
+ * workspaces until the user opens its page or marks it as seen.
+ */
+export interface NewModuleView {
+  id: string;
+  /** Its name and description in the user's language. */
+  name: string;
+  description: string | null;
+  /** The game of the user's it is made for, by name. */
+  game: string;
+  /**
+   * The user's workspaces of that game; none when the game was only asked a module for. Its rows show the game's icon,
+   * never the module's: a catalog icon is fetched only once the user opens its page, so the service can't tell the games.
+   */
+  workspaceIds: string[];
+}
+
 export interface HostViewState {
   screen: Screen;
   currentWorkspaceId: string | null;
@@ -838,6 +856,8 @@ export interface HostViewState {
     autoUpdate: boolean;
     /** Catalog module updates that ask for nothing new install by themselves. */
     autoUpdateModules: boolean;
+    /** Tell me about new modules for my games (Settings > Modules). */
+    newModules: boolean;
     /** Whether game icons may be taken from Steam on this PC. */
     steamIcons: boolean;
     /** Whether panel tabs show an icon before the module name. */
@@ -864,6 +884,8 @@ export interface HostViewState {
     /** Where links from modules open: in a Browser panel, or in the user's own browser. */
     moduleLinks: "tavora" | "browser";
   };
+  /** Catalog modules new for the user's games, as the last check found them; none while the setting is off. */
+  newModules: NewModuleView[];
   modules: {
     id: string;
     /** Whose copy this is (a publisher key's fingerprint, local or official): a grant from a dialog names it with the id. */

@@ -219,6 +219,13 @@ export interface CatalogUpdaterOptions {
   install(zip: Buffer, expect: { id: string; owner: string }, back?: string): Promise<Installed>;
   /** Whether the user keeps this module at its version (Keep this version): its updates wait, also with autoInstall on. */
   kept?(id: string): boolean;
+  /**
+   * Whether the index is wanted even with nothing installed from the catalog: new modules for the user's games are found
+   * in it (new-modules.ts). The whole index is read as for updates, so the service learns nothing new.
+   */
+  wantsIndex?(): boolean;
+  /** Each index a check read, also with nothing installed while `wantsIndex`: new modules are looked for in it. */
+  readIndex?(index: CatalogEntry[]): void;
   log?(line: string): void;
 }
 
@@ -387,10 +394,15 @@ export class CatalogUpdater {
     for (const [id, pending] of this.chosen) if (gone(id, pending)) this.chosen.delete(id);
     if (installed.length === 0) {
       this.needsNewerUpdates = new Map();
+      // Nothing to update: the index is read only for new modules, and a catalog out of reach changes nothing here.
+      if (!this.options.wantsIndex?.()) return outcome;
+      const index = await this.options.client.index(this.options.official?.() ? { official: true } : undefined);
+      if (index) this.options.readIndex?.(index);
       return outcome;
     }
     const index = await this.options.client.index(this.options.official?.() ? { official: true } : undefined);
     if (!index) return { ...outcome, unreachable: true };
+    this.options.readIndex?.(index);
     // Only told, never installed or counted as waiting: there is nothing to do until Tavora itself is newer.
     const firstKey = this.options.firstKey?.bind(this.options);
     const officialSigner = this.options.officialSigner?.bind(this.options);

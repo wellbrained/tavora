@@ -265,6 +265,8 @@ export function hostActionTable(c: HostChecks) {
     "set-online-search": { enabled: bool },
     "set-auto-update": { enabled: bool },
     "set-auto-update-modules": { enabled: bool },
+    /** Tell me about new modules for my games (main/new-modules.ts). */
+    "set-new-modules": { enabled: bool },
     "set-steam-icons": { enabled: bool },
     "set-module-icons": { enabled: bool },
     "set-panel-style": { style: oneOf("classic", "framed", "folders") },
@@ -496,6 +498,8 @@ export function hostActionTable(c: HostChecks) {
     "install-catalog-version": { moduleId: c.moduleId, version: filled(64) },
     /** Keep this version (Settings > Modules): a catalog module's updates never install by themselves while it is on. */
     "keep-module-version": { moduleId: c.moduleId, on: bool },
+    /** The user saw these new modules for their games (Mark as seen, or opening one). */
+    "see-new-modules": { moduleIds: list(c.moduleId, { max: 500 }) },
     /** Settings > Developer: takes back the version of the developer's module the catalog lists now, with an optional reason for players. */
     /** The reason is counted in characters, after spaces are joined, by the main process (the catalog's rule); this is only a cap. */
     "take-back-catalog-version": { moduleId: c.moduleId, version: filled(64), reason: nullable(text(2000)) },

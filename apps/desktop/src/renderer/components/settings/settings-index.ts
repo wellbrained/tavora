@@ -119,6 +119,7 @@ export const SETTING_SECTIONS: readonly (readonly [id: string, section: Settings
   ["installed-modules", "modules"],
   ["own-modules", "modules"],
   ["auto-update-modules", "modules"],
+  ["new-modules", "modules"],
   ["module-files", "modules"],
   ["module-grants", "connections"],
   ["folder-grants", "connections"],

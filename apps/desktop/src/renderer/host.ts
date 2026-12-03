@@ -338,6 +338,8 @@ export interface AddModuleRequest {
   view?: "catalog" | "updates";
   /** Opens the catalog with this module's page, such as one just published. */
   browse?: string;
+  /** With `view: "updates"`: Update all starts at once, as pressed there (the rail's menu). */
+  updateAll?: true;
 }
 
 /** Asking where a link from a module should open (HostViewState.pendingLink). */
