@@ -788,8 +788,9 @@ export async function deleteWithUndo(action: HostAction, title: string, onUndone
 /** The user closes a panel (its tab's ✕, its menu, Ctrl+W): "… closed" with Undo, which puts it back where it was. */
 export async function closePanel(instanceId: string): Promise<boolean> {
   const name = state.value?.panels.find((panel) => panel.instanceId === instanceId)?.name;
-  // The layout as docked now, not as last saved a moment ago: Undo puts the panel back into it.
-  await Promise.all([...unsaved].map((save) => save()));
+  // The layout as docked now, not as last saved a moment ago: Undo puts the panel back into it. A save that fails
+  // still closes the panel; Undo then goes by the layout last saved.
+  await Promise.allSettled([...unsaved].map((save) => save()));
   return deleteWithUndo({ type: "close-panel", instanceId, undo: true }, name ? t("panel.closed", { name }) : t("panel.closedUnnamed"));
 }
 
