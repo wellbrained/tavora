@@ -1433,6 +1433,8 @@ export const de: Record<keyof typeof en, string> = {
   "savedData.keptAside": "Ein Teil deiner gespeicherten Daten ließ sich nicht öffnen. Tavora hat eine Kopie davon behalten.",
   "savedData.failing": "Deine Änderungen lassen sich nicht speichern",
   "savedData.retrying": "Tavora versucht es von selbst weiter.",
+  "savedData.freeSpace": "Platz freimachen",
+  "savedData.tryAgain": "Nochmal versuchen",
   "savedData.diskFull": "Deine Festplatte ist voll. Mach etwas Platz frei, dann speichert Tavora von selbst.",
   "savedData.savedAgain": "Wieder gespeichert",
   "savedData.sealedHeld": "Eine Anmeldung oder ein Schlüssel lässt sich gerade nicht speichern, weil die Datei sich nicht öffnen lässt. Versuch es gleich noch mal.",

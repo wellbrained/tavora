@@ -23,7 +23,7 @@ import ShareIconsDialog from "./components/ShareIconsDialog.vue";
 import SettingsDialog from "./components/settings/SettingsDialog.vue";
 import InboxDialogs from "./components/messages/InboxDialogs.vue";
 import { computed, defineAsyncComponent, onMounted, watch } from "vue";
-import { api, dialog, pairing, publish, settingsOpen, showToast, state, trialWelcome } from "./host";
+import { act, api, dialog, pairing, publish, settingsOpen, showToast, state, trialWelcome } from "./host";
 import { t } from "./i18n";
 import { Toaster, toast } from "@tavora/official-ui/components/ui/toast";
 import { bridgeToasts, toastsFallback } from "./toast-bridge";
@@ -67,13 +67,44 @@ watch(
 );
 // The user's data can't be saved right now and Tavora keeps trying (main/saved-data.ts): one toast stays while it fails,
 // and goes with a short "Saved again" once everything landed.
+// Its button helps: Free up space opens Windows' storage settings, Try again tries at once. Pressing it closes the toast,
+// so it comes back while saving still fails; closed with its ✕, it stays closed until saving fails again.
 let saveFailingToast: ReturnType<typeof toast> | null = null;
+function saveFailingOptions(failing: "disk-full" | "failing") {
+  const full = failing === "disk-full";
+  return {
+    description: full ? t("savedData.diskFull") : t("savedData.retrying"),
+    action: {
+      label: full ? t("savedData.freeSpace") : t("savedData.tryAgain"),
+      // The press closes this toast (it goes once its animation ends); a new one shows once the try is done.
+      onClick: async () => {
+        saveFailingToast = null;
+        await act({ type: full ? "open-storage-settings" : "retry-saves" }, { quiet: true });
+        const now = state.value?.saveFailing;
+        if (now && !saveFailingToast) showSaveFailing(now);
+      },
+    },
+  };
+}
+function showSaveFailing(failing: "disk-full" | "failing") {
+  const shown: ReturnType<typeof toast> = toast({
+    title: t("savedData.failing"),
+    ...saveFailingOptions(failing),
+    variant: "error",
+    duration: Infinity,
+    testid: "toast-save-failing",
+    actionTestid: "toast-save-failing-action",
+    onDismiss: () => {
+      if (saveFailingToast === shown) saveFailingToast = null;
+    },
+  });
+  saveFailingToast = shown;
+}
 watch(
   () => state.value?.saveFailing ?? null,
   (failing) => {
-    const description = failing === "disk-full" ? t("savedData.diskFull") : t("savedData.retrying");
-    if (failing && saveFailingToast) saveFailingToast.update({ description });
-    else if (failing) saveFailingToast = toast({ title: t("savedData.failing"), description, variant: "error", duration: Infinity, testid: "toast-save-failing" });
+    if (failing && saveFailingToast) saveFailingToast.update(saveFailingOptions(failing));
+    else if (failing) showSaveFailing(failing);
     else if (saveFailingToast) {
       saveFailingToast.dismiss();
       saveFailingToast = null;

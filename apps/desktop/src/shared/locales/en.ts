@@ -1432,6 +1432,8 @@ export const en = {
   "savedData.keptAside": "Some of your saved data couldn't be opened. Tavora kept a copy of it.",
   "savedData.failing": "Can't save your changes",
   "savedData.retrying": "Tavora keeps trying by itself.",
+  "savedData.freeSpace": "Free up space",
+  "savedData.tryAgain": "Try again",
   "savedData.diskFull": "Your disk is full. Free up some space and Tavora saves by itself.",
   "savedData.savedAgain": "Saved again",
   "savedData.sealedHeld": "Can't save a sign-in or key right now, as its file can't be opened. Try again in a moment.",

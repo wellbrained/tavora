@@ -1939,7 +1939,11 @@ export class Host {
     });
     // Behind the game, the window is not hidden and its panels keep running; but nobody sees a toast counting down.
     this.window.on("blur", () => this.setWindowBehind(true));
-    this.window.on("focus", () => this.setWindowBehind(false));
+    this.window.on("focus", () => {
+      this.setWindowBehind(false);
+      // Back from freeing up space, say: saves that failed are tried again at once.
+      if (this.saveFailing) void this.savedData.flush().catch((error: unknown) => console.error("[tavora]", error));
+    });
     this.window.webContents.on("did-finish-load", () => {
       if (this.windowBehind) this.window.webContents.send("host:window-behind", true);
     });
@@ -2094,6 +2098,10 @@ export class Host {
       },
       "copy-diagnostics": async () => {
         clipboard.writeText(await this.diagnosticReport());
+      },
+      "retry-saves": () => void this.savedData.flush().catch((error: unknown) => console.error("[tavora]", error)),
+      "open-storage-settings": async () => {
+        if (!this.options.hidden) await shell.openExternal("ms-settings:storagesense");
       },
       "open-backups": async () => {
         const dir = backupsDir(this.options.userData);
