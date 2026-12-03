@@ -174,6 +174,8 @@ const ACCEPTED: [{ type: string; [field: string]: unknown }][] = [
   [{ type: "set-theme", themeId: "tavora.nightfall", variationId: "light", fixed: true }],
   [{ type: "check-for-updates" }],
   [{ type: "open-backups" }],
+  [{ type: "retry-saves" }],
+  [{ type: "open-storage-settings" }],
   [{ type: "restart-to-update" }],
   [{ type: "set-onboarded", done: true }],
   [{ type: "set-makes-modules", on: true }],
