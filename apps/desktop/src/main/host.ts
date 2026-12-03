@@ -470,7 +470,7 @@ export class Host {
         // From Home or the Overlay page too: no workspace counts as shown there.
         if (this.workspaceId !== workspaceId) this.openWorkspace(workspaceId);
         this.gameOverlays.endLayer();
-        this.bringToFront();
+        this.showWindow();
       },
     },
   });
@@ -635,6 +635,8 @@ export class Host {
   private quitting = false;
   /** The icon in the tray, on Windows outside tests. */
   private tray: AppTray | null = null;
+  /** The notice shown on the first close to the tray, kept while it is up. */
+  private trayNotice: Notification | null = null;
   /** Settings > General, "Start with Windows". */
   private readonly startEntry: StartEntry;
   /** What the startup entry said when last read or set; reading it means reading the registry. */
@@ -1122,7 +1124,13 @@ export class Host {
     this.window.on("session-end", () => (this.quitting = true));
     if (!options.hidden && process.platform === "win32") this.tray = this.createTray();
     const start = options.windowStart ?? "front";
-    if (windowState.maximized && (options.hidden || start === "front")) this.window.maximize();
+    // Only with a tray to open it from: without one, a window never shown could never be reached.
+    const startsInTray = options.startInTray === true && this.tray !== null;
+    // maximize() shows the window, so one started in the tray is maximized when it is first opened.
+    if (windowState.maximized && (options.hidden || start === "front")) {
+      if (startsInTray) this.window.once("show", () => this.window.maximize());
+      else this.window.maximize();
+    }
     if (options.hidden) {
       // A truly hidden window never resizes its panels, so tests get one that
       // is shown but transparent, click-through, unfocused and off the taskbar.
@@ -1134,7 +1142,7 @@ export class Host {
       this.window.once("ready-to-show", () =>
         showInBackground(this.window, start, windowState.maximized, () => screen.dipToScreenRect(this.window, screen.getDisplayMatching(windowState.bounds).workArea)),
       );
-    } else if (!options.startInTray) {
+    } else if (!startsInTray) {
       this.window.once("ready-to-show", () => this.window.show());
     }
     this.tooltips=new TooltipWindow({parent:this.window,preload:path.join(path.dirname(options.modulePreload),"tooltip.cjs"),hidden:!!options.hidden,theme:()=>this.appearance.host,language:()=>this.language,
@@ -1193,7 +1201,7 @@ export class Host {
       onChange: (view) => {
         if (!this.window.isDestroyed()) this.window.webContents.send("host:pairing", view);
       },
-      focus: () => this.bringToFront(),
+      focus: () => this.showWindow(),
       answersFile: path.join(this.options.userData, "pairing-answers.json"),
       log: (line) => console.log(`[tavora] ${line}`),
     });
@@ -1984,6 +1992,12 @@ export class Host {
       this.setWindowBehind(false);
       // Back from freeing up space, say: saves that failed are tried again at once.
       if (this.saveFailing) void this.savedData.flush().catch((error: unknown) => console.error("[tavora]", error));
+      // Startup apps may have been switched in Task Manager or Windows Settings meanwhile.
+      const mode = this.startEntry.get();
+      if (mode !== this.startMode) {
+        this.startMode = mode;
+        this.pushState();
+      }
     });
     this.window.webContents.on("did-finish-load", () => {
       if (this.windowBehind) this.window.webContents.send("host:window-behind", true);
@@ -2107,7 +2121,6 @@ export class Host {
     await this.developmentFolders.built(dir);
   }
 
-  /** Shows the window in front, for a question that came from outside it (the pack command's sign request). */
   /** The tray's icon and menu (app-tray.ts). */
   private createTray(): AppTray {
     const say = (key: MessageKey, params?: Record<string, string>) => translate(this.language, key, params);
@@ -2119,19 +2132,18 @@ export class Host {
       quit: say("tray.quit"),
     });
     return new AppTray(this.options.icon, labels, {
-      open: () => this.bringToFront(),
+      open: () => this.showWindow(),
       runningGame: () => {
         const id = this.running.filter((running) => isLive(this.library, running)).at(-1);
         return id ? { id, name: this.library.workspaces[id]!.name } : null;
       },
       switchTo: (workspaceId) => {
-        this.bringToFront();
+        this.showWindow();
         this.openWorkspaceQuietly(workspaceId);
       },
       checkUpdates: app.isPackaged
         ? () => {
-            this.bringToFront();
-            this.window.webContents.send("host:shortcut", "setting:check-updates");
+            this.openSetting("check-updates");
             void this.updates?.check().catch((error: unknown) => console.error("[tavora] checking for updates failed", error));
           }
         : null,
@@ -2142,24 +2154,25 @@ export class Host {
   /** Closing the window with "Keep in tray" on: it hides, and the first time Windows says where Tavora went. */
   private hideToTray(): void {
     this.window.hide();
-    if (trayNoticeShown(this.library)) return;
+    if (trayNoticeShown(this.library) || !Notification.isSupported()) return;
     setTrayNoticeShown(this.library);
     this.saveLibrary();
-    if (!Notification.isSupported()) return;
+    // Kept until clicked or closed: a notice nothing refers to may be collected, and its click would do nothing.
     const notice = new Notification({ title: translate(this.language, "tray.notice.title"), body: translate(this.language, "tray.notice.body"), silent: true });
-    notice.on("click", () => {
-      this.bringToFront();
-      this.window.webContents.send("host:shortcut", "setting:close-action");
-    });
+    this.trayNotice = notice;
+    notice.on("click", () => this.openSetting("close-action"));
+    notice.on("close", () => (this.trayNotice = null));
     notice.show();
   }
 
-  /** Shows the window, from the tray or a second start of Tavora. */
-  showWindow(): void {
-    this.bringToFront();
+  /** Brings the window up on a setting of Settings (the search's way there). */
+  private openSetting(setting: string): void {
+    this.showWindow();
+    if (!this.window.isDestroyed()) this.window.webContents.send("host:shortcut", `setting:${setting}`);
   }
 
-  private bringToFront(): void {
+  /** Shows the window in front: from the tray, a second start of Tavora, or a question that came from outside it (the pack command's sign request). */
+  showWindow(): void {
     if (this.window.isDestroyed()) return;
     if (this.window.isMinimized()) this.window.restore();
     if (!this.window.isVisible()) this.window.show();
@@ -4503,17 +4516,14 @@ export class Host {
       watcher: this.gameWatcher,
       ports: {
         shell: {
-          openSetting: (setting) => {
-            this.bringToFront();
-            this.window.webContents.send("host:shortcut", `setting:${setting}`);
-          },
+          openSetting: (setting) => this.openSetting(setting),
           notify: (message) => {
             this.notice = message;
             if (!options.hidden && Notification.isSupported()) new Notification({ title: "Tavora", body: message, silent: true }).show();
             this.pushStateSoon();
           },
           focus: () => {
-            this.bringToFront();
+            this.showWindow();
             this.window.webContents.focus();
           },
         },
