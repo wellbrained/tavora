@@ -28,6 +28,21 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    version: "1.0.24",
+    date: "2026-12-03",
+    title: "Go back to an older version",
+    notes: [
+      "On a module's page, Install this version takes you back to an older version. Your data and permissions stay.",
+      "Keep this version, in the module's ⋯ menu in Settings > Modules, stops automatic updates for that module.",
+      "When a developer takes a version back, you get the version before it as an update, with what it fixes.",
+      "Developers can take a version back in Settings > Developer > Your modules.",
+    ],
+    prs: [
+      { number: 1122, title: "Catalog: go back to an older version, take a version back" },
+    ],
+    tags: ["accounts", "catalog", "games", "modules", "onboarding", "privacy", "publishing", "settings", "updates", "website"],
+  },
+  {
     version: "1.0.23",
     date: "2026-12-03",
     title: "Asks before clearing a module's storage",
