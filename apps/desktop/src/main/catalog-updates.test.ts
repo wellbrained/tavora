@@ -733,3 +733,41 @@ describe("CatalogClient.index", () => {
     expect(await client.index()).toBeNull();
   });
 });
+
+describe("the index with nothing installed", () => {
+  function bare(wantsIndex: boolean, index: CatalogEntry[] | null) {
+    const asked: string[] = [];
+    const read: CatalogEntry[][] = [];
+    const updater = new CatalogUpdater({
+      client: {
+        index: async () => (asked.push("index"), index),
+        details: () => Promise.reject(new Error("details was not expected")),
+        download: () => Promise.reject(new Error("download was not expected")),
+      },
+      installed: () => [],
+      tavoraVersion: TAVORA,
+      check: () => Promise.reject(new Error("check was not expected")),
+      install: () => Promise.reject(new Error("install was not expected")),
+      wantsIndex: () => wantsIndex,
+      readIndex: (got) => void read.push(got),
+    });
+    return { updater, asked, read };
+  }
+
+  it("is read for new modules for the user's games, and the check stays as it was", async () => {
+    const listed = [listing("1.0.0", Buffer.from("zip"), "a".repeat(32))];
+    const { updater, asked, read } = bare(true, listed);
+    expect(await updater.check()).toEqual({ updated: [], waiting: [] });
+    expect(asked).toEqual(["index"]);
+    expect(read).toEqual([listed]);
+  });
+
+  it("is not read when nothing wants it, and a catalog out of reach changes nothing", async () => {
+    const off = bare(false, []);
+    expect(await off.updater.check()).toEqual({ updated: [], waiting: [] });
+    expect(off.asked).toEqual([]);
+    const unreachable = bare(true, null);
+    expect(await unreachable.updater.check()).toEqual({ updated: [], waiting: [] });
+    expect(unreachable.read).toEqual([]);
+  });
+});

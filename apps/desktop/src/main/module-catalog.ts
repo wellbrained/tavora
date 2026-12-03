@@ -3,7 +3,7 @@ import { translateManifest } from "@tavora/module-schema";
 import type { CatalogListResult, CatalogPageResult, CatalogReviews, CatalogReviewsResult, ModulePageResult, ReleaseStatus } from "../shared/host-api";
 import { translate, type Language } from "../shared/i18n";
 import { askKey, type AskedGame } from "../shared/module-request";
-import { catalogView, type CatalogClient, type CatalogScope } from "./catalog-client";
+import { catalogView, type CatalogClient, type CatalogEntry, type CatalogScope } from "./catalog-client";
 import { parseReadme, readmeAllowsLink } from "./catalog-readme";
 import { CHECK_INTERVAL_MS, type CatalogUpdater } from "./catalog-updates";
 import { isWebUrl } from "./browser-url";
@@ -13,6 +13,7 @@ import type { Installed } from "./installed-modules";
 import { MAX_ASKED_MODULES, type Library } from "./library";
 import { UserError } from "./messages";
 import { newInstallId } from "./module-request";
+import { findNewModules, markSeen, newModulesOn, noteIndex, seenKey, seenModules, setNewModulesOn, yourGames, type NewModule, type NewModulesInput } from "./new-modules";
 import { readModulePage } from "./module-page";
 import { supportTarget } from "./module-support";
 import { isReleaseCopies, releaseStatuses } from "./release-pending";
@@ -70,6 +71,8 @@ export interface ModuleCatalogOptions {
   changedSoon: () => void;
   /** Checks for updates on its own, a little after start and then every few hours; test runs check only when asked. */
   checks: boolean;
+  /** The first key of a key's account (safety-lists.ts), so a module keeps being the same one for new modules. */
+  firstKey?: (key: string) => string;
 }
 
 /**
@@ -79,6 +82,8 @@ export interface ModuleCatalogOptions {
  */
 export class ModuleCatalog {
   private timer: ReturnType<typeof setInterval> | undefined;
+  /** The index as the last update check read it, for new modules for the user's games; null until one was read. */
+  private lastIndex: CatalogEntry[] | null = null;
 
   constructor(private readonly options: ModuleCatalogOptions) {}
 
@@ -140,6 +145,8 @@ export class ModuleCatalog {
       return { status: loadFailure(error, false) };
     }
     const shots = await Promise.all(details.entry.shots.map((shot) => this.options.catalog.picture(shot)));
+    // A new module for the user's games that they look at is seen.
+    this.seeNewModules([moduleId]);
     return {
       status: "ok",
       module: catalogView(details.entry, this.options.language(), this.scope(this.options.shownWorkspace()) ?? undefined, this.options.tavoraVersion),
@@ -351,6 +358,61 @@ export class ModuleCatalog {
     if (unreachable) throw new UserError("error.updatesUnreachable");
     if (failed && updated + waiting === 0) throw new UserError("error.updatesFailed");
     return { ok: true, updated, waiting };
+  }
+
+  // ── New modules for the user's games (new-modules.ts) ────────────────
+
+  /** Whether the update checks read the index also with nothing installed: the setting and online features are on. */
+  wantsIndex(): boolean {
+    return this.options.library.onlineSearch && newModulesOn(this.options.library);
+  }
+
+  /** An index an update check read: what isn't new for the user counts as seen from now on. Never throws. */
+  readIndex(index: CatalogEntry[]): void {
+    if (!newModulesOn(this.options.library)) return;
+    this.lastIndex = index;
+    try {
+      if (noteIndex(this.options.library, index, this.newModulesInput())) this.options.saveLibrary();
+    } catch (error) {
+      console.error("[tavora]", error);
+    }
+  }
+
+  /** The modules new for the user, as the last check found them; none while the setting or online features are off. */
+  newModules(): NewModule[] {
+    const { library } = this.options;
+    const seen = seenModules(library);
+    if (!this.lastIndex || !seen || !this.wantsIndex()) return [];
+    return findNewModules(this.lastIndex, { ...this.newModulesInput(), seen });
+  }
+
+  /** The user saw these new modules (Mark as seen, or the module's page): they are not new any more. */
+  seeNewModules(moduleIds: readonly string[]): void {
+    const owner = this.options.firstKey ?? ((key: string) => key);
+    const keys = moduleIds.flatMap((id) => {
+      const entry = this.lastIndex?.find((item) => item.id === id);
+      return entry ? [seenKey(owner(entry.owner), entry.id)] : [];
+    });
+    if (!markSeen(this.options.library, keys)) return;
+    this.options.saveLibrary();
+    this.options.changedSoon();
+  }
+
+  /** Tell me about new modules for my games. Turned on, the catalog is looked at now: that first look marks all as seen. */
+  setNewModules(on: boolean): void {
+    if (!setNewModulesOn(this.options.library, on)) return;
+    if (!on) this.lastIndex = null;
+    this.options.saveLibrary();
+    if (on) void this.checkUpdates();
+  }
+
+  private newModulesInput(): Omit<NewModulesInput, "seen"> {
+    const { installed, firstKey } = this.options;
+    return {
+      games: yourGames(this.options.library),
+      installed: new Set([...installed.modules.keys(), ...installed.blocked.keys()]),
+      ...(firstKey ? { firstKey } : {}),
+    };
   }
 
   /** The sign-in a review action needs: online features must be on, and the user signed in. */

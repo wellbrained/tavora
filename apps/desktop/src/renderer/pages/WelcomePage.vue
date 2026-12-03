@@ -1,13 +1,15 @@
 <script setup lang="ts">
 // Home, between sessions: a search field that opens Ctrl+K, the running game (or the last one) to continue, the other
-// recent games, and beside it what happened while the user was away: module updates waiting for their OK, new
-// messages and a new version of Tavora. With nothing new that list is one quiet line.
+// recent games, and beside it what happened while the user was away: new modules for their games first, each a card of
+// its own, then module updates waiting for their OK, new messages and a new version of Tavora. With nothing new that
+// list is one quiet line.
 import { Plus } from "@lucide/vue";
 import { computed, ref } from "vue";
 import { Button } from "@tavora/official-ui/components/ui/button";
 import { TextLink } from "@tavora/official-ui/components/ui/text-link";
 import { Kbd } from "@tavora/official-ui/components/ui/kbd";
 import { PaletteSearch } from "@tavora/official-ui/components/ui/palette";
+import CatalogIcon from "../components/CatalogIcon.vue";
 import WorkspaceIcon from "../components/WorkspaceIcon.vue";
 import { act, dialog, inbox, openInbox, openSearch, openSettings, showToast, state, updateModuleNow } from "../host";
 import { formatAgo, t } from "../i18n";
@@ -51,10 +53,27 @@ interface AwayItem {
   run: () => unknown;
   /** Something from Tavora itself rather than from the user's modules or messages: a quieter dot. */
   quiet?: boolean;
+  /** A catalog module new for the user's games: its icon in place of the dot, and a border in the theme's colour. */
+  module?: { id: string; icon: boolean };
 }
 
 const away = computed<AwayItem[]>(() => {
   const items: AwayItem[] = [];
+  // New modules for the user's games come first: they are what Tavora is for. Opening one counts as seen.
+  for (const module of state.value!.newModules ?? []) {
+    const lead = t("welcome.away.newFor", { game: module.game });
+    items.push({
+      id: `new-${module.id}`,
+      title: module.name,
+      text: module.description ? `${lead} ${module.description}` : lead,
+      action: t("welcome.away.newAction"),
+      run: () => {
+        void act({ type: "see-new-modules", moduleIds: [module.id] }, { quiet: true });
+        dialog.value = { kind: "add-module", browse: module.id };
+      },
+      module: { id: module.id, icon: module.icon },
+    });
+  }
   // Tavora was updated since the user last looked at what's new. A first start counts as seen (main/host.ts).
   const seen = state.value!.library.seenVersion;
   const version = state.value!.appVersion;
@@ -215,8 +234,9 @@ const away = computed<AwayItem[]>(() => {
         <h2 id="away-title" class="text-muted-foreground text-xs font-medium tracking-wide uppercase @min-[1048px]:absolute @min-[1048px]:bottom-full @min-[1048px]:mb-3">
           {{ t("welcome.away.title") }}
         </h2>
-        <div v-for="item in away" :key="item.id" class="bg-card flex items-start gap-3 rounded-xl border px-4 py-3.5" :data-testid="`welcome-away-${item.id}`">
-          <span :class="['mt-1.5 size-2 shrink-0 rounded-full', item.quiet ? 'bg-muted-foreground' : 'bg-primary']" aria-hidden="true" />
+        <div v-for="item in away" :key="item.id" :class="['bg-card flex items-start gap-3 rounded-xl border px-4 py-3.5', item.module && 'border-primary/40']" :data-testid="`welcome-away-${item.id}`">
+          <CatalogIcon v-if="item.module" :module-id="item.module.id" :has="item.module.icon" size="size-10" />
+          <span v-else :class="['mt-1.5 size-2 shrink-0 rounded-full', item.quiet ? 'bg-muted-foreground' : 'bg-primary']" aria-hidden="true" />
           <div class="min-w-0">
             <p class="font-semibold">{{ item.title }}</p>
             <p v-if="item.text" class="text-muted-foreground mt-0.5 text-xs">{{ item.text }}</p>

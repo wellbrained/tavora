@@ -153,7 +153,8 @@ test.describe("a built-in module updating from the catalogue", () => {
     await expect(hostToast(page)).toHaveText("Found 1 update. It is ready when you are.");
     expect(catalogueServer.asked).toContain("/v1/catalog?include=official");
     await page.getByTestId("settings-close").click();
-    await page.getByTestId("module-updates-button").click();
+    await page.getByTestId("module-news-button").click();
+    await page.getByTestId(`module-news-update-${ID}`).click();
     await expect(page.getByTestId(`update-versions-${ID}`)).toHaveText("1.0.0 → 1.1.0");
     await page.getByTestId(`update-module-${ID}`).click();
     await expect(page.getByTestId("module-updates-empty")).toBeVisible();

@@ -133,6 +133,21 @@ describe("the module library in a game workspace", () => {
     expect(shown("module-view-title")?.textContent).toBe("For A game");
   });
 
+  it("ends For this game with Ask for a module: one vote for this game, then a thanks", async () => {
+    show("ask", [companion]);
+    Object.assign(state.value!.library.workspaces.ask!, { steamAppId: 892970 });
+    main.catalog = { status: "ok", modules: [listing("dev.companion")] };
+    open();
+    await settle();
+    shown("ask-module")!.click();
+    await settle();
+    expect(main.actions).toContainEqual({ type: "ask-module", name: "A game", steamAppId: 892970, gameId: "ask" });
+    state.value = { ...state.value!, library: { ...state.value!.library, askedModules: ["steam:892970"] } };
+    await settle();
+    expect(shown("ask-module")).toBeNull();
+    expect(shown("ask-module-thanks")).not.toBeNull();
+  });
+
   it("opens the view asked for", async () => {
     show("four", [companion]);
     open({ view: "updates" });

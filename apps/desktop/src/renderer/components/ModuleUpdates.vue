@@ -1,10 +1,15 @@
+<script lang="ts">
+/** The requests whose Update all has started: a view shown again for the same request doesn't start it twice. */
+const startedAll = new WeakSet<object>();
+</script>
+
 <script setup lang="ts">
 // The Updates view of the module library: every module with an update waiting, each with its
 // versions, what is new since the installed one and its own Update button, and Update all above.
 // An update that asks for new access goes through the consent dialog first (GrantDialog.vue).
 // Update all installs the ones that ask for nothing new at once, then asks for each other one in turn.
 import { CircleAlert, CloudDownload, ShieldQuestion } from "@lucide/vue";
-import { computed, reactive, shallowRef, watch } from "vue";
+import { computed, onMounted, reactive, shallowRef, watch } from "vue";
 import { ProgressButton } from "@tavora/official-ui/components/ui/progress-button";
 import { useActionStatus } from "../action-status";
 import { act, askForUpdate, dialog, state, updateQueue } from "../host";
@@ -78,6 +83,14 @@ async function updateAll() {
   updateQueue.value = rest;
   askForUpdate(first);
 }
+
+// Update all chosen in the rail's menu: it starts here, where its progress and questions show.
+onMounted(() => {
+  const asked = dialog.value;
+  if (asked?.kind !== "add-module" || !asked.updateAll || startedAll.has(asked)) return;
+  startedAll.add(asked);
+  void updateAll();
+});
 </script>
 
 <template>

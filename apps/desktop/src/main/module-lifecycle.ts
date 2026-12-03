@@ -5,7 +5,7 @@
 // recycle bin and the module list; the steps and their order live here.
 import path from "node:path";
 import { folderKey, isConfirmedFolder, isGameInstall, LOCAL_OWNER, OFFICIAL_OWNER, organizeKey, parseFolderKey, withGamePanelType, type Connector, type FolderAccess } from "@tavora/module-schema";
-import type { CatalogClient } from "./catalog-client";
+import type { CatalogClient, CatalogEntry } from "./catalog-client";
 import { CatalogUpdater, asksNothing, newAsks, type CatalogInstalled } from "./catalog-updates";
 import { compareModuleVersions } from "../shared/module-version";
 import type { ConfirmedFolders, FolderChoice } from "./folder-access";
@@ -105,6 +105,10 @@ export interface ModuleLifecycleOptions {
   versionKept?(owner: string, moduleId: string): boolean;
   /** Turns Keep this version on or off for this owner's module, and saves it. */
   keepVersion?(owner: string, moduleId: string, on: boolean): void;
+  /** The update checks read the index also with nothing installed (catalog-updates.ts `wantsIndex`). */
+  wantsIndex?(): boolean;
+  /** Each index an update check read (catalog-updates.ts `readIndex`). */
+  readIndex?(index: CatalogEntry[]): void;
   log?(line: string): void;
 }
 
@@ -152,6 +156,8 @@ export class ModuleLifecycle {
         const module = options.modules().get(id) ?? options.blocked().get(id);
         return module !== undefined && options.versionKept?.(module.owner, id) === true;
       },
+      wantsIndex: () => options.wantsIndex?.() === true,
+      readIndex: (index) => options.readIndex?.(index),
       ...(options.log ? { log: options.log } : {}),
     });
   }

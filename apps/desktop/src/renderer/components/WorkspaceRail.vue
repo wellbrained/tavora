@@ -14,7 +14,7 @@ import MenuArea from "./menus/MenuArea.vue";
 import ProfileMenu from "./profile/ProfileMenu.vue";
 import RailFooterTile from "./RailFooterTile.vue";
 import RailInboxButton from "./RailInboxButton.vue";
-import RailModuleUpdates from "./RailModuleUpdates.vue";
+import RailModuleNews from "./RailModuleNews.vue";
 import RailOverlayButton from "./RailOverlayButton.vue";
 import RunningGameButton from "./RunningGameButton.vue";
 import UpdateMarker from "./UpdateMarker.vue";
@@ -633,7 +633,7 @@ const folderHint = (id: string) => hintFor({ kind: "folder", id, place: { list: 
     <div class="flex flex-col gap-1 pt-2 pb-1">
       <UpdateMarker :expanded="expanded" />
       <RailOverlayButton :expanded="expanded" />
-      <RailModuleUpdates :expanded="expanded" />
+      <RailModuleNews :expanded="expanded" />
       <RailInboxButton :expanded="expanded" />
       <RailTooltip :text="t('rail.settings')" :disabled="expanded">
         <Button

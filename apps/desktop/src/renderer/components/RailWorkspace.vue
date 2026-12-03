@@ -2,7 +2,7 @@
 import { computed } from "vue";
 import type { WorkspaceView } from "../../shared/host-api";
 import { cn } from "@tavora/official-ui/lib/utils";
-import type { MenuItem } from "@/host";
+import { state, type MenuItem } from "../host";
 import { Kbd } from "@tavora/official-ui/components/ui/kbd";
 import WorkspaceIcon from "./WorkspaceIcon.vue";
 import MenuArea from "./menus/MenuArea.vue";
@@ -25,6 +25,8 @@ const props = defineProps<{
 // 40 px tiles, open or closed; inside a folder of the expanded rail a little smaller, as the folder's line indents it.
 const size = computed(() => (props.expanded && props.nested ? 32 : 40));
 const emit = defineEmits<{ open: [] }>();
+/** A module new for this workspace's game waits to be seen (RailModuleNews.vue): a dot on the icon. */
+const news = computed(() => (state.value?.newModules ?? []).some((module) => module.workspaceIds.includes(props.workspace.id)));
 // Drag handlers from the rail go on the row, not on the menu wrapper.
 defineOptions({ inheritAttrs: false });
 </script>
@@ -59,7 +61,10 @@ defineOptions({ inheritAttrs: false });
         :aria-label="workspace.name"
         @click="emit('open')"
       >
-        <span class="rail-icon flex flex-none" :style="{ borderRadius: `${Math.round(size / 5)}px` }"><WorkspaceIcon :workspace="workspace" :size="size" /></span>
+        <span class="relative flex flex-none">
+          <span class="rail-icon flex flex-none" :style="{ borderRadius: `${Math.round(size / 5)}px` }"><WorkspaceIcon :workspace="workspace" :size="size" /></span>
+          <span v-if="news" class="ring-rail bg-primary absolute -top-1 -right-1 size-3 rounded-full ring-[3px]" aria-hidden="true" :data-testid="`${testid}-new`" />
+        </span>
         <span v-if="expanded" :class="cn('truncate font-medium', nested ? 'text-sm' : 'text-base')">{{ workspace.name }}</span>
         <Kbd v-if="shortcut" class="text-primary ml-auto flex-none" :data-testid="`${testid}-shortcut`">{{ shortcut }}</Kbd>
       </Button>

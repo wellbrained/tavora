@@ -87,6 +87,10 @@ const autoUpdateModules = computed({
   get: () => state.value!.library.autoUpdateModules,
   set: (enabled: boolean) => void act({ type: "set-auto-update-modules", enabled }),
 });
+const newModules = computed({
+  get: () => state.value!.library.newModules,
+  set: (enabled: boolean) => void act({ type: "set-new-modules", enabled }),
+});
 
 /**
  * Installs a waiting update. Only one that asks for new access goes through the consent dialog,
@@ -239,6 +243,14 @@ function remove(module: ModuleView) {
       :highlighted="highlight === 'auto-update-modules'"
     >
       <Switch v-model="autoUpdateModules" :aria-label="t('settings.auto-update-modules.label')" data-testid="auto-update-modules" />
+    </SettingRow>
+    <SettingRow
+      :label="t('settings.new-modules.label')"
+      :description="t('settings.new-modules.description')"
+      setting="new-modules"
+      :highlighted="highlight === 'new-modules'"
+    >
+      <Switch v-model="newModules" :aria-label="t('settings.new-modules.label')" data-testid="new-modules-setting" />
     </SettingRow>
     <div :class="cn('-mx-5 px-5 transition-colors duration-500', highlight === 'installed-modules' && 'bg-primary/10')" data-setting="installed-modules">
       <AnimatedList tag="ul" class="flex flex-col" :aria-label="t('settings.installed-modules.label')" data-testid="module-list">

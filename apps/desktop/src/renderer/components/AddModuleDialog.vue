@@ -39,6 +39,7 @@ import { installedForGame, matchesListing, notInstalled, startView } from "../li
 import { madeForWorkspace } from "../lib/game-picker";
 import { matchesModule } from "../lib/module-games";
 import { needsNewerUpdates } from "../../shared/module-updates";
+import { askedGameOf } from "../lib/use-ask-module";
 import { rememberedForGame, useCatalogList } from "../lib/use-catalog-list";
 import { MODULE_TAG_TEXT, moduleTag, type TaggedModule } from "../../shared/module-tag";
 
@@ -447,7 +448,8 @@ const accounts = computed(() => account.value?.enabled === true);
           </section>
           <!-- For this game: after the installed ones, the catalog's not installed yet. It stays while the view does, so a module page open from it survives the install. -->
           <CatalogBrowse v-if="view === 'game'" v-model:expanded="expanded" for-game :list="gameList" :query="query" />
-          <AskForModule v-if="askAtEnd" class="mt-6 py-8" />
+          <!-- For this game ends with the one-click vote for a module for it, as the empty workspace offers. -->
+          <AskForModule v-if="askAtEnd" class="mt-6 py-8" :game="view === 'game' && gameWorkspace ? askedGameOf(gameWorkspace) : null" />
           <!-- A search that finds nothing: the module wished for is missing, so asking for it is right here. -->
           <AskForModule v-if="nothingShown && query.trim()" bare :title="t('addModule.none', { query: query.trim() })" class="py-16" data-testid="module-search-empty">
             <template #action><Button variant="ghost" @click="reset">{{ t("addModule.reset") }}</Button></template>

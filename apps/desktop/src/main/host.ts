@@ -30,7 +30,7 @@ import {
   type WebContentsView,
 } from "electron";
 import type { TavoraWorkspace } from "@tavora/sdk/protocol";
-import type { AccountView, ActionResult, AiUsageView, BrowserCommand, CatalogListResult, CatalogPageResult, CatalogReviewsResult, DeveloperLink, GameProgramView, InstalledGameView, LegalPage, LicenceList, ModulePageResult, WorkspaceView, HostViewState, OnlineSearchResult, PanelPlacement, ReleaseStatus, SaveFailing, Screen, SteamLibraryResult, SteamShareResult, UnlistedGame } from "../shared/host-api";
+import type { AccountView, ActionResult, AiUsageView, BrowserCommand, CatalogListResult, CatalogPageResult, CatalogReviewsResult, DeveloperLink, GameProgramView, InstalledGameView, LegalPage, LicenceList, ModulePageResult, NewModuleView, WorkspaceView, HostViewState, OnlineSearchResult, PanelPlacement, ReleaseStatus, SaveFailing, Screen, SteamLibraryResult, SteamShareResult, UnlistedGame } from "../shared/host-api";
 import { MAX_PICKER_COVERS, type StartWithWindows } from "../shared/host-api";
 import type { MessageKey } from "../shared/i18n-core";
 import { GameNames } from "./game-names";
@@ -127,7 +127,8 @@ import { setOverlayFont } from "./overlay-font";
 import { moduleBaseCss } from "./module-style";
 import { BACKUP_CHECK_MS, backupData, backupDueOnQuit, backupsDir } from "./backup";
 import { hasLibrary, loadLibrary, SavedData, WORKSPACE_FILE } from "./saved-data";
-import { CatalogClient, MAX_TAKE_BACK_REASON } from "./catalog-client";
+import { CatalogClient, MAX_TAKE_BACK_REASON, shownTexts } from "./catalog-client";
+import { newModulesOn } from "./new-modules";
 import { OnlineSearch } from "./online";
 import { countAppUpdate } from "./usage-counts";
 import { askedName, sendModuleRequest } from "./module-request";
@@ -910,6 +911,8 @@ export class Host {
         this.saveLibrary();
         this.pushStateSoon();
       },
+      wantsIndex: () => this.moduleCatalog.wantsIndex(),
+      readIndex: (index) => this.moduleCatalog.readIndex(index),
       log: (line) => console.warn(`[tavora] ${line}`),
     });
     this.gameNames = new GameNames(path.join(options.userData, "game-names.json"));
@@ -934,6 +937,7 @@ export class Host {
       changed: () => this.pushState(),
       changedSoon: () => this.pushStateSoon(),
       checks: !options.hidden,
+      firstKey: (key) => this.safetyLists.firstKey(key),
     });
     this.officialPublishing = new OfficialPublishing({
       packaged: app.isPackaged,
@@ -2336,6 +2340,7 @@ export class Host {
         // Turned on: updates that were only found so far install now.
         if (action.enabled) void this.moduleCatalog.checkUpdates();
       }),
+      "set-new-modules": (action) => this.moduleCatalog.setNewModules(action.enabled),
       "set-steam-icons": saved((action) => {
         this.library.steamIcons = action.enabled;
         if (action.enabled) this.gameIcons.lookSoon();
@@ -2551,6 +2556,7 @@ export class Host {
         if (!module || !this.catalogModules.has(action.moduleId)) throw new LibraryError("error.moduleMissing");
         if (setVersionKept(this.library, module.owner, action.moduleId, action.on)) this.saveLibrary();
       },
+      "see-new-modules": (action) => this.moduleCatalog.seeNewModules(action.moduleIds),
       "take-back-catalog-version": (action) => this.takeBackVersion(action.moduleId, action.version, action.reason),
       "delete-module-data": (action) => this.moduleLeftovers.delete(action.owner, action.moduleId),
       "move-local-data": (action) => this.moduleLeftovers.moveLocal(action.moduleId),
@@ -4231,6 +4237,22 @@ export class Host {
     };
   }
 
+  /** The catalog modules new for the user's games, named in their language; the game by the user's own workspace name. */
+  private newModulesView(): NewModuleView[] {
+    return this.moduleCatalog.newModules().map(({ entry, game }) => {
+      const texts = shownTexts(entry, this.language);
+      const workspace = game.workspaceIds.map((id) => this.library.workspaces[id]).find((item) => item !== undefined);
+      return {
+        id: entry.id,
+        name: texts.name,
+        description: texts.description,
+        game: workspace?.name ?? game.name ?? this.gameName(game.id) ?? game.id,
+        workspaceIds: game.workspaceIds,
+        icon: entry.icon !== null,
+      };
+    });
+  }
+
   /** What the host UI shows. */
   private viewState(): HostViewState {
     const library = this.library;
@@ -4264,6 +4286,7 @@ export class Host {
         onlineSearch: library.onlineSearch,
         autoUpdate: library.autoUpdate,
         autoUpdateModules: library.autoUpdateModules,
+        newModules: newModulesOn(library),
         steamIcons: library.steamIcons,
         moduleIcons: library.moduleIcons,
         panelStyle: library.panelStyle,
@@ -4278,6 +4301,7 @@ export class Host {
         browser: { sharedSites: [...library.browser.sharedSites], adblockOff: [...library.browser.adblockOff] },
         moduleLinks: moduleLinksOf(library),
       },
+      newModules: this.newModulesView(),
       modules: [...this.modules.values()].map((module) => ({
         id: module.manifest.id,
         owner: module.owner,

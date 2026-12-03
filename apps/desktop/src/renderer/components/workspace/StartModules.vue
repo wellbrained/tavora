@@ -7,7 +7,6 @@
 import { ArrowUpRight, Lightbulb, MessageSquarePlus } from "@lucide/vue";
 import { computed, ref, watch } from "vue";
 import type { CatalogModuleView, WorkspaceView } from "../../../shared/host-api";
-import { askKey, type AskedGame } from "../../../shared/module-request";
 import { ActionTile } from "@tavora/official-ui/components/ui/action-tile";
 import { Button } from "@tavora/official-ui/components/ui/button";
 import { EmptyState } from "@tavora/official-ui/components/ui/empty-state";
@@ -18,6 +17,7 @@ import { useActionStatus } from "../../action-status";
 import { act, addModule, api, dialog, installProgress, openPanels, state } from "../../host";
 import { t } from "../../i18n";
 import { madeForWorkspace } from "../../lib/game-picker";
+import { askedGameOf, useAskModule } from "../../lib/use-ask-module";
 import { rememberCatalog } from "../../lib/use-catalog-list";
 import CatalogIcon from "../CatalogIcon.vue";
 import DiscordLogo from "../DiscordLogo.vue";
@@ -83,20 +83,8 @@ const failed = computed(() => (made.value ?? []).filter((module) => errors.value
 
 // ── None made yet ──────────────────────────────────────────────────────
 
-/** The game as Ask for a module names it: its Steam app id and Tavora's id (a game added by name has none). */
-const askedGame = computed<AskedGame>(() => ({
-  name: props.workspace.name,
-  steamAppId: props.workspace.steamAppId,
-  gameId: props.workspace.id.startsWith("local-") ? null : props.workspace.id,
-}));
-const asked = computed(() => (state.value?.library.askedModules ?? []).includes(askKey(askedGame.value)));
-/** One anonymous vote; a failure says so and the link stays. */
-const asker = useTask({ describe: () => t("error.generic") });
-
-async function ask() {
-  const result = await asker.run(() => act({ type: "ask-module", ...askedGame.value }, { quiet: true }));
-  if (result && !result.ok) asker.fail(result.error);
-}
+/** One anonymous vote for the game; a failure says so and the link stays. */
+const { asked, asker, ask } = useAskModule(() => askedGameOf(props.workspace));
 </script>
 
 <template>

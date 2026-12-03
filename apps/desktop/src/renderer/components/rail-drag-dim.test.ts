@@ -42,7 +42,7 @@ vi.mock("./menus/MenuArea.vue", plain);
 vi.mock("./profile/ProfileMenu.vue", plain);
 vi.mock("./RailFooterTile.vue", plain);
 vi.mock("./RailInboxButton.vue", plain);
-vi.mock("./RailModuleUpdates.vue", plain);
+vi.mock("./RailModuleNews.vue", plain);
 vi.mock("./RailOverlayButton.vue", plain);
 vi.mock("./RunningGameButton.vue", plain);
 vi.mock("./UpdateMarker.vue", plain);
