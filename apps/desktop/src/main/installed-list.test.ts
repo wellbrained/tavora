@@ -136,4 +136,10 @@ describe("parseTestInstalled", () => {
     expect(parseTestInstalled(JSON.stringify([{ name: "A", steamAppId: 1 }, { nope: 1 }]))).toHaveLength(1);
     expect(parseTestInstalled("not json")).toEqual([]);
   });
+
+  it("takes a program, a folder and a launcher when the test names them", () => {
+    const [game] = parseTestInstalled(JSON.stringify([{ name: "A", file: "D:\\A\\a.exe", folder: "D:\\A", source: "gog" }]));
+    expect(game).toMatchObject({ name: "A", file: "D:\\A\\a.exe", folder: "D:\\A", source: "gog" });
+    expect(parseTestInstalled(JSON.stringify([{ name: "A", source: "nope" }]))[0]!.source).toBe("epic");
+  });
 });

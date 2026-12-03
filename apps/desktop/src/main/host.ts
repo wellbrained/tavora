@@ -30,7 +30,7 @@ import {
   type WebContentsView,
 } from "electron";
 import type { TavoraWorkspace } from "@tavora/sdk/protocol";
-import type { AccountView, ActionResult, AiUsageView, BrowserCommand, CatalogListResult, CatalogPageResult, CatalogReviewsResult, DeveloperLink, InstalledGameView, LegalPage, LicenceList, ModulePageResult, WorkspaceView, HostViewState, OnlineSearchResult, PanelPlacement, ReleaseStatus, SaveFailing, Screen, SteamLibraryResult, SteamShareResult, UnlistedGame } from "../shared/host-api";
+import type { AccountView, ActionResult, AiUsageView, BrowserCommand, CatalogListResult, CatalogPageResult, CatalogReviewsResult, DeveloperLink, GameProgramView, InstalledGameView, LegalPage, LicenceList, ModulePageResult, WorkspaceView, HostViewState, OnlineSearchResult, PanelPlacement, ReleaseStatus, SaveFailing, Screen, SteamLibraryResult, SteamShareResult, UnlistedGame } from "../shared/host-api";
 import { MAX_PICKER_COVERS, type StartWithWindows } from "../shared/host-api";
 import type { MessageKey } from "../shared/i18n-core";
 import { GameNames } from "./game-names";
@@ -87,6 +87,8 @@ import {
   createFolder,
   deleteFolder,
   undeleteFolder,
+  gameProgramOf,
+  gameProgramsOf,
   isLive,
   closeActionOf,
   setCloseAction,
@@ -112,6 +114,7 @@ import {
   renameWorkspace,
   searchCatalog,
   setFolderLabel,
+  setGameProgram,
   setRail,
   sortedRoot,
   trashedWorkspaces,
@@ -151,6 +154,7 @@ import { PICTURES_FOLDER } from "./layout-pictures";
 import { parseLayoutMessage } from "../shared/layout-view";
 import { OverlayPreviews } from "./overlay-previews";
 import { GameWatcher, unlistedToOffer } from "./game-watch";
+import { checkGameProgram } from "./game-program-check";
 import { moveToWorkspaces } from "./workspace-move";
 import { Streaming } from "./streaming";
 import { unpackedPath } from "./unpacked";
@@ -586,6 +590,7 @@ export class Host {
   private openedAtStart: Record<string, string> = {};
   private readonly gameWatcher = new GameWatcher({
     entries: () => liveWorkspaces(this.library),
+    picked: () => gameProgramsOf(this.library),
     findInstalled: async () => findInstalledGames({ steamDir: await findSteamDir() }),
     steamKinds: async (appIds) => {
       const steamDir = await findSteamDir();
@@ -1830,6 +1835,10 @@ export class Host {
         : [],
     );
     ipcMain.handle("host:installed-games", async (event): Promise<InstalledGameView[]> => (fromHost(event) ? this.gameIcons.installedGames().catch(() => []) : []));
+    ipcMain.handle("host:game-program", async (event, workspaceId: unknown): Promise<GameProgramView> => {
+      const none: GameProgramView = { picked: null, found: null };
+      return fromHost(event) && typeof workspaceId === "string" ? this.gameProgramView(workspaceId).catch(() => none) : none;
+    });
     ipcMain.handle("host:game-covers", async (event, appids: unknown): Promise<Record<number, string | null>> =>
       fromHost(event) && Array.isArray(appids) && appids.length <= MAX_PICKER_COVERS && appids.every(isSteamAppId) ? this.gameIcons.covers(appids).catch(() => ({})) : {},
     );
@@ -2240,6 +2249,12 @@ export class Host {
       "set-workspace-label": saved((action) => this.gameIcons.choose(action.workspaceId, { kind: "label", label: action.label })),
       "choose-workspace-image": saved((action) => this.workspaceLibrary.chooseImage(action.workspaceId)),
       "use-original-icon": saved((action) => this.gameIcons.choose(action.workspaceId, { kind: "original" })),
+      "pick-game-program": saved((action) => this.pickGameProgram(action.workspaceId)),
+      "clear-game-program": saved((action) => {
+        this.gameWorkspace(action.workspaceId);
+        setGameProgram(this.library, action.workspaceId, null);
+        this.gameWatcher.programChanged(action.workspaceId);
+      }),
       "share-icons": (action) => this.gameIcons.share(action.workspaceIds),
       "share-steam-icons": (action) => this.gameIcons.shareSteam(action.appids),
       "import-steam-games": (action) => this.workspaceLibrary.importSteam(action.games),
@@ -3822,12 +3837,54 @@ export class Host {
    * never any other program there, which a module could otherwise ask for by its name.
    */
   private async installFolderOf(game: string): Promise<string | undefined> {
+    return matchInstalled(game, await this.launcherGames())?.folder;
+  }
+
+  /** The launchers' games for `installFolderOf` and Game on this PC, as `installedForFolders` has them; Windows' list only holds the built-in games. */
+  private async launcherGames(): Promise<InstalledGame[]> {
     if (!this.installedForFolders || Date.now() - this.installedForFolders.at > 60_000) {
       const test = this.options.testInstalled;
       this.installedForFolders = { at: Date.now(), games: test ? Promise.resolve(test) : findSteamDir().then((steamDir) => findInstalledGames({ steamDir })).catch(() => []) };
     }
-    const games = (await this.installedForFolders.games).filter((item) => item.source !== "windows" || catalogIdFor(item.name, item.steamAppId) !== null);
-    return matchInstalled(game, games)?.folder;
+    return (await this.installedForFolders.games).filter((item) => item.source !== "windows" || catalogIdFor(item.name, item.steamAppId) !== null);
+  }
+
+  /** A live game workspace of the library, else the error of the action asking (Game on this PC is for games only). */
+  private gameWorkspace(id: string): WorkspaceEntry {
+    const workspace = this.library.workspaces[id];
+    if (!workspace || workspace.trashedAt !== null) throw new LibraryError("error.workspaceGone");
+    if (workspace.kind !== "game") throw new LibraryError("error.gameProgram.notGame");
+    return workspace;
+  }
+
+  /** What Game on this PC shows: the program the user picked, and where a launcher says the game is. */
+  private async gameProgramView(workspaceId: string): Promise<GameProgramView> {
+    const workspace = this.gameWorkspace(workspaceId);
+    const found = matchInstalled(workspace.name, await this.launcherGames(), workspace.steamAppId);
+    const picked = gameProgramOf(this.library, workspaceId);
+    return {
+      picked: picked ? { file: picked, folder: path.win32.dirname(picked) } : null,
+      found: found ? { file: found.file, folder: found.folder ?? path.win32.dirname(found.file), source: found.source } : null,
+    };
+  }
+
+  /** Game on this PC, Pick: the system's dialog for the game's program, opening where the game is. Closing it changes nothing. */
+  private async pickGameProgram(workspaceId: string): Promise<void> {
+    const workspace = this.gameWorkspace(workspaceId);
+    const view = await this.gameProgramView(workspaceId);
+    const start = view.picked?.folder ?? view.found?.folder;
+    const result = await dialog.showOpenDialog(this.window, {
+      title: translate(this.language, "dialog.gameProgram", { game: workspace.name }),
+      ...(start ? { defaultPath: start } : {}),
+      properties: ["openFile"],
+      filters: [{ name: translate(this.language, "dialog.gameProgram.filter"), extensions: ["exe"] }],
+    });
+    const file = result.filePaths[0];
+    if (result.canceled || !file) return;
+    // The game may have gone to Trash while the dialog was open.
+    this.gameWorkspace(workspaceId);
+    setGameProgram(this.library, workspaceId, checkGameProgram(file));
+    this.gameWatcher.programChanged(workspaceId);
   }
 
   /** Steam's folder on this PC for folder calls (steam-cloud.ts). Only Windows has its cloud saves. */

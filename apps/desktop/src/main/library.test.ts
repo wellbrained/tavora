@@ -46,6 +46,9 @@ import {
   type Library,
   MAX_SITES,
   moduleLinksOf,
+  gameProgramOf,
+  gameProgramsOf,
+  setGameProgram,
   setModuleLinks,
   setSiteListed,
 } from "./library";
@@ -905,6 +908,66 @@ describe("where links from modules open", () => {
     expect(moduleLinksOf(sanitizeLibrary(JSON.parse(JSON.stringify(library))))).toBe("browser");
     setModuleLinks(library, "tavora");
     expect(JSON.stringify(library)).toBe(before);
+  });
+});
+
+describe("game on this PC", () => {
+  const HADES = "D:\\itch\\Hades\\Hades.exe";
+
+  it("keeps the program of a game in this PC's own settings, and leaves it out when none is set", () => {
+    const library = libraryWith("Hades", "Celeste");
+    const before = JSON.stringify(library);
+    setGameProgram(library, "local-hades", HADES);
+    expect(library.pc).toEqual({ gamePrograms: { "local-hades": HADES } });
+    expect(gameProgramOf(sanitizeLibrary(JSON.parse(JSON.stringify(library))), "local-hades")).toBe(HADES);
+    expect(gameProgramOf(library, "local-celeste")).toBeNull();
+    setGameProgram(library, "local-hades", null);
+    expect(JSON.stringify(library)).toBe(before);
+    // Forgetting one that was never set changes nothing, and other settings of this PC stay.
+    setGameProgram(library, "local-celeste", null);
+    expect(JSON.stringify(library)).toBe(before);
+    library.pc = { other: 1 };
+    setGameProgram(library, "local-hades", HADES);
+    setGameProgram(library, "local-hades", null);
+    expect(library.pc).toEqual({ other: 1 });
+  });
+
+  it("keeps the programs of other games when one goes", () => {
+    const library = libraryWith("Hades", "Celeste");
+    setGameProgram(library, "local-hades", HADES);
+    setGameProgram(library, "local-celeste", "D:\\itch\\Celeste\\Celeste.exe");
+    setGameProgram(library, "local-hades", null);
+    expect(library.pc).toEqual({ gamePrograms: { "local-celeste": "D:\\itch\\Celeste\\Celeste.exe" } });
+  });
+
+  it("reads only absolute Windows programs, and only for live games", () => {
+    const library = libraryWith("Hades", "Celeste", "Gone");
+    library.pc = { gamePrograms: { "local-hades": HADES, "local-celeste": "celeste.exe", "local-gone": "D:\\x\\Gone.exe", "local-nobody": "D:\\x\\y.exe", "local-other": 5 } };
+    expect(gameProgramOf(library, "local-hades")).toBe(HADES);
+    expect(gameProgramOf(library, "local-celeste")).toBeNull();
+    expect(gameProgramOf(library, "local-other")).toBeNull();
+    trashWorkspace(library, "local-gone", day(2));
+    expect([...gameProgramsOf(library)]).toEqual([["local-hades", HADES]]);
+    for (const gamePrograms of [null, "x", [HADES], 7]) {
+      library.pc = { gamePrograms };
+      expect(gameProgramOf(library, "local-hades")).toBeNull();
+      expect(gameProgramsOf(library).size).toBe(0);
+    }
+  });
+
+  it("reads a saved path in its normal form", () => {
+    const library = libraryWith("Hades");
+    library.pc = { gamePrograms: { "local-hades": "D:\\itch\\\\Hades\\.\\Hades.exe" } };
+    expect(gameProgramOf(library, "local-hades")).toBe(HADES);
+  });
+
+  it("forgets the program of a game deleted for good, but keeps it in Trash", () => {
+    const library = libraryWith("Hades");
+    setGameProgram(library, "local-hades", HADES);
+    trashWorkspace(library, "local-hades", day(2));
+    expect(gameProgramOf(library, "local-hades")).toBe(HADES);
+    deleteTrashedWorkspace(library, "local-hades");
+    expect(library.pc).toEqual({});
   });
 });
 

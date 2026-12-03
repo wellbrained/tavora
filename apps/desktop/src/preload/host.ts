@@ -11,6 +11,7 @@ const api: TavoraHostApi = {
   act: (action) => ipcRenderer.invoke("host:action", action),
   searchCatalog: (query) => ipcRenderer.invoke("host:search-catalog", query),
   installedGames: () => ipcRenderer.invoke("host:installed-games"),
+  gameProgram: (workspaceId) => ipcRenderer.invoke("host:game-program", workspaceId),
   gameCovers: (appids) => ipcRenderer.invoke("host:game-covers", appids),
   popularGames: () => ipcRenderer.invoke("host:popular-games"),
   licences: () => ipcRenderer.invoke("host:licences"),

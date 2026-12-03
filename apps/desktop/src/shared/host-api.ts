@@ -1263,6 +1263,14 @@ export type ActionResult =
   | { ok: true; cancelled?: true; id?: string; shared?: number; limited?: true; added?: number; updated?: number; waiting?: number; restored?: true; existing?: true; folderChoices?: GrantFolderChoice[]; kept?: string[]; asks?: true }
   | { ok: false; error: string };
 
+/** What Game on this PC shows for a game workspace: the program the user picked, and the one a launcher found, read on this PC and kept on it. */
+export interface GameProgramView {
+  /** The file the user showed Tavora (an absolute path) and its folder, or null. */
+  picked: { file: string; folder: string } | null;
+  /** The game a launcher installed that goes with it: its program, its folder and which launcher knows it. */
+  found: { file: string; folder: string; source: "battlenet" | "epic" | "gog" | "steam" | "windows" } | null;
+}
+
 /** A game installed on this PC, for the Add a game picker. Everything in it was read on this PC and stays on it. */
 export interface InstalledGameView {
   /** Names the game across lists: `steam:<id>` or its name reduced to letters and digits. */
@@ -1516,6 +1524,8 @@ export interface TavoraHostApi {
   searchCatalog(query: string): Promise<CatalogMatch[]>;
   /** The games installed on this PC, most recently played first, with their icons. Never rejects; empty when nothing was found. */
   installedGames(): Promise<InstalledGameView[]>;
+  /** Where a game workspace's game is on this PC (Game on this PC). Never rejects; nothing found for a workspace that is not a live game. */
+  gameProgram(workspaceId: string): Promise<GameProgramView>;
   /** Steam's cover art from this PC for up to MAX_PICKER_COVERS games, by Steam app id (null: none). Never rejects. */
   gameCovers(appids: number[]): Promise<Record<number, string | null>>;
   /** Popular built-in games the user does not have yet, for the first-run welcome's tiles. */

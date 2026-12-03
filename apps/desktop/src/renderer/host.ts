@@ -364,6 +364,12 @@ export interface StorageOverRequest {
   question: NonNullable<HostViewState["pendingStorageOver"]>;
 }
 
+/** Game on this PC: where a game workspace's game is, and the program to show Tavora when no launcher knows it. */
+export interface GameProgramRequest {
+  kind: "game-program";
+  workspaceId: string;
+}
+
 /** A game of the library just started and the user chose to be asked (HostViewState.pendingGameSwitch). */
 export interface GameSwitchRequest {
   kind: "game-switch";
@@ -410,6 +416,7 @@ export type DialogRequest =
   | GameSwitchRequest
   | { kind: "add-game" }
   | { kind: "steam-import" }
+  | GameProgramRequest
   | AddModuleRequest
   | GrantRequest
   | OrganizeRequest
