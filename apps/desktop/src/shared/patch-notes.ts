@@ -28,6 +28,18 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    version: "1.0.29",
+    date: "2026-12-04",
+    title: "Start your game from Tavora",
+    notes: [
+      "Press Start game next to a game's name, or right-click it in the rail, when Tavora knows how to start it.",
+    ],
+    prs: [
+      { number: 1126, title: "Start your game from Tavora (Start game)" },
+    ],
+    tags: ["games", "privacy", "rail", "website", "workspace"],
+  },
+  {
     version: "1.0.28",
     date: "2026-12-03",
     title: "New modules for your games",
