@@ -28,6 +28,19 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    version: "1.0.22",
+    date: "2026-12-03",
+    title: "See when a module needs a newer Tavora",
+    notes: [
+      "A module or update that needs a newer Tavora now says \"Needs Tavora X\" instead of hiding.",
+      "The update count only counts updates you can install now.",
+    ],
+    prs: [
+      { number: 1119, title: "Say when a module needs a newer Tavora" },
+    ],
+    tags: ["catalog", "modules"],
+  },
+  {
     version: "1.0.21",
     date: "2026-12-03",
     title: "Undo for closed panels",
