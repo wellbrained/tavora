@@ -12,8 +12,9 @@
 // tavora-pack key <file>
 //   Makes a new Ed25519 publisher key in a file that must not exist yet, and prints its fingerprint.
 //   For keys that sign outside Tavora (such as Tavora's own); keep the file safe and never commit it.
-// tavora-pack withdraw <file.zip | sha256>
-//   Takes back a version that is waiting for review (TAVORA_PUBLISH_TOKEN). No key needed.
+// tavora-pack withdraw <file.zip | sha256> [--reason <text>]
+//   Takes back a version that is waiting for review, or pulls a listed one so the catalog serves the version before it
+//   (TAVORA_PUBLISH_TOKEN). The reason, for a pull, shows on the module's page. No key needed.
 // tavora-pack check [folder…] [--update-baseline] [--all] [--summary] [--json]
 //   Checks the module in this folder (or the ones named) against Tavora's module rules and its English texts against
 //   its German ones. Fails on anything new, for CI; known breaks go in module-rules-baseline.json (check.ts).
@@ -38,7 +39,7 @@ const USAGE = [
   "       tavora-pack link <code> --key <key file>",
   "       tavora-pack key <new key file>",
   "       tavora-pack publish <file.zip> --key <key file>",
-  "       tavora-pack withdraw <file.zip | sha256>",
+  "       tavora-pack withdraw <file.zip | sha256> [--reason <text>]",
   "       tavora-pack check [folder…] [--update-baseline] [--all] [--summary] [--json]",
 ].join("\n");
 
@@ -66,6 +67,7 @@ async function main(): Promise<number> {
         out: { type: "string" },
         key: { type: "string" },
         api: { type: "string" },
+        reason: { type: "string" },
         help: { type: "boolean", short: "h" },
         "update-baseline": { type: "boolean" },
         all: { type: "boolean" },
@@ -81,7 +83,7 @@ async function main(): Promise<number> {
   const asked = commandOf(positionals, (name) => statSync(path.resolve(name), { throwIfNoEntry: false })?.isDirectory() === true);
   const checkFlags = CHECK_FLAGS.filter((flag) => values[flag]).map((flag) => `--${flag}`);
   if (asked === "check") {
-    if (values.help || values.out || values.key || values.api) {
+    if (values.help || values.out || values.key || values.api || values.reason !== undefined) {
       console.error(USAGE);
       return values.help ? 0 : 2;
     }
@@ -96,7 +98,7 @@ async function main(): Promise<number> {
   const withdrawing = asked === "withdraw";
   const making = asked === "key";
   const command = asked !== null;
-  if (values.help || positionals.length !== (command ? 2 : 1) || (command && values.out) || (!command && values.api)) {
+  if (values.help || positionals.length !== (command ? 2 : 1) || (command && values.out) || (!command && values.api) || (!withdrawing && values.reason !== undefined)) {
     console.error(USAGE);
     return values.help ? 0 : 2;
   }
@@ -124,8 +126,12 @@ async function main(): Promise<number> {
             }),
           )
           .digest("hex");
-    const withdrawn = await withdrawVersion({ token: process.env.TAVORA_PUBLISH_TOKEN?.trim() || undefined, sha256, apiUrl: values.api ?? DEFAULT_API_URL });
-    console.log(`Withdrawn: ${withdrawn.id} ${withdrawn.version} is not waiting for review any more.`);
+    const done = await withdrawVersion({ token: process.env.TAVORA_PUBLISH_TOKEN?.trim() || undefined, sha256, reason: values.reason, apiUrl: values.api ?? DEFAULT_API_URL });
+    if (done.status === "withdrawn") console.log(`Withdrawn: ${done.id} ${done.version} is not waiting for review any more.`);
+    else {
+      console.log(`Pulled: ${done.id} ${done.version} is no longer handed out. Players get ${done.current} from the catalog now.`);
+      console.log("Players who installed it keep it until the next update. Publish the fix as a higher version.");
+    }
     return 0;
   }
   if (!values.key) {

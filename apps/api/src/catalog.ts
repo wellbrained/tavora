@@ -213,7 +213,14 @@ export interface ReviewInfo {
   official?: boolean;
 }
 
-export type VersionStatus = "listed" | "waiting";
+/** listed: handed out; waiting: a person looks at it first; pulled: its developer took it off the catalog for good. */
+export type VersionStatus = "listed" | "waiting" | "pulled";
+
+/** Why pull() refused: no such version of this account, still waiting, pulled already, the module taken down, or nothing left to serve. */
+export type PullRefusal = "not-found" | "waiting" | "pulled" | "taken-down" | "last-version";
+
+/** What pull() did: the version it pulled and the one the catalog serves now, or why it refused. */
+export type PullResult = { refused: PullRefusal } | { id: string; name: string; version: string; current: string };
 
 /** A version waiting for review, with what the maintainer needs to judge it. */
 export interface WaitingVersion {
@@ -338,10 +345,21 @@ export interface CatalogEntry {
   icon: CatalogScreenshot | null;
 }
 
+/**
+ * A version on a module's page. A listed one carries its zip's hash and size, and `available` says whether the catalog still
+ * hands that zip out (older ones lose it to make room). A pulled one has no zip: `pulled`, with its developer's reason and when.
+ * Tavora 1.0.20 and older read only version, publishedAt and notes.
+ */
 export interface CatalogVersion {
   version: string;
   publishedAt: string;
   notes: string[];
+  sha256?: string;
+  size?: number;
+  available: boolean;
+  pulled: boolean;
+  reason?: string | null;
+  pulledAt?: string;
 }
 
 export type CatalogFilter = { game: string } | { personal: true } | Record<string, never>;
@@ -383,8 +401,11 @@ export interface AdminModule {
   icon: CatalogScreenshot | null;
   /** The boards the newest version's manifest declares for leaderboards; null when it declares none. */
   leaderboards: { boards: LeaderboardBoard[] } | null;
-  /** status: listed once approved; waiting while a person still has to review it. notes: that version's patch notes from the module's changelog (empty when it has none). */
-  versions: { version: string; sha256: string; publishedAt: string; size: number; zipKept: boolean; status: VersionStatus; notes: string[] }[];
+  /**
+   * status: listed once approved; waiting while a person still has to review it; pulled once its developer took it off (pulledAt,
+   * pullReason; both null otherwise). notes: that version's patch notes from the module's changelog (empty when it has none).
+   */
+  versions: { version: string; sha256: string; publishedAt: string; size: number; zipKept: boolean; status: VersionStatus; notes: string[]; pulledAt: string | null; pullReason: string | null }[];
 }
 
 interface WaitingSql {
@@ -537,6 +558,9 @@ export class CatalogStore {
     if (!columns.includes("listed_at")) this.db.exec("alter table versions add column listed_at text");
     this.db.exec("update versions set listed_at = published_at where status = 'listed' and listed_at is null");
     this.db.exec("create index if not exists versions_signed_sha256 on versions (signed_sha256)");
+    // A version its developer pulled (status 'pulled', decided 2026-12-03): when, and the short reason they gave (null without one).
+    if (!columns.includes("pulled_at")) this.db.exec("alter table versions add column pulled_at text");
+    if (!columns.includes("pull_reason")) this.db.exec("alter table versions add column pull_reason text");
     // Every upload an account made, for the daily limit: a withdrawn version loses its row in `versions` but still counts.
     this.db.exec(`
       create table if not exists upload_log (id integer primary key autoincrement, account_id text not null, sha256 text not null, at text not null);
@@ -662,7 +686,8 @@ export class CatalogStore {
     const row = this.db
       .prepare("select v.status, v.review, m.listed from versions v join modules m on m.id = v.module_id where v.sha256 = ? and v.account_id = ? and v.seq = (select max(seq) from versions where module_id = v.module_id)")
       .get(sha256, accountId) as { status: VersionStatus; review: string | null; listed: number } | undefined;
-    if (!row || (row.status === "listed" && row.listed !== 1)) return null;
+    // A pulled version is never answered as published again: sending it once more is a repeat.
+    if (!row || row.status === "pulled" || (row.status === "listed" && row.listed !== 1)) return null;
     return { status: row.status, reasons: row.status === "waiting" && row.review ? (JSON.parse(row.review) as ReviewInfo).reasons : [] };
   }
 
@@ -901,6 +926,34 @@ export class CatalogStore {
     if (!this.db.prepare("select 1 from versions where module_id = ?").get(waiting.id)) this.db.prepare("delete from modules where id = ? and listed = 1").run(waiting.id);
     for (const picture of [...waiting.screenshots, ...(waiting.icon ? [waiting.icon] : [])]) this.dropPictureIfUnused(picture);
     return waiting;
+  }
+
+  /**
+   * Pulls a listed version for the account that uploaded it (decided 2026-12-03): it is never listed or handed out again, its zip
+   * is deleted, and its row stays as 'pulled' with the reason and the time, so its number can't be used again (versionConflict
+   * counts every row). The module must keep a listed version with its zip as its newest, so it always has one to serve: the last
+   * one is refused, and taking a whole module down is for Tavora. Players who installed the pulled version keep it.
+   */
+  pull(sha256: string, accountId: string, reason: string | null, now: Date = new Date()): PullResult {
+    const row = this.db
+      .prepare("select v.module_id, v.version, v.status, v.account_id, v.manifest, v.screenshots, v.icon, m.listed from versions v join modules m on m.id = v.module_id where v.sha256 = ?")
+      .get(sha256) as { module_id: string; version: string; status: VersionStatus; account_id: string | null; manifest: string; screenshots: string | null; icon: string | null; listed: number } | undefined;
+    if (!row || row.account_id === null || row.account_id !== accountId) return { refused: "not-found" };
+    if (row.status !== "listed") return { refused: row.status };
+    if (row.listed !== 1) return { refused: "taken-down" };
+    // What the catalog serves once it is gone: the newest other listed version, which must still have its zip.
+    const next = this.db.prepare("select version, zip_removed from versions where module_id = ? and status = 'listed' and sha256 <> ? order by seq desc limit 1").get(row.module_id, sha256) as
+      | { version: string; zip_removed: string | null }
+      | undefined;
+    if (!next || next.zip_removed !== null) return { refused: "last-version" };
+    const at = now.toISOString();
+    // The row first: a zip that is not counted any more is never handed out, even if deleting the file fails.
+    this.db.prepare("update versions set status = 'pulled', pulled_at = ?, pull_reason = ?, zip_removed = ? where sha256 = ? and status = 'listed'").run(at, reason, at, sha256);
+    this.checkedZips.delete(sha256);
+    rmSync(this.zipPath(sha256), { force: true });
+    const pictures = [...(row.screenshots ? (JSON.parse(row.screenshots) as CatalogScreenshot[]) : []), ...(row.icon ? [JSON.parse(row.icon) as CatalogScreenshot] : [])];
+    for (const picture of pictures) this.dropPictureIfUnused(picture);
+    return { id: row.module_id, name: (JSON.parse(row.manifest) as ModuleManifest).name, version: row.version, current: next.version };
   }
 
   /** Remembers a declined zip, so exactly this zip is not taken again. */
@@ -1378,8 +1431,21 @@ export class CatalogStore {
   adminModules(): AdminModule[] {
     const rows = this.db.prepare("select id, owner, listed, created_at from modules order by id").all() as unknown as { id: string; owner: string; listed: number; created_at: string }[];
     const versions = this.db
-      .prepare("select module_id, version, sha256, manifest, notes, size, published_at, zip_removed, icon, status from versions order by seq desc")
-      .all() as unknown as { module_id: string; version: string; sha256: string; manifest: string; notes: string; size: number; published_at: string; zip_removed: string | null; icon: string | null; status: VersionStatus }[];
+      .prepare("select module_id, version, sha256, manifest, notes, size, published_at, zip_removed, icon, status, pulled_at, pull_reason from versions order by seq desc")
+      .all() as unknown as {
+      module_id: string;
+      version: string;
+      sha256: string;
+      manifest: string;
+      notes: string;
+      size: number;
+      published_at: string;
+      zip_removed: string | null;
+      icon: string | null;
+      status: VersionStatus;
+      pulled_at: string | null;
+      pull_reason: string | null;
+    }[];
     const installs = new Map((this.db.prepare("select module_id, count from installs").all() as unknown as { module_id: string; count: number }[]).map((row) => [row.module_id, row.count]));
     return rows.map((row) => {
       const own = versions.filter((version) => version.module_id === row.id);
@@ -1402,6 +1468,8 @@ export class CatalogStore {
           zipKept: version.zip_removed === null,
           status: version.status,
           notes: JSON.parse(version.notes) as string[],
+          pulledAt: version.pulled_at,
+          pullReason: version.pull_reason,
         })),
       };
     });
@@ -1418,18 +1486,23 @@ export class CatalogStore {
     return entries;
   }
 
-  /** A listed module at its newest version, with its readme and every version's notes, newest first. */
+  /**
+   * A listed module at its newest version, with its readme and every listed or pulled version, newest first: a listed one with
+   * its zip and whether that is still handed out, a pulled one with its developer's reason.
+   */
   module(id: string): { module: CatalogEntry; versions: CatalogVersion[]; readme: string | null } | null {
     const row = this.db.prepare(`${LATEST} and m.id = ?`).get(id) as VersionSql | undefined;
     if (!row) return null;
     const readme = (this.db.prepare("select readme from versions where sha256 = ?").get(row.sha256) as { readme: string | null }).readme;
     const versions = (
-      this.db.prepare("select version, published_at, notes from versions where module_id = ? and status = 'listed' order by seq desc").all(id) as unknown as {
-        version: string;
-        published_at: string;
-        notes: string;
-      }[]
-    ).map((version) => ({ version: version.version, publishedAt: version.published_at, notes: JSON.parse(version.notes) as string[] }));
+      this.db
+        .prepare("select version, published_at, notes, sha256, size, zip_removed, status, pulled_at, pull_reason from versions where module_id = ? and status in ('listed', 'pulled') order by seq desc")
+        .all(id) as unknown as { version: string; published_at: string; notes: string; sha256: string; size: number; zip_removed: string | null; status: VersionStatus; pulled_at: string | null; pull_reason: string | null }[]
+    ).map((version): CatalogVersion => {
+      const shown = { version: version.version, publishedAt: version.published_at, notes: JSON.parse(version.notes) as string[] };
+      if (version.status === "pulled") return { ...shown, available: false, pulled: true, reason: version.pull_reason, pulledAt: version.pulled_at ?? version.published_at };
+      return { ...shown, sha256: version.sha256, size: version.size, available: version.zip_removed === null, pulled: false };
+    });
     return { module: entryOf(row), versions, readme };
   }
 

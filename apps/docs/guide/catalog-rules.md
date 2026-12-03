@@ -26,7 +26,7 @@ A version waits when:
 - **The virus scan.** It found something, or couldn't run.
 - **New pictures.** The icon or screenshots are new or changed since the last version.
 
-You don't need to do anything while a version waits. You can take it back with `tavora-pack withdraw <zip or sha256>` (it needs your publish token), then publish a fixed one.
+You don't need to do anything while a version waits. You can take it back with `tavora-pack withdraw <zip or sha256>` (it needs your publish token), then publish a fixed one. The same command pulls a version that is listed already ([Pull a version](./publishing.md#pull-a-version)).
 
 ## When a version is declined
 

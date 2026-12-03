@@ -4,7 +4,7 @@ import { Hono, type Context } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
 import { accountRoutes, type AccountOptions } from "./accounts.ts";
-import { publishHandlers, type PublishLimits } from "./catalog-publish.ts";
+import { MAX_PULL_REASON, publishHandlers, type PublishLimits } from "./catalog-publish.ts";
 import type { Scanner } from "./virus-scan.ts";
 import { reportHandlers } from "./catalog-report.ts";
 import { copyRoutes } from "./cloud-copy.ts";
@@ -34,6 +34,8 @@ const STEAM_BODY = 1000;
 const SITE_BODY = 2000;
 /** A module request is `{ game: { name, steamAppId?, gameId? }, voter }`; nothing bigger is read. */
 const REQUEST_BODY = 1000;
+/** A pull is `{ reason }` of at most MAX_PULL_REASON characters, escaped as JSON; nothing bigger is read. */
+const PULL_BODY = 4000;
 
 export interface AppOptions {
   db: DatabaseSync;
@@ -306,6 +308,8 @@ export function createApp({ db, clientKey, rateLimiter, steam, steamRateLimiter,
   // The developer's own versions waiting for review, and taking one back.
   catalogApp.get("/waiting", publish.waiting);
   catalogApp.delete("/waiting/:sha256", publish.withdraw);
+  // Pulling one of the developer's listed versions, with an optional short reason.
+  catalogApp.post("/versions/:sha256/pull", bodyLimit({ maxSize: PULL_BODY, onError: (context) => fail(context, 413, "bad-reason", `Write the reason as plain text of at most ${MAX_PULL_REASON} characters.`) }), publish.pull);
   const report = reportHandlers({
     catalog,
     accounts,

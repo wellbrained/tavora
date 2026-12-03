@@ -2,6 +2,11 @@
 
 What changed in `@tavora/pack`, newest first.
 
+## 0.4.1
+
+- `tavora-pack withdraw <zip | sha256>` also pulls a listed version: it's never handed out again, and the catalog serves your previous version. `--reason <text>` (at most 200 characters, no links) shows on your module's page. A version waiting for review is withdrawn as before. The catalog keeps at least one version: the last one with its zip can't be pulled, and a pulled number can't be published again, so the fix ships as a higher version. `withdrawVersion` returns `status` (`withdrawn` or `pulled`, with `current`) and takes `reason`.
+- Packs with `@tavora/module-schema` 0.2.14.
+
 ## 0.4.0
 
 - `tavora-pack check [folder…]` checks your module against Tavora's module rules (the same check Tavora's own modules pass: theme colours, the type scale, the kit's controls, saving on suspend, and so on) and its English texts against its German ones (the same keys, `{placeholders}` and `.one`/`.other`). It fails on anything new, so it fits CI. Known breaks go in `module-rules-baseline.json` with `--update-baseline`; a real exception gets a `// rules-allow: <rule> <reason>` comment. `--all`, `--summary` and `--json` show more. The texts are read from your text files (`texts.ts`, `locales.ts`, `i18n.ts` and the like) through your module's own Vite.

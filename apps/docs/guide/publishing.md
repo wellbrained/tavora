@@ -88,6 +88,40 @@ TAVORA_PUBLISH_TOKEN=tvp_… vp dlx @tavora/pack withdraw <zip or sha256>
 
 An account can have 5 versions waiting at once.
 
+## Pull a version
+
+If a listed version turns out broken, pull it with the same command. Add a short reason if you like (at most 200 characters, no links); it shows next to the version on your module's page:
+
+::: code-group
+
+```sh [pnpm]
+TAVORA_PUBLISH_TOKEN=tvp_… pnpm dlx @tavora/pack withdraw <zip or sha256> --reason "Crashes on start"
+```
+
+```sh [npm]
+TAVORA_PUBLISH_TOKEN=tvp_… npx @tavora/pack withdraw <zip or sha256> --reason "Crashes on start"
+```
+
+```sh [Yarn]
+TAVORA_PUBLISH_TOKEN=tvp_… yarn dlx @tavora/pack withdraw <zip or sha256> --reason "Crashes on start"
+```
+
+```sh [Bun]
+TAVORA_PUBLISH_TOKEN=tvp_… bunx @tavora/pack withdraw <zip or sha256> --reason "Crashes on start"
+```
+
+```sh [Vite+]
+TAVORA_PUBLISH_TOKEN=tvp_… vp dlx @tavora/pack withdraw <zip or sha256> --reason "Crashes on start"
+```
+
+:::
+
+- The catalog stops handing out that version and serves your previous one again. Its zip is deleted.
+- Players who installed it keep it. They get your next version as a normal update.
+- A pulled version can't come back, and its number can't be used again: publish the fix as a higher version.
+- Your module keeps at least one version. You can't pull the only one left with its zip; to take a whole module down, write to tavora.app@gmail.com.
+- You get an email for each pull, like for a publish.
+
 ## What users see
 
 - **Browse** lists your module with its name, version, "by *your name*", its description, whether it works where the user is, how many times it was installed from Browse, and its rating: the average, stars and how many rated, with a New badge by its name below 3 ratings. Users can sort by name, rating or newest. Installs are counted per module only, with nothing about who installed it; updates don't count.
@@ -106,7 +140,7 @@ While online features are on, users' Tavora looks for updates a little after sta
 - Updates wait for the user. A button in the workspace header (for example "2 updates") opens the module library on **Updates**, with your patch notes for each new version and an **Update** button. Open panels reload when they update.
 - Users who turn on **Update modules automatically** in Settings > Modules get an update that asks for nothing new at once, with a notice pointing to your patch notes.
 - An update that asks for a network host or connector the installed version didn't ask for always waits for the user's yes, even with that setting on. The installed version keeps running until they allow it, and the patch notes show in the dialog.
-- Every user gets the latest version. There's no way to pin an older one, and an older or equal version can't be published.
+- Every user gets the latest version. There's no way to pin an older one, and an older or equal version can't be published. A [pulled](#pull-a-version) version is skipped.
 
 A zip a user installed by hand with Install zip isn't updated from the catalog. Once they install your module from Browse, it is.
 
@@ -132,6 +166,7 @@ An account can publish 10 versions a day and keep 200 MB of zips in the catalog.
 | This account can't publish to the catalog any more | The account was banned. The email says why; see [what's not allowed](./catalog-rules.md). |
 | Tavora declined this exact zip | Fix what the email says and publish a new version. |
 | … versions are waiting for review already | Wait for them, or withdraw one with `tavora-pack withdraw`. |
+| Players would have no version left to install | You tried to pull the only version left with its zip. Publish a fixed version, or write to Tavora to take the module down. |
 
 ## Publish from CI
 

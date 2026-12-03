@@ -110,7 +110,7 @@ export const MAIL_RESERVED = 20;
  */
 export const MAIL_FOR_ACCOUNTS_SHARE = 1 / 3;
 /**
- * Notices about publishing (published, waiting, withdrawn, and the maintainer's "waiting" notice) have their own share of
+ * Notices about publishing (published, waiting, withdrawn, pulled, and the maintainer's "waiting" notice) have their own share of
  * the day (audit 2026-11-22): at most this share of the sign-in emails (rounded down) for all accounts together, and
  * NOTICES_PER_ACCOUNT for one account, counted against the account that published. They also stop where codes to new
  * addresses stop, so they never take the emails kept for accounts' sign-ins (MAIL_FOR_ACCOUNTS_SHARE) or for deletes
