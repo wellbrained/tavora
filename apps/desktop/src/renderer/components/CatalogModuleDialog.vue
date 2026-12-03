@@ -13,6 +13,7 @@ import type { InstalledModule } from "../module-page";
 import { formatSize } from "../catalog-size";
 import { PLACEHOLDER_README } from "../catalog-placeholder";
 import { act, api, closeDialog, dialog, state } from "../host";
+import { Badge } from "@tavora/official-ui/components/ui/badge";
 import { Button } from "@tavora/official-ui/components/ui/button";
 import { TextLink } from "@tavora/official-ui/components/ui/text-link";
 import { useTask } from "@tavora/official-ui/use-task";
@@ -126,6 +127,8 @@ const gameNames = computed(() => {
   const open = state.value?.library.workspaces[state.value.currentWorkspaceId ?? ""];
   return openGameFirst(module.value.games, open).map((game) => game.name).join(", ");
 });
+/** The Tavora this version needs when this one is older (Install is left out then), else null. */
+const needsTavora = computed(() => module.value.needsTavora ?? null);
 /** Why Install and Add are greyed out: the module is for another game, or not for personal workspaces. */
 const notHere = computed(() => {
   if (module.value.fits) return null;
@@ -170,10 +173,11 @@ async function openHomepage() {
           <DialogDescription v-if="module.description" class="text-muted-foreground mt-1 line-clamp-2 text-sm">{{ module.description }}</DialogDescription>
         </div>
         <div class="flex flex-none items-center gap-2">
+          <Badge v-if="needsTavora" variant="warning" :title="t('catalog.needsTavoraHint')" data-testid="catalog-info-needs-tavora">{{ t("catalog.needsTavora", { version: needsTavora }) }}</Badge>
           <AddPanelsButtons v-if="here && status === 'idle'" :module="here" popover testid="catalog-info-add" toggle-testid="catalog-info-panels" :blocked="notHere"
             @add="emit('add', $event)" @add-panel="emit('addPanel', $event)"
           />
-          <ProgressButton v-else :disabled="!!notHere" :disabled-reason="notHere ?? undefined" :status="status" :progress="progress" :busy-label="t('catalog.installing')" :done-label="t('catalog.installed')" :failed-label="t('catalog.installFailed')" data-testid="catalog-info-install" @click="emit('install')">{{ t("catalog.install") }}</ProgressButton>
+          <ProgressButton v-else-if="!needsTavora" :disabled="!!notHere" :disabled-reason="notHere ?? undefined" :status="status" :progress="progress" :busy-label="t('catalog.installing')" :done-label="t('catalog.installed')" :failed-label="t('catalog.installFailed')" data-testid="catalog-info-install" @click="emit('install')">{{ t("catalog.install") }}</ProgressButton>
           <Button variant="ghost" size="icon" :aria-label="t('common.close')" @click="emit('close')"><X class="size-4" /></Button>
         </div>
       </header>

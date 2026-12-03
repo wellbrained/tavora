@@ -7,6 +7,13 @@ export interface WaitingUpdate {
   id: string;
   name: string;
   update: { version: string; asks: ModulePermissions } | null;
+  /** A newer version that needs a newer Tavora (only shown, never installed). */
+  updateNeedsNewer?: { version: string; needs: string };
+}
+
+/** The modules whose newer version needs a newer Tavora, by name. They list in Updates, marked, but are not waiting and not counted. */
+export function needsNewerUpdates<T extends WaitingUpdate>(modules: readonly T[]): T[] {
+  return modules.filter((module) => module.update === null && module.updateNeedsNewer !== undefined).sort((a, b) => a.name.localeCompare(b.name));
 }
 
 /** The modules with an update waiting, by name. */

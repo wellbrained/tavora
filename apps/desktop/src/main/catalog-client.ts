@@ -4,7 +4,7 @@
 // the `publisher` field in the service's name form (C13), and a zip counts only once its SHA-256
 // matches the listing. After that the zip goes through the same installer as Install from zip, which
 // checks the publisher signature itself.
-import { apiReason, isConnector, MAX_FOLDERS, parseFolderKey, parseOrganizeKey, isGameId, isHomepage, isLanguageCode, isSupportEmail, isSupportLink, isModuleId, isNetworkEntry, MAX_LISTED_GAMES, MAX_LISTED_VERSION, MAX_NETWORK_HOSTS, MAX_README_BYTES, MAX_SCREENSHOT_BYTES, MAX_SCREENSHOTS, MAX_TRANSLATIONS, OFFICIAL_PINS, officialOn, translationsFor, type ApiReason, type Connector } from "@tavora/module-schema";
+import { apiReason, needsNewerTavora, isConnector, MAX_FOLDERS, parseFolderKey, parseOrganizeKey, isGameId, isHomepage, isLanguageCode, isSupportEmail, isSupportLink, isModuleId, isNetworkEntry, MAX_LISTED_GAMES, MAX_LISTED_VERSION, MAX_NETWORK_HOSTS, MAX_README_BYTES, MAX_SCREENSHOT_BYTES, MAX_SCREENSHOTS, MAX_TRANSLATIONS, OFFICIAL_PINS, officialOn, translationsFor, type ApiReason, type Connector } from "@tavora/module-schema";
 import { ZIP_LIMITS } from "@tavora/pack";
 import type { CatalogListResult, CatalogModuleView, CatalogOwnReview, CatalogRating } from "../shared/host-api";
 import { isWebUrl } from "./browser-url";
@@ -310,9 +310,11 @@ export function shownTexts(entry: Pick<CatalogEntry, "name" | "description" | "t
  * The view the host UI gets: no hash, the name and description in `language`, the games by name, whether it fits
  * where the user is, and only whether there are pictures.
  */
-export function catalogView({ games, gameInfo, personalWorkspaces, zip: _zip, notes: _notes, shots, icon, translations, ...view }: CatalogEntry, language: string, scope?: CatalogScope): CatalogModuleView {
+export function catalogView({ games, gameInfo, personalWorkspaces, zip: _zip, notes: _notes, shots, icon, translations, ...view }: CatalogEntry, language: string, scope?: CatalogScope, tavoraVersion?: string): CatalogModuleView {
   const fits = scope ? fitsScope({ games, personalWorkspaces }, scope) : true;
-  return { ...view, ...shownTexts({ ...view, translations }, language), fits, games: moduleGames(games, (id) => gameInfo.find((game) => game.id === id)?.name), gameSteamAppIds: gameInfo.flatMap((game) => (game.steamAppId === null ? [] : [game.steamAppId])), official: officialOn(OFFICIAL_PINS) && view.owner === OFFICIAL_PINS.key, screenshots: shots.length, icon: icon !== null };
+  // Told apart here, with the rule that loads and installs modules, so no screen compares versions on its own.
+  const needsTavora = tavoraVersion !== undefined && view.minTavora !== null && needsNewerTavora({ minTavora: view.minTavora }, tavoraVersion) ? { needsTavora: view.minTavora } : {};
+  return { ...view, ...shownTexts({ ...view, translations }, language), fits, ...needsTavora, games: moduleGames(games, (id) => gameInfo.find((game) => game.id === id)?.name), gameSteamAppIds: gameInfo.flatMap((game) => (game.steamAppId === null ? [] : [game.steamAppId])), official: officialOn(OFFICIAL_PINS) && view.owner === OFFICIAL_PINS.key, screenshots: shots.length, icon: icon !== null };
 }
 
 export interface CatalogClientOptions {
@@ -321,6 +323,8 @@ export interface CatalogClientOptions {
   listTimeoutMs?: number;
   downloadTimeoutMs?: number;
   now?: () => number;
+  /** This Tavora's version: a listing that needs a newer one is marked `needsTavora` in the views. */
+  tavoraVersion?: string;
   /**
    * Called with the games of every listing read (list, index, a module's page), before anything is decided from it, so
    * the host can learn which game a workspace added by name is (workspace-game.ts).
@@ -343,8 +347,10 @@ export class CatalogClient {
   private readonly missingIcons = new Map<string, number>();
   private readonly now: () => number;
   private readonly onGames: (games: ListedGame[]) => void;
+  private readonly tavoraVersion: string | undefined;
 
   constructor(options: CatalogClientOptions = {}) {
+    this.tavoraVersion = options.tavoraVersion;
     this.baseUrl = serviceUrl(options.baseUrl);
     this.fetchImpl = options.fetchImpl ?? fetch;
     this.listTimeoutMs = options.listTimeoutMs ?? LIST_TIMEOUT_MS;
@@ -387,7 +393,7 @@ export class CatalogClient {
         .sort((a, b) => Number(b.fits) - Number(a.fits) || a.name.localeCompare(b.name))
         .map(({ entry }) => entry);
       this.listed = new Map(entries.map((entry) => [entry.id, entry]));
-      return { status: "ok", modules: entries.map((entry) => catalogView(entry, language, scope)) };
+      return { status: "ok", modules: entries.map((entry) => catalogView(entry, language, scope, this.tavoraVersion)) };
     } catch {
       return { status: "unreachable" };
     }

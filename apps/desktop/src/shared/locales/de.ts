@@ -1179,6 +1179,8 @@ export const de: Record<keyof typeof en, string> = {
   "catalog.installed": "Installiert",
   "catalog.installFailed": "Installieren hat nicht geklappt",
   "catalog.installLabel": "{name} installieren",
+  "catalog.needsTavora": "Braucht Tavora {version}",
+  "catalog.needsTavoraHint": "Aktualisiere Tavora, um diese Version zu nutzen.",
   "catalog.report": "An Tavora melden",
   "catalog.reportHint": "Schädlich oder gegen die Regeln.",
   "catalog.support": "Feedback senden",

@@ -231,11 +231,12 @@ function settings() {
                   <span class="shrink-0 tabular-nums" :data-testid="`catalog-installs-${module.id}`">{{ t("catalog.installs", { count: module.installs }) }}</span>
                 </template>
               </span>
+              <Badge v-if="module.needsTavora" variant="warning" :title="t('catalog.needsTavoraHint')" :data-testid="`catalog-needs-tavora-${module.id}`">{{ t("catalog.needsTavora", { version: module.needsTavora! }) }}</Badge>
               <AddPanelsButtons v-if="installed.has(module.id) && statusOf(module.id) === 'idle'" :module="installed.get(module.id)!" size="sm" :blocked="whereFits(module)"
                 :testid="`catalog-add-${module.id}`" :toggle-testid="`catalog-panel-toggle-${module.id}`" :expanded="expanded === module.id" :controls="`panel-menu-${module.id}`"
                 @add="add(module.id, $event)" @toggle="expanded = expanded === module.id ? null : module.id"
               />
-              <ProgressButton v-else size="sm" :disabled="(working && statusOf(module.id) === 'idle') || !module.fits" :disabled-reason="whereFits(module) ?? undefined"
+              <ProgressButton v-else-if="!module.needsTavora" size="sm" :disabled="(working && statusOf(module.id) === 'idle') || !module.fits" :disabled-reason="whereFits(module) ?? undefined"
                 :status="statusOf(module.id)" :progress="installProgress[module.id] ?? null" :busy-label="t('catalog.installing')" :done-label="t('catalog.installed')" :failed-label="t('catalog.installFailed')"
                 :data-testid="`catalog-install-${module.id}`" :aria-label="t('catalog.installLabel', { name: module.name })" @click="install(module)"
               >{{ t("catalog.install") }}</ProgressButton>
