@@ -30,7 +30,7 @@ import {
   type WebContentsView,
 } from "electron";
 import type { TavoraWorkspace } from "@tavora/sdk/protocol";
-import type { AccountView, ActionResult, AiUsageView, BrowserCommand, CatalogListResult, CatalogPageResult, CatalogReviewsResult, DeveloperLink, GameProgramView, InstalledGameView, LegalPage, LicenceList, ModulePageResult, NewModuleView, WorkspaceView, HostViewState, OnlineSearchResult, PanelPlacement, ReleaseStatus, SaveFailing, Screen, SteamLibraryResult, SteamShareResult, UnlistedGame } from "../shared/host-api";
+import type { AccountView, ActionResult, AiUsageView, BrowserCommand, CatalogListResult, CatalogPageResult, CatalogReviewsResult, DeveloperLink, GameProgramView, InstalledGameView, StartGameLabel, LegalPage, LicenceList, ModulePageResult, NewModuleView, WorkspaceView, HostViewState, OnlineSearchResult, PanelPlacement, ReleaseStatus, SaveFailing, Screen, SteamLibraryResult, SteamShareResult, UnlistedGame } from "../shared/host-api";
 import { MAX_PICKER_COVERS, type StartWithWindows } from "../shared/host-api";
 import type { MessageKey } from "../shared/i18n-core";
 import { GameNames } from "./game-names";
@@ -156,6 +156,7 @@ import { parseLayoutMessage } from "../shared/layout-view";
 import { OverlayPreviews } from "./overlay-previews";
 import { GameWatcher, unlistedToOffer } from "./game-watch";
 import { checkGameProgram } from "./game-program-check";
+import { startPlanOf } from "./start-plan";
 import { moveToWorkspaces } from "./workspace-move";
 import { Streaming } from "./streaming";
 import { unpackedPath } from "./unpacked";
@@ -1379,6 +1380,9 @@ export class Host {
     void host.folderSaves.recover().then(() => host.pushStateSoon());
     void host.refreshSafetyLists();
     setInterval(() => void host.refreshSafetyLists(), SAFETY_REFRESH_MS).unref();
+    // Which games Start game can start: looked up now and once a minute, never from a state being built.
+    void host.refreshStartable();
+    setInterval(() => void host.refreshStartable(), 60_000).unref();
     host.notesSeen.noteNew();
     // The system's light or dark setting changed (or Tavora's own native theme did, which applyTheme ignores).
     nativeTheme.on("updated", () => {
@@ -2255,6 +2259,7 @@ export class Host {
       "choose-workspace-image": saved((action) => this.workspaceLibrary.chooseImage(action.workspaceId)),
       "use-original-icon": saved((action) => this.gameIcons.choose(action.workspaceId, { kind: "original" })),
       "pick-game-program": saved((action) => this.pickGameProgram(action.workspaceId)),
+      "start-game": (action) => this.startGame(action.workspaceId),
       "clear-game-program": saved((action) => {
         this.gameWorkspace(action.workspaceId);
         setGameProgram(this.library, action.workspaceId, null);
@@ -3835,7 +3840,7 @@ export class Host {
   }
 
   /** The games installed on this PC, as launchers name them, looked up at most once a minute for install folders. */
-  private installedForFolders: { at: number; games: Promise<InstalledGame[]> } | null = null;
+  private installedForFolders: { at: number; games: Promise<InstalledGame[] | null> } | null = null;
 
   /**
    * Where a launcher says a game is installed, by the game's name (launcher-games.ts matchInstalled): only where
@@ -3847,14 +3852,85 @@ export class Host {
     return matchInstalled(game, await this.launcherGames())?.folder;
   }
 
-  /** The launchers' games for `installFolderOf` and Game on this PC, as `installedForFolders` has them; Windows' list only holds the built-in games. */
-  private async launcherGames(): Promise<InstalledGame[]> {
-    if (!this.installedForFolders || Date.now() - this.installedForFolders.at > 60_000) {
-      const test = this.options.testInstalled;
-      this.installedForFolders = { at: Date.now(), games: test ? Promise.resolve(test) : findSteamDir().then((steamDir) => findInstalledGames({ steamDir })).catch(() => []) };
-    }
-    return (await this.installedForFolders.games).filter((item) => item.source !== "windows" || catalogIdFor(item.name, item.steamAppId) !== null);
+  /**
+   * The launchers' games, looked up at most once a minute unless `fresh` asks for a new look (the click of Start game).
+   * Only a look that worked is kept for the minute; one that failed is null and asked again next time. Windows' list only
+   * holds the built-in games. Each look gives one array, so a caller can tell a new look from the old one.
+   */
+  private async lookForGames(fresh = false): Promise<InstalledGame[] | null> {
+    if (!fresh && this.installedForFolders && Date.now() - this.installedForFolders.at <= 60_000) return this.installedForFolders.games;
+    const test = this.options.testInstalled;
+    const all = test ? Promise.resolve(test) : findSteamDir().then((steamDir) => findInstalledGames({ steamDir }));
+    const look: { at: number; games: Promise<InstalledGame[] | null> } = { at: Date.now(), games: Promise.resolve(null) };
+    look.games = all.then(
+      (games) => games.filter((item) => item.source !== "windows" || catalogIdFor(item.name, item.steamAppId) !== null),
+      () => {
+        if (this.installedForFolders === look) this.installedForFolders = null;
+        return null;
+      },
+    );
+    this.installedForFolders = look;
+    return look.games;
   }
+
+  /** The launchers' games for `installFolderOf` and Game on this PC; none when the look failed. */
+  private async launcherGames(): Promise<InstalledGame[]> {
+    return (await this.lookForGames()) ?? [];
+  }
+
+  /** The launchers' games as the last look resolved them (Start game's view); empty until the first one has. */
+  private resolvedGames: readonly InstalledGame[] = [];
+  private resolvedVersion = 0;
+  private startableCache: { key: string; map: Record<string, StartGameLabel> } | null = null;
+
+  /**
+   * Which game workspaces Start game can start, and what its button says (HostViewState.startable): from the games the
+   * launchers installed as the last look resolved them (`refreshStartable`) and the programs the user picked. Games
+   * running now are left out, by the watcher's own list too, so also with "When a game starts" off; while the watcher
+   * doesn't run at all nothing is known about running games. Works from what is at hand and starts no look.
+   */
+  private startableNow(): Record<string, StartGameLabel> {
+    const running = new Set([...this.running, ...(this.gameWatcher.active ? this.gameWatcher.runningNow : [])]);
+    const games = liveWorkspaces(this.library).filter((entry) => entry.kind === "game" && !running.has(entry.id));
+    const picks = gameProgramsOf(this.library);
+    const key = JSON.stringify([games.map((entry) => [entry.id, entry.name, entry.steamAppId]), [...picks], this.resolvedVersion]);
+    if (this.startableCache?.key === key) return this.startableCache.map;
+    const map: Record<string, StartGameLabel> = {};
+    for (const entry of games) {
+      const plan = startPlanOf(entry, picks.get(entry.id) ?? null, this.resolvedGames);
+      if (plan) map[entry.id] = plan.label;
+    }
+    this.startableCache = { key, map };
+    return map;
+  }
+
+  /** Looks at the launchers' games again (at start, then every minute) and pushes the state when that changes what can be started. */
+  private async refreshStartable(): Promise<void> {
+    const games = await this.lookForGames(true);
+    if (!games) return;
+    const before = JSON.stringify(this.startableNow());
+    this.resolvedGames = games;
+    this.resolvedVersion++;
+    if (JSON.stringify(this.startableNow()) !== before && !this.windowClosed) this.pushStateSoon();
+  }
+
+  /** Start game: opens what starts the game, found by a new look now, never from the last minute's list. Never touches the game itself. */
+  private async startGame(workspaceId: string): Promise<void> {
+    const workspace = this.gameWorkspace(workspaceId);
+    const plan = startPlanOf(workspace, gameProgramOf(this.library, workspaceId), (await this.lookForGames(true)) ?? []);
+    if (!plan) throw new LibraryError("error.startGame");
+    try {
+      if (this.options.hidden) (globalThis as { tavoraTestOpened?: string[] }).tavoraTestOpened?.push(plan.open === "link" ? plan.url : plan.file);
+      if (plan.open === "link") await this.openExternal(plan.url);
+      else if (await this.openGameFile(plan.file)) throw new Error("the file did not open");
+    } catch (error) {
+      console.error("[tavora]", error);
+      throw new LibraryError("error.startGame");
+    }
+  }
+
+  /** Opens a game's file as a double click does; answers what went wrong, or "" when it opened. Test runs keep the window hidden and open nothing. */
+  private readonly openGameFile = async (file: string): Promise<string> => (this.options.hidden ? "" : shell.openPath(file));
 
   /** A live game workspace of the library, else the error of the action asking (Game on this PC is for games only). */
   private gameWorkspace(id: string): WorkspaceEntry {
@@ -4434,6 +4510,7 @@ export class Host {
       fileRules: ((rules) => ({ save: [...rules.save], organize: rules.organize.map(({ type, roots }) => ({ type, roots: [...roots] })) }))(this.safetyLists.fileRules()),
       runningGameId: this.running.filter((id) => id !== this.workspaceId && isLive(this.library, id)).at(-1) ?? null,
       workspaceRunning: this.workspaceId !== null && this.running.includes(this.workspaceId),
+      startable: this.startableNow(),
       unlistedGame: this.unlistedRunning.length ? unlistedToOffer(this.unlistedRunning, liveWorkspaces(this.library), this.running, this.library.gameStart) : null,
       pendingGameSwitch: pending.pendingGameSwitch && isLive(this.library, pending.pendingGameSwitch) ? pending.pendingGameSwitch : null,
       streaming: this.streaming.view(),

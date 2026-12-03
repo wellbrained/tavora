@@ -112,6 +112,17 @@ describe("gamesFromEpic", () => {
     ]);
   });
 
+  it("keeps the ids Epic starts a game by, only when all three are plain", () => {
+    const ids = { CatalogNamespace: "fn", CatalogItemId: "4fe75bbc5a674f4f9b356b5c90567da5", AppName: "Fortnite" };
+    expect(gamesFromEpic([item(ids)])[0]!.epic).toEqual({ namespace: "fn", itemId: "4fe75bbc5a674f4f9b356b5c90567da5", appName: "Fortnite" });
+    for (const bad of [{ AppName: undefined }, { AppName: "a b" }, { CatalogItemId: "x/../y" }, { CatalogNamespace: "" }, { CatalogNamespace: "n".repeat(101) }, { CatalogItemId: 5 }, { AppName: "a%3Ab" }]) {
+      const [game] = gamesFromEpic([item({ ...ids, ...bad })]);
+      expect(game).toBeDefined();
+      expect(game).not.toHaveProperty("epic");
+    }
+    expect(gamesFromEpic([item({})])[0]).not.toHaveProperty("epic");
+  });
+
   it("skips manifests that are broken, incomplete or point outside the install folder", () => {
     expect(gamesFromEpic(["not json", item({ DisplayName: 5 }), item({ LaunchExecutable: "" }), item({ LaunchExecutable: "..\\..\\x.exe" }), item({ LaunchExecutable: "a.bat" })])).toEqual([]);
   });

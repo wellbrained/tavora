@@ -15,6 +15,7 @@ import {
   Monitor,
   MonitorOff,
   Pencil,
+  Play,
   Settings,
   Share2,
   Star,
@@ -22,7 +23,7 @@ import {
   Trash2,
 } from "@lucide/vue";
 import type { FolderView, WorkspaceView } from "../shared/host-api";
-import { act, deleteWithUndo, dialog, openSettings, prompt, state, submitAction, type MenuItem } from "./host";
+import { act, deleteWithUndo, dialog, openSettings, prompt, startGameText, state, submitAction, type MenuItem } from "./host";
 import { t } from "./i18n";
 
 function lib() {
@@ -54,7 +55,10 @@ export function workspaceMenu(workspace: WorkspaceView, options: { inFavorites?:
   const favoriteIndex = library.favorites.indexOf(workspace.id);
   const isFavorite = favoriteIndex >= 0;
 
+  const start = workspace.kind === "game" ? state.value!.startable[workspace.id] : undefined;
   const items: MenuItem[] = [
+    // Only for a game Tavora knows how to start that isn't running.
+    ...(start ? [{ label: startGameText(start), testid: "menu-start-game", glyph: Play, run: () => act({ type: "start-game", workspaceId: workspace.id }) } satisfies MenuItem] : []),
     { label: t("menu.open"), testid: "menu-open", glyph: ArrowRight, run: () => act({ type: "open-workspace", workspaceId: workspace.id }) },
     isFavorite
       ? { label: t("menu.favorite.remove"), testid: "menu-unfavorite", glyph: StarOff, run: () => act({ type: "unfavorite", workspaceId: workspace.id }) }

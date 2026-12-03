@@ -27,6 +27,8 @@ export interface InstalledGame {
   index: number;
   /** The game's install folder, when the launcher names it; game-watch.ts looks for running programs inside it. */
   folder?: string;
+  /** For an Epic game: the three ids its launcher starts it by (`com.epicgames.launcher://apps/…`), each checked by `EPIC_ID`. */
+  epic?: { namespace: string; itemId: string; appName: string };
   /** When it was installed, in milliseconds since 1970, when the launcher says (Windows' `InstallDate`). */
   installedAt?: number;
 }
@@ -130,6 +132,9 @@ export function gamesFromGog(output: string): InstalledGame[] {
   return games;
 }
 
+/** What an Epic id (namespace, item id, app name) may be: plain characters only. */
+export const EPIC_ID = /^[A-Za-z0-9._-]{1,100}$/;
+
 export function gamesFromEpic(manifests: readonly string[]): InstalledGame[] {
   const games: InstalledGame[] = [];
   for (const text of manifests) {
@@ -141,7 +146,11 @@ export function gamesFromEpic(manifests: readonly string[]): InstalledGame[] {
       if (/(^|[\\/])\.\.([\\/]|$)/.test(exe) || /^([A-Za-z]:|[\\/])/.test(exe)) continue;
       const icon = parseDisplayIcon(path.win32.join(dir, exe));
       const folder = installFolder(dir);
-      if (icon) games.push({ source: "epic", name, ...icon, ...(folder ? { folder } : {}) });
+      // The launcher's ids, kept only when all three are plain (they go into a link, see game-start.ts).
+      const { CatalogNamespace: namespace, CatalogItemId: itemId, AppName: appName } = item;
+      const ids = [namespace, itemId, appName];
+      const epic = ids.every((id) => typeof id === "string" && EPIC_ID.test(id)) ? { namespace: namespace as string, itemId: itemId as string, appName: appName as string } : undefined;
+      if (icon) games.push({ source: "epic", name, ...icon, ...(folder ? { folder } : {}), ...(epic ? { epic } : {}) });
     } catch {
       // A manifest this app cannot read is skipped.
     }

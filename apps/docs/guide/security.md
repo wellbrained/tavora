@@ -175,6 +175,10 @@ A module can ask whether one of the games its manifest names in `games` runs now
 - **No permission of its own.** It is about the module's own game. When the Allow dialog asks about something else, it says this too ("Know when StarCraft II is running", "Only whether it runs"); a module that asks for nothing else gets no dialog for it, and an update that adds a game isn't asked about. A module with websites can tell its server when the user plays its game.
 - **Every panel of the module** hears the change, also one that is hidden or runs with its game. While one listens, Tavora keeps watching for games, also with "When a game starts" off. The first change may come for a game that was already running when Tavora began watching, so a page asks `game.running` when it starts.
 
+## Starting a game
+
+Start game, in a game's header and in its menu in the rail, asks Windows to open the game's launcher link (Steam, Epic, Battle.net, the Xbox app), or the game's own file that you or a launcher pointed to, as a double click does. It never reads, changes or ends the running game, and modules can't trigger it.
+
 ## Running with the game
 
 A panel type may ask to run while one of its module's games runs (the manifest's `withGame`), so a module can keep track of a game, such as recording runs from its save folder, without a panel open. What the host guarantees:

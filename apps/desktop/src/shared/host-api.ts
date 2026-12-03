@@ -1008,6 +1008,13 @@ export interface HostViewState {
   /** Whether the game of the workspace open now runs on this PC; the header says so. False while "When a game starts" is off. */
   workspaceRunning: boolean;
   /**
+   * The live game workspaces Tavora knows how to start that don't run now (Start game), with what the button says. Worked
+   * out from the games the launchers installed and the programs the user picked (main/start-plan.ts). Running games are
+   * left out by the game watcher's own list, also with "When a game starts" off; while the watcher doesn't run at all,
+   * nothing is known about running games, so a running one is not left out then.
+   */
+  startable: Record<string, StartGameLabel>;
+  /**
    * A game running on this PC that is not in the library, or only in Trash (main/game-watch.ts): the profile card says
    * it is played and the rail offers to add it. The one started last; null while a game of the library runs, when none
    * runs, or while "When a game starts" is off.
@@ -1284,6 +1291,9 @@ export interface GrantFolderChoice {
 export type ActionResult =
   | { ok: true; cancelled?: true; id?: string; shared?: number; limited?: true; added?: number; updated?: number; waiting?: number; restored?: true; existing?: true; folderChoices?: GrantFolderChoice[]; kept?: string[]; asks?: true }
   | { ok: false; error: string };
+
+/** What the Start game button says: start the game, open Battle.net (it starts the game from there), or open the Xbox app. */
+export type StartGameLabel = "start" | "battlenet" | "xbox";
 
 /** What Game on this PC shows for a game workspace: the program the user picked, and the one a launcher found, read on this PC and kept on it. */
 export interface GameProgramView {
