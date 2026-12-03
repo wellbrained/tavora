@@ -63,6 +63,10 @@ export type InstanceStatus = "loading" | "ready" | "failed" | "unresponsive" | "
 export type Screen = "welcome" | "workspace" | "overlay";
 export type RootSort = "recent" | "manual";
 export type Startup = "welcome" | "last-workspace";
+/** What closing the window does: keep Tavora running in the tray, or quit it. */
+export type CloseAction = "tray" | "quit";
+/** Settings > General, "Start with Windows": not at all, in the tray (no window), or with the window. */
+export type StartWithWindows = "off" | "tray" | "window";
 /** What Tavora does when a game of the library starts: switch to it, ask, only mark it on the rail, or not look at all. */
 export type GameStart = "switch" | "ask" | "show" | "off";
 export type RootItem = { kind: "workspace"; id: string } | { kind: "folder"; id: string };
@@ -823,6 +827,7 @@ export interface HostViewState {
     trash: { workspace: WorkspaceView; trashedAt: string; purgeAt: string }[];
     sort: RootSort;
     startup: Startup;
+    closeAction: CloseAction;
     gameStart: GameStart;
     /** The personal workspace to go back to when the open workspace's game closes, or null to stay. */
     gameEndWorkspaceId: string | null;
@@ -936,6 +941,8 @@ export interface HostViewState {
   /** Settings > Development in a dev build with Tavora's own modules updating: the built-in modules can be published. */
   /** True only in a build run from source (not packaged): it unlocks developer-only helpers such as trying the first-run welcome. */
   devBuild: boolean;
+  /** Whether Tavora starts when you sign in to Windows, and how (main/start-with-windows.ts). */
+  startWithWindows: StartWithWindows;
   officialPublish: OfficialPublishView;
   /**
    * Folders added in Settings > Development: a module project, or a folder of projects. `problem` is

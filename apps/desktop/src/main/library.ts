@@ -10,7 +10,7 @@ export type TabOverflow = (typeof TAB_OVERFLOWS)[number];
 /** Where links from modules open: in Tavora's Browser panel, or in the user's own browser (module-links.ts). */
 export type ModuleLinks = "tavora" | "browser";
 import { isWorkspaceId } from "./workspace-id";
-import type { GameStart, RootItem, RootSort, Startup } from "../shared/host-api";
+import type { CloseAction, GameStart, RootItem, RootSort, Startup } from "../shared/host-api";
 import { isProfileBanner, type ProfileBanner } from "../shared/profile-banner";
 import { isSite } from "./browser-url";
 import { isLanguageSetting, type LanguageSetting } from "../shared/i18n";
@@ -1112,6 +1112,24 @@ export function setVersionKept(library: Pick<Library, "pc">, owner: string, modu
     library.pc = rest;
   }
   return true;
+}
+
+/**
+ * What closing the window does on this PC (Settings > General): kept in `pc`, so a cloud copy from a PC that quits
+ * never changes it here, and left out for Keep in tray, so a library that never picked it is written as before.
+ */
+export const closeActionOf = (library: Pick<Library, "pc">): CloseAction => (library.pc.closeAction === "quit" ? "quit" : "tray");
+
+export function setCloseAction(library: Library, action: CloseAction): void {
+  if (action === "tray") delete library.pc.closeAction;
+  else library.pc.closeAction = action;
+}
+
+/** Whether this PC already showed the notice that Tavora still runs in the tray, on the first close. */
+export const trayNoticeShown = (library: Pick<Library, "pc">): boolean => library.pc.trayNoticeShown === true;
+
+export function setTrayNoticeShown(library: Library): void {
+  library.pc.trayNoticeShown = true;
 }
 
 function asRecord(value: unknown): Record<string, unknown> {

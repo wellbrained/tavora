@@ -17,6 +17,8 @@ const noValue = (value: string | undefined) => value === undefined;
 /** Each switch Tavora takes, and the values it takes with it. */
 export const ALLOWED_SWITCHES: Readonly<Record<string, (value: string | undefined) => boolean>> = {
   updated: noValue,
+  // Windows starts Tavora with it at sign-in, to sit in the tray (start-with-windows.ts).
+  "start-in-tray": noValue,
   "disable-gpu": noValue,
   "disable-gpu-compositing": noValue,
   // A plain number such as 1.25, nothing else.

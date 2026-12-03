@@ -620,6 +620,27 @@ test("Tavora starts on Home or on the last workspace, as chosen in Settings", as
   await again.app.close();
 });
 
+test("closing the window and starting with Windows are chosen in Settings > General", async () => {
+  const { app, page, userData } = await launch();
+  await page.getByTestId("rail-settings").click();
+  // Keep in tray by default, and not started with Windows (a run from source never writes Windows' list).
+  await expect(page.getByTestId("close-action-tray")).toHaveAttribute("aria-checked", "true");
+  await expect(page.getByTestId("start-with-windows-off")).toHaveAttribute("aria-checked", "true");
+  await page.getByTestId("close-action-quit").click();
+  await expect(page.getByTestId("close-action-quit")).toHaveAttribute("aria-checked", "true");
+  await page.getByTestId("start-with-windows-tray").click();
+  await expect(page.getByTestId("start-with-windows-tray")).toHaveAttribute("aria-checked", "true");
+  await app.close();
+
+  // Quit is this PC's own setting.
+  const saved = JSON.parse(await readFile(path.join(userData, "library.json"), "utf8")) as { pc: Record<string, unknown> };
+  expect(saved.pc.closeAction).toBe("quit");
+  const again = await launch(userData);
+  await again.page.getByTestId("rail-settings").click();
+  await expect(again.page.getByTestId("close-action-quit")).toHaveAttribute("aria-checked", "true");
+  await again.app.close();
+});
+
 test("grayscale text is chosen in Settings and applies on the next start", async () => {
   const { app, page, userData } = await launch();
   const hasSwitch = (running: typeof app) => running.evaluate(({ app }) => app.commandLine.hasSwitch("disable-lcd-text"));
