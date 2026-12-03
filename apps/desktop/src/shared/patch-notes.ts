@@ -28,6 +28,19 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    version: "1.0.27",
+    date: "2026-12-03",
+    title: "Show Tavora where a game is",
+    notes: [
+      "Right-click a game, then Game on this PC, to show Tavora where it is.",
+      "Tavora then sees when you play games no launcher knows, like itch or portable ones.",
+    ],
+    prs: [
+      { number: 1125, title: "Show Tavora where a game is (Game on this PC)" },
+    ],
+    tags: ["games", "privacy", "rail", "website"],
+  },
+  {
     version: "1.0.26",
     date: "2026-12-03",
     title: "Tavora stays in the tray",
