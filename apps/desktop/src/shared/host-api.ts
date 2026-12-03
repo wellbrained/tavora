@@ -1009,7 +1009,9 @@ export interface HostViewState {
   workspaceRunning: boolean;
   /**
    * The live game workspaces Tavora knows how to start that don't run now (Start game), with what the button says. Worked
-   * out from the games the launchers installed and the programs the user picked (main/start-plan.ts).
+   * out from the games the launchers installed and the programs the user picked (main/start-plan.ts). Running games are
+   * left out by the game watcher's own list, also with "When a game starts" off; while the watcher doesn't run at all,
+   * nothing is known about running games, so a running one is not left out then.
    */
   startable: Record<string, StartGameLabel>;
   /**
