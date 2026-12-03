@@ -1,11 +1,12 @@
 <script setup lang="ts">
-// Settings > General: the language, where Tavora starts and the welcome tour. What happens when a game starts or
+// Settings > General: the language, where Tavora starts, what closing the window does, starting with Windows and the
+// welcome tour. What happens when a game starts or
 // closes, and the rail's order, are in Settings > Games.
 import { computed, ref, watch } from "vue";
 import { SegmentedControl } from "@tavora/official-ui/components/ui/segmented-control";
 import { Button } from "@tavora/official-ui/components/ui/button";
 import { Picker } from "@tavora/official-ui/components/ui/picker";
-import type { Startup } from "../../../shared/host-api";
+import type { CloseAction, StartWithWindows, Startup } from "../../../shared/host-api";
 import { LANGUAGES, type LanguageSetting } from "../../../shared/i18n-core";
 import { act, settingsOpen, state, trialWelcome, useFloating } from "../../host";
 import { t } from "../../i18n";
@@ -18,6 +19,14 @@ const library = computed(() => state.value!.library);
 const startup = computed({
   get: () => library.value.startup,
   set: (value: Startup) => void act({ type: "set-startup", startup: value }),
+});
+const closeAction = computed({
+  get: () => library.value.closeAction,
+  set: (value: CloseAction) => void act({ type: "set-close-action", closeAction: value }),
+});
+const startWithWindows = computed({
+  get: () => state.value!.startWithWindows,
+  set: (value: StartWithWindows) => void act({ type: "set-start-with-windows", mode: value }),
 });
 const languageSetting = computed({
   get: () => state.value!.language.setting,
@@ -78,6 +87,32 @@ async function tryWelcome() {
         :options="[
           { value: 'welcome', label: t('settings.startup.home'), testid: 'startup-welcome' },
           { value: 'last-workspace', label: t('settings.startup.lastWorkspace'), testid: 'startup-last-workspace' },
+        ]"
+      />
+    </SettingRow>
+    <SettingRow :label="t('settings.close-action.label')" :description="t('settings.close-action.description')" setting="close-action" :highlighted="highlight === 'close-action'">
+      <SegmentedControl
+        v-model="closeAction"
+        :label="t('settings.close-action.label')"
+        :options="[
+          { value: 'tray', label: t('settings.close-action.tray'), testid: 'close-action-tray' },
+          { value: 'quit', label: t('settings.close-action.quit'), testid: 'close-action-quit' },
+        ]"
+      />
+    </SettingRow>
+    <SettingRow
+      :label="t('settings.start-with-windows.label')"
+      :description="t('settings.start-with-windows.description')"
+      setting="start-with-windows"
+      :highlighted="highlight === 'start-with-windows'"
+    >
+      <SegmentedControl
+        v-model="startWithWindows"
+        :label="t('settings.start-with-windows.label')"
+        :options="[
+          { value: 'off', label: t('settings.start-with-windows.off'), testid: 'start-with-windows-off' },
+          { value: 'tray', label: t('settings.start-with-windows.tray'), testid: 'start-with-windows-tray' },
+          { value: 'window', label: t('settings.start-with-windows.window'), testid: 'start-with-windows-window' },
         ]"
       />
     </SettingRow>

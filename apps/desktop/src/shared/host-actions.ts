@@ -253,6 +253,8 @@ export function hostActionTable(c: HostChecks) {
     // Settings
     "set-sort": { sort: oneOf("recent", "manual") },
     "set-startup": { startup: oneOf("welcome", "last-workspace") },
+    "set-close-action": { closeAction: oneOf("tray", "quit") },
+    "set-start-with-windows": { mode: oneOf("off", "tray", "window") },
     "set-game-start": { gameStart: c.gameStart },
     /** A personal workspace's id, or null to stay where the user is. */
     "set-game-end": { workspaceId: nullable(c.workspaceId) },

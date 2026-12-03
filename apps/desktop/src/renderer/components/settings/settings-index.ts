@@ -80,6 +80,8 @@ export const SETTING_SECTIONS: readonly (readonly [id: string, section: Settings
   ["account", "account"],
   ["language", "general"],
   ["startup", "general"],
+  ["close-action", "general"],
+  ["start-with-windows", "general"],
   ["welcome-tour", "general"],
   ["style", "appearance"],
   ["theme", "appearance"],
@@ -163,6 +165,8 @@ export const NEW_SETTINGS: readonly (readonly [id: string, since: string])[] = [
   ["community-discord", "1.0.3"],
   ["community-email", "1.0.3"],
   ["saved-files", "1.0.13"],
+  ["close-action", "1.0.26"],
+  ["start-with-windows", "1.0.26"],
 ];
 
 export interface SettingEntry {

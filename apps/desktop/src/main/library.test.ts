@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { addOrRestoreWorkspace, gameCopyFinder } from "./game-copy";
 import {
+  closeActionOf,
+  setCloseAction,
+  setTrayNoticeShown,
+  trayNoticeShown,
   addWorkspace,
   switchStyle,
   MAX_STYLE_THEMES,
@@ -994,5 +998,24 @@ describe("undo of trash and folder deletes", () => {
     expect(library.folders[folder]!.workspaces).toEqual([]);
     expect(library.folders[other]!.workspaces).toEqual(["local-b"]);
     expect(rootIds(library)).toContain(`folder:${folder}`);
+  });
+});
+
+describe("closing to the tray", () => {
+  it("keeps Keep in tray out of the saved library, and Quit in this PC's own settings", () => {
+    const library = sanitizeLibrary({});
+    expect(closeActionOf(library)).toBe("tray");
+    setCloseAction(library, "quit");
+    expect(library.pc).toEqual({ closeAction: "quit" });
+    expect(closeActionOf(sanitizeLibrary(JSON.parse(JSON.stringify(library))))).toBe("quit");
+    setCloseAction(library, "tray");
+    expect(library.pc).toEqual({});
+  });
+
+  it("remembers the notice once it was shown", () => {
+    const library = sanitizeLibrary({});
+    expect(trayNoticeShown(library)).toBe(false);
+    setTrayNoticeShown(library);
+    expect(trayNoticeShown(sanitizeLibrary(JSON.parse(JSON.stringify(library))))).toBe(true);
   });
 });

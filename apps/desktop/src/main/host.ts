@@ -1,5 +1,7 @@
 import { ChosenFolders, chooseFolder, confirmFolders, findFolder, folderChoice, folderHost, guessInstall, isOrganizableFolder, type FolderHost, type FolderPicker, type FolderPlaces } from './folder-access';
 import { showInBackground, windowLook, type WindowStart } from "./background-window";
+import { AppTray, type TrayLabels } from "./app-tray";
+import { memoryStartEntry, type StartEntry } from "./start-with-windows";
 import { randomUUID } from "node:crypto";
 import { appendFileSync, existsSync } from "node:fs";
 import os from "node:os";
@@ -29,7 +31,8 @@ import {
 } from "electron";
 import type { TavoraWorkspace } from "@tavora/sdk/protocol";
 import type { AccountView, ActionResult, AiUsageView, BrowserCommand, CatalogListResult, CatalogPageResult, CatalogReviewsResult, DeveloperLink, InstalledGameView, LegalPage, LicenceList, ModulePageResult, WorkspaceView, HostViewState, OnlineSearchResult, PanelPlacement, ReleaseStatus, SaveFailing, Screen, SteamLibraryResult, SteamShareResult, UnlistedGame } from "../shared/host-api";
-import { MAX_PICKER_COVERS } from "../shared/host-api";
+import { MAX_PICKER_COVERS, type StartWithWindows } from "../shared/host-api";
+import type { MessageKey } from "../shared/i18n-core";
 import { GameNames } from "./game-names";
 import { moduleGames } from "./module-games";
 import { isForWorkspaceGame, isMadeForGame, workspaceGameIds } from "./workspace-game";
@@ -85,6 +88,10 @@ import {
   deleteFolder,
   undeleteFolder,
   isLive,
+  closeActionOf,
+  setCloseAction,
+  setTrayNoticeShown,
+  trayNoticeShown,
   LibraryError,
   liveWorkspaces,
   markOpened,
@@ -283,6 +290,10 @@ export interface HostOptions {
   grayscaleText: boolean;
   /** Quits and starts Tavora again, so settings that apply on start take effect. */
   restart: () => void;
+  /** Started by Windows at sign-in to sit in the tray: no window until you open it (start-with-windows.ts). */
+  startInTray?: boolean;
+  /** Tavora's entry in Windows' startup list; a run from source keeps it in memory. */
+  startEntry?: StartEntry | undefined;
   /** Development and tests only: another Tavora service than api.mytavora.app. */
   apiUrl?: string | undefined;
   /**
@@ -459,7 +470,7 @@ export class Host {
         // From Home or the Overlay page too: no workspace counts as shown there.
         if (this.workspaceId !== workspaceId) this.openWorkspace(workspaceId);
         this.gameOverlays.endLayer();
-        this.bringToFront();
+        this.showWindow();
       },
     },
   });
@@ -620,6 +631,16 @@ export class Host {
    * the watcher didn't begin with Tavora. A look when the watcher begins later (a setting or a module changed) starts nothing.
    */
   private firstLookAtStart = true;
+  /** Set once Tavora quits (or Windows signs out): closing the window then closes it, never hides it in the tray. */
+  private quitting = false;
+  /** The icon in the tray, on Windows outside tests. */
+  private tray: AppTray | null = null;
+  /** The notice shown on the first close to the tray, kept while it is up. */
+  private trayNotice: Notification | null = null;
+  /** Settings > General, "Start with Windows". */
+  private readonly startEntry: StartEntry;
+  /** What the startup entry said when last read or set; reading it means reading the registry. */
+  private startMode: StartWithWindows = "off";
   /** Saves the host page was asked for and has not answered yet, by number (pageSaved). */
   private readonly pageSaves = new Map<number, () => void>();
   private pageSaveSeq = 0;
@@ -1096,8 +1117,20 @@ export class Host {
       },
     });
     this.window.removeMenu();
+    this.startEntry = options.startEntry ?? memoryStartEntry();
+    this.startMode = this.startEntry.get();
+    app.on("before-quit", () => (this.quitting = true));
+    // Windows signs out or shuts down: the window closes for good.
+    this.window.on("session-end", () => (this.quitting = true));
+    if (!options.hidden && process.platform === "win32") this.tray = this.createTray();
     const start = options.windowStart ?? "front";
-    if (windowState.maximized && (options.hidden || start === "front")) this.window.maximize();
+    // Only with a tray to open it from: without one, a window never shown could never be reached.
+    const startsInTray = options.startInTray === true && this.tray !== null;
+    // maximize() shows the window, so one started in the tray is maximized when it is first opened.
+    if (windowState.maximized && (options.hidden || start === "front")) {
+      if (startsInTray) this.window.once("show", () => this.window.maximize());
+      else this.window.maximize();
+    }
     if (options.hidden) {
       // A truly hidden window never resizes its panels, so tests get one that
       // is shown but transparent, click-through, unfocused and off the taskbar.
@@ -1109,7 +1142,7 @@ export class Host {
       this.window.once("ready-to-show", () =>
         showInBackground(this.window, start, windowState.maximized, () => screen.dipToScreenRect(this.window, screen.getDisplayMatching(windowState.bounds).workArea)),
       );
-    } else {
+    } else if (!startsInTray) {
       this.window.once("ready-to-show", () => this.window.show());
     }
     this.tooltips=new TooltipWindow({parent:this.window,preload:path.join(path.dirname(options.modulePreload),"tooltip.cjs"),hidden:!!options.hidden,theme:()=>this.appearance.host,language:()=>this.language,
@@ -1168,7 +1201,7 @@ export class Host {
       onChange: (view) => {
         if (!this.window.isDestroyed()) this.window.webContents.send("host:pairing", view);
       },
-      focus: () => this.bringToFront(),
+      focus: () => this.showWindow(),
       answersFile: path.join(this.options.userData, "pairing-answers.json"),
       log: (line) => console.log(`[tavora] ${line}`),
     });
@@ -1921,6 +1954,13 @@ export class Host {
     this.window.on("move", () => this.frame.saveSoon());
     this.window.on("close", (event) => {
       this.frame.save();
+      // Closing keeps Tavora running in the tray, so it still sees games, shows overlays and hears hotkeys. Quitting
+      // (the tray's Quit, an update, Windows signing out) closes it for real.
+      if (!this.quitting && this.tray && closeActionOf(this.library) === "tray") {
+        event.preventDefault();
+        this.hideToTray();
+        return;
+      }
       // The panels write what was typed just before first (Alt+F4 right after typing); the window closes once their pages have.
       if (this.panelPages.step !== "closed") {
         event.preventDefault();
@@ -1952,6 +1992,12 @@ export class Host {
       this.setWindowBehind(false);
       // Back from freeing up space, say: saves that failed are tried again at once.
       if (this.saveFailing) void this.savedData.flush().catch((error: unknown) => console.error("[tavora]", error));
+      // Startup apps may have been switched in Task Manager or Windows Settings meanwhile.
+      const mode = this.startEntry.get();
+      if (mode !== this.startMode) {
+        this.startMode = mode;
+        this.pushState();
+      }
     });
     this.window.webContents.on("did-finish-load", () => {
       if (this.windowBehind) this.window.webContents.send("host:window-behind", true);
@@ -1976,6 +2022,8 @@ export class Host {
     this.window.on("show", hidden(false));
     this.window.on("closed", () => {
       this.windowClosed = true;
+      this.tray?.dispose();
+      this.tray = null;
       // The overlay windows (and the keys for arranging) go with the main window; they would keep Tavora running.
       this.closeOverlayWindows();
       void this.gameOverlays.shutdown().catch((error: unknown) => console.error("[tavora]", error));
@@ -2073,8 +2121,58 @@ export class Host {
     await this.developmentFolders.built(dir);
   }
 
-  /** Shows the window in front, for a question that came from outside it (the pack command's sign request). */
-  private bringToFront(): void {
+  /** The tray's icon and menu (app-tray.ts). */
+  private createTray(): AppTray {
+    const say = (key: MessageKey, params?: Record<string, string>) => translate(this.language, key, params);
+    const labels = (): TrayLabels => ({
+      tooltip: "Tavora",
+      open: say("tray.open"),
+      switchTo: (game) => say("tray.switchTo", { game }),
+      checkUpdates: say("tray.checkUpdates"),
+      quit: say("tray.quit"),
+    });
+    return new AppTray(this.options.icon, labels, {
+      open: () => this.showWindow(),
+      runningGame: () => {
+        const id = this.running.filter((running) => isLive(this.library, running)).at(-1);
+        return id ? { id, name: this.library.workspaces[id]!.name } : null;
+      },
+      switchTo: (workspaceId) => {
+        this.showWindow();
+        this.openWorkspaceQuietly(workspaceId);
+      },
+      checkUpdates: app.isPackaged
+        ? () => {
+            this.openSetting("check-updates");
+            void this.updates?.check().catch((error: unknown) => console.error("[tavora] checking for updates failed", error));
+          }
+        : null,
+      quit: () => app.quit(),
+    });
+  }
+
+  /** Closing the window with "Keep in tray" on: it hides, and the first time Windows says where Tavora went. */
+  private hideToTray(): void {
+    this.window.hide();
+    if (trayNoticeShown(this.library) || !Notification.isSupported()) return;
+    setTrayNoticeShown(this.library);
+    this.saveLibrary();
+    // Kept until clicked or closed: a notice nothing refers to may be collected, and its click would do nothing.
+    const notice = new Notification({ title: translate(this.language, "tray.notice.title"), body: translate(this.language, "tray.notice.body"), silent: true });
+    this.trayNotice = notice;
+    notice.on("click", () => this.openSetting("close-action"));
+    notice.on("close", () => (this.trayNotice = null));
+    notice.show();
+  }
+
+  /** Brings the window up on a setting of Settings (the search's way there). */
+  private openSetting(setting: string): void {
+    this.showWindow();
+    if (!this.window.isDestroyed()) this.window.webContents.send("host:shortcut", `setting:${setting}`);
+  }
+
+  /** Shows the window in front: from the tray, a second start of Tavora, or a question that came from outside it (the pack command's sign request). */
+  showWindow(): void {
     if (this.window.isDestroyed()) return;
     if (this.window.isMinimized()) this.window.restore();
     if (!this.window.isVisible()) this.window.show();
@@ -2180,6 +2278,15 @@ export class Host {
       "set-sort": saved((action) => {
         this.library.sort = action.sort;
       }),
+      "set-close-action": saved((action) => {
+        setCloseAction(this.library, action.closeAction);
+      }),
+      "set-start-with-windows": (action) => {
+        this.startEntry.set(action.mode);
+        this.startMode = this.startEntry.get();
+        // Windows refused to write it: the switch shows what is really there.
+        if (this.startMode !== action.mode) throw new LibraryError("error.startWithWindows");
+      },
       "set-startup": saved((action) => {
         this.library.startup = action.startup;
       }),
@@ -4093,6 +4200,7 @@ export class Host {
         })),
         sort: library.sort,
         startup: library.startup,
+        closeAction: closeActionOf(library),
         gameStart: library.gameStart,
         gameEndWorkspaceId: library.gameEndWorkspaceId && isLive(library, library.gameEndWorkspaceId) ? library.gameEndWorkspaceId : null,
         grayscaleText: library.grayscaleText,
@@ -4174,6 +4282,7 @@ export class Host {
       })),
       moduleProblems: this.moduleProblems.filter((problem) => !problem.developmentFolder && !problem.official).map(({ folder, path: full, message, kind, values }) => ({ folder, path: full, message, ...(kind ? { kind } : {}), ...(values ? { values } : {}) })),
       devBuild: !app.isPackaged,
+      startWithWindows: this.startMode,
       officialPublish: this.officialPublishing.view(),
       developmentFolders: this.developmentFolders.view(),
       leftoverModuleData: this.moduleLeftovers.view(),
@@ -4407,17 +4516,14 @@ export class Host {
       watcher: this.gameWatcher,
       ports: {
         shell: {
-          openSetting: (setting) => {
-            this.bringToFront();
-            this.window.webContents.send("host:shortcut", `setting:${setting}`);
-          },
+          openSetting: (setting) => this.openSetting(setting),
           notify: (message) => {
             this.notice = message;
             if (!options.hidden && Notification.isSupported()) new Notification({ title: "Tavora", body: message, silent: true }).show();
             this.pushStateSoon();
           },
           focus: () => {
-            this.bringToFront();
+            this.showWindow();
             this.window.webContents.focus();
           },
         },

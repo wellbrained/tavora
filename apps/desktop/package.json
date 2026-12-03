@@ -161,6 +161,7 @@
       "shortcutName": "Tavora",
       "runAfterFinish": true,
       "deleteAppDataOnUninstall": false,
+      "include": "build/installer.nsh",
       "artifactName": "Tavora-Setup-${version}.exe"
     },
     "releaseInfo": {

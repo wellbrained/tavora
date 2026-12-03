@@ -16,6 +16,7 @@ import { quitOnUnsafeSwitches } from "./unsafe-start";
 import { clearUnsafeEnvironment } from "./unsafe-switches";
 import { refuseClientCertificates } from "./client-certificates";
 import { refuseDevices } from "./devices";
+import { START_IN_TRAY, windowsStartEntry } from "./start-with-windows";
 
 // The last errors of this run, for Settings > Copy diagnostic info.
 errorLog.capture();
@@ -189,10 +190,8 @@ if (!app.requestSingleInstanceLock()) {
     });
   }
 
-  app.on("second-instance", () => {
-    if (host?.window.isMinimized()) host.window.restore();
-    host?.window.focus();
-  });
+  // Starting Tavora again opens the one running, also from the tray.
+  app.on("second-instance", () => host?.showWindow());
 
   // The GPU process or a helper went away (logs/crashes.log). The window and its panels draw again by themselves once
   // Chromium has a new GPU process; the panels are asked to, so none stays blank.
@@ -228,6 +227,9 @@ if (!app.requestSingleInstanceLock()) {
         devTools: !app.isPackaged && process.env.TAVORA_DEVTOOLS === "1",
         grayscaleText,
         restart,
+        startInTray: process.argv.includes(START_IN_TRAY),
+        // Only an installed Tavora writes Windows' startup list: a run from source would start electron.exe there.
+        startEntry: app.isPackaged && process.platform === "win32" ? windowsStartEntry(app, process.execPath) : undefined,
         hidden: !app.isPackaged && process.env.TAVORA_HIDDEN === "1",
         // The installer starts Tavora with --updated after an update (unsafe-switches.ts).
         afterUpdate: process.argv.slice(1).some((arg) => arg.toLowerCase() === "--updated"),
