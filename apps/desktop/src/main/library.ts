@@ -1079,6 +1079,41 @@ export function setModuleLinks(library: Library, open: ModuleLinks): void {
   else library.moduleLinks = open;
 }
 
+/**
+ * Keep this version (Settings > Modules): the catalog modules, as `owner:module id`, that the user keeps at the version
+ * they have, so they never update by themselves. A setting of this PC, in `pc` (PC_SETTINGS): a Tavora that doesn't know
+ * it keeps `pc` as it is and updates as before.
+ */
+const KEEP_VERSION = "keepVersion";
+/** Modules kept at their version that are remembered; more than anyone installs. */
+export const MAX_KEPT_VERSIONS = 1000;
+const keptKey = (owner: string, moduleId: string) => `${owner}:${moduleId}`;
+
+/** The modules kept at their version, as saved; anything else in the setting is left out. */
+export function keptVersions(library: Pick<Library, "pc">): string[] {
+  const saved = library.pc[KEEP_VERSION];
+  if (!Array.isArray(saved)) return [];
+  return [...new Set(saved.filter((key): key is string => typeof key === "string" && key.length <= 200 && /^[^:]+:[^:]+$/.test(key)))].slice(0, MAX_KEPT_VERSIONS);
+}
+
+export function isVersionKept(library: Pick<Library, "pc">, owner: string, moduleId: string): boolean {
+  return keptVersions(library).includes(keptKey(owner, moduleId));
+}
+
+/** Turns Keep this version on or off for one owner's module; false when it already was. */
+export function setVersionKept(library: Pick<Library, "pc">, owner: string, moduleId: string, on: boolean): boolean {
+  const key = keptKey(owner, moduleId);
+  const kept = keptVersions(library);
+  if (kept.includes(key) === on) return false;
+  const next = on ? [...kept, key].slice(-MAX_KEPT_VERSIONS) : kept.filter((item) => item !== key);
+  if (next.length > 0) library.pc = { ...library.pc, [KEEP_VERSION]: next };
+  else {
+    const { [KEEP_VERSION]: _gone, ...rest } = library.pc;
+    library.pc = rest;
+  }
+  return true;
+}
+
 function asRecord(value: unknown): Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
 }

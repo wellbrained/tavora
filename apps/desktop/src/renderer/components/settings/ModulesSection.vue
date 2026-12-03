@@ -16,7 +16,7 @@ import { AnimatedList } from "@tavora/official-ui/components/ui/animated-list";
 import { Badge } from "@tavora/official-ui/components/ui/badge";
 import { Button } from "@tavora/official-ui/components/ui/button";
 import { ProgressButton } from "@tavora/official-ui/components/ui/progress-button";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@tavora/official-ui/components/ui/dropdown-menu";
+import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@tavora/official-ui/components/ui/dropdown-menu";
 import { Switch } from "@tavora/official-ui/components/ui/switch";
 import { ListRow } from "@tavora/official-ui/components/ui/list-row";
 import { cn } from "@tavora/official-ui/lib/utils";
@@ -61,8 +61,15 @@ function openCount(moduleId: string): number {
 
 /** Report is for modules from the catalog, and only while online search is on. */
 const canReport = (module: ModuleView) => module.fromCatalog && state.value!.library.onlineSearch;
+/** Keep this version is for modules the catalog keeps up to date, not Tavora's own. */
+const canKeep = (module: ModuleView) => module.fromCatalog && module.provenance !== "official";
 /** Whether a module has anything for its ⋯ menu. */
-const hasMore = (module: ModuleView) => module.localDataWaiting || canReport(module) || module.removable;
+const hasMore = (module: ModuleView) => canKeep(module) || module.localDataWaiting || canReport(module) || module.removable;
+/** Whether anything follows Keep this version in the menu, so a line parts them. */
+const moreAfterKeep = (module: ModuleView) => module.localDataWaiting || canReport(module) || module.removable;
+
+/** Keep this version: while on, its updates wait for the user, also with Update modules automatically on. */
+const keepVersion = (module: ModuleView, on: boolean) => act({ type: "keep-module-version", moduleId: module.id, on });
 
 async function install() {
   const result = await act({ type: "install-module" });
@@ -275,6 +282,12 @@ function remove(module: ModuleView) {
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
+              <template v-if="canKeep(module)">
+                <DropdownMenuCheckboxItem :model-value="module.keepVersion === true" :data-testid="`keep-version-${module.id}`" @update:model-value="keepVersion(module, $event === true)">
+                  {{ t("settings.modules.keepVersion") }}
+                </DropdownMenuCheckboxItem>
+                <DropdownMenuSeparator v-if="moreAfterKeep(module)" />
+              </template>
               <DropdownMenuItem v-if="module.localDataWaiting" :data-testid="`move-local-data-${module.id}`" @select="moveLocal(module)">
                 <ArrowRightLeft aria-hidden="true" /> {{ t("settings.modules.moveLocal") }}
               </DropdownMenuItem>

@@ -4,9 +4,10 @@
 // that asks for more is granted only what the user was shown. The host lends it its panels, the
 // recycle bin and the module list; the steps and their order live here.
 import path from "node:path";
-import { folderKey, isConfirmedFolder, isGameInstall, LOCAL_OWNER, OFFICIAL_OWNER, organizeKey, parseFolderKey, type Connector, type FolderAccess } from "@tavora/module-schema";
+import { folderKey, isConfirmedFolder, isGameInstall, LOCAL_OWNER, OFFICIAL_OWNER, organizeKey, parseFolderKey, withGamePanelType, type Connector, type FolderAccess } from "@tavora/module-schema";
 import type { CatalogClient } from "./catalog-client";
-import { CatalogUpdater, asksNothing, type CatalogInstalled } from "./catalog-updates";
+import { CatalogUpdater, asksNothing, newAsks, type CatalogInstalled } from "./catalog-updates";
+import { compareModuleVersions } from "../shared/module-version";
 import type { ConfirmedFolders, FolderChoice } from "./folder-access";
 import { asksWithGame, type GrantStore } from "./grants";
 import { checkZipData, dropOldCopies, forgetOwner, installZip, installZipData, type InstallOptions, type Installed } from "./installer";
@@ -100,7 +101,17 @@ export interface ModuleLifecycleOptions {
   reload(): Promise<ReadonlySet<string>>;
   /** Learns the developer name of a publisher key, so an install can say it at once. */
   introduce(owner: string): Promise<void>;
+  /** Whether the user keeps this owner's module at its version (Keep this version, library.ts): it never updates by itself. */
+  versionKept?(owner: string, moduleId: string): boolean;
+  /** Turns Keep this version on or off for this owner's module, and saves it. */
+  keepVersion?(owner: string, moduleId: string, on: boolean): void;
   log?(line: string): void;
+}
+
+/** What an installed version asks for, as grant keys (catalog-updates.ts newAsks compares an update with it). */
+function asksOf(module: InstalledModule): CatalogInstalled["asks"] {
+  const { network, connectors = [], folders = [], organize = [] } = module.manifest.permissions;
+  return { network: [...network], connectors: [...connectors], folders: folders.map(folderKey), ...(organize.length > 0 ? { organize: organize.map(organizeKey) } : {}), ...withGameAsk(module) };
 }
 
 export class ModuleLifecycle {
@@ -129,16 +140,25 @@ export class ModuleLifecycle {
       firstKey: (key) => options.firstKey(key),
       officialSigner: (key, sha256) => options.official?.signerTrusted(key, sha256) === true,
       official: () => options.official?.on === true,
-      check: async (zip, expect) => checkZipData(zip, { ...(await this.installOptions(expect.id)), expect }),
-      install: async (zip, expect) => {
-        const installed = await installZipData(zip, { ...(await this.installOptions(expect.id)), expect, catalog: true });
+      check: async (zip, expect, back) => checkZipData(zip, { ...(await this.installOptions(expect.id)), expect, ...(back ? { back } : {}) }),
+      install: async (zip, expect, back) => {
+        const installed = await installZipData(zip, { ...(await this.installOptions(expect.id)), expect, catalog: true, ...(back ? { back } : {}) });
         await this.finishInstall(installed);
         // Counted as an update, not an install: only the module id, once, so the totals per day can be charted.
         void this.options.catalog.updated(installed.manifest.id);
         return installed;
       },
+      kept: (id) => {
+        const module = options.modules().get(id) ?? options.blocked().get(id);
+        return module !== undefined && options.versionKept?.(module.owner, id) === true;
+      },
       ...(options.log ? { log: options.log } : {}),
     });
+  }
+
+  /** Keep this version goes off for a module that left the catalog's care (removed, or installed again another way). */
+  private forgetKept(owner: string, moduleId: string): void {
+    if (this.options.versionKept?.(owner, moduleId)) this.options.keepVersion?.(owner, moduleId, false);
   }
 
   /**
@@ -149,7 +169,53 @@ export class ModuleLifecycle {
     const installed = await installZip(file, await this.installOptions());
     // Replaced by hand: the catalog no longer keeps it up to date, and an update it was waiting for is dropped.
     this.updates.forget(installed.manifest.id);
+    this.forgetKept(installed.owner, installed.manifest.id);
     return this.finishInstall(installed);
+  }
+
+  /**
+   * Install this version, on a catalog module's page: goes back to an older version the catalog still hands out. Only for
+   * a module installed from the catalog (never Tavora's own, a development folder or a zip installed by hand). The
+   * version's zip comes by the hash the module's page names, read again here, never from the host UI; a version its
+   * developer took back is never one. The installer checks it like any update (signature by the module's owner key or a
+   * successor, safety lists, minTavora) and turns only "newer" around, for this one zip. Its data and grants stay. One
+   * that asks for more than the installed version waits for the user's yes (`asks`, apply-module-update) like an update;
+   * once it is in, Keep this version is on, so it isn't updated again by itself.
+   */
+  async installCatalogVersion(moduleId: string, version: string): Promise<{ id: string; asks?: true }> {
+    if (!this.options.online()) throw new UserError("error.catalogOff");
+    const module = this.options.modules().get(moduleId) ?? this.options.blocked().get(moduleId);
+    if (!module || moduleId.startsWith(OFFICIAL_PREFIX) || module.provenance !== "local" || module.developmentFolder !== undefined || module.owner === LOCAL_OWNER || !this.options.catalogIds().has(moduleId)) {
+      throw new LibraryError("error.goBackOnlyCatalog");
+    }
+    const { entry, versions } = await this.options.catalog.details(moduleId);
+    const picked = versions.find((item) => item.version === version);
+    // Still the same publisher's module, still handed out, not taken back, and older than the installed one.
+    if (this.options.firstKey(entry.owner) !== module.owner || !picked?.available || picked.pulled || !picked.zip) throw new LibraryError("error.goBackGone");
+    if (!module.changed && compareModuleVersions(version, module.manifest.version) >= 0) throw new LibraryError("error.goBackGone");
+    if (this.updates.busy(moduleId)) throw new LibraryError("error.goBackBusy");
+    const zip = await this.options.catalog.download(picked.zip);
+    const expect = { id: moduleId, owner: module.owner };
+    const checked = await checkZipData(zip, { ...(await this.installOptions()), expect, back: picked.zip.sha256 });
+    // Exactly the version the user picked, never another older one under its hash.
+    if (checked.manifest.version !== version) throw new LibraryError("error.goBackGone");
+    // The installed copy may have changed while the zip came: what it is compared with must be what is there now.
+    const now = sameOwner(module, this.options.modules()) ?? sameOwner(module, this.options.blocked());
+    if (!now || now.manifest.version !== module.manifest.version) throw new LibraryError("error.goBackGone");
+    // An update may have started meanwhile: the user's pick never joins it (it may be another version).
+    if (this.updates.busy(moduleId)) throw new LibraryError("error.goBackBusy");
+    const asks = newAsks(module.changed ? { network: [], connectors: [], folders: [] } : asksOf(module), checked.manifest.permissions, withGamePanelType(checked.manifest) !== null, { before: module.manifest.games, after: checked.manifest.games });
+    const going = this.updates.goBack({ id: moduleId, signer: checked.signer, owner: module.owner, from: module.manifest.version, version: checked.manifest.version, asks, notes: [], sha256: picked.zip.sha256, zip, back: "chosen" });
+    if (!going) return { id: moduleId, asks: true };
+    const { installed } = await going;
+    // Kept only at the version the user picked.
+    if (installed.manifest.version === version) this.options.keepVersion?.(installed.owner, moduleId, true);
+    return { id: installed.manifest.id };
+  }
+
+  /** The user cancelled or closed the consent dialog for an older version they picked: it no longer waits. */
+  forgetGoingBack(moduleId: string): void {
+    this.updates.forgetGoingBack(moduleId);
   }
 
   /**
@@ -190,25 +256,26 @@ export class ModuleLifecycle {
    * so they connect with it. Folders it asks for that need it (isConfirmedFolder) are confirmed first: without that
    * nothing is installed or granted, and the answer is null.
    */
-  applyUpdate(moduleId: string, version: string): Promise<string | null> {
+  applyUpdate(moduleId: string, version: string, goingBack = false): Promise<string | null> {
     const going = this.applying.get(moduleId);
     if (going) return going;
-    const run = this.applyUpdateNow(moduleId, version).finally(() => this.applying.delete(moduleId));
+    const run = this.applyUpdateNow(moduleId, version, goingBack).finally(() => this.applying.delete(moduleId));
     this.applying.set(moduleId, run);
     return run;
   }
 
-  private async applyUpdateNow(moduleId: string, version: string): Promise<string | null> {
+  /** `goingBack`: the yes is to the older version the user picked (Install this version), not to an update. */
+  private async applyUpdateNow(moduleId: string, version: string, goingBack: boolean): Promise<string | null> {
     const module = this.options.modules().get(moduleId) ?? this.options.blocked().get(moduleId);
-    const pending = this.updates.pending(moduleId);
-    if (!module || !pending || pending.version !== version) throw new LibraryError("error.updateGone");
+    const pending = this.updates.waitingAt(moduleId, version, goingBack);
+    if (!module || !pending) throw new LibraryError("error.updateGone");
     const shown = pending.asks.folders;
     const confirmed = await this.confirm(module, shown);
     if (!confirmed) return null;
     // The dialog may have been open a while: still the same module and the update that was shown.
     if (!sameOwner(module, this.options.modules()) && !sameOwner(module, this.options.blocked())) throw new LibraryError("error.updateGone");
-    if (this.updates.pending(moduleId) !== pending) throw new LibraryError("error.updateGone");
-    const { installed, asks } = await this.updates.apply(moduleId, version);
+    if (this.updates.waitingAt(moduleId, version, goingBack) !== pending) throw new LibraryError("error.updateGone");
+    const { installed, asks } = await this.updates.apply(moduleId, version, goingBack);
     // Only the copy just installed: when another owner's copy (a development folder) holds the id now, it gets nothing.
     const updated = sameOwner(installed, this.options.modules());
     if (updated) {
@@ -217,6 +284,9 @@ export class ModuleLifecycle {
       this.guessed.delete(pickedKey(updated));
       await this.options.grants().grant(updated, { ...asks, folders: asks.folders.filter((key) => shown.includes(key)) });
       if (!asksNothing(asks)) this.options.panels.reload(moduleId);
+      // An older version the user picked stays until they update; pressing Update lets the module update by itself again.
+      if (pending.back === "chosen" && updated.manifest.version === pending.version) this.options.keepVersion?.(updated.owner, moduleId, true);
+      else this.forgetKept(updated.owner, moduleId);
     }
     return installed.manifest.id;
   }
@@ -247,6 +317,7 @@ export class ModuleLifecycle {
     await step(() => this.options.grants().revoke(module.owner, moduleId));
     await step(() => this.options.grantsChanged?.());
     this.updates.forget(moduleId);
+    await step(() => this.forgetKept(module.owner, moduleId));
     // Its data stays under its owner, so the same publisher's module finds it again.
     await step(() => forgetOwner(this.options.userData, path.basename(module.root)));
     // A previous copy an update couldn't delete must not come back at the next start.
@@ -344,8 +415,9 @@ export class ModuleLifecycle {
     }
     const shown = { owner: module.owner, manifest: { id: module.id } };
     const copy = sameOwner(shown, this.options.modules()) ?? sameOwner(shown, this.options.blocked());
-    const pending = this.updates.pending(module.id);
-    if (!copy || !pending || pending.version !== update) throw new LibraryError("error.updateGone");
+    // The update at that version, or the older version the user picked (Install this version) waiting at it.
+    const pending = this.updates.waitingAt(module.id, update);
+    if (!copy || !pending) throw new LibraryError("error.updateGone");
     return { copy, asked: pending.asks.folders };
   }
 
@@ -431,8 +503,7 @@ export class ModuleLifecycle {
         installed.push({ id, owner: module.owner, version: "0.0.0", asks: { network: [], connectors: [], folders: [] } });
         continue;
       }
-      const { network, connectors = [], folders = [], organize = [] } = module.manifest.permissions;
-      installed.push({ id, owner: module.owner, version: module.manifest.version, asks: { network: [...network], connectors: [...connectors], folders: folders.map(folderKey), ...(organize.length > 0 ? { organize: organize.map(organizeKey) } : {}), ...withGameAsk(module) }, ...gamesOf(module) });
+      installed.push({ id, owner: module.owner, version: module.manifest.version, asks: asksOf(module), ...gamesOf(module) });
     }
     return installed;
   }

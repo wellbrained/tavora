@@ -7,6 +7,7 @@ import { EMPTY_INBOX, type InboxView } from "../shared/conversations";
 import { folderView } from "../shared/folder-keys";
 import type { AccountView, ActionResult, ReleaseCopy, ReleaseStatus, ModuleConnector, AiUsageView, CloudCopyView, DeveloperKeysView, DiscordView, HostAction, PairingView, HostShortcut, HostViewState, ModuleMenu, PanelBounds, PanelDialog, OrganizeQuestionView, FolderSaveQuestionView, PanelPicture, PublishView } from "../shared/host-api";
 import { keyInput, shortcutForKey } from "../shared/shortcuts";
+import { asksMore } from "../shared/module-updates";
 import { noteShortcut } from "./shortcut-origin";
 import { SETTING_SECTIONS, type SettingsPlace, type SettingsSection } from "./components/settings/settings-index";
 import { MAC, numberedWorkspaces } from "./shortcuts";
@@ -392,6 +393,8 @@ export interface GrantRequest {
   review: boolean;
   /** A catalog update that asks for more (ModuleState.update): allowing it installs the update. */
   update?: boolean;
+  /** With `update`: the older version the user picked that asks for more (ModuleState.goingBack), not an update. */
+  goingBack?: boolean;
   /** Back to the library's Updates view when answered, going on with the ones queued by Update all. */
   backToUpdates?: boolean;
   /** A connector the module asks for on request, now that it needs it (HostViewState.pendingConnector). */
@@ -848,6 +851,27 @@ export function nextUpdateAsk(): void {
 export function stopUpdateAsks(): void {
   updateQueue.value = [];
   dialog.value = { kind: "add-module", view: "updates" };
+}
+
+/**
+ * Update for one module from outside the Updates view (Home, a module's page): its waiting update installs now, or one
+ * that asks for more opens the consent dialog in place of `from` (the dialog shown; null for none). With none waiting
+ * yet, the catalog is asked first. Answers an error to show, or null.
+ */
+export async function updateModuleNow(moduleId: string, from: DialogRequest | null): Promise<string | null> {
+  const waiting = () => state.value?.modules.find((item) => item.id === moduleId)?.update ?? null;
+  if (!waiting()) {
+    const checked = await act({ type: "check-module-updates" }, { quiet: true });
+    if (!checked.ok) return checked.error;
+  }
+  const update = waiting();
+  if (!update) return t("error.updateGone");
+  if (asksMore(update)) {
+    followDialog(from, { kind: "grant", moduleId, slot: null, review: true, update: true, ...(from?.kind === "add-module" ? { backToLibrary: true } : {}) });
+    return null;
+  }
+  const result = await act({ type: "apply-module-update", moduleId, version: update.version }, { quiet: true });
+  return result.ok ? null : result.error;
 }
 
 /** Whether the module asks for something the user has not granted yet. */

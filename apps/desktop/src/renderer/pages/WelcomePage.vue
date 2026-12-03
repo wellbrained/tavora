@@ -9,7 +9,7 @@ import { TextLink } from "@tavora/official-ui/components/ui/text-link";
 import { Kbd } from "@tavora/official-ui/components/ui/kbd";
 import { PaletteSearch } from "@tavora/official-ui/components/ui/palette";
 import WorkspaceIcon from "../components/WorkspaceIcon.vue";
-import { act, dialog, inbox, openInbox, openSearch, openSettings, state } from "../host";
+import { act, dialog, inbox, openInbox, openSearch, openSettings, showToast, state, updateModuleNow } from "../host";
 import { formatAgo, t } from "../i18n";
 import { keyCaps } from "../shortcuts";
 
@@ -70,7 +70,22 @@ const away = computed<AwayItem[]>(() => {
       },
     });
   }
-  const waiting = state.value!.modules.filter((module) => module.update);
+  // A module whose installed version its developer took back gets a card of its own: its update fixes something.
+  for (const module of state.value!.modules) {
+    if (!module.update?.takenBack) continue;
+    const reason = module.update.takenBack.reason;
+    items.push({
+      id: `taken-back-${module.id}`,
+      title: t("welcome.away.takenBack", { name: module.name }),
+      text: reason ? t("catalog.takenBackFixes", { reason }) : "",
+      action: t("catalog.takenBackUpdate"),
+      run: async () => {
+        const error = await updateModuleNow(module.id, null);
+        if (error) showToast(error);
+      },
+    });
+  }
+  const waiting = state.value!.modules.filter((module) => module.update && !module.update.takenBack);
   if (waiting.length) {
     items.push({
       id: "updates",
@@ -204,7 +219,7 @@ const away = computed<AwayItem[]>(() => {
           <span :class="['mt-1.5 size-2 shrink-0 rounded-full', item.quiet ? 'bg-muted-foreground' : 'bg-primary']" aria-hidden="true" />
           <div class="min-w-0">
             <p class="font-semibold">{{ item.title }}</p>
-            <p class="text-muted-foreground mt-0.5 text-xs">{{ item.text }}</p>
+            <p v-if="item.text" class="text-muted-foreground mt-0.5 text-xs">{{ item.text }}</p>
             <TextLink v-if="item.action" class="text-primary mt-1 text-xs font-semibold" @click="item.run()">{{ item.action }}</TextLink>
           </div>
         </div>

@@ -5,6 +5,11 @@
 // "Update modules automatically" does one that asks for nothing new install at once (its panels
 // reload); every other update waits, fully checked, until the user says yes, and the installed
 // version keeps running until then. One that asks for new network hosts or connectors always waits.
+// Two updates go back instead of forward, each only for exactly one zip (installer.ts `back`): the version the catalog
+// serves again after the installed one was taken back by its developer (`taken-back`, shown as an update), and an older
+// version the user picked on the module's page (`chosen`, Install this version). Neither ever installs by itself: the
+// module page that says a version was taken back isn't signed, so going back always waits for the user's press. A module
+// whose user keeps its version (`kept`) never updates by itself either.
 import { connectorsAtAdd, folderKey, needsNewerTavora, organizeKey, withGamePanelType, type Connector, type ModuleManifest } from "@tavora/module-schema";
 import type { ModuleNote } from "../shared/host-api";
 import type { CatalogClient, CatalogEntry, CatalogVersion } from "./catalog-client";
@@ -46,6 +51,14 @@ export interface PendingUpdate {
   notes: ModuleNote[];
   sha256: string;
   zip: Buffer;
+  /**
+   * Not newer than the installed version: `taken-back`, the version the catalog serves again after its developer took the
+   * installed one back; `chosen`, an older version the user picked (Install this version). Each installs only through the
+   * installer's going-back path, for exactly `sha256`.
+   */
+  back?: "taken-back" | "chosen";
+  /** Why the installed version was taken back, as its developer said (plain text), for a `taken-back` update. */
+  reason?: string;
 }
 
 /** What one check did. */
@@ -114,6 +127,33 @@ export interface NeedsNewerUpdate {
 }
 
 /**
+ * The listings lower than the installed version, from the same owner and runnable here: the catalog serves an older
+ * version again, which happens when the installed one was taken back (`takenBack` tells). Never Tavora's own modules.
+ */
+export function findLower(index: readonly CatalogEntry[], installed: readonly CatalogInstalled[], tavoraVersion: string, firstKey: (key: string) => string = (key) => key): CatalogEntry[] {
+  const listed = new Map(index.map((entry) => [entry.id, entry]));
+  return installed.flatMap((module) => {
+    const entry = listed.get(module.id);
+    if (!entry || module.official || firstKey(entry.owner) !== module.owner) return [];
+    if (compareModuleVersions(entry.version, module.version) >= 0) return [];
+    if (entry.minTavora && needsNewerTavora({ minTavora: entry.minTavora }, tavoraVersion)) return [];
+    return [entry];
+  });
+}
+
+/**
+ * Whether the installed version was taken back by its developer and `served` (the version the catalog lists now) was
+ * not: then `served` is the installed one's update. Null when not; else the developer's reason, or "" without one. A
+ * service from before 2026-12 marks no version, so nothing is ever taken back there.
+ */
+export function takenBack(versions: readonly CatalogVersion[], installed: string, served: string): string | null {
+  const mine = versions.find((item) => item.version === installed);
+  const next = versions.find((item) => item.version === served);
+  if (!mine?.pulled || !next || next.pulled) return null;
+  return mine.reason ?? "";
+}
+
+/**
  * What `after` asks for that `before` did not; connectors it asks for on request wait until the module needs them.
  * `afterWithGame`: the new version runs a panel while its game runs, asked when the installed one didn't, or when the
  * new one is made for a game the installed one wasn't (`games`, before and after).
@@ -144,12 +184,13 @@ export function asksNothing(asks: Permissions): boolean {
 }
 
 /**
- * The notes of the versions newer than the installed one, up to the update, newest first. Without a
- * version list (an older service, or none could be read) the listing's own notes stand for the update.
+ * The notes of the versions newer than the installed one, up to the update, newest first; a version its developer took
+ * back is left out, as it never comes. Without a version list (an older service, or none could be read) the listing's
+ * own notes stand for the update.
  */
 export function notesSince(versions: readonly CatalogVersion[], from: string, to: string, fallback: readonly string[]): ModuleNote[] {
   const between = versions
-    .filter((item) => compareModuleVersions(item.version, from) > 0 && compareModuleVersions(item.version, to) <= 0 && item.notes.length > 0)
+    .filter((item) => !item.pulled && compareModuleVersions(item.version, from) > 0 && compareModuleVersions(item.version, to) <= 0 && item.notes.length > 0)
     .sort((a, b) => compareModuleVersions(b.version, a.version))
     .map((item) => ({ version: item.version, ...(item.publishedAt ? { date: item.publishedAt.slice(0, 10) } : {}), notes: [...item.notes] }));
   if (between.length > 0 || versions.length > 0) return between;
@@ -169,10 +210,15 @@ export interface CatalogUpdaterOptions {
   officialSigner?(key: string, sha256: string): boolean;
   /** Tavora's own modules are updated too: the index is asked for with them. */
   official?(): boolean;
-  /** Every installer check, nothing written (installer.ts `checkZipData`), against what is installed now. */
-  check(zip: Buffer, expect: { id: string; owner: string }): Promise<CheckedZip>;
-  /** Installs a zip by every installer rule, as a catalog module, and reloads its panels. */
-  install(zip: Buffer, expect: { id: string; owner: string }): Promise<Installed>;
+  /**
+   * Every installer check, nothing written (installer.ts `checkZipData`), against what is installed now. `back`: the hash
+   * of the one zip that may go back to an older version (installer.ts InstallOptions `back`).
+   */
+  check(zip: Buffer, expect: { id: string; owner: string }, back?: string): Promise<CheckedZip>;
+  /** Installs a zip by every installer rule, as a catalog module, and reloads its panels. `back` as for `check`. */
+  install(zip: Buffer, expect: { id: string; owner: string }, back?: string): Promise<Installed>;
+  /** Whether the user keeps this module at its version (Keep this version): its updates wait, also with autoInstall on. */
+  kept?(id: string): boolean;
   log?(line: string): void;
 }
 
@@ -180,6 +226,17 @@ export class CatalogUpdater {
   private readonly pendingUpdates = new Map<string, PendingUpdate>();
   /** Newer versions found at the last check that need a newer Tavora; replaced by every check that reached the catalog. */
   private needsNewerUpdates = new Map<string, NeedsNewerUpdate>();
+  /**
+   * An older version the user picked (Install this version) that asks for more and waits for their yes in the consent
+   * dialog: its own slot, so it never hides a waiting update and a check never replaces it.
+   */
+  private readonly chosen = new Map<string, PendingUpdate & { back: "chosen" }>();
+  /**
+   * What the module's page said about a lower version the catalog serves, by module, installed version and served zip: the
+   * developer's reason ("" without one) when the installed version was taken back, else null. Asked once for each, so a
+   * taken-back module that waits isn't named to the service at every check.
+   */
+  private readonly takenBackSeen = new Map<string, string | null>();
   private running: Promise<CheckOutcome> | null = null;
   /** The install going for each module, by the user's yes or by a check: one at a time, so it is never installed twice. */
   private readonly installing = new Map<string, Promise<{ installed: Installed; asks: Permissions }>>();
@@ -196,10 +253,37 @@ export class CatalogUpdater {
     return this.needsNewerUpdates.get(id);
   }
 
-  /** Forgets a waiting update, such as when its module was removed or replaced by hand. */
+  /** The older version the user picked that waits for their yes, if any. */
+  goingBack(id: string): (PendingUpdate & { back: "chosen" }) | undefined {
+    return this.chosen.get(id);
+  }
+
+  /**
+   * What waits at `version` for a module: with `goingBack` the older version the user picked, with false a waiting update,
+   * and without it whichever is at that version (a waiting update first).
+   */
+  waitingAt(id: string, version: string, goingBack?: boolean): PendingUpdate | undefined {
+    const update = goingBack === true ? undefined : this.pendingUpdates.get(id);
+    if (update?.version === version) return update;
+    const back = goingBack === false ? undefined : this.chosen.get(id);
+    return back?.version === version ? back : undefined;
+  }
+
+  /** Whether an install of this module is going now (an update by a check or the user's yes). */
+  busy(id: string): boolean {
+    return this.installing.has(id);
+  }
+
+  /** Forgets a waiting update and an older version waiting, such as when its module was removed or replaced by hand. */
   forget(id: string): void {
     this.pendingUpdates.delete(id);
+    this.chosen.delete(id);
     this.needsNewerUpdates.delete(id);
+  }
+
+  /** The user cancelled the consent dialog for an older version they picked: it no longer waits. */
+  forgetGoingBack(id: string): void {
+    this.chosen.delete(id);
   }
 
   /** Looks for updates once; a check asked for while one runs gets that one's outcome. Never throws. */
@@ -209,25 +293,80 @@ export class CatalogUpdater {
   }
 
   /**
-   * The user said yes to a waiting update (exactly `version`, the one they were shown): it is
-   * installed by every installer rule again, against what is installed now.
+   * The user said yes to a waiting update (exactly `version`, the one they were shown), or with `goingBack` to the older
+   * version they picked: it is installed by every installer rule again, against what is installed now.
    */
-  apply(id: string, version: string): Promise<{ installed: Installed; asks: Permissions }> {
+  apply(id: string, version: string, goingBack = false): Promise<{ installed: Installed; asks: Permissions }> {
     // A second press, or a check installing the same update: the install going is the answer.
     const going = this.installing.get(id);
     if (going) return going;
-    const pending = this.pendingUpdates.get(id);
-    if (!pending || pending.version !== version) return Promise.reject(new Error(`no update of ${id} to ${version} is waiting`));
-    return this.installOnce(id, pending.asks, () => this.options.install(pending.zip, { id, owner: pending.signer }));
+    const pending = this.waitingAt(id, version, goingBack);
+    if (!pending) return Promise.reject(new Error(`no update of ${id} to ${version} is waiting`));
+    return this.installOnce(id, pending.asks, () => this.installPending(pending));
   }
 
-  /** Installs one module's update unless one is going already, and forgets its waiting update once it is in. */
+  /**
+   * An older version the user picked (Install this version), checked already: it installs now when it asks for nothing
+   * new; otherwise it waits as `chosen` for the user's yes (apply with goingBack), like an update that asks for more.
+   * Never while another install of the module goes: that one would be the answer, and it may be another version.
+   */
+  goBack(pending: PendingUpdate & { back: "chosen" }): Promise<{ installed: Installed; asks: Permissions }> | null {
+    if (this.installing.has(pending.id)) return Promise.reject(new Error(`${pending.id} is being installed`));
+    if (!asksNothing(pending.asks)) {
+      this.chosen.set(pending.id, pending);
+      return null;
+    }
+    return this.installOnce(pending.id, pending.asks, () => this.installPending(pending));
+  }
+
+  /** Installs a waiting update's zip: one that goes back only as exactly that zip. */
+  private installPending(pending: PendingUpdate): Promise<Installed> {
+    return this.options.install(pending.zip, { id: pending.id, owner: pending.signer }, pending.back ? pending.sha256 : undefined);
+  }
+
+  /** Whether a module's update that asks for nothing new installs by itself: the setting is on and the user doesn't keep its version. */
+  private installsItself(id: string): boolean {
+    return this.options.autoInstall?.() === true && this.options.kept?.(id) !== true;
+  }
+
+  /**
+   * The versions the catalog serves again because the installed one was taken back, with the developer's reason, and the
+   * modules whose page couldn't be read now (`unsure`: what waits for them stays).
+   */
+  private async takenBackUpdates(index: readonly CatalogEntry[], installed: readonly CatalogInstalled[]): Promise<{ found: { entry: CatalogEntry; reason: string }[]; unsure: Set<string> }> {
+    const found: { entry: CatalogEntry; reason: string }[] = [];
+    const unsure = new Set<string>();
+    for (const entry of findLower(index, installed, this.options.tavoraVersion, this.options.firstKey?.bind(this.options))) {
+      const module = installed.find((item) => item.id === entry.id)!;
+      const key = `${entry.id}|${module.version}|${entry.zip.sha256}`;
+      let reason = this.takenBackSeen.get(key);
+      if (reason === undefined) {
+        // Only here is the module's page asked for: the index alone can't say why the catalog went back.
+        const versions = await this.options.client.details(entry.id).then(
+          (details) => details.versions,
+          () => null,
+        );
+        if (!versions) {
+          unsure.add(entry.id);
+          continue;
+        }
+        reason = takenBack(versions, module.version, entry.version);
+        if (this.takenBackSeen.size >= 1000) this.takenBackSeen.clear();
+        this.takenBackSeen.set(key, reason);
+      }
+      if (reason !== null) found.push({ entry, reason });
+    }
+    return { found, unsure };
+  }
+
+  /** Installs one module's update unless one is going already, and forgets what waited for it once it is in. */
   private installOnce(id: string, asks: Permissions, install: () => Promise<Installed>): Promise<{ installed: Installed; asks: Permissions }> {
     const going = this.installing.get(id);
     if (going) return going;
     const run = install()
       .then((installed) => {
         this.pendingUpdates.delete(id);
+        this.chosen.delete(id);
         return { installed, asks };
       })
       .finally(() => this.installing.delete(id));
@@ -238,11 +377,14 @@ export class CatalogUpdater {
   private async run(): Promise<CheckOutcome> {
     const outcome: CheckOutcome = { updated: [], waiting: [] };
     const installed = this.options.installed();
-    // A waiting update whose module went, or that is no longer newer than what is installed, is dropped.
-    for (const [id, pending] of this.pendingUpdates) {
+    // A waiting update whose module went, or that is no longer newer than what is installed, is dropped; one that goes
+    // back, once the version it was found for is no longer the one installed.
+    const gone = (id: string, pending: PendingUpdate) => {
       const module = installed.find((item) => item.id === id);
-      if (!module || module.owner !== pending.owner || compareModuleVersions(pending.version, module.version) <= 0) this.pendingUpdates.delete(id);
-    }
+      return !module || module.owner !== pending.owner || (pending.back ? pending.from !== module.version : compareModuleVersions(pending.version, module.version) <= 0);
+    };
+    for (const [id, pending] of this.pendingUpdates) if (gone(id, pending)) this.pendingUpdates.delete(id);
+    for (const [id, pending] of this.chosen) if (gone(id, pending)) this.chosen.delete(id);
     if (installed.length === 0) {
       this.needsNewerUpdates = new Map();
       return outcome;
@@ -255,16 +397,29 @@ export class CatalogUpdater {
     this.needsNewerUpdates = new Map(
       findNeedsNewer(index, installed, this.options.tavoraVersion, firstKey, officialSigner).map((entry) => [entry.id, { version: entry.version, needs: entry.minTavora! }]),
     );
-    for (const entry of findUpdates(index, installed, this.options.tavoraVersion, this.options.firstKey?.bind(this.options), this.options.officialSigner?.bind(this.options))) {
+    const lower = await this.takenBackUpdates(index, installed);
+    // A version served again that the catalog no longer serves, or whose page no longer says the installed one was taken
+    // back, no longer waits. One whose page couldn't be read now stays until a check can tell.
+    for (const [id, pending] of this.pendingUpdates) {
+      if (pending.back === "taken-back" && !lower.unsure.has(id) && !lower.found.some(({ entry }) => entry.id === id && entry.zip.sha256 === pending.sha256)) this.pendingUpdates.delete(id);
+    }
+    const found: { entry: CatalogEntry; reason?: string }[] = [
+      ...findUpdates(index, installed, this.options.tavoraVersion, firstKey, officialSigner).map((entry) => ({ entry })),
+      ...lower.found,
+    ];
+    for (const { entry, reason } of found) {
       // The user is installing this one right now.
       if (this.installing.has(entry.id)) continue;
       const module = installed.find((item) => item.id === entry.id)!;
+      // Going back to the version the catalog serves again: only exactly its zip, and never by itself. The module's page
+      // that says the installed version was taken back isn't signed, so going back always waits for the user's press.
+      const back = reason !== undefined ? entry.zip.sha256 : undefined;
       const waiting = this.pendingUpdates.get(entry.id);
       if (waiting?.sha256 === entry.zip.sha256) {
         // Found while the setting was off, and nothing new is asked: turned on since, it installs now.
-        if (asksNothing(waiting.asks) && this.options.autoInstall?.()) {
+        if (!waiting.back && asksNothing(waiting.asks) && this.installsItself(entry.id)) {
           try {
-            outcome.updated.push((await this.installOnce(entry.id, waiting.asks, () => this.options.install(waiting.zip, { id: entry.id, owner: waiting.signer }))).installed);
+            outcome.updated.push((await this.installOnce(entry.id, waiting.asks, () => this.installPending(waiting))).installed);
             continue;
           } catch (error) {
             this.options.log?.(`catalog update of ${entry.id} to ${entry.version} not installed: ${error instanceof Error ? error.message : String(error)}`);
@@ -285,16 +440,21 @@ export class CatalogUpdater {
       try {
         // The zip must be signed by the listed key; the installer then checks it is this module's owner.
         const expect = { id: entry.id, owner: entry.owner };
-        const checked = await this.options.check(zip, expect);
+        const checked = await this.options.check(zip, expect, back);
+        // Going back, the zip must be exactly the version the catalog lists, never another older one.
+        if (back && checked.manifest.version !== entry.version) throw new Error(`the zip is ${checked.manifest.version}, not the listed ${entry.version}`);
         const asks = newAsks(module.asks, checked.manifest.permissions, withGamePanelType(checked.manifest) !== null, { ...(module.games ? { before: module.games } : {}), after: checked.manifest.games });
-        if (asksNothing(asks) && this.options.autoInstall?.()) {
+        if (!back && asksNothing(asks) && this.installsItself(entry.id)) {
           outcome.updated.push((await this.installOnce(entry.id, asks, () => this.options.install(zip, expect))).installed);
           continue;
         }
-        const versions = await this.options.client.details(entry.id).then(
-          (details) => details.versions,
-          () => [],
-        );
+        // A version served again brings nothing new to read: the developer's reason says what it fixes.
+        const versions: CatalogVersion[] = back
+          ? []
+          : await this.options.client.details(entry.id).then(
+              (details) => details.versions,
+              () => [],
+            );
         const pending: PendingUpdate = {
           id: entry.id,
           signer: entry.owner,
@@ -302,9 +462,10 @@ export class CatalogUpdater {
           from: module.version,
           version: checked.manifest.version,
           asks,
-          notes: notesSince(versions, module.version, checked.manifest.version, entry.notes),
+          notes: back ? [] : notesSince(versions, module.version, checked.manifest.version, entry.notes),
           sha256: entry.zip.sha256,
           zip,
+          ...(back ? { back: "taken-back" as const, ...(reason ? { reason } : {}) } : {}),
         };
         // Installed another way while this check ran (a zip by hand, the user's yes): what it compared with is gone.
         const now = this.options.installed().find((item) => item.id === entry.id);

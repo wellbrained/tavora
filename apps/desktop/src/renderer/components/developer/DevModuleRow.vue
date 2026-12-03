@@ -3,17 +3,20 @@
 // one calm line: icon, name, version, where it stands in the catalog as words, a Publish button only when there is
 // something to publish, and a menu for the rest. Opened it shows each copy's folder and, once the module is in the
 // catalog, how users can reach the developer about it.
-import { CircleCheck, Ellipsis, FileArchive, FolderOpen, Hourglass, Upload } from "@lucide/vue";
-import { computed } from "vue";
+import { CircleCheck, Ellipsis, FileArchive, FolderOpen, Hourglass, Undo2, Upload } from "@lucide/vue";
+import { computed, ref } from "vue";
 import { Button } from "@tavora/official-ui/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@tavora/official-ui/components/ui/collapsible";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@tavora/official-ui/components/ui/dropdown-menu";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@tavora/official-ui/components/ui/dropdown-menu";
+import { useTask } from "@tavora/official-ui/use-task";
 import { cn } from "@tavora/official-ui/lib/utils";
 import type { Contact, ModuleContact } from "../../../shared/conversations";
-import { act, publishModule, saveModuleZip, showToast } from "../../host";
+import { versionAfterTakeBack } from "../../../shared/catalog-versions";
+import { act, api, publishModule, saveModuleZip, showToast } from "../../host";
 import { t } from "../../i18n";
 import ModuleIcon from "../ModuleIcon.vue";
 import ContactChoice from "./ContactChoice.vue";
+import TakeBackDialog from "./TakeBackDialog.vue";
 import { waitsForPublish, type DevCopy, type DevModule } from "./dev-modules";
 
 const props = defineProps<{ entry: DevModule; contact: ModuleContact | null; accounts: boolean; signedIn: boolean }>();
@@ -39,6 +42,19 @@ function shortPath(folder: string): string {
 }
 
 const openProject = (project: string) => act({ type: "open-development-project", project });
+
+/** Take back this version: for a module the catalog lists, signed in (the catalog checks the account holds its key). */
+const canTakeBack = computed(() => props.accounts && props.signedIn && (props.entry.status === "current" || props.entry.status === "new-version"));
+/** The version the catalog lists now, and the one players get again, read from the module's page before the dialog opens. */
+const takingBack = ref<{ version: string; previous: string | null } | null>(null);
+const pageLoad = useTask({ describe: () => t("catalog.pageMissing") });
+async function openTakeBack() {
+  const page = await pageLoad.run(() => api.catalogPage(id.value));
+  // It threw: the load says so (a newer load that took over says nothing).
+  if (page === undefined) return pageLoad.error.value ? showToast(pageLoad.error.value) : undefined;
+  if (page.status !== "ok") return showToast(page.status === "off" ? t("error.catalogOff") : t("catalog.pageMissing"));
+  takingBack.value = { version: page.module.version, previous: versionAfterTakeBack(page.versions, page.module.version) };
+}
 
 async function saveContact(contact: Contact): Promise<string | null> {
   const result = await act({ type: "inbox-contact", moduleId: id.value, ...contact }, { quiet: true });
@@ -94,8 +110,15 @@ async function saveContact(contact: Contact): Promise<string | null> {
           <DropdownMenuItem v-if="accounts" :data-testid="`save-zip-${id}`" @select="saveModuleZip(id)">
             <FileArchive aria-hidden="true" /> {{ t("publish.saveZip") }}
           </DropdownMenuItem>
+          <template v-if="canTakeBack">
+            <DropdownMenuSeparator />
+            <DropdownMenuItem variant="destructive" :disabled="pageLoad.busy.value" :data-testid="`take-back-${id}`" @select="openTakeBack">
+              <Undo2 aria-hidden="true" /> {{ t("takeBack.menu") }}
+            </DropdownMenuItem>
+          </template>
         </DropdownMenuContent>
       </DropdownMenu>
+      <TakeBackDialog v-if="takingBack" :module-id="id" :version="takingBack.version" :previous="takingBack.previous" @close="takingBack = null" />
     </div>
 
     <CollapsibleContent class="bg-muted/40 -mx-5 flex flex-col px-5 pb-4 pl-[92px]" :data-testid="`dev-module-details-${id}`">

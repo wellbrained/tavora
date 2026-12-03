@@ -143,6 +143,14 @@ export interface InstallOptions {
    * only from the pinned Tavora key. Without it a `tavora.*` zip is always refused.
    */
   official?: OfficialUpdates;
+  /**
+   * Going back, asked for on purpose: the SHA-256 of exactly the one zip that may be older than the installed copy (an
+   * older version the user picked with Install this version, or the version the catalog serves again after the installed
+   * one was taken back). Every other check stays. The zip must be this hash, `expect`'s module, signed by its owner's key
+   * or a successor, and replace a copy installed from the catalog in the user's own folder, at a lower version. Never for
+   * Tavora's own modules, a development folder or a zip installed by hand.
+   */
+  back?: string;
 }
 
 export interface Installed {
@@ -195,9 +203,11 @@ async function checkFileRules(manifest: ModuleManifest, safety: SafetyCheck | un
  * safety lists allow it and whether it may replace what is installed. A catalog update is checked
  * like this before the user is asked.
  */
-export async function checkZipData(zip: Buffer, { userModules, modules, tavoraVersion, expect, safety, official }: InstallOptions): Promise<CheckedZip> {
+export async function checkZipData(zip: Buffer, { userData, userModules, modules, tavoraVersion, expect, safety, official, back }: InstallOptions): Promise<CheckedZip> {
   if (zip.length > ZIP_LIMITS.maxArchiveBytes) throw new InstallError("error.installRefused", { reason: "the zip is too big" });
   const sha256 = sha256Hex(zip);
+  // Going back is for exactly the zip that was asked for, of a module the listing named, never on Tavora's own path.
+  if (back !== undefined && (sha256 !== back || !expect || official)) throw new InstallError("error.installRefused", { reason: "it is not the version that was picked" });
   let files;
   try {
     files = readZip(zip);
@@ -243,7 +253,8 @@ export async function checkZipData(zip: Buffer, { userModules, modules, tavoraVe
   const owner = signed && safety ? safety.firstKey(signer) : signer;
   await checkFileRules(manifest, safety);
   if (expect && manifest.id !== expect.id) throw new InstallError("error.installRefused", { reason: `it is ${manifest.id}, not the module that was listed` });
-  if (expect && signer !== expect.owner) throw new InstallError("error.installRefused", { reason: "it is not signed by the publisher key that was listed" });
+  // Going back, `expect` may name the module's owner (an older version's page names no key): its key's account must hold it.
+  if (expect && signer !== expect.owner && !(back !== undefined && signed && owner === expect.owner)) throw new InstallError("error.installRefused", { reason: "it is not signed by the publisher key that was listed" });
 
   // An id already loaded is replaced only by a newer zip from the same
   // publisher in the user's own folder (an update); two modules with one id never run together.
@@ -251,6 +262,11 @@ export async function checkZipData(zip: Buffer, { userModules, modules, tavoraVe
   const folder = manifest.id;
   const target = path.join(userModules, folder);
   let updated = false;
+  if (back !== undefined) {
+    // Only over a copy the catalog installed, by the installer's own records: never a zip by hand or a development folder.
+    const record = (await readOwnerRecords(userData))[folder];
+    if (!existing || !signed || record?.id !== manifest.id || record.catalog !== true) throw new InstallError("error.installRefused", { reason: "only a module installed from the catalog can go back to an older version" });
+  }
   if (existing) {
     const own = existing.provenance === "local" && path.dirname(existing.root) === userModules && path.basename(existing.root) === folder;
     if (!own) {
@@ -262,7 +278,9 @@ export async function checkZipData(zip: Buffer, { userModules, modules, tavoraVe
     }
     if (existing.owner !== owner) throw new InstallError("error.installOtherPublisher", { name: existing.manifest.name });
     // A changed folder's own version says nothing (its files aren't the publisher's): a zip of theirs repairs it, at any version.
-    if (!existing.changed && compareModuleVersions(manifest.version, existing.manifest.version) <= 0) {
+    if (back !== undefined) {
+      if (!existing.changed && compareModuleVersions(manifest.version, existing.manifest.version) >= 0) throw new InstallError("error.installRefused", { reason: "it is not older than the installed version" });
+    } else if (!existing.changed && compareModuleVersions(manifest.version, existing.manifest.version) <= 0) {
       throw new InstallError("error.installNotNewer", { name: existing.manifest.name, installed: existing.manifest.version, version: manifest.version });
     }
     updated = true;

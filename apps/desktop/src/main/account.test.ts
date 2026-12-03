@@ -1263,6 +1263,38 @@ describe("the developer side", () => {
     await expect(account.uploadModule(privateKey, zip)).rejects.toMatchObject({ key: "publish.error.refused" });
   });
 
+  it("takes a version back with the sign-in and the reason, and words the catalog's refusals", async () => {
+    const sha256 = "c".repeat(64);
+    let sent: { url: string; auth: string | null; body: unknown } | null = null;
+    let answer = () => json({ status: "pulled", id: "me.tracker", version: "1.3.0", sha256, current: "1.2.1" });
+    const fetchImpl = (async (input: string | URL | Request, init?: RequestInit) => {
+      const url = String(input);
+      if (!url.startsWith("https://api.test/v1/catalog/")) return json({ developer: null, keys: [], prefixes: [], max: 3 });
+      sent = { url, auth: new Headers(init?.headers).get("authorization"), body: init?.body ? JSON.parse(String(init.body)) : undefined };
+      return answer();
+    }) as typeof fetch;
+    const { account } = client(fetchImpl, { saved: SAVED });
+    await account.init();
+    await account.pullVersion(sha256, "Crashes on start");
+    expect(sent).toEqual({ url: `https://api.test/v1/catalog/versions/${sha256}/pull`, auth: `Bearer ${TOKEN}`, body: { reason: "Crashes on start" } });
+    await account.pullVersion(sha256, null);
+    expect(sent!.body).toEqual({});
+
+    for (const [reason, key] of [
+      ["reason-link", "takeBack.error.link"],
+      ["reason-words", "takeBack.error.words"],
+      ["reason-unclear", "takeBack.error.unclear"],
+      ["last-version", "takeBack.error.lastVersion"],
+      ["already-pulled", "takeBack.error.already"],
+      // Not "key gone", as elsewhere in the account: here it means the version isn't the account's.
+      ["not-found", "takeBack.error.notYours"],
+    ] as const) {
+      answer = () => json({ reason, error: "x" }, reason === "not-found" ? 404 : 409);
+      await expect(account.pullVersion(sha256, null)).rejects.toMatchObject({ key });
+    }
+    await expect(account.pullVersion("not-a-hash", null)).rejects.toMatchObject({ key: "takeBack.error.notYours" });
+  });
+
   it("checks and claims an id prefix, and reads the prefixes the account holds", async () => {
     const states: Record<string, string> = { nik: "free", wellbrained: "taken" };
     const { calls, fetchImpl } = service({

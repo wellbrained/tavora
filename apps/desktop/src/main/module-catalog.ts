@@ -145,7 +145,14 @@ export class ModuleCatalog {
       module: catalogView(details.entry, this.options.language(), this.scope(this.options.shownWorkspace()) ?? undefined, this.options.tavoraVersion),
       screenshots: shots.filter((url): url is string => url !== null),
       readme: details.readme === null ? [] : parseReadme(details.readme),
-      versions: details.versions,
+      // Without the hashes: Install this version names a version, and the main process reads its zip from the catalog again.
+      versions: details.versions.map(({ version, publishedAt, notes, available, pulled, reason }) => ({
+        version,
+        publishedAt,
+        notes,
+        ...(available && !pulled ? { installable: true as const } : {}),
+        ...(pulled ? { takenBack: { reason: reason ?? null } } : {}),
+      })),
     };
   }
 

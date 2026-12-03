@@ -69,7 +69,12 @@ watch(
   { immediate: true },
 );
 const module = computed(() => (installed.value && installed.value.owner === shownOwner.value ? installed.value : null));
-const update = computed(() => (props.request.update ? (module.value?.update ?? null) : null));
+const update = computed(() => {
+  if (!props.request.update) return null;
+  // An older version the user picked that asks for more: answered like an update, with no patch notes to show.
+  if (props.request.goingBack) return module.value?.goingBack ? { ...module.value.goingBack, notes: [] } : null;
+  return module.value?.update ?? null;
+});
 const asks = computed(() =>
   props.request.onRequest ? { network: [], connectors: props.request.onRequest.connectors, folders: [] } : props.request.update ? update.value?.asks : module.value?.permissions.missing,
 );
@@ -114,6 +119,8 @@ function close(request: GrantRequest = props.request, answered = false) {
   if (!props.inPanel && dialog.value !== request) return;
   // Cancelled: the folders chosen in the folder step count for nothing, so a later Allow asks for them again.
   if (!answered && shownOwner.value && folders.value.some((folder) => folder.confirmed)) void act({ type: "forget-grant-folders", owner: shownOwner.value, moduleId: request.moduleId }, { quiet: true });
+  // An older version the user picked no longer waits once its question is cancelled.
+  if (!answered && request.goingBack) void act({ type: "forget-going-back", moduleId: request.moduleId }, { quiet: true });
   if (request.backToUpdates) return stopUpdateAsks();
   if (request.onRequest) void act({ type: "connector-answer", id: request.onRequest.id, allow: false }, { quiet: true });
   if (props.inPanel) {
@@ -278,7 +285,7 @@ async function answer() {
   }
   if (request.update) {
     // Exactly the version this dialog shows; the main process checks the zip again before it installs.
-    const result = await act({ type: "apply-module-update", moduleId: current.id, version: update.value?.version ?? "" }, { quiet: true }).finally(() => (busy.value = false));
+    const result = await act({ type: "apply-module-update", moduleId: current.id, version: update.value?.version ?? "", ...(request.goingBack ? { goingBack: true } : {}) }, { quiet: true }).finally(() => (busy.value = false));
     if (!result.ok) {
       if (props.request === request) error.value = result.error;
       return;

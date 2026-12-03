@@ -5,7 +5,7 @@ import path from "node:path";
 import { fingerprint, readZip, signedHash, signFiles, writeZip, type ZipFile } from "@tavora/pack";
 import { describe, expect, it } from "vitest";
 import { CatalogClient, type CatalogEntry, type CatalogVersion } from "./catalog-client";
-import { asksNothing, CatalogUpdater, findNeedsNewer, findUpdates, newAsks, notesSince, type CatalogInstalled } from "./catalog-updates";
+import { asksNothing, CatalogUpdater, findLower, findNeedsNewer, findUpdates, newAsks, notesSince, takenBack, type CatalogInstalled } from "./catalog-updates";
 import { checkZipData, installZipData, readOwnerRecords } from "./installer";
 import type { InstalledModule } from "./registry";
 import type { SafetyCheck } from "./safety-lists";
@@ -63,19 +63,28 @@ async function setup(key: KeyObject, network: string[] = [], safety?: SafetyChec
     modules.set(ID, { manifest: installed.manifest, root: path.join(userModules, ID), provenance: "local", owner: installed.owner });
   load(await installZipData(zipOf("1.0.0", key, network), { ...options(), catalog: true }));
 
-  const catalog: { index: CatalogEntry[]; zips: Map<string, Buffer>; versions: CatalogVersion[]; downloads: string[]; offline: boolean; noDownloads: boolean; beforeDownload?: () => Promise<void> } = { index: [], zips: new Map(), versions: [], downloads: [], offline: false, noDownloads: false };
-  const counts = { installs: 0 };
+  const catalog: { index: CatalogEntry[]; zips: Map<string, Buffer>; versions: CatalogVersion[]; downloads: string[]; offline: boolean; noDownloads: boolean; beforeDownload?: () => Promise<void>; noDetails?: boolean } = { index: [], zips: new Map(), versions: [], downloads: [], offline: false, noDownloads: false };
+  const counts = { installs: 0, details: 0 };
+  // Holds an install while a test does something meanwhile.
+  const gate: { install?: () => Promise<void> } = {};
   const publish = (entry: CatalogEntry, zip: Buffer) => {
     catalog.index = [entry];
     catalog.zips.set(entry.zip.sha256, zip);
   };
   // The user's setting "Update modules automatically"; on here, so most tests see updates install.
   const auto = { on: true };
+  // Keep this version, for the module.
+  const keep = { on: false };
   const updater = new CatalogUpdater({
     autoInstall: () => auto.on,
+    kept: () => keep.on,
     client: {
       index: async () => (catalog.offline ? null : catalog.index),
-      details: async () => ({ entry: catalog.index[0]!, versions: catalog.versions, readme: null }),
+      details: async () => {
+        counts.details++;
+        if (catalog.noDetails) throw new Error("connection lost");
+        return { entry: catalog.index[0]!, versions: catalog.versions, readme: null };
+      },
       download: async (zip) => {
         await catalog.beforeDownload?.();
         if (catalog.noDownloads) throw new Error("connection lost");
@@ -87,16 +96,17 @@ async function setup(key: KeyObject, network: string[] = [], safety?: SafetyChec
       [...modules.values()].map((module) => ({ id: module.manifest.id, owner: module.owner, version: module.manifest.version, asks: { network: module.manifest.permissions.network, connectors: [], folders: [] } })),
     tavoraVersion: TAVORA,
     ...(safety ? { firstKey: (fingerprint: string) => safety.firstKey(fingerprint) } : {}),
-    check: (zip, expect) => checkZipData(zip, { ...options(), expect }),
-    install: async (zip, expect) => {
+    check: (zip, expect, back) => checkZipData(zip, { ...options(), expect, ...(back ? { back } : {}) }),
+    install: async (zip, expect, back) => {
       counts.installs++;
-      const installed = await installZipData(zip, { ...options(), expect, catalog: true });
+      await gate.install?.();
+      const installed = await installZipData(zip, { ...options(), expect, catalog: true, ...(back ? { back } : {}) });
       load(installed);
       return installed;
     },
   });
   const page = () => readFile(path.join(userModules, ID, "dist", "index.html"), "utf8");
-  return { userData, userModules, modules, updater, publish, catalog, page, auto, counts };
+  return { userData, userModules, modules, updater, publish, catalog, page, auto, keep, counts, gate };
 }
 
 describe("findUpdates", () => {
@@ -211,6 +221,36 @@ describe("notesSince", () => {
   it("falls back to the listing's notes without a version list", () => {
     expect(notesSince([], "1.0.0", "1.3.0", ["Three."])).toEqual([{ version: "1.3.0", notes: ["Three."] }]);
     expect(notesSince([], "1.0.0", "1.3.0", [])).toEqual([]);
+  });
+
+  it("leaves out a version its developer took back: it never comes", () => {
+    const withPulled: CatalogVersion[] = [{ version: "1.4.0", publishedAt: "", notes: ["Four."] }, { version: "1.3.0", publishedAt: "", notes: ["Three."], pulled: true, reason: "Crashes on start" }, ...versions.slice(1)];
+    expect(notesSince(withPulled, "1.0.0", "1.4.0", []).map((note) => note.version)).toEqual(["1.4.0", "1.2.0"]);
+  });
+});
+
+describe("a taken-back version", () => {
+  const owner = "0123456789abcdef0123456789abcdef";
+  const installed: CatalogInstalled[] = [{ id: ID, owner, version: "1.3.0", asks: { network: [], connectors: [], folders: [] } }];
+  const at = (version: string, fields: Partial<CatalogEntry> = {}) => listing(version, Buffer.from("zip"), owner, fields);
+
+  it("findLower takes a lower listing of the same owner, never Tavora's own", () => {
+    expect(findLower([at("1.2.1")], installed, TAVORA).map((entry) => entry.version)).toEqual(["1.2.1"]);
+    expect(findLower([at("1.3.0")], installed, TAVORA)).toEqual([]);
+    expect(findLower([at("1.4.0")], installed, TAVORA)).toEqual([]);
+    expect(findLower([at("1.2.1", { owner: "f".repeat(32) })], installed, TAVORA)).toEqual([]);
+    expect(findLower([at("1.2.1", { minTavora: "9.0.0" })], installed, TAVORA)).toEqual([]);
+    expect(findLower([at("1.2.1")], [{ ...installed[0]!, official: true }], TAVORA)).toEqual([]);
+  });
+
+  it("is told only by the module page: the installed version marked taken back, the served one not", () => {
+    const listed = { version: "1.2.1", publishedAt: "", notes: [] };
+    expect(takenBack([{ version: "1.3.0", publishedAt: "", notes: [], pulled: true, reason: "Crashes on start" }, listed], "1.3.0", "1.2.1")).toBe("Crashes on start");
+    expect(takenBack([{ version: "1.3.0", publishedAt: "", notes: [], pulled: true }, listed], "1.3.0", "1.2.1")).toBe("");
+    // An older service marks nothing; nor does a page where the served version is missing or taken back too.
+    expect(takenBack([{ version: "1.3.0", publishedAt: "", notes: [] }, listed], "1.3.0", "1.2.1")).toBeNull();
+    expect(takenBack([{ version: "1.3.0", publishedAt: "", notes: [], pulled: true }], "1.3.0", "1.2.1")).toBeNull();
+    expect(takenBack([{ version: "1.3.0", publishedAt: "", notes: [], pulled: true }, { ...listed, pulled: true }], "1.3.0", "1.2.1")).toBeNull();
   });
 });
 
@@ -464,6 +504,201 @@ describe("CatalogUpdater", () => {
     const outcome = await updater.check();
     expect(outcome.updated.map((item) => ({ version: item.manifest.version, owner: item.owner }))).toEqual([{ version: "1.3.0", owner: fingerprint(key) }]);
     expect(await page()).toBe("<p>1.3.0</p>");
+  });
+
+  /** Tracker 1.1.0 installed, then taken back by its developer: the catalog serves 1.0.0 again. */
+  async function takenBackSetup(reason?: string) {
+    const key = generateKeyPairSync("ed25519").privateKey;
+    const world = await setup(key);
+    const newer = zipOf("1.1.0", key);
+    world.publish(listing("1.1.0", newer, fingerprint(key)), newer);
+    await world.updater.check();
+    expect(await world.page()).toBe("<p>1.1.0</p>");
+    const again = zipOf("1.0.0", key);
+    world.publish(listing("1.0.0", again, fingerprint(key)), again);
+    world.catalog.versions = [
+      { version: "1.1.0", publishedAt: "", notes: ["Faster."], pulled: true, ...(reason ? { reason } : {}) },
+      { version: "1.0.0", publishedAt: "", notes: ["First."], zip: { sha256: createHash("sha256").update(again).digest("hex"), size: again.length }, available: true },
+    ];
+    world.catalog.downloads.length = 0;
+    return { ...world, key };
+  }
+
+  it("never installs the version the catalog serves again by itself, also with the setting on: Update does", async () => {
+    const { updater, page, auto } = await takenBackSetup("Crashes on start");
+    expect(auto.on).toBe(true);
+    const outcome = await updater.check();
+    expect(outcome.updated).toEqual([]);
+    expect(outcome.waiting.map((item) => [item.version, item.back])).toEqual([["1.0.0", "taken-back"]]);
+    expect((await updater.check()).updated).toEqual([]);
+    expect(await page()).toBe("<p>1.1.0</p>");
+    await updater.apply(ID, "1.0.0");
+    expect(await page()).toBe("<p>1.0.0</p>");
+    // Back on the served version, nothing more is found.
+    expect(await updater.check()).toEqual({ updated: [], waiting: [] });
+  });
+
+  it("offers the version served again only when its zip is exactly the listed version", async () => {
+    const { updater, page, publish, key } = await takenBackSetup("Crashes on start");
+    // Listed as 1.0.0, but the zip under that hash is an even older version.
+    const older = zipOf("0.9.0", key);
+    publish(listing("1.0.0", older, fingerprint(key)), older);
+    expect(await updater.check()).toEqual({ updated: [], waiting: [] });
+    expect(updater.pending(ID)).toBeUndefined();
+    expect(await page()).toBe("<p>1.1.0</p>");
+  });
+
+  it("drops the version served again once the catalog no longer serves it, or the page no longer says the installed one was taken back", async () => {
+    const world = await takenBackSetup("Crashes on start");
+    await world.updater.check();
+    expect(world.updater.pending(ID)?.back).toBe("taken-back");
+    // The page can't be read for a moment: it stays.
+    world.catalog.noDetails = true;
+    const sameServed = world.catalog.index[0]!;
+    const again = zipOf("1.0.0", world.key, [], "<p>repacked</p>");
+    world.publish(listing("1.0.0", again, fingerprint(world.key)), again);
+    await world.updater.check();
+    expect(world.updater.pending(ID)?.back).toBe("taken-back");
+    // Readable again, the page says nothing was taken back: it goes.
+    world.catalog.noDetails = false;
+    world.catalog.versions = world.catalog.versions.map(({ version, publishedAt, notes }) => ({ version, publishedAt, notes }));
+    await world.updater.check();
+    expect(world.updater.pending(ID)).toBeUndefined();
+    expect(sameServed.version).toBe("1.0.0");
+    expect(await world.page()).toBe("<p>1.1.0</p>");
+  });
+
+  it("asks the module's page once per installed version and served zip, not at every check", async () => {
+    const { updater, counts, keep } = await takenBackSetup("Crashes on start");
+    keep.on = true;
+    const before = counts.details;
+    await updater.check();
+    await updater.check();
+    await updater.check();
+    expect(counts.details - before).toBe(1);
+  });
+
+  it("with the setting off, offers it as an update with the developer's reason, which Update installs", async () => {
+    const { updater, page, auto } = await takenBackSetup("Crashes on start");
+    auto.on = false;
+    const outcome = await updater.check();
+    expect(outcome.waiting.map(({ version, from, back, reason, notes }) => ({ version, from, back, reason, notes }))).toEqual([{ version: "1.0.0", from: "1.1.0", back: "taken-back", reason: "Crashes on start", notes: [] }]);
+    // Still waiting at the next check, not downloaded again.
+    await updater.check();
+    expect(updater.pending(ID)?.version).toBe("1.0.0");
+    const { installed } = await updater.apply(ID, "1.0.0");
+    expect(installed.manifest.version).toBe("1.0.0");
+    expect(await page()).toBe("<p>1.0.0</p>");
+  });
+
+  it("treats a lower listing as no update while the module page doesn't say the installed version was taken back", async () => {
+    const { updater, page, catalog } = await takenBackSetup();
+    // An older service: no version is marked.
+    catalog.versions = catalog.versions.map(({ version, publishedAt, notes }) => ({ version, publishedAt, notes }));
+    expect(await updater.check()).toEqual({ updated: [], waiting: [] });
+    expect(catalog.downloads).toEqual([]);
+    expect(await page()).toBe("<p>1.1.0</p>");
+  });
+
+  it("refuses a lower zip the catalog serves under the installed module's name but another key signed", async () => {
+    const { updater, page, publish, key } = await takenBackSetup();
+    const stranger = generateKeyPairSync("ed25519").privateKey;
+    const foreign = zipOf("1.0.0", stranger);
+    publish(listing("1.0.0", foreign, fingerprint(key)), foreign);
+    expect(await updater.check()).toEqual({ updated: [], waiting: [] });
+    expect(await page()).toBe("<p>1.1.0</p>");
+  });
+
+  it("Keep this version: an update that asks for nothing new waits, also with the setting on, and Update still installs it", async () => {
+    const key = generateKeyPairSync("ed25519").privateKey;
+    const { updater, publish, page, keep } = await setup(key);
+    keep.on = true;
+    const zip = zipOf("1.1.0", key);
+    publish(listing("1.1.0", zip, fingerprint(key)), zip);
+    const outcome = await updater.check();
+    expect(outcome.updated).toEqual([]);
+    expect(outcome.waiting.map((item) => item.version)).toEqual(["1.1.0"]);
+    // Checked again, still kept.
+    expect((await updater.check()).updated).toEqual([]);
+    expect(await page()).toBe("<p>1.0.0</p>");
+    await updater.apply(ID, "1.1.0");
+    expect(await page()).toBe("<p>1.1.0</p>");
+  });
+
+  it("Keep this version holds back a taken-back version's fallback too", async () => {
+    const { updater, page, keep } = await takenBackSetup("Crashes on start");
+    keep.on = true;
+    const outcome = await updater.check();
+    expect(outcome.updated).toEqual([]);
+    expect(outcome.waiting.map((item) => item.back)).toEqual(["taken-back"]);
+    expect(await page()).toBe("<p>1.1.0</p>");
+  });
+
+  it("goes back to an older version the user picked: at once when it asks for nothing new, else it waits as chosen", async () => {
+    const key = generateKeyPairSync("ed25519").privateKey;
+    const { updater, publish, page, modules } = await setup(key);
+    const newer = zipOf("1.1.0", key);
+    publish(listing("1.1.0", newer, fingerprint(key)), newer);
+    await updater.check();
+    const older = zipOf("1.0.0", key, [], "<p>again</p>");
+    const sha256 = createHash("sha256").update(older).digest("hex");
+    const base = { id: ID, signer: fingerprint(key), owner: fingerprint(key), from: "1.1.0", version: "1.0.0", notes: [], sha256, zip: older, back: "chosen" as const };
+    const going = updater.goBack({ ...base, asks: { network: [], connectors: [], folders: [] } });
+    expect(going).not.toBeNull();
+    expect((await going!).installed.manifest.version).toBe("1.0.0");
+    expect(await page()).toBe("<p>again</p>");
+
+    // One that asks for more waits for the user's yes, and a check leaves it while the version it was found for is installed.
+    modules.set(ID, { ...modules.get(ID)!, manifest: { ...modules.get(ID)!.manifest, version: "1.1.0" } });
+    expect(updater.goBack({ ...base, asks: { network: ["api.example.com"], connectors: [], folders: [] } })).toBeNull();
+    expect(updater.goingBack(ID)?.version).toBe("1.0.0");
+    expect(updater.pending(ID)).toBeUndefined();
+    await updater.check();
+    expect(updater.goingBack(ID)?.version).toBe("1.0.0");
+    // Cancelled, it no longer waits.
+    updater.forgetGoingBack(ID);
+    expect(updater.goingBack(ID)).toBeUndefined();
+  });
+
+  it("keeps an older version the user picked apart from a waiting update: neither hides the other, and a check replaces neither", async () => {
+    const key = generateKeyPairSync("ed25519").privateKey;
+    const { updater, publish, auto } = await setup(key);
+    auto.on = false;
+    const newer = zipOf("1.1.0", key, ["api.example.com"]);
+    publish(listing("1.1.0", newer, fingerprint(key)), newer);
+    await updater.check();
+    expect(updater.pending(ID)?.version).toBe("1.1.0");
+    const older = zipOf("0.9.0", key, ["other.example.com"]);
+    const sha256 = createHash("sha256").update(older).digest("hex");
+    expect(updater.goBack({ id: ID, signer: fingerprint(key), owner: fingerprint(key), from: "1.0.0", version: "0.9.0", notes: [], sha256, zip: older, back: "chosen", asks: { network: ["other.example.com"], connectors: [], folders: [] } })).toBeNull();
+    await updater.check();
+    expect(updater.pending(ID)?.version).toBe("1.1.0");
+    expect(updater.goingBack(ID)?.version).toBe("0.9.0");
+    // A yes to the update installs the update; a yes to going back, the older version.
+    expect(updater.waitingAt(ID, "1.1.0", false)?.version).toBe("1.1.0");
+    expect(updater.waitingAt(ID, "0.9.0", true)?.version).toBe("0.9.0");
+    expect(updater.waitingAt(ID, "1.1.0", true)).toBeUndefined();
+    const { installed } = await updater.apply(ID, "0.9.0", true);
+    expect(installed.manifest.version).toBe("0.9.0");
+  });
+
+  it("never joins an install that is going when the user picks an older version", async () => {
+    const key = generateKeyPairSync("ed25519").privateKey;
+    const { updater, publish, page, gate } = await setup(key);
+    const newer = zipOf("1.1.0", key);
+    publish(listing("1.1.0", newer, fingerprint(key)), newer);
+    let release!: () => void;
+    gate.install = () => new Promise<void>((resolve) => (release = resolve));
+    const checking = updater.check();
+    for (let i = 0; i < 200 && !updater.busy(ID); i++) await new Promise((resolve) => setTimeout(resolve, 5));
+    expect(updater.busy(ID)).toBe(true);
+    const older = zipOf("0.9.0", key);
+    const sha256 = createHash("sha256").update(older).digest("hex");
+    await expect(updater.goBack({ id: ID, signer: fingerprint(key), owner: fingerprint(key), from: "1.0.0", version: "0.9.0", notes: [], sha256, zip: older, back: "chosen", asks: { network: [], connectors: [], folders: [] } })!).rejects.toThrow();
+    delete gate.install;
+    release();
+    await checking;
+    expect(await page()).toBe("<p>1.1.0</p>");
   });
 
   it("drops a waiting update once the module is gone", async () => {

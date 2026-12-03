@@ -99,6 +99,8 @@ import {
   removeFavorite,
   setModuleLinks,
   setSiteListed,
+  isVersionKept,
+  setVersionKept,
   renameFolder,
   renameWorkspace,
   searchCatalog,
@@ -110,11 +112,12 @@ import {
   type Library,
 } from "./library";
 import { fontStylesheet } from "./module-fonts";
+import type { PendingUpdate } from "./catalog-updates";
 import { setOverlayFont } from "./overlay-font";
 import { moduleBaseCss } from "./module-style";
 import { backupData, backupsDir } from "./backup";
 import { hasLibrary, loadLibrary, SavedData, WORKSPACE_FILE } from "./saved-data";
-import { CatalogClient } from "./catalog-client";
+import { CatalogClient, MAX_TAKE_BACK_REASON } from "./catalog-client";
 import { OnlineSearch } from "./online";
 import { countAppUpdate } from "./usage-counts";
 import { askedName, sendModuleRequest } from "./module-request";
@@ -868,6 +871,12 @@ export class Host {
       trash: (dir) => (options.hidden ? rm(dir, { recursive: true, force: true }) : shell.trashItem(dir)),
       reload: () => this.modulePanels.reload(),
       introduce: (owner) => this.publisherNames.refresh([owner]),
+      versionKept: (owner, moduleId) => isVersionKept(this.library, owner, moduleId),
+      keepVersion: (owner, moduleId, on) => {
+        if (!setVersionKept(this.library, owner, moduleId, on)) return;
+        this.saveLibrary();
+        this.pushStateSoon();
+      },
       log: (line) => console.warn(`[tavora] ${line}`),
     });
     this.gameNames = new GameNames(path.join(options.userData, "game-names.json"));
@@ -1994,6 +2003,21 @@ export class Host {
     });
   }
 
+  /**
+   * Take back this version (Settings > Developer): the catalog's listing is read again here, and only while it still is
+   * the version the developer saw is it taken back, by its hash, with the account's sign-in. The catalog checks the
+   * account holds the module's key, and serves the version before it from then on.
+   */
+  private async takeBackVersion(moduleId: string, version: string, reason: string | null): Promise<void> {
+    if (!this.library.onlineSearch) throw new UserError("error.catalogOff");
+    const { entry } = await this.catalog.details(moduleId);
+    if (entry.version !== version) throw new UserError("takeBack.error.changed");
+    // Counted as the catalog counts it: characters (code points) of one line, trimmed.
+    const text = reason?.replace(/\s+/g, " ").trim() || null;
+    if (text && [...text].length > MAX_TAKE_BACK_REASON) throw new UserError("takeBack.error.reason");
+    await this.account.pullVersion(entry.zip.sha256, text);
+  }
+
   /** The project folder a dev module was loaded from, for Publish and Save as zip. */
   private projectOf(moduleId: string): string {
     const project = this.modules.get(moduleId)?.developmentProject;
@@ -2364,7 +2388,15 @@ export class Host {
       "unrate-catalog-module": (action) => this.moduleCatalog.unrate(action.moduleId),
       "reply-catalog-review": (action) => this.moduleCatalog.reply(action.reviewId, action.text),
       "report-catalog-review": (action) => this.moduleCatalog.reportReview(action.reviewId),
-      "apply-module-update": async (action) => (await this.lifecycle.applyUpdate(action.moduleId, action.version)) ?? { ok: true, cancelled: true },
+      "apply-module-update": async (action) => (await this.lifecycle.applyUpdate(action.moduleId, action.version, action.goingBack === true)) ?? { ok: true, cancelled: true },
+      "forget-going-back": (action) => this.lifecycle.forgetGoingBack(action.moduleId),
+      "install-catalog-version": async (action) => ({ ok: true, ...(await this.lifecycle.installCatalogVersion(action.moduleId, action.version)) }),
+      "keep-module-version": (action) => {
+        const module = this.modules.get(action.moduleId) ?? this.blockedModules.get(action.moduleId);
+        if (!module || !this.catalogModules.has(action.moduleId)) throw new LibraryError("error.moduleMissing");
+        if (setVersionKept(this.library, module.owner, action.moduleId, action.on)) this.saveLibrary();
+      },
+      "take-back-catalog-version": (action) => this.takeBackVersion(action.moduleId, action.version, action.reason),
       "delete-module-data": (action) => this.moduleLeftovers.delete(action.owner, action.moduleId),
       "move-local-data": (action) => this.moduleLeftovers.moveLocal(action.moduleId),
       "seen-module-notes": (action) => this.notesSeen.seen(action.moduleId),
@@ -4096,13 +4128,16 @@ export class Host {
         organize: this.organize.view(module),
         usedIn: this.workspacesUsing(module.manifest.id),
         notes: this.notesSeen.view(module),
-        update: ((pending) =>
-          pending
-            ? { version: pending.version, asks: { network: [...pending.asks.network], connectors: [...pending.asks.connectors], folders: [...pending.asks.folders], ...(pending.asks.organize ? { organize: [...pending.asks.organize] } : {}), ...(pending.asks.withGame ? { withGame: true } : {}) }, notes: pending.notes }
-            : null)(
-          this.lifecycle.updates.pending(module.manifest.id),
-        ),
+        ...((pending, back) => {
+          const view = (waiting: PendingUpdate) => ({ version: waiting.version, asks: { network: [...waiting.asks.network], connectors: [...waiting.asks.connectors], folders: [...waiting.asks.folders], ...(waiting.asks.organize ? { organize: [...waiting.asks.organize] } : {}), ...(waiting.asks.withGame ? { withGame: true } : {}) } });
+          return {
+            update: pending ? { ...view(pending), notes: pending.notes, ...(pending.back === "taken-back" ? { takenBack: { reason: pending.reason ?? null } } : {}) } : null,
+            // An older version the user picked that waits for their yes isn't an update: only its own dialog shows it.
+            ...(back ? { goingBack: view(back) } : {}),
+          };
+        })(this.lifecycle.updates.pending(module.manifest.id), this.lifecycle.updates.goingBack(module.manifest.id)),
         ...((blocked) => (blocked ? { updateNeedsNewer: { ...blocked } } : {}))(this.lifecycle.updates.needsNewer(module.manifest.id)),
+        ...(this.catalogModules.has(module.manifest.id) && isVersionKept(this.library, module.owner, module.manifest.id) ? { keepVersion: true as const } : {}),
       })),
       moduleProblems: this.moduleProblems.filter((problem) => !problem.developmentFolder && !problem.official).map(({ folder, path: full, message, kind, values }) => ({ folder, path: full, message, ...(kind ? { kind } : {}), ...(values ? { values } : {}) })),
       devBuild: !app.isPackaged,
