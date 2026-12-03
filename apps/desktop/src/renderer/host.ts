@@ -5,7 +5,7 @@ import { handleUndoKey, setWindowBehind, toast, undoable } from "@tavora/officia
 import { layers, openDialogLayers } from "@tavora/official-ui/lib/layers";
 import { EMPTY_INBOX, type InboxView } from "../shared/conversations";
 import { folderView } from "../shared/folder-keys";
-import type { AccountView, ActionResult, ReleaseCopy, ReleaseStatus, ModuleConnector, AiUsageView, CloudCopyView, DeveloperKeysView, DiscordView, HostAction, PairingView, HostShortcut, HostViewState, ModuleMenu, PanelBounds, PanelDialog, OrganizeQuestionView, FolderSaveQuestionView, PanelPicture, PublishView } from "../shared/host-api";
+import type { AccountView, ActionResult, ReleaseCopy, ReleaseStatus, ModuleConnector, AiUsageView, CloudCopyView, DeveloperKeysView, DiscordView, HostAction, PairingView, HostShortcut, HostViewState, ModuleMenu, PanelBounds, PanelDialog, OrganizeQuestionView, FolderSaveQuestionView, PanelPicture, PublishView, StartGameLabel } from "../shared/host-api";
 import { keyInput, shortcutForKey } from "../shared/shortcuts";
 import { asksMore } from "../shared/module-updates";
 import { noteShortcut } from "./shortcut-origin";
@@ -259,6 +259,11 @@ export function tryToasts(): void {
     error: t("settings.toasts.try.saved"),
   });
   setTimeout(() => toast({ title: t("settings.toasts.try.deleted"), action: { label: t("settings.toasts.try.undo"), onClick: () => toast.success(t("settings.toasts.try.back")) } }), 400);
+}
+
+/** What Start game says: start the game, open Battle.net, or open the Xbox app. */
+export function startGameText(label: StartGameLabel): string {
+  return t(label === "battlenet" ? "game.start.battlenet" : label === "xbox" ? "game.start.xbox" : "game.start");
 }
 
 /** Runs an action. Errors are shown as a toast unless the caller handles them. */

@@ -30,7 +30,7 @@ import {
   type WebContentsView,
 } from "electron";
 import type { TavoraWorkspace } from "@tavora/sdk/protocol";
-import type { AccountView, ActionResult, AiUsageView, BrowserCommand, CatalogListResult, CatalogPageResult, CatalogReviewsResult, DeveloperLink, GameProgramView, InstalledGameView, LegalPage, LicenceList, ModulePageResult, NewModuleView, WorkspaceView, HostViewState, OnlineSearchResult, PanelPlacement, ReleaseStatus, SaveFailing, Screen, SteamLibraryResult, SteamShareResult, UnlistedGame } from "../shared/host-api";
+import type { AccountView, ActionResult, AiUsageView, BrowserCommand, CatalogListResult, CatalogPageResult, CatalogReviewsResult, DeveloperLink, GameProgramView, InstalledGameView, StartGameLabel, LegalPage, LicenceList, ModulePageResult, NewModuleView, WorkspaceView, HostViewState, OnlineSearchResult, PanelPlacement, ReleaseStatus, SaveFailing, Screen, SteamLibraryResult, SteamShareResult, UnlistedGame } from "../shared/host-api";
 import { MAX_PICKER_COVERS, type StartWithWindows } from "../shared/host-api";
 import type { MessageKey } from "../shared/i18n-core";
 import { GameNames } from "./game-names";
@@ -156,6 +156,7 @@ import { parseLayoutMessage } from "../shared/layout-view";
 import { OverlayPreviews } from "./overlay-previews";
 import { GameWatcher, unlistedToOffer } from "./game-watch";
 import { checkGameProgram } from "./game-program-check";
+import { startPlanOf } from "./start-plan";
 import { moveToWorkspaces } from "./workspace-move";
 import { Streaming } from "./streaming";
 import { unpackedPath } from "./unpacked";
@@ -2255,6 +2256,7 @@ export class Host {
       "choose-workspace-image": saved((action) => this.workspaceLibrary.chooseImage(action.workspaceId)),
       "use-original-icon": saved((action) => this.gameIcons.choose(action.workspaceId, { kind: "original" })),
       "pick-game-program": saved((action) => this.pickGameProgram(action.workspaceId)),
+      "start-game": (action) => this.startGame(action.workspaceId),
       "clear-game-program": saved((action) => {
         this.gameWorkspace(action.workspaceId);
         setGameProgram(this.library, action.workspaceId, null);
@@ -3851,10 +3853,60 @@ export class Host {
   private async launcherGames(): Promise<InstalledGame[]> {
     if (!this.installedForFolders || Date.now() - this.installedForFolders.at > 60_000) {
       const test = this.options.testInstalled;
-      this.installedForFolders = { at: Date.now(), games: test ? Promise.resolve(test) : findSteamDir().then((steamDir) => findInstalledGames({ steamDir })).catch(() => []) };
+      const all = test ? Promise.resolve(test) : findSteamDir().then((steamDir) => findInstalledGames({ steamDir })).catch(() => []);
+      // One list per look, so a caller can tell a new look from the old one.
+      this.installedForFolders = { at: Date.now(), games: all.then((games) => games.filter((item) => item.source !== "windows" || catalogIdFor(item.name, item.steamAppId) !== null)) };
     }
-    return (await this.installedForFolders.games).filter((item) => item.source !== "windows" || catalogIdFor(item.name, item.steamAppId) !== null);
+    return this.installedForFolders.games;
   }
+
+  /** The launchers' games as the last look resolved them (Start game's view); empty until the first one has. */
+  private resolvedGames: readonly InstalledGame[] = [];
+  private startableCache: { key: string; map: Record<string, StartGameLabel> } | null = null;
+
+  /**
+   * Which game workspaces Start game can start, and what its button says (HostViewState.startable): from the games the
+   * launchers installed (looked up at most once a minute, and the state is pushed when a look brings news) and the
+   * programs the user picked. Games running now are left out.
+   */
+  private startableNow(): Record<string, StartGameLabel> {
+    void this.launcherGames().then((games) => {
+      if (games === this.resolvedGames) return;
+      this.resolvedGames = games;
+      this.resolvedVersion++;
+      if (!this.windowClosed) this.pushStateSoon();
+    });
+    const games = liveWorkspaces(this.library).filter((entry) => entry.kind === "game" && !this.running.includes(entry.id));
+    const picks = gameProgramsOf(this.library);
+    const key = JSON.stringify([games.map((entry) => [entry.id, entry.name, entry.steamAppId]), [...picks], this.resolvedGames.length, this.resolvedVersion]);
+    if (this.startableCache?.key === key) return this.startableCache.map;
+    const map: Record<string, StartGameLabel> = {};
+    for (const entry of games) {
+      const plan = startPlanOf(entry, picks.get(entry.id) ?? null, this.resolvedGames);
+      if (plan) map[entry.id] = plan.label;
+    }
+    this.startableCache = { key, map };
+    return map;
+  }
+  private resolvedVersion = 0;
+
+  /** Start game: opens what starts the game, found again now. Never touches the game itself. */
+  private async startGame(workspaceId: string): Promise<void> {
+    const workspace = this.gameWorkspace(workspaceId);
+    const plan = startPlanOf(workspace, gameProgramOf(this.library, workspaceId), await this.launcherGames());
+    if (!plan) throw new LibraryError("error.startGame");
+    try {
+      if (this.options.hidden) (globalThis as { tavoraTestOpened?: string[] }).tavoraTestOpened?.push(plan.open === "link" ? plan.url : plan.file);
+      if (plan.open === "link") await this.openExternal(plan.url);
+      else if (await this.openGameFile(plan.file)) throw new Error("the file did not open");
+    } catch (error) {
+      console.error("[tavora]", error);
+      throw new LibraryError("error.startGame");
+    }
+  }
+
+  /** Opens a game's file as a double click does; answers what went wrong, or "" when it opened. Test runs keep the window hidden and open nothing. */
+  private readonly openGameFile = async (file: string): Promise<string> => (this.options.hidden ? "" : shell.openPath(file));
 
   /** A live game workspace of the library, else the error of the action asking (Game on this PC is for games only). */
   private gameWorkspace(id: string): WorkspaceEntry {
@@ -4434,6 +4486,7 @@ export class Host {
       fileRules: ((rules) => ({ save: [...rules.save], organize: rules.organize.map(({ type, roots }) => ({ type, roots: [...roots] })) }))(this.safetyLists.fileRules()),
       runningGameId: this.running.filter((id) => id !== this.workspaceId && isLive(this.library, id)).at(-1) ?? null,
       workspaceRunning: this.workspaceId !== null && this.running.includes(this.workspaceId),
+      startable: this.startableNow(),
       unlistedGame: this.unlistedRunning.length ? unlistedToOffer(this.unlistedRunning, liveWorkspaces(this.library), this.running, this.library.gameStart) : null,
       pendingGameSwitch: pending.pendingGameSwitch && isLive(this.library, pending.pendingGameSwitch) ? pending.pendingGameSwitch : null,
       streaming: this.streaming.view(),

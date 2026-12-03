@@ -228,6 +228,8 @@ export function hostActionTable(c: HostChecks) {
     /** Asks for the program of a game workspace's game on this PC (Game on this PC), so Tavora sees when it runs. */
     "pick-game-program": { workspaceId: c.workspaceId },
     "clear-game-program": { workspaceId: c.workspaceId },
+    /** Start game: asks Windows to open the game's launcher link or its file, as found at the click. */
+    "start-game": { workspaceId: c.workspaceId },
     /** Offers the icons of these game workspaces' games. */
     "share-icons": { workspaceIds: workspaces(MAX_SHARE_BATCH) },
     /** Offers the icons of games from the last Steam import look-up that are not in the library (prepared by steamShareIcons). */

@@ -3,7 +3,7 @@
 // lays out tabs, groups and splits in this page; each panel's module runs in
 // a native view that the main process draws over the panel's content area,
 // at the bounds this page reports.
-import { ChevronLeft, ChevronRight } from "@lucide/vue";
+import { ChevronLeft, ChevronRight, Play } from "@lucide/vue";
 import {
   DockviewVue,
   type DockviewApi,
@@ -15,7 +15,7 @@ import { computed, nextTick, onBeforeUnmount, provide, ref, watch } from "vue";
 import type { PanelBounds, PanelOverflow, SavedLayout } from "../../shared/host-api";
 import { keepSlots } from "../../shared/panel-layout";
 import { Button } from "@tavora/official-ui/components/ui/button";
-import { act, api as host, dialog, dragging, nextPanelSlot, panelsToFront, panelToMaximize, panelToShow, reportPanelBounds, saveBeforeQuit, state, tabStep } from "../host";
+import { act, api as host, dialog, dragging, nextPanelSlot, panelsToFront, panelToMaximize, panelToShow, reportPanelBounds, saveBeforeQuit, startGameText, state, tabStep } from "../host";
 import { t, templateName } from "../i18n";
 import { LAYOUT_TEMPLATES } from "../../shared/layout-templates";
 import { fromDockview, groupConstraints, guardDrop, layoutAround, maximizedPanel, panelInfo, placePanel, placeTab, toDockview, type PanelInfo } from "../dock";
@@ -544,6 +544,19 @@ const emptySlot = EmptySlot as unknown as VueComponent;
     <header class="app-drag flex h-14 flex-none items-center gap-3 pr-[calc(100vw-env(titlebar-area-x,0px)-env(titlebar-area-width,100vw)+0.5rem)] pl-6">
       <WorkspaceIcon v-if="workspace" :workspace="workspace" :size="32" />
       <h1 class="max-w-72 min-w-0 truncate text-lg font-semibold">{{ workspace?.name }}</h1>
+      <!-- A game Tavora knows how to start, while it doesn't run (then the pill below shows). -->
+      <Button
+        v-if="workspace && !view.workspaceRunning && view.startable[workspace.id]"
+        type="button"
+        variant="secondary"
+        size="sm"
+        class="app-no-drag h-8 flex-none"
+        data-testid="start-game"
+        @click="act({ type: 'start-game', workspaceId: workspace.id })"
+      >
+        <Play aria-hidden="true" />
+        {{ startGameText(view.startable[workspace.id]!) }}
+      </Button>
       <!-- While this workspace's game runs. Overlays have their own Start / Stop on the right. -->
       <span
         v-if="view.workspaceRunning"
