@@ -441,9 +441,35 @@ describe("Workspaces", () => {
       workspaces.openPanel("satisfactory", record);
     }
     expect(() => workspaces.openPanel("satisfactory", { instanceId: D, moduleId: "notes" })).toThrow(WorkspaceError);
-    expect(workspaces.closePanel("poe2", B)).toBe(true);
-    expect(workspaces.closePanel("poe2", B)).toBe(false);
+    expect(workspaces.closePanel("poe2", B)).toMatchObject({ workspaceId: "poe2", index: 1, record: { instanceId: B } });
+    expect(workspaces.closePanel("poe2", B)).toBeNull();
     expect(layoutPanels(state.workspaces.poe2!.layout)).toEqual([A]);
+  });
+
+  it("reopens a closed panel where it was, in its own workspace, with its id (Undo)", () => {
+    const { state, workspaces } = setup();
+    const closed = workspaces.closePanel("poe2", A)!;
+    expect(state.workspaces.poe2!.instances.map((record) => record.instanceId)).toEqual([B]);
+    const epoch = workspaces.epoch;
+    expect(workspaces.reopenPanel(closed)).toBe(true);
+    expect(state.workspaces.poe2!.instances).toEqual([
+      { instanceId: A, moduleId: "notes" },
+      { instanceId: B, moduleId: "todos" },
+    ]);
+    expect(state.workspaces.poe2!.layout).toEqual(twoColumns(A, B));
+    // The host UI takes the layout again.
+    expect(workspaces.epoch).toBe(epoch + 1);
+    // Twice is once.
+    expect(workspaces.reopenPanel(closed)).toBe(false);
+  });
+
+  it("doesn't reopen a panel whose workspace is gone, and says so when the workspace is full", () => {
+    const { state, workspaces } = setup();
+    const closed = workspaces.closePanel("satisfactory", C)!;
+    for (let i = 1; i <= LAYOUT_LIMITS.panels; i++) state.workspaces.satisfactory!.instances.push({ instanceId: `00000000-0000-4000-8000-${String(i).padStart(12, "0")}`, moduleId: "notes" });
+    expect(() => workspaces.reopenPanel(closed)).toThrow(WorkspaceError);
+    workspaces.forgetWorkspace("satisfactory");
+    expect(workspaces.reopenPanel(closed)).toBe(false);
   });
 
   it("lays the open panels out in a template, unplaced ones last", () => {

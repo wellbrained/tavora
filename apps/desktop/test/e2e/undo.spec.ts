@@ -2,7 +2,7 @@
 // and a toast offers Undo for a few seconds (undoable in the kit). Undo puts the thing back exactly as it was; once the
 // toast goes, or the app closes, the delete stays.
 import { expect, test, type ElectronApplication, type Page } from "@playwright/test";
-import { inModule, launch, layOutColumns, openModule, openWorkspace, TODOS, typeInModule, VANILLA, waitForShown, answerPrompt, toastsPage, toastsSettled, layoutMenu, fromMenu, q, hostToast } from "./harness";
+import { inModule, launch, layOutColumns, openModule, openWorkspace, TODOS, typeInModule, VANILLA, waitForShown, answerPrompt, toastsPage, toastsSettled, layoutMenu, fromMenu, q, hostToast, expectLayoutSaved, groupsIn } from "./harness";
 
 async function saveLayout(page: Page, name: string) {
   await page.getByTestId("layouts").click();
@@ -250,5 +250,35 @@ test("to-dos: a group with to-dos asks first; an empty one goes at once and come
   await expect.poll(() => groupNames(app)).toEqual(["To-Dos"]);
   await inModule(app, TODOS, `document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "z", ctrlKey: true, bubbles: true, cancelable: true }))`);
   await expect.poll(() => groupNames(app)).toEqual(["To-Dos", "Places"]);
+  await app.close();
+});
+
+test("a closed panel comes back with Undo, in its place and with what it saved, also from another workspace", async () => {
+  const { app, page, userData } = await launch();
+  await layOutColumns(page, 2);
+  await openModule(page, VANILLA);
+  await openModule(page, TODOS);
+  const left = (await page.locator(`[data-panel-tab][data-module-id="${VANILLA}"]`).getAttribute("data-testid"))!.replace("panel-", "");
+  const leftColumn = (nodes: Parameters<Parameters<typeof expectLayoutSaved>[1]>[0]) => groupsIn(nodes).length === 2 && groupsIn(nodes)[0]!.panels.join() === left;
+
+  // The tab's ✕: gone at once, and the toast names it.
+  await page.getByTestId(`panel-${left}`).getByTestId("close").click();
+  await expect(page.getByTestId(`panel-${left}`)).toHaveCount(0);
+  await expect(toast(page, "Vanilla Test Module closed")).toBeVisible();
+
+  // Undo from another workspace: it goes back into its own, in the left column.
+  await openWorkspace(page, "satisfactory");
+  await toast(page, "closed").getByTestId("undo").click();
+  await expect(hostToast(page, "undo-toast")).toHaveCount(0);
+  await openWorkspace(page, "poe2");
+  await expect(page.getByTestId(`panel-${left}`)).toBeVisible();
+  await expectLayoutSaved(userData, (nodes) => leftColumn(nodes) && groupsIn(nodes)[1]!.panels.length === 1);
+
+  // Closed from its menu, then Ctrl+Z: back again.
+  await page.getByTestId(`panel-${left}`).click({ button: "right" });
+  await page.locator('[role="menu"][data-state="open"] [data-testid="panel-close"]').click();
+  await expect(page.getByTestId(`panel-${left}`)).toHaveCount(0);
+  await page.keyboard.press("Control+z");
+  await expect(page.getByTestId(`panel-${left}`)).toBeVisible();
   await app.close();
 });

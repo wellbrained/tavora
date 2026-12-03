@@ -209,6 +209,7 @@ import {
   noteOwners,
   settlePanelTypes,
   WorkspaceError,
+  type ClosedPanel,
   type InstanceRecord,
   type WorkspaceState,
 } from "./workspace";
@@ -2354,7 +2355,7 @@ export class Host {
       "open-module": (action) =>
         this.openModule(action.moduleId, { ...(action.panelType ? { panelType: action.panelType } : {}), ...(action.reuse ? { reuse: true } : {}), ...(action.moreFollow ? { moreFollow: true } : {}) }),
       "choose-panel-type": (action) => this.choosePanelType(action.instanceId, action.panelType),
-      "close-panel": (action) => this.closePanel(action.instanceId),
+      "close-panel": (action) => this.closePanel(action.instanceId, action.undo === true),
       "remove-module-from-workspace": (action) => this.removeModuleFromWorkspace(action.moduleId),
       "reload-panel": (action) => this.nativePanel(action.instanceId)?.reload(),
       "stop-panel": (action) => this.nativePanel(action.instanceId)?.stop(),
@@ -2934,10 +2935,50 @@ export class Host {
     this.createView(record, workspace, performance.now());
   }
 
-  private closePanel(instanceId: string): void {
+  /**
+   * Closes a panel of the workspace shown. `undo` (the user closed it): answers with the token that puts it back
+   * (undo-delete), and what the panel saved stays until that offer ends; without it, that goes once its page has closed.
+   */
+  private closePanel(instanceId: string, undo = false): string | undefined {
     const workspace = this.workspace;
-    if (!workspace || !this.workspaces.closePanel(workspace.id, instanceId)) return;
-    this.closeView(instanceId);
+    const closed = workspace && this.workspaces.closePanel(workspace.id, instanceId);
+    if (!closed) return undefined;
+    if (!undo) {
+      this.closeView(instanceId);
+      return undefined;
+    }
+    this.overlayFeeders.forget(instanceId);
+    this.panels.close(instanceId);
+    return this.undos.keep(
+      () => this.reopenPanel(closed),
+      () => void this.forgetPanelState(instanceId).catch((error: unknown) => console.error("[tavora]", error)),
+    );
+  }
+
+  /**
+   * Undo of a close: the panel comes back into its own workspace, whichever is shown now, where it was in the layout,
+   * with what it saved. Its view starts when that workspace is shown. Gone when its workspace or module is.
+   */
+  private async reopenPanel(closed: ClosedPanel): Promise<void> {
+    const { record, workspaceId } = closed;
+    const module = this.modules.get(record.moduleId);
+    if (!isLive(this.library, workspaceId) || !module || !this.supportsWorkspace(module, workspaceId)) throw new UndoGoneError();
+    // Its page may still be saving what was typed just before the close; the view made next reads that.
+    await this.panels.closed(record.instanceId);
+    if (!this.workspaces.reopenPanel(closed)) throw new UndoGoneError();
+    const workspace = this.workspace;
+    if (workspace?.id === workspaceId) {
+      if (this.modulePanels.needsAnswer(record.moduleId)) this.panels.setAwaiting(record.instanceId);
+      this.createView(record, workspace);
+    }
+    this.syncOverlayPanels();
+  }
+
+  /** What a closed panel saved goes, once its page has closed; not when it is open again by then. */
+  private async forgetPanelState(instanceId: string): Promise<void> {
+    await this.panels.closed(instanceId);
+    if (this.workspaces.isOpen(instanceId)) return;
+    await this.data.panelState.remove(instanceId);
   }
 
   /**
@@ -3697,9 +3738,9 @@ export class Host {
           this.pushState();
         }
       },
+      // Ctrl+W in the page: closed by the host UI, as from its tab, so it offers Undo.
       onCloseTab: () => {
-        this.closePanel(instanceId);
-        this.pushState();
+        if (!this.window.isDestroyed() && !this.window.webContents.isDestroyed()) this.window.webContents.send("host:shortcut", `close:${instanceId}`);
       },
       onFocusAddress: () => {
         this.window.webContents.focus();

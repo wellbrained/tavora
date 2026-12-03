@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { gridTemplate, layoutTemplate } from "../shared/layout-templates";
-import { layoutPanels, parseLayout, pruneLayout, templateLayout, vacateLayout, type LayoutNode, type SavedLayout } from "./layout";
+import { layoutPanels, parseLayout, pruneLayout, reinsertPanel, templateLayout, vacateLayout, type LayoutNode, type SavedLayout } from "./layout";
 
 const A = "00000000-0000-4000-8000-00000000000a";
 const B = "00000000-0000-4000-8000-00000000000b";
@@ -190,5 +190,42 @@ describe("pruneLayout", () => {
     expect(pruneLayout(null, () => true)).toBeNull();
     const renamed = pruneLayout(sample, () => true, (id) => (id === A ? D : id === D ? A : id));
     expect(layoutPanels(renamed)).toEqual([D, B, C, A]);
+  });
+});
+
+describe("reinsertPanel", () => {
+  const without = (id: string) => pruneLayout(sample, (other) => other !== id);
+
+  it("brings the whole layout back when nothing moved since the close, sizes and all", () => {
+    expect(reinsertPanel(without(B), sample, B)).toEqual(sample);
+    expect(reinsertPanel(without(D), sample, D)).toEqual(sample);
+    // The host UI saved the layout again with other sizes: the arrangement is the same.
+    const resized = structuredClone(without(A)!);
+    resized.root.size = 999;
+    expect(reinsertPanel(resized, sample, A)).toEqual(sample);
+    // The last panel of the workspace.
+    const one = layout(group(1000, A));
+    expect(reinsertPanel(null, one, A)).toEqual(one);
+  });
+
+  it("goes back among the tabs it shared a group with, when the rest has changed", () => {
+    // D closed, then B moved in with C.
+    const moved = layout(group(400, A), group(600, C, B));
+    const back = reinsertPanel(moved, sample, D)!;
+    expect(back.root.children[1]).toMatchObject({ panels: [C, D, B], active: C });
+    // C was the open tab when it closed: it is again.
+    const before = layout(group(400, A), split(600, group(300, B), { kind: "group", size: 300, panels: [C, D], active: C }));
+    const firstGone = layout(group(400, A, B), group(600, D));
+    expect(reinsertPanel(firstGone, before, C)!.root.children[1]).toMatchObject({ panels: [C, D], active: C });
+  });
+
+  it("leaves a lone panel to be docked where new panels go when the rest has changed", () => {
+    const moved = layout(group(400, C, D), group(600, B));
+    expect(reinsertPanel(moved, sample, A)).toBe(moved);
+  });
+
+  it("changes nothing for a panel that wasn't laid out, or is laid out again", () => {
+    expect(reinsertPanel(without(B), null, B)).toEqual(without(B));
+    expect(reinsertPanel(sample, sample, B)).toBe(sample);
   });
 });

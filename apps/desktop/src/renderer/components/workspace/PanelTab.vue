@@ -9,7 +9,7 @@ import { computed, inject } from "vue";
 import type { InstanceStatus } from "../../../shared/host-api";
 import { Button } from "@tavora/official-ui/components/ui/button";
 import { cn } from "@tavora/official-ui/lib/utils";
-import { act, state } from "../../host";
+import { act, closePanel, state } from "../../host";
 import { t } from "../../i18n";
 import MenuArea from "../menus/MenuArea.vue";
 import ModuleIcon from "../ModuleIcon.vue";
@@ -96,7 +96,7 @@ function items() {
           data-testid="close"
           :aria-label="t('panel.closeLabel', { name: panel?.name ?? '' })"
           :title="t('panel.close')"
-          @click.stop="act({ type: 'close-panel', instanceId: id })"
+          @click.stop="closePanel(id)"
         >
           <X />
         </Button>

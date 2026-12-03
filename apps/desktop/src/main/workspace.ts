@@ -4,7 +4,7 @@ import { INSTANCE_ID } from "./ids";
 import { unknownFields } from "./json";
 import { UserError } from "./messages";
 import { gridTemplate, type LayoutTemplate } from "../shared/layout-templates";
-import { LAYOUT_LIMITS, layoutPanels, parseSavedLayout, pruneLayout, templateLayout, vacateLayout, type SavedLayout } from "./layout";
+import { LAYOUT_LIMITS, layoutPanels, parseSavedLayout, pruneLayout, reinsertPanel, templateLayout, vacateLayout, type SavedLayout } from "./layout";
 import { checkPanelContent, type PanelContent } from "./panel-content";
 import { SAVED_FILES, SavedFile } from "./saved-file";
 import { isRecord } from "../shared/is-record";
@@ -63,6 +63,14 @@ export class WorkspaceError extends UserError {}
 
 export const MAX_SNAPSHOTS = 50;
 export const MAX_SNAPSHOT_NAME = 80;
+
+/** A panel closed a moment ago, as Workspaces.closePanel left it: its record, its place among the panels and the layout it was in. */
+export interface ClosedPanel {
+  workspaceId: string;
+  index: number;
+  record: InstanceRecord;
+  layout: SavedLayout | null;
+}
 
 /** A deleted snapshot with where it was, kept for Undo. */
 export interface RemovedSnapshot {
@@ -350,6 +358,11 @@ export class Workspaces {
     return this.workspace(workspaceId).instances;
   }
 
+  /** Whether a workspace has this panel open. */
+  isOpen(instanceId: string): boolean {
+    return Object.values(this.state.workspaces).some((workspace) => workspace.instances.some((record) => record.instanceId === instanceId));
+  }
+
   /** The workspaces, by id, with a panel of this module. */
   workspacesUsing(moduleId: string): string[] {
     return Object.entries(this.state.workspaces)
@@ -446,14 +459,38 @@ export class Workspaces {
     this.save();
   }
 
-  /** Closes a panel, and its slot with it; false when it was not open. */
-  closePanel(workspaceId: string, instanceId: string): boolean {
+  /**
+   * Closes a panel, and its slot with it. Answers with what reopenPanel needs to put it back (Undo), or null when it was
+   * not open.
+   */
+  closePanel(workspaceId: string, instanceId: string): ClosedPanel | null {
     const workspace = this.workspace(workspaceId);
     const index = workspace.instances.findIndex((record) => record.instanceId === instanceId);
-    if (index < 0) return false;
-    workspace.instances.splice(index, 1);
+    if (index < 0) return null;
+    const [record] = workspace.instances.splice(index, 1);
+    const layout = structuredClone(workspace.layout);
     workspace.layout = pruneLayout(workspace.layout, (id) => id !== instanceId);
     this.save();
+    return { workspaceId, index, record: structuredClone(record!), layout };
+  }
+
+  /**
+   * Undo of closePanel: the panel comes back into its own workspace (whichever is shown now), with its id, so what it
+   * saved is its again, and docked where it was (layout.ts reinsertPanel). A layout that changed bumps `epoch`. False when
+   * it can't come back: its workspace is gone, or it is open again already. Throws when the workspace is full.
+   */
+  reopenPanel(closed: ClosedPanel): boolean {
+    const workspace = this.state.workspaces[closed.workspaceId];
+    if (!workspace || workspace.instances.some((record) => record.instanceId === closed.record.instanceId)) return false;
+    if (workspace.instances.length >= LAYOUT_LIMITS.panels) throw new WorkspaceError("error.panelLimit", { max: LAYOUT_LIMITS.panels });
+    workspace.instances.splice(Math.min(closed.index, workspace.instances.length), 0, structuredClone(closed.record));
+    const layout = reinsertPanel(workspace.layout, closed.layout, closed.record.instanceId);
+    if (layout === workspace.layout) {
+      this.save();
+      return true;
+    }
+    workspace.layout = layout;
+    this.replaced();
     return true;
   }
 

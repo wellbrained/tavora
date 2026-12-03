@@ -1631,6 +1631,7 @@ export interface PanelDialog {
 
 /**
  * `address:<instance id>` focuses that Browser panel's address bar (Ctrl+L in its page). `maximize:<instance id>` and
- * `restore:<instance id>` make that panel's group fill the workspace or put it back (panel.setMaximized).
+ * `restore:<instance id>` make that panel's group fill the workspace or put it back (panel.setMaximized). `close:<instance id>`
+ * closes that panel with Undo, as its tab's ✕ does (Ctrl+W in a Browser panel's page).
  */
-export type HostShortcut = "search" | "shortcuts" | "next-tab" | "previous-tab" | "settings" | "toggle-rail" | "home" | `workspace-${number}` | `address:${string}` | `panel:${string}` | `panels:${string}` | `maximize:${string}` | `restore:${string}` | `setting:${string}`;
+export type HostShortcut = "search" | "shortcuts" | "next-tab" | "previous-tab" | "settings" | "toggle-rail" | "home" | `workspace-${number}` | `address:${string}` | `panel:${string}` | `panels:${string}` | `maximize:${string}` | `restore:${string}` | `close:${string}` | `setting:${string}`;

@@ -185,7 +185,7 @@ await tavora.panel.setState({ tab: "gear", scroll: 120 });
 const state = await tavora.panel.getState<{ tab: string }>();
 ```
 
-Up to 256 KiB, and it goes away when the user closes the panel. Use it so a panel looks the same after Tavora restarts, not for anything the user made.
+Up to 256 KiB, and it goes away when the user closes the panel. Closing offers Undo for a few seconds: a panel brought back that way gets its state back. Use it so a panel looks the same after Tavora restarts, not for anything the user made.
 
 ## Save as you go
 

@@ -9,7 +9,7 @@ import { Input } from "@tavora/official-ui/components/ui/input";
 import { Toggle } from "@tavora/official-ui/components/ui/toggle";
 import { Toolbar } from "@tavora/official-ui/components/ui/toolbar";
 import { cn } from "@tavora/official-ui/lib/utils";
-import { act, addressFocus, showToast } from "../../host";
+import { act, addressFocus, closePanel, showToast } from "../../host";
 import { t } from "../../i18n";
 import { keyInput, shortcutIn } from "../../../shared/shortcuts";
 import { keyshortcuts, MAC } from "../../shortcuts";
@@ -64,7 +64,7 @@ function newTab() {
 function onKeydown(event: KeyboardEvent) {
   const shortcut = shortcutIn("browser", keyInput(event), MAC);
   if (shortcut === "browser.new-tab") newTab();
-  else if (shortcut === "browser.close-tab") void act({ type: "close-panel", instanceId: props.instanceId });
+  else if (shortcut === "browser.close-tab") void closePanel(props.instanceId);
   else return;
   event.preventDefault();
 }
