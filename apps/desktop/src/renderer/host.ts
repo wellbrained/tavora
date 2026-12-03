@@ -709,6 +709,7 @@ function runShortcut(shortcut: HostShortcut): void {
   }
   else if (shortcut.startsWith("maximize:")) panelToMaximize.value = { instanceId: shortcut.slice("maximize:".length), maximized: true };
   else if (shortcut.startsWith("restore:")) panelToMaximize.value = { instanceId: shortcut.slice("restore:".length), maximized: false };
+  else if (shortcut.startsWith("close:")) void closePanel(shortcut.slice("close:".length));
   else if (shortcut.startsWith("setting:")) {
     const setting = shortcut.slice("setting:".length);
     const section = SETTING_SECTIONS.find(([id]) => id === setting)?.[1];
@@ -782,6 +783,15 @@ export async function deleteWithUndo(action: HostAction, title: string, onUndone
     onFinal: () => void act({ type: "undo-forget", token }, { quiet: true }),
   });
   return true;
+}
+
+/** The user closes a panel (its tab's ✕, its menu, Ctrl+W): "… closed" with Undo, which puts it back where it was. */
+export async function closePanel(instanceId: string): Promise<boolean> {
+  const name = state.value?.panels.find((panel) => panel.instanceId === instanceId)?.name;
+  // The layout as docked now, not as last saved a moment ago: Undo puts the panel back into it. A save that fails
+  // still closes the panel; Undo then goes by the layout last saved.
+  await Promise.allSettled([...unsaved].map((save) => save()));
+  return deleteWithUndo({ type: "close-panel", instanceId, undo: true }, name ? t("panel.closed", { name }) : t("panel.closedUnnamed"));
 }
 
 // Ctrl+Z takes back the newest delete, outside text fields. Not on the Overlay page: its own undo (layout-state.ts) has

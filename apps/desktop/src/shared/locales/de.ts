@@ -1812,6 +1812,8 @@ export const de: Record<keyof typeof en, string> = {
   "panel.reloadLabel": "{name} neu laden",
   "panel.stopLabel": "{name} stoppen",
   "panel.closeLabel": "{name} schließen",
+  "panel.closed": "{name} geschlossen",
+  "panel.closedUnnamed": "Panel geschlossen",
   "dock.splitRight": "Nach rechts teilen",
   "dock.splitDown": "Nach unten teilen",
   "dock.moveNext": "In die nächste Gruppe verschieben",

@@ -519,7 +519,8 @@ export function hostActionTable(c: HostChecks) {
     "open-module": { moduleId: c.moduleId, panelType: optional(c.panelType), reuse: optional(bool), moreFollow: optional(bool) },
     /** Gives a panel whose type an update removed another type of the same module. */
     "choose-panel-type": { instanceId: c.uuid, panelType: c.panelType },
-    "close-panel": { instanceId: c.uuid },
+    /** `undo`: the user closed it; answers with the token that puts it back (undo-delete), and what it saved stays until then. */
+    "close-panel": { instanceId: c.uuid, undo: optional(bool) },
     /** Closes all of a module's panels in the current workspace, leaving empty slots; it stays installed. */
     "remove-module-from-workspace": { moduleId: c.moduleId },
     "reload-panel": { instanceId: c.uuid },

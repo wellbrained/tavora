@@ -1810,6 +1810,8 @@ export const en = {
   "panel.reloadLabel": "Reload {name}",
   "panel.stopLabel": "Stop {name}",
   "panel.closeLabel": "Close {name}",
+  "panel.closed": "{name} closed",
+  "panel.closedUnnamed": "Panel closed",
   "dock.splitRight": "Split right",
   "dock.splitDown": "Split down",
   "dock.moveNext": "Move to next group",

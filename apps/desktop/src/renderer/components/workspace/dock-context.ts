@@ -3,7 +3,7 @@
 import { ArrowLeftToLine, ArrowRightToLine, Columns2, Layers, Maximize2, Minimize2, Rows2, Trash2, X } from "@lucide/vue";
 import type { DockviewApi, DockviewGroupPanel, IDockviewPanel } from "dockview-vue";
 import type { InjectionKey } from "vue";
-import { act, confirmAction, showOrAddPanel, state, submitAction, type MenuItem } from "../../host";
+import { act, closePanel, confirmAction, showOrAddPanel, state, submitAction, type MenuItem } from "../../host";
 import { t } from "../../i18n";
 import { leastAlong, type PanelInfo } from "../../dock";
 import type { ColumnSide } from "../../dock-columns";
@@ -103,7 +103,7 @@ export function panelMenu(panel: IDockviewPanel, api: DockviewApi, info: DockCon
       testid: "panel-close",
       glyph: X,
       separator: true,
-      run: () => act({ type: "close-panel", instanceId: panel.id }),
+      run: () => void closePanel(panel.id),
     },
     // Removing takes the module's panels out of this workspace, not its data: the question says so.
     ...(module

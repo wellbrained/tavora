@@ -9,6 +9,7 @@ import {
   clickInModule,
   EXAMPLES,
   expectModuleText,
+  hostToast,
   inModule,
   launch,
   layOutColumns,
@@ -68,13 +69,23 @@ for (const { name, id } of EXAMPLES) {
     await expectModuleText(again.app, id, "view", "grid", 0);
     await expectModuleText(again.app, id, "view", "list", 1);
 
-    // Closing the panel deletes its state; a new panel starts fresh.
+    // Closing the panel offers Undo, which brings it back with its state.
     const closed = (await panels(again.page, id).first().getAttribute("data-testid"))!.replace("panel-", "");
+    const stateKept = async () => (await readdir(path.join(userData, "panel-state")).catch((): string[] => [])).includes(`${closed}.json`);
     await panels(again.page, id).first().getByTestId("close").click();
     await expect(panels(again.page, id)).toHaveCount(1);
-    await expect
-      .poll(async () => (await readdir(path.join(userData, "panel-state")).catch((): string[] => [])).includes(`${closed}.json`))
-      .toBe(false);
+    expect(await stateKept()).toBe(true);
+    await hostToast(again.page, "undo-toast").getByTestId("undo").click();
+    await expect(again.page.getByTestId(`panel-${closed}`)).toBeVisible();
+    // Its page is the newest now.
+    await expectModuleText(again.app, id, "view", "list", 0);
+    await expectModuleText(again.app, id, "view", "grid", 1);
+
+    // Once the offer ends, the state goes; a new panel starts fresh.
+    await again.page.getByTestId(`panel-${closed}`).getByTestId("close").click();
+    await expect(panels(again.page, id)).toHaveCount(1);
+    await hostToast(again.page, "undo-toast").locator(".tavora-toast-close").click();
+    await expect.poll(stateKept).toBe(false);
     await openModule(again.page, id);
     await expectModuleText(again.app, id, "status", "Connected", 1);
     await expectModuleText(again.app, id, "view", "list", 1);

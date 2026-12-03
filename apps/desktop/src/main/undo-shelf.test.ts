@@ -49,4 +49,23 @@ describe("UndoShelf", () => {
     await expect(shelf.undo(token)).rejects.toBeInstanceOf(UndoGoneError);
     expect(shelf.size).toBe(0);
   });
+
+  it("runs onEnd once when the delete turns final, never after an undo that worked", async () => {
+    vi.useFakeTimers();
+    const shelf = new UndoShelf(1000);
+    const ended: string[] = [];
+    const forgotten = shelf.keep(() => undefined, () => void ended.push("forgotten"));
+    shelf.forget(forgotten);
+    shelf.forget(forgotten);
+    shelf.keep(() => undefined, () => void ended.push("ran out"));
+    vi.advanceTimersByTime(1001);
+    const undone = shelf.keep(() => undefined, () => void ended.push("undone"));
+    await shelf.undo(undone);
+    shelf.forget(undone);
+    const failed = shelf.keep(() => {
+      throw new UndoGoneError();
+    }, () => void ended.push("failed"));
+    await expect(shelf.undo(failed)).rejects.toBeInstanceOf(UndoGoneError);
+    expect(ended).toEqual(["forgotten", "ran out", "failed"]);
+  });
 });

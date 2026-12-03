@@ -3,7 +3,8 @@
 // Undo (undoable in the kit) and sends the token back with `undo-delete`, or with `undo-forget` once the toast went.
 //
 // Kept in memory only: when Tavora closes (or the host UI reloads and loses its toast), the delete simply stays. A
-// token works once. An entry the host UI never forgets is let go after a while, so nothing piles up.
+// token works once. An entry the host UI never forgets is let go after a while, so nothing piles up. A delete that keeps
+// something until the offer ends (a closed panel's saved state) lets it go in `onEnd`.
 import { randomUUID } from "node:crypto";
 import { UserError } from "./messages";
 
@@ -18,33 +19,45 @@ export class UndoGoneError extends UserError {
 }
 
 export class UndoShelf {
-  private readonly entries = new Map<string, { restore: () => void | Promise<void>; timer: ReturnType<typeof setTimeout> }>();
+  private readonly entries = new Map<string, { restore: () => void | Promise<void>; onEnd: (() => void) | undefined; timer: ReturnType<typeof setTimeout> }>();
 
   constructor(private readonly keepMs = UNDO_KEEP_MS) {}
 
-  /** Keeps how to put a delete back; answers with its token. */
-  keep(restore: () => void | Promise<void>): string {
+  /**
+   * Keeps how to put a delete back; answers with its token. `onEnd` runs once when the delete turns final: the offer is
+   * forgotten or runs out, or an undo fails. Not after an undo that worked, and not when Tavora quits.
+   */
+  keep(restore: () => void | Promise<void>, onEnd?: () => void): string {
     const token = randomUUID();
-    const timer = setTimeout(() => this.entries.delete(token), this.keepMs);
+    const timer = setTimeout(() => this.forget(token), this.keepMs);
     timer.unref?.();
-    this.entries.set(token, { restore, timer });
+    this.entries.set(token, { restore, onEnd, timer });
     return token;
   }
 
   /** Puts the delete back. Throws UndoGoneError when the token is unknown or the restore finds its place gone. */
   async undo(token: string): Promise<void> {
-    const entry = this.entries.get(token);
+    const entry = this.take(token);
     if (!entry) throw new UndoGoneError();
-    this.forget(token);
-    await entry.restore();
+    try {
+      await entry.restore();
+    } catch (error) {
+      entry.onEnd?.();
+      throw error;
+    }
   }
 
   /** The offer ended: the delete is final. */
   forget(token: string): void {
+    this.take(token)?.onEnd?.();
+  }
+
+  private take(token: string) {
     const entry = this.entries.get(token);
-    if (!entry) return;
+    if (!entry) return undefined;
     clearTimeout(entry.timer);
     this.entries.delete(token);
+    return entry;
   }
 
   get size(): number {

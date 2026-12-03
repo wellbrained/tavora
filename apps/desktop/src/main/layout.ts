@@ -163,6 +163,52 @@ export function vacateLayout(layout: SavedLayout | null, remove: (id: string) =>
   return { ...layout, root: split(layout.root) };
 }
 
+/** The panels of each group that has any, in tree order: what the user sees as the arrangement, sizes left out. */
+function tabRows(layout: SavedLayout | null): string {
+  const rows: string[][] = [];
+  const walk = (node: LayoutNode) => {
+    if (node.kind === "split") node.children.forEach(walk);
+    else if (node.panels.length) rows.push(node.panels);
+  };
+  if (layout) walk(layout.root);
+  return JSON.stringify(rows);
+}
+
+/**
+ * Where a closed panel goes back when its close is undone (`before`: the layout as it was when it closed).
+ * - Nothing was moved since: the layout from before, sizes and all.
+ * - Else, when a panel it shared a tab group with is still in a group: there, as a tab at its old place among them.
+ * - Else the layout stays as it is, without it, and the host UI docks it where new panels go.
+ */
+export function reinsertPanel(current: SavedLayout | null, before: SavedLayout | null, instanceId: string): SavedLayout | null {
+  if (!before || !layoutPanels(before).includes(instanceId) || layoutPanels(current).includes(instanceId)) return current;
+  if (tabRows(current) === tabRows(pruneLayout(before, (id) => id !== instanceId))) return structuredClone(before);
+  if (!current) return null;
+  let home: LayoutGroup | undefined;
+  const find = (node: LayoutNode) => {
+    if (node.kind === "split") node.children.forEach(find);
+    else if (node.panels.includes(instanceId)) home = node;
+  };
+  find(before.root);
+  const tabs = home!.panels;
+  const at = tabs.indexOf(instanceId);
+  const wasActive = home!.active === instanceId;
+  const next = structuredClone(current);
+  let placed = false;
+  const place = (node: LayoutNode) => {
+    if (placed) return;
+    if (node.kind === "split") return node.children.forEach(place);
+    if (!node.panels.some((id) => tabs.includes(id))) return;
+    // After the nearest tab that came before it and is still here; first when none did.
+    const after = tabs.slice(0, at).reverse().find((id) => node.panels.includes(id));
+    node.panels.splice(after === undefined ? 0 : node.panels.indexOf(after) + 1, 0, instanceId);
+    if (wasActive) node.active = instanceId;
+    placed = true;
+  };
+  place(next.root);
+  return placed ? next : current;
+}
+
 /** Scales sizes so they add up to `total`, keeping their proportions. */
 function scale(nodes: LayoutNode[], total: number): LayoutNode[] {
   const sum = nodes.reduce((acc, node) => acc + node.size, 0);
