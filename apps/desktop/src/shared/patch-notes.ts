@@ -28,6 +28,19 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    version: "1.0.21",
+    date: "2026-12-03",
+    title: "Undo for closed panels",
+    notes: [
+      "Closed a panel by mistake? Press Undo, or Ctrl+Z, and it comes back where it was.",
+      "It keeps what it showed, like its open tab or the page in a Browser panel.",
+    ],
+    prs: [
+      { number: 1118, title: "Undo for closed panels" },
+    ],
+    tags: ["website", "workspace"],
+  },
+  {
     version: "1.0.20",
     date: "2026-12-03",
     title: "Games already running when Tavora starts",
