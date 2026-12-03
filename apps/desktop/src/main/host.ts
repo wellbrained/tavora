@@ -28,7 +28,7 @@ import {
   type WebContentsView,
 } from "electron";
 import type { TavoraWorkspace } from "@tavora/sdk/protocol";
-import type { AccountView, ActionResult, AiUsageView, BrowserCommand, CatalogListResult, CatalogPageResult, CatalogReviewsResult, DeveloperLink, InstalledGameView, LegalPage, LicenceList, ModulePageResult, WorkspaceView, HostViewState, OnlineSearchResult, PanelPlacement, ReleaseStatus, Screen, SteamLibraryResult, SteamShareResult, UnlistedGame } from "../shared/host-api";
+import type { AccountView, ActionResult, AiUsageView, BrowserCommand, CatalogListResult, CatalogPageResult, CatalogReviewsResult, DeveloperLink, InstalledGameView, LegalPage, LicenceList, ModulePageResult, WorkspaceView, HostViewState, OnlineSearchResult, PanelPlacement, ReleaseStatus, SaveFailing, Screen, SteamLibraryResult, SteamShareResult, UnlistedGame } from "../shared/host-api";
 import { MAX_PICKER_COVERS } from "../shared/host-api";
 import { GameNames } from "./game-names";
 import { moduleGames } from "./module-games";
@@ -112,7 +112,7 @@ import {
 import { fontStylesheet } from "./module-fonts";
 import { setOverlayFont } from "./overlay-font";
 import { moduleBaseCss } from "./module-style";
-import { backupData, backupsDir } from "./backup";
+import { BACKUP_CHECK_MS, backupData, backupsDir } from "./backup";
 import { hasLibrary, loadLibrary, SavedData, WORKSPACE_FILE } from "./saved-data";
 import { CatalogClient } from "./catalog-client";
 import { OnlineSearch } from "./online";
@@ -500,6 +500,8 @@ export class Host {
   private readonly gameNames: GameNames;
   private screen: Screen = "welcome";
   private notice: string | null = null;
+  /** The library, the workspaces or the window can't be saved right now and is tried again (saved-data.ts); null when all landed. */
+  private saveFailing: SaveFailing = null;
   /** The data modules keep, by owner: what uninstalled ones left, an unsigned copy's for its signed version (module-leftovers.ts). */
   private readonly moduleLeftovers: ModuleLeftovers;
   /** Which installed modules' patch notes the user has read (module-notes-seen.ts). */
@@ -678,6 +680,11 @@ export class Host {
     private readonly savedData: SavedData,
   ) {
     this.installed = prepared.installed;
+    // A data file that can't be saved is tried again by itself (saved-data.ts); the host UI says so while it fails.
+    savedData.onTrouble = (failing, error) => {
+      this.saveFailing = failing ? ((error as NodeJS.ErrnoException | undefined)?.code === "ENOSPC" ? "disk-full" : "failing") : null;
+      this.pushStateSoon();
+    };
     // A file of the user's set aside from now on (unreadable) reaches the host UI, which says so (keptAside).
     onUnreadableFileKept(() => this.pushStateSoon());
     // A sealed file (a sign-in or a key) that can't be read and so isn't written: the host UI says so too (sealedHeld).
@@ -1428,13 +1435,19 @@ export class Host {
     }
   }
 
-  /** The daily copy of the user's data, made a little after start so it never slows it. */
+  /**
+   * The daily copy of the user's data: a little after start so it never slows it, then whenever a new day began
+   * (checked every BACKUP_CHECK_MS, as Tavora often runs for days) and a little after the PC wakes.
+   */
   private backupSoon(): void {
-    setTimeout(() => {
+    const backup = () => {
       // A daily copy of data that can't be trusted yet would push a good one out.
       if (this.copySync.dataHeld) return;
       backupData({ userData: this.options.userData, moduleFiles: this.files.root(), log: (line) => console.log(`[tavora] ${line}`) }).catch((error: unknown) => console.error("[tavora] backup failed", error));
-    }, 30_000).unref();
+    };
+    setTimeout(backup, 30_000).unref();
+    setInterval(backup, BACKUP_CHECK_MS).unref();
+    powerMonitor.on("resume", () => setTimeout(backup, 30_000).unref());
   }
 
   /**
@@ -4184,6 +4197,7 @@ export class Host {
       moduleFiles: { folder: this.files.root(), custom: this.files.custom, available: this.files.available, moving: this.files.moving },
       snapshots: workspace.snapshots.map(({ id, name, savedAt }) => ({ id, name, savedAt })),
       notice: this.notice,
+      saveFailing: this.saveFailing,
       keptAside: unreadableFilesKept(),
       sealedHeld: sealedFilesHeld(),
       profile: this.userProfile.view(),

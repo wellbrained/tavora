@@ -25,7 +25,7 @@ import InboxDialogs from "./components/messages/InboxDialogs.vue";
 import { computed, defineAsyncComponent, onMounted, watch } from "vue";
 import { api, dialog, pairing, publish, settingsOpen, showToast, state, trialWelcome } from "./host";
 import { t } from "./i18n";
-import { Toaster } from "@tavora/official-ui/components/ui/toast";
+import { Toaster, toast } from "@tavora/official-ui/components/ui/toast";
 import { bridgeToasts, toastsFallback } from "./toast-bridge";
 import OverlayPage from "./pages/OverlayPage.vue";
 import WorkspacePage from "./pages/WorkspacePage.vue";
@@ -62,6 +62,23 @@ watch(
   () => state.value?.keptAside ?? 0,
   (count, before) => {
     if (count > (before ?? 0)) showToast(t("savedData.keptAside"));
+  },
+  { immediate: true },
+);
+// The user's data can't be saved right now and Tavora keeps trying (main/saved-data.ts): one toast stays while it fails,
+// and goes with a short "Saved again" once everything landed.
+let saveFailingToast: ReturnType<typeof toast> | null = null;
+watch(
+  () => state.value?.saveFailing ?? null,
+  (failing) => {
+    const description = failing === "disk-full" ? t("savedData.diskFull") : t("savedData.retrying");
+    if (failing && saveFailingToast) saveFailingToast.update({ description });
+    else if (failing) saveFailingToast = toast({ title: t("savedData.failing"), description, variant: "error", duration: Infinity, testid: "toast-save-failing" });
+    else if (saveFailingToast) {
+      saveFailingToast.dismiss();
+      saveFailingToast = null;
+      toast({ title: t("savedData.savedAgain"), variant: "success", testid: "toast-saved-again" });
+    }
   },
   { immediate: true },
 );

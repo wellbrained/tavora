@@ -4,12 +4,14 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { onUnreadableFileKept, unreadableFilesKept } from "./json";
 import { emptyLibrary } from "./library";
-import { DATA_FILES, keepNewerFile, readGrayscaleText, SavedData, WINDOW_FILE } from "./saved-data";
+import { DATA_FILES, keepNewerFile, readGrayscaleText, RETRY_FIRST_MS, RETRY_MAX_MS, SavedData, WINDOW_FILE } from "./saved-data";
 import { emptyWorkspaces } from "./workspace";
 
 // Counts the writes per file and keeps their order, so a test can tell what a burst of saves cost.
 const writes = vi.hoisted(() => new Map<string, number>());
 const order = vi.hoisted(() => [] as string[]);
+// Files whose writes fail with a full disk while they are listed here.
+const diskFull = vi.hoisted(() => new Set<string>());
 vi.mock("./fsutil", async (original) => {
   const actual = await original<typeof import("./fsutil")>();
   const counted =
@@ -18,6 +20,7 @@ vi.mock("./fsutil", async (original) => {
       const name = path.basename(file);
       writes.set(name, (writes.get(name) ?? 0) + 1);
       order.push(name);
+      if (diskFull.has(name)) return Promise.reject(Object.assign(new Error("ENOSPC: no space left on device, write"), { code: "ENOSPC" }));
       return write(file, ...rest);
     };
   // SavedFile writes with writeFileUnlessReplaced, window.json with writeFileAtomic.
@@ -27,6 +30,7 @@ vi.mock("./fsutil", async (original) => {
 let dir: string;
 beforeEach(async () => {
   writes.clear();
+  diskFull.clear();
   order.length = 0;
   dir = await mkdtemp(path.join(tmpdir(), "tavora-saved-"));
 });
@@ -170,6 +174,81 @@ describe("SavedData", () => {
     saved.saveLibrary(library);
     await saved.flush();
     expect(JSON.parse(await read("library.json")).onlineSearch).toBe(true);
+  });
+
+  it("tries a failed write again by itself, waiting longer each time, says so once, and once more when it landed", async () => {
+    const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    vi.useFakeTimers();
+    try {
+      const saved = new SavedData(dir);
+      const heard: [boolean, string | undefined][] = [];
+      saved.onTrouble = (failing, error) => heard.push([failing, (error as NodeJS.ErrnoException | undefined)?.code]);
+      const library = emptyLibrary();
+      library.onlineSearch = true;
+      diskFull.add("library.json");
+      saved.saveLibrary(library);
+      await saved.flush();
+      expect(heard).toEqual([[true, "ENOSPC"]]);
+      expect(saved.troubled).toBe(true);
+      // Tried again after RETRY_FIRST_MS, then twice as long each time, up to RETRY_MAX_MS; still said only once.
+      const tries = () => writes.get("library.json") ?? 0;
+      expect(tries()).toBe(1);
+      await vi.advanceTimersByTimeAsync(RETRY_FIRST_MS);
+      expect(tries()).toBe(2);
+      await vi.advanceTimersByTimeAsync(RETRY_FIRST_MS);
+      expect(tries()).toBe(2);
+      await vi.advanceTimersByTimeAsync(RETRY_FIRST_MS);
+      expect(tries()).toBe(3);
+      for (let n = 0; n < 10; n++) await vi.advanceTimersByTimeAsync(RETRY_MAX_MS);
+      expect(tries()).toBeLessThanOrEqual(3 + 10 + 3);
+      expect(heard).toEqual([[true, "ENOSPC"]]);
+      // Space again: the next retry lands what was asked last, and the trouble is over.
+      diskFull.clear();
+      await vi.advanceTimersByTimeAsync(RETRY_MAX_MS);
+      // The retry started; its write to disk takes real time.
+      await saved.flush();
+      expect(JSON.parse(await read("library.json")).onlineSearch).toBe(true);
+      expect(heard).toEqual([[true, "ENOSPC"], [false, undefined]]);
+      expect(saved.troubled).toBe(false);
+    } finally {
+      vi.useRealTimers();
+      logged.mockRestore();
+    }
+  });
+
+  it("lets a newer save of a failing file take the retry's place, and flush tries it at once", async () => {
+    const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    try {
+      const saved = new SavedData(dir);
+      const heard: boolean[] = [];
+      saved.onTrouble = (failing) => heard.push(failing);
+      const library = emptyLibrary();
+      diskFull.add("workspace.json");
+      saved.saveWorkspace(emptyWorkspaces(["a"]));
+      saved.saveLibrary(library);
+      await saved.flush();
+      expect(heard).toEqual([true]);
+      // The window still saves meanwhile.
+      saved.saveWindow({ bounds: { x: 1, y: 2, width: 800, height: 600 }, maximized: false });
+      await saved.flush();
+      expect(JSON.parse(await read(WINDOW_FILE)).bounds.width).toBe(800);
+      // A newer save while it fails: it is what lands, at once on flush (as on quit), not after the retry's wait.
+      diskFull.clear();
+      saved.saveWorkspace(emptyWorkspaces(["b"]));
+      await saved.flush();
+      expect(Object.keys(JSON.parse(await read("workspace.json")).workspaces)).toEqual(["b"]);
+      expect(heard).toEqual([true, false]);
+      // flush alone also tries a waiting retry now.
+      diskFull.add("library.json");
+      saved.saveLibrary(library);
+      await saved.flush();
+      expect(heard).toEqual([true, false, true]);
+      diskFull.clear();
+      await saved.flush();
+      expect(heard).toEqual([true, false, true, false]);
+    } finally {
+      logged.mockRestore();
+    }
   });
 
   it("copies aside every data file a newer Tavora wrote", async () => {

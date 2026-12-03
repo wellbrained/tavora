@@ -2,7 +2,10 @@ import { mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from "node:
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { backupData, backupsDir, dayName, pruneBackups } from "./backup";
+import { backupData, backupsDir, dayName, MORE_DATA_FILES, pruneBackups } from "./backup";
+import { GAME_OVERLAYS_FILE } from "./game-overlays";
+import { HOTKEYS_FILE } from "./hotkeys";
+import { OVERLAYS_FILE } from "./overlays";
 
 let dir: string;
 beforeEach(async () => {
@@ -31,6 +34,11 @@ async function seed() {
   await write("module-blobs/official/tavora.notes/poe2/0123456789abcdef0123456789abcdef.png", "png");
   await write("window.json", "{}");
   await write("module-data/tavora.notes/poe2/storage.json.tmp", "half written");
+  await write("hotkeys.json", '{"version":2}');
+  await write("game-overlays.json", '{"version":1}');
+  await write("overlays.json", '{"version":1}');
+  await write("panel-state/p1.json", '{"scroll":3}');
+  await write("grants.json", "{}");
 }
 
 describe("backupData", () => {
@@ -39,10 +47,12 @@ describe("backupData", () => {
     const result = await backupData({ userData: dir, now: at(2026, 10, 15) });
     expect(result).toMatchObject({ status: "made", withPictures: true });
     const snap = path.join("backups", "2026-10-15");
-    expect(await list(snap)).toEqual(["game-icons", "library.json", "module-blobs", "module-data", "profile", "profile.json", "workspace.json"]);
+    expect(await list(snap)).toEqual(["game-icons", "game-overlays.json", "hotkeys.json", "library.json", "module-blobs", "module-data", "overlays.json", "panel-state", "profile", "profile.json", "workspace.json"]);
+    expect(await readFile(path.join(dir, snap, "panel-state/p1.json"), "utf8")).toBe('{"scroll":3}');
     expect(await readFile(path.join(dir, snap, "module-data/tavora.notes/poe2/documents/plan.json"), "utf8")).toBe('{"text":"keep me"}');
-    // Disposable files and half-written temp files are left out.
+    // Disposable files, this PC's own and half-written temp files are left out.
     expect(await list(snap)).not.toContain("window.json");
+    expect(await list(snap)).not.toContain("grants.json");
     expect(await list(path.join(snap, "module-data/tavora.notes/poe2"))).toEqual(["documents", "storage.json"]);
   });
 
@@ -80,7 +90,7 @@ describe("backupData", () => {
     await write("game-icons/big.png", "x".repeat(2000));
     const small = await backupData({ userData: dir, now: at(2026, 10, 1), maxBytes: 1000 });
     expect(small).toMatchObject({ status: "made", withPictures: false });
-    expect(await list("backups/2026-10-01")).toEqual(["library.json", "module-data", "profile.json", "workspace.json"]);
+    expect(await list("backups/2026-10-01")).toEqual(["game-overlays.json", "hotkeys.json", "library.json", "module-data", "overlays.json", "panel-state", "profile.json", "workspace.json"]);
     expect(await backupData({ userData: dir, now: at(2026, 10, 2), maxBytes: 10 })).toEqual({ status: "too-big" });
     expect(await list("backups")).toEqual(["2026-10-01"]);
   });
@@ -125,6 +135,10 @@ describe("pruneBackups and dayName", () => {
     expect(await pruneBackups(dir, 1)).toEqual(["2026-10-01", "2026-10-03.partial"]);
     expect(await list()).toEqual(["2026-10-02", "keep-me"]);
     expect(await pruneBackups(path.join(dir, "missing"), 7)).toEqual([]);
+  });
+
+  it("names the extra files as their stores do", () => {
+    expect(MORE_DATA_FILES).toEqual([HOTKEYS_FILE, GAME_OVERLAYS_FILE, OVERLAYS_FILE]);
   });
 
   it("names the day by local date with two digits", () => {

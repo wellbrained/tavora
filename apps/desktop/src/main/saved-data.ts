@@ -85,13 +85,22 @@ export async function keepNewerFile(file: string, supportedVersion: number): Pro
  * A file waits for at most one write: a newer save while one still waits takes its place, at the end of
  * the line, so a fast caller can't grow the queue and the order stays that of the newest saves.
  * Profile saves are the exception: each is written, as its caller learns whether it landed.
+ *
+ * A failed write of the library, the workspaces or the window is tried again by itself (RETRY_FIRST_MS, twice as long
+ * each time up to RETRY_MAX_MS) until it lands or a newer save of that file takes its place, and `onTrouble` hears
+ * when the first file starts failing (true, with the error) and when the last one landed again (false). flush() tries
+ * a waiting retry at once, so quitting doesn't skip it.
  */
 export class SavedData {
   private saving: Promise<void> = Promise.resolve();
   /** Writes that haven't started, in the order they run, by file (or by profile save). */
   private readonly waiting = new Map<string, { write: () => Promise<void>; what: string }>();
+  /** Files whose last write failed, with how long the next retry waits and its timer while it waits. */
+  private readonly failing = new Map<string, { write: () => Promise<void>; what: string; delay: number; timer: ReturnType<typeof setTimeout> | undefined }>();
   private draining = false;
   private profileSaves = 0;
+  /** Told when saving starts failing (with the first error) and when everything landed again. */
+  onTrouble: (failing: boolean, error?: unknown) => void = () => {};
   /** The user's files, kept by the save rules: what each read decides what it may write. */
   private readonly library: SavedFile;
   private readonly workspace: SavedFile;
@@ -168,9 +177,20 @@ export class SavedData {
     this.enqueue(() => writeFileAtomic(this.file(WINDOW_FILE), body), "window");
   }
 
-  /** Resolves once pending writes, each file's newest data included, are on disk. */
+  /** Resolves once pending writes, each file's newest data included, are on disk; a failing file is tried once more now. */
   flush(): Promise<void> {
+    for (const [slot, entry] of this.failing) {
+      if (entry.timer === undefined) continue;
+      clearTimeout(entry.timer);
+      entry.timer = undefined;
+      this.enqueue(entry.write, entry.what, slot);
+    }
     return this.saving;
+  }
+
+  /** Whether a write failed and is waiting to be tried again. */
+  get troubled(): boolean {
+    return this.failing.size > 0;
   }
 
   private file(name: string): string {
@@ -178,6 +198,12 @@ export class SavedData {
   }
 
   private enqueue(write: () => Promise<void>, what: string, slot = what): void {
+    // A newer save of a failing file takes the place of its retry.
+    const failing = this.failing.get(slot);
+    if (failing?.timer !== undefined) {
+      clearTimeout(failing.timer);
+      failing.timer = undefined;
+    }
     // A write still waiting for this file is replaced, and the new one goes to the end of the line.
     this.waiting.delete(slot);
     this.waiting.set(slot, { write, what });
@@ -194,10 +220,44 @@ export class SavedData {
       for (let next = this.waiting.entries().next(); !next.done; next = this.waiting.entries().next()) {
         const [slot, { write, what }] = next.value;
         this.waiting.delete(slot);
-        await write().catch((error: unknown) => console.error(`[tavora] could not save ${what}`, error));
+        await write().then(
+          () => this.landed(slot),
+          (error: unknown) => {
+            console.error(`[tavora] could not save ${what}`, error);
+            // Tried again later, unless a newer save of the file already waits; a profile's caller hears it failed.
+            if (!slot.startsWith("profile:") && !this.waiting.has(slot)) this.retryLater(slot, write, what, error);
+          },
+        );
       }
     } finally {
       this.draining = false;
     }
   }
+
+  private retryLater(slot: string, write: () => Promise<void>, what: string, error: unknown): void {
+    const before = this.failing.get(slot);
+    const delay = before ? Math.min(RETRY_MAX_MS, before.delay * 2) : RETRY_FIRST_MS;
+    const first = this.failing.size === 0;
+    const entry = { write, what, delay, timer: undefined as ReturnType<typeof setTimeout> | undefined };
+    entry.timer = setTimeout(() => {
+      entry.timer = undefined;
+      this.enqueue(write, what, slot);
+    }, delay);
+    entry.timer.unref?.();
+    this.failing.set(slot, entry);
+    if (first) this.onTrouble(true, error);
+  }
+
+  private landed(slot: string): void {
+    const entry = this.failing.get(slot);
+    if (!entry) return;
+    clearTimeout(entry.timer);
+    this.failing.delete(slot);
+    if (this.failing.size === 0) this.onTrouble(false);
+  }
 }
+
+/** How long the first retry of a failed write waits. */
+export const RETRY_FIRST_MS = 2_000;
+/** The longest a retry waits. */
+export const RETRY_MAX_MS = 60_000;
