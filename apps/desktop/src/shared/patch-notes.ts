@@ -28,6 +28,19 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    version: "1.0.19",
+    date: "2026-12-03",
+    title: "Modules keep their data when they show lots of pictures",
+    notes: [
+      "A module that loads many pictures, like map tiles, no longer loses what it saved in its own storage. Only what it keeps counts toward its limit, not the pictures Tavora caches for it.",
+      "Many small files no longer count as over the limit on their own.",
+    ],
+    prs: [
+      { number: 1114, title: "Storage guard: count only a module's own storage, not Chromium's caches" },
+    ],
+    tags: ["modules", "privacy", "storage-guard", "website"],
+  },
+  {
     version: "1.0.18",
     date: "2026-12-03",
     title: "New marks in Settings",
