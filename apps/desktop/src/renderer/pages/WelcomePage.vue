@@ -3,13 +3,13 @@
 // recent games, and beside it what happened while the user was away: new modules for their games first, each a card of
 // its own, then module updates waiting for their OK, new messages and a new version of Tavora. With nothing new that
 // list is one quiet line.
-import { Plus } from "@lucide/vue";
+import { Plus, Puzzle } from "@lucide/vue";
 import { computed, ref } from "vue";
 import { Button } from "@tavora/official-ui/components/ui/button";
 import { TextLink } from "@tavora/official-ui/components/ui/text-link";
 import { Kbd } from "@tavora/official-ui/components/ui/kbd";
 import { PaletteSearch } from "@tavora/official-ui/components/ui/palette";
-import CatalogIcon from "../components/CatalogIcon.vue";
+import type { WorkspaceView } from "../../shared/host-api";
 import WorkspaceIcon from "../components/WorkspaceIcon.vue";
 import { act, dialog, inbox, openInbox, openSearch, openSettings, showToast, state, updateModuleNow } from "../host";
 import { formatAgo, t } from "../i18n";
@@ -53,8 +53,11 @@ interface AwayItem {
   run: () => unknown;
   /** Something from Tavora itself rather than from the user's modules or messages: a quieter dot. */
   quiet?: boolean;
-  /** A catalog module new for the user's games: its icon in place of the dot, and a border in the theme's colour. */
-  module?: { id: string; icon: boolean };
+  /**
+   * A catalog module new for the user's games: its game's icon in place of the dot (a puzzle piece without a workspace of
+   * it; never the module's catalog icon, which would tell the service the user's games), and a border in the theme's colour.
+   */
+  game?: { workspace: WorkspaceView | null };
 }
 
 const away = computed<AwayItem[]>(() => {
@@ -71,7 +74,7 @@ const away = computed<AwayItem[]>(() => {
         void act({ type: "see-new-modules", moduleIds: [module.id] }, { quiet: true });
         dialog.value = { kind: "add-module", browse: module.id };
       },
-      module: { id: module.id, icon: module.icon },
+      game: { workspace: module.workspaceIds.map((id) => library.value.workspaces[id]).find((workspace) => workspace !== undefined) ?? null },
     });
   }
   // Tavora was updated since the user last looked at what's new. A first start counts as seen (main/host.ts).
@@ -234,8 +237,11 @@ const away = computed<AwayItem[]>(() => {
         <h2 id="away-title" class="text-muted-foreground text-xs font-medium tracking-wide uppercase @min-[1048px]:absolute @min-[1048px]:bottom-full @min-[1048px]:mb-3">
           {{ t("welcome.away.title") }}
         </h2>
-        <div v-for="item in away" :key="item.id" :class="['bg-card flex items-start gap-3 rounded-xl border px-4 py-3.5', item.module && 'border-primary/40']" :data-testid="`welcome-away-${item.id}`">
-          <CatalogIcon v-if="item.module" :module-id="item.module.id" :has="item.module.icon" size="size-10" />
+        <div v-for="item in away" :key="item.id" :class="['bg-card flex items-start gap-3 rounded-xl border px-4 py-3.5', item.game && 'border-primary/40']" :data-testid="`welcome-away-${item.id}`">
+          <span v-if="item.game" class="flex flex-none" aria-hidden="true" data-testid="welcome-new-game-icon">
+            <WorkspaceIcon v-if="item.game.workspace" :workspace="item.game.workspace" :size="40" />
+            <span v-else class="bg-muted text-muted-foreground grid size-10 place-items-center rounded-xl"><Puzzle class="size-5" /></span>
+          </span>
           <span v-else :class="['mt-1.5 size-2 shrink-0 rounded-full', item.quiet ? 'bg-muted-foreground' : 'bg-primary']" aria-hidden="true" />
           <div class="min-w-0">
             <p class="font-semibold">{{ item.title }}</p>

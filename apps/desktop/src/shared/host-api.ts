@@ -823,10 +823,11 @@ export interface NewModuleView {
   description: string | null;
   /** The game of the user's it is made for, by name. */
   game: string;
-  /** The user's workspaces of that game; none when the game was only asked a module for. */
+  /**
+   * The user's workspaces of that game; none when the game was only asked a module for. Its rows show the game's icon,
+   * never the module's: a catalog icon is fetched only once the user opens its page, so the service can't tell the games.
+   */
   workspaceIds: string[];
-  /** It has an icon in the catalog (CatalogIcon). */
-  icon: boolean;
 }
 
 export interface HostViewState {

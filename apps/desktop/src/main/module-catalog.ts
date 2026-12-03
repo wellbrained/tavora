@@ -73,6 +73,11 @@ export interface ModuleCatalogOptions {
   checks: boolean;
   /** The first key of a key's account (safety-lists.ts), so a module keeps being the same one for new modules. */
   firstKey?: (key: string) => string;
+  /**
+   * Whether the key successions are known (safety-lists.ts): until then `firstKey` answers a key itself, so a seen
+   * module's key could change form, and new modules wait. Without it they are known.
+   */
+  keysKnown?: () => boolean;
 }
 
 /**
@@ -84,6 +89,8 @@ export class ModuleCatalog {
   private timer: ReturnType<typeof setInterval> | undefined;
   /** The index as the last update check read it, for new modules for the user's games; null until one was read. */
   private lastIndex: CatalogEntry[] | null = null;
+  /** The update check going now, so turning the setting on can look again once it is over. */
+  private checking: Promise<UpdateCheck> | null = null;
 
   constructor(private readonly options: ModuleCatalogOptions) {}
 
@@ -337,7 +344,15 @@ export class ModuleCatalog {
    * installed and their panels reload; the others wait for the user, shown in Settings > Modules and on their panels.
    * Answers with how many modules were updated or are waiting.
    */
-  async checkUpdates(): Promise<UpdateCheck> {
+  checkUpdates(): Promise<UpdateCheck> {
+    const run = this.runCheck().finally(() => {
+      if (this.checking === run) this.checking = null;
+    });
+    this.checking = run;
+    return run;
+  }
+
+  private async runCheck(): Promise<UpdateCheck> {
     if (!this.options.library.onlineSearch) return { updated: 0, waiting: 0 };
     const { updated, waiting, unreachable, failed } = await this.options.updates.check();
     const language = this.options.language();
@@ -369,7 +384,9 @@ export class ModuleCatalog {
 
   /** An index an update check read: what isn't new for the user counts as seen from now on. Never throws. */
   readIndex(index: CatalogEntry[]): void {
-    if (!newModulesOn(this.options.library)) return;
+    // An empty index says nothing (a service with nothing readable), and before the key successions are known a seen
+    // module could look new: the last look stays.
+    if (!newModulesOn(this.options.library) || index.length === 0 || !this.keysKnown()) return;
     this.lastIndex = index;
     try {
       if (noteIndex(this.options.library, index, this.newModulesInput())) this.options.saveLibrary();
@@ -382,7 +399,7 @@ export class ModuleCatalog {
   newModules(): NewModule[] {
     const { library } = this.options;
     const seen = seenModules(library);
-    if (!this.lastIndex || !seen || !this.wantsIndex()) return [];
+    if (!this.lastIndex || !seen || !this.wantsIndex() || !this.keysKnown()) return [];
     return findNewModules(this.lastIndex, { ...this.newModulesInput(), seen });
   }
 
@@ -403,7 +420,12 @@ export class ModuleCatalog {
     if (!setNewModulesOn(this.options.library, on)) return;
     if (!on) this.lastIndex = null;
     this.options.saveLibrary();
-    if (on) void this.checkUpdates();
+    // A check going now may have started while it was off and skipped the index: look once it is over.
+    if (on) void (this.checking ?? Promise.resolve()).then(() => this.checkUpdates());
+  }
+
+  private keysKnown(): boolean {
+    return this.options.keysKnown?.() ?? true;
   }
 
   private newModulesInput(): Omit<NewModulesInput, "seen"> {

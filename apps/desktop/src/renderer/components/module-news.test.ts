@@ -6,7 +6,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 import { createApp, defineComponent, h, type App, type Component } from "vue";
 import type { HostViewState, NewModuleView } from "../../shared/host-api";
 
-const host = vi.hoisted(() => ({ act: vi.fn(), openInbox: vi.fn(), openSearch: vi.fn(), openSettings: vi.fn(), showToast: vi.fn(), updateModuleNow: vi.fn() }));
+const host = vi.hoisted(() => ({ act: vi.fn(), openInbox: vi.fn(), openSearch: vi.fn(), openSettings: vi.fn(), showToast: vi.fn(), updateModuleNow: vi.fn(), api: { catalogIcon: vi.fn() } }));
 vi.mock("../host", async () => {
   const { shallowRef } = await import("vue");
   return { ...host, state: shallowRef(null), dialog: shallowRef(null), inbox: shallowRef({ unread: 0, icon: false }) };
@@ -21,13 +21,10 @@ const { plain, stub } = vi.hoisted(() => ({
     return { default: defineComponent({ setup: () => () => h("span", { "data-icon": "" }) }) };
   },
 }));
-// The tooltip needs the host's floating layer, and the icons ask the host for pictures; the test looks at the rest.
+// The tooltip needs the host's floating layer, and an installed module's icon its own state; the test looks at the
+// rest. The game icons are the real ones: no new module ever asks the catalog for its icon.
 vi.mock("./RailTooltip.vue", plain);
-vi.mock("./CatalogIcon.vue", stub);
 vi.mock("./ModuleIcon.vue", stub);
-vi.mock("./WorkspaceIcon.vue", stub);
-vi.mock("../components/CatalogIcon.vue", stub);
-vi.mock("../components/WorkspaceIcon.vue", stub);
 vi.mock("./menus/MenuArea.vue", plain);
 
 import { dialog, state } from "../host";
@@ -37,8 +34,9 @@ import RailWorkspace from "./RailWorkspace.vue";
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
 
-const MAP: NewModuleView = { id: "maker.map", name: "Mistlands Map", description: "A live map of the Mistlands.", game: "Valheim", workspaceIds: ["valheim"], icon: true };
-const PLANNER: NewModuleView = { id: "maker.planner", name: "Base Planner", description: null, game: "Enshrouded", workspaceIds: [], icon: false };
+const MAP: NewModuleView = { id: "maker.map", name: "Mistlands Map", description: "A live map of the Mistlands.", game: "Valheim", workspaceIds: ["valheim"] };
+const PLANNER: NewModuleView = { id: "maker.planner", name: "Base Planner", description: null, game: "Enshrouded", workspaceIds: [] };
+const VALHEIM = { id: "valheim", kind: "game", name: "Valheim", lastOpenedAt: null, icon: { kind: "monogram", text: "Va" }, steamIcon: "https://cdn.example/valheim.jpg", steamIconTone: "opaque" };
 const asks = { network: [], connectors: [], folders: [] };
 const update = (id: string, name: string, more: Record<string, unknown> = {}) => ({ id, name, version: "1.2.0", update: { version: "1.3.0", asks, notes: [], ...more } });
 
@@ -49,7 +47,7 @@ function setState(view: { newModules?: NewModuleView[]; modules?: unknown[] }) {
     runningGameId: null,
     appVersion: "1.0.21",
     update: { status: "idle" },
-    library: { workspaces: { valheim: { id: "valheim", name: "Valheim", lastOpenedAt: null } }, recent: ["valheim"], seenVersion: "1.0.20" },
+    library: { workspaces: { valheim: VALHEIM }, recent: ["valheim"], seenVersion: "1.0.20" },
   } as unknown as HostViewState;
 }
 
@@ -66,6 +64,7 @@ beforeAll(() => {
 let app: App | undefined;
 let root: HTMLElement;
 beforeEach(() => {
+  host.api.catalogIcon.mockReset();
   host.act.mockReset();
   host.act.mockResolvedValue({ ok: true });
   dialog.value = null;
@@ -73,6 +72,8 @@ beforeEach(() => {
   document.body.append(root);
 });
 afterEach(() => {
+  // Fetching a new module's icon would tell the service which games the user has.
+  expect(host.api.catalogIcon).not.toHaveBeenCalled();
   app?.unmount();
   app = undefined;
   document.body.innerHTML = "";
@@ -117,6 +118,12 @@ describe("the rail's tile for new modules and updates", () => {
     expect(parts[0]!.querySelector("[data-testid=module-news-seen]")!.textContent).toContain("Mark as seen");
     expect(byTestId("module-news-new-maker.map")!.textContent).toContain("Mistlands Map");
     expect(byTestId("module-news-new-maker.map")!.textContent).toContain("Valheim");
+    // The game's own icon when there is a workspace of it, a puzzle piece when the game was only asked for.
+    expect(byTestId("module-news-new-maker.map")!.querySelector("[data-testid=module-news-game-icon] img")!.getAttribute("src")).toBe(VALHEIM.steamIcon);
+    expect(byTestId("module-news-new-maker.planner")!.querySelector("[data-testid=module-news-game-icon] img")).toBeNull();
+    expect(byTestId("module-news-new-maker.planner")!.querySelector("[data-testid=module-news-game-icon] svg")).not.toBeNull();
+    // Each part is named by its heading.
+    for (const part of parts) expect(document.getElementById(part.getAttribute("aria-labelledby")!)!.textContent).toBeTruthy();
     expect(parts[1]!.querySelector("[data-testid=module-news-update-all]")!.textContent).toContain("Update all");
     expect(byTestId("module-news-update-maker.factory")!.textContent).toContain("1.2.0 → 1.3.0");
     expect(byTestId("module-news-update-maker.old")).not.toBeNull();
@@ -158,8 +165,7 @@ describe("the rail's tile for new modules and updates", () => {
 describe("the dot on a game's rail icon", () => {
   it("shows while a module new for that game waits", async () => {
     setState({ newModules: [MAP] });
-    const workspace = { id: "valheim", name: "Valheim" };
-    await mount(RailWorkspace, { workspace, testid: "rail-workspace-valheim", active: false, expanded: false, menu: () => [] });
+    await mount(RailWorkspace, { workspace: VALHEIM, testid: "rail-workspace-valheim", active: false, expanded: false, menu: () => [] });
     expect(byTestId("rail-workspace-valheim-new")).not.toBeNull();
     setState({ newModules: [PLANNER] });
     await settle();
@@ -178,6 +184,8 @@ describe("Home's new modules", () => {
     expect(cards[0]!.textContent).toContain("New for Valheim. A live map of the Mistlands.");
     expect(cards[1]!.textContent).toContain("New for Enshrouded.");
     expect(cards[2]!.className).not.toContain("border-primary/40");
+    expect(cards[0]!.querySelector("[data-testid=welcome-new-game-icon] img")!.getAttribute("src")).toBe(VALHEIM.steamIcon);
+    expect(cards[1]!.querySelector("[data-testid=welcome-new-game-icon] img")).toBeNull();
 
     cards[0]!.querySelector<HTMLElement>("button, a")!.click();
     await settle();

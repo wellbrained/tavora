@@ -938,6 +938,7 @@ export class Host {
       changedSoon: () => this.pushStateSoon(),
       checks: !options.hidden,
       firstKey: (key) => this.safetyLists.firstKey(key),
+      keysKnown: () => this.safetyLists.successionsKnown(),
     });
     this.officialPublishing = new OfficialPublishing({
       packaged: app.isPackaged,
@@ -4248,7 +4249,6 @@ export class Host {
         description: texts.description,
         game: workspace?.name ?? game.name ?? this.gameName(game.id) ?? game.id,
         workspaceIds: game.workspaceIds,
-        icon: entry.icon !== null,
       };
     });
   }

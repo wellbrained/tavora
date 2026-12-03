@@ -82,6 +82,8 @@ const movedBetweenLists = (element: Element, change: "enter" | "leave") => {
 /** How many workspace names the tooltip of a folder lists. */
 const FOLDER_TIP_NAMES = 8;
 const folderWorkspaces = (id: string) => folder(id).workspaces.filter((workspaceId) => !favoriteIds.value.has(workspaceId));
+/** Whether one of these workspaces' games has a new module waiting to be seen (the dot, RailWorkspace.vue). */
+const hasNews = (ids: string[]) => (state.value?.newModules ?? []).some((module) => module.workspaceIds.some((id) => ids.includes(id)));
 // Folders the user left open stay open after a restart. Only this window's look, so it lives in the renderer's storage;
 // ids of folders that are gone are dropped on the next save.
 const OPEN_FOLDERS_KEY = "tavora.rail.openFolders";
@@ -540,12 +542,16 @@ const folderHint = (id: string) => hintFor({ kind: "folder", id, place: { list: 
                   :aria-label="t('rail.folder', { name: folder(entry.id).name })"
                   @click="toggleFolder(entry.id)"
                 >
-                  <FolderTile
-                    :size="40"
-                    :workspaces="folderWorkspaces(entry.id).slice(0, 4).map(workspace)"
-                    :label="folder(entry.id).label"
-                    :open="openFolders.has(entry.id)"
-                  />
+                  <span class="relative flex flex-none">
+                    <FolderTile
+                      :size="40"
+                      :workspaces="folderWorkspaces(entry.id).slice(0, 4).map(workspace)"
+                      :label="folder(entry.id).label"
+                      :open="openFolders.has(entry.id)"
+                    />
+                    <!-- Closed, the folder carries the dot of a game inside with a new module (RailWorkspace.vue). -->
+                    <span v-if="!openFolders.has(entry.id) && hasNews(folderWorkspaces(entry.id))" class="ring-rail bg-primary absolute -top-1 -right-1 size-3 rounded-full ring-[3px]" aria-hidden="true" :data-testid="`rail-folder-${entry.id}-new`" />
+                  </span>
                   <span v-if="expanded" class="flex-1 truncate text-base font-medium">{{ folder(entry.id).name }}</span>
                 </Button>
                 </RailTooltip>

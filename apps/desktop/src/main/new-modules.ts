@@ -141,17 +141,19 @@ export function findNewModules(index: readonly CatalogEntry[], input: NewModules
 
 /**
  * A fresh look at the index: every listing that isn't new for the user counts as seen from now on (at the first look,
- * every listing), and keys of modules no longer listed go. Whether anything changed, so the library is saved.
+ * every listing). Keys of modules no longer listed stay: a module listed again, or an index asked for with or without
+ * Tavora's own modules, is no news; only the oldest go past MAX_SEEN_MODULES. An empty index (a service with nothing
+ * readable) says nothing, so it changes nothing, also at the first look. Whether anything changed, so the library is saved.
  */
 export function noteIndex(library: Library, index: readonly CatalogEntry[], input: Omit<NewModulesInput, "seen">): boolean {
-  if (!newModulesOn(library)) return false;
+  if (!newModulesOn(library) || index.length === 0) return false;
   const before = seenModules(library);
   const owner = input.firstKey ?? ((key: string) => key);
   const fresh = before === null ? new Set<string>() : new Set(findNewModules(index, { ...input, seen: before }).map(({ entry }) => entry.id));
-  const seen = index.filter((entry) => !fresh.has(entry.id)).map((entry) => seenKey(owner(entry.owner), entry.id));
-  const next = [...new Set(seen)].filter(isSeenKey).slice(-MAX_SEEN_MODULES);
-  if (before !== null && next.length === before.size && next.every((key) => before.has(key))) return false;
-  write(library, { seen: next });
+  const known = before ?? new Set<string>();
+  const added = [...new Set(index.filter((entry) => !fresh.has(entry.id)).map((entry) => seenKey(owner(entry.owner), entry.id)))].filter((key) => isSeenKey(key) && !known.has(key));
+  if (before !== null && added.length === 0) return false;
+  write(library, { seen: [...known, ...added].slice(-MAX_SEEN_MODULES) });
   return true;
 }
 

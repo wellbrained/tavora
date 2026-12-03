@@ -9,7 +9,7 @@ import { GameNames } from "./game-names";
 import { Installed } from "./installed-modules";
 import { addWorkspace, emptyLibrary, sanitizeLibrary, trashWorkspace, type Library } from "./library";
 import { ModuleCatalog, type CatalogPort } from "./module-catalog";
-import { findNewModules, markSeen, newModulesOn, noteIndex, seenKey, seenModules, setNewModulesOn, yourGames } from "./new-modules";
+import { findNewModules, markSeen, MAX_SEEN_MODULES, newModulesOn, noteIndex, seenKey, seenModules, setNewModulesOn, yourGames } from "./new-modules";
 import type { InstalledModule } from "./registry";
 
 const NOW = new Date("2026-12-03T12:00:00Z");
@@ -104,12 +104,30 @@ describe("what was seen", () => {
     expect(newNow(library, index)).toEqual([]);
   });
 
-  it("forgets modules no longer listed, and remembers nothing before the first look", () => {
+  it("keeps modules no longer listed, so one listed again is no news; only the oldest go past the cap", () => {
     const library = valheimLibrary();
     expect(markSeen(library, [seenKey(OWNER, "maker.map")])).toBe(false);
     expect(library.pc).toEqual({});
-    noteIndex(library, [entry("maker.map", ["valheim"]), entry("maker.gone", [])], input(library));
+    noteIndex(library, [entry("maker.map", ["valheim"]), entry("maker.gone", ["valheim"])], input(library));
+    expect(noteIndex(library, [entry("maker.map", ["valheim"])], input(library))).toBe(false);
+    const back = [entry("maker.map", ["valheim"]), entry("maker.gone", ["valheim"])];
+    noteIndex(library, back, input(library));
+    expect(newNow(library, back)).toEqual([]);
+
+    const many = Array.from({ length: MAX_SEEN_MODULES }, (_, n) => entry(`maker.m${n}`, []));
+    noteIndex(library, many, input(library));
+    const seen = [...seenModules(library)!];
+    expect(seen).toHaveLength(MAX_SEEN_MODULES);
+    expect(seen).not.toContain(seenKey(OWNER, "maker.map"));
+    expect(seen.at(-1)).toBe(seenKey(OWNER, `maker.m${MAX_SEEN_MODULES - 1}`));
+  });
+
+  it("takes an empty index for no answer: it neither marks a first look nor changes what was seen", () => {
+    const library = valheimLibrary();
+    expect(noteIndex(library, [], input(library))).toBe(false);
+    expect(seenModules(library)).toBeNull();
     noteIndex(library, [entry("maker.map", ["valheim"])], input(library));
+    expect(noteIndex(library, [], input(library))).toBe(false);
     expect([...seenModules(library)!]).toEqual([seenKey(OWNER, "maker.map")]);
   });
 
@@ -146,7 +164,7 @@ describe("what was seen", () => {
 });
 
 describe("ModuleCatalog's new modules", () => {
-  function setup(library = emptyLibrary(), installed: string[] = []) {
+  function setup(library = emptyLibrary(), installed: string[] = [], more: { keysKnown?: () => boolean; check?: () => Promise<{ updated: never[]; waiting: never[] }> } = {}) {
     const calls: string[] = [];
     const modules = new Map(installed.map((id) => [id, { owner: OWNER, root: `/modules/${id}`, provenance: "catalog", manifest: { id, name: id, version: "1.0.0" } } as unknown as InstalledModule]));
     const details = async (id: string) => ({ entry: entry(id, []), versions: [], readme: null });
@@ -159,7 +177,7 @@ describe("ModuleCatalog's new modules", () => {
       userData: "/nowhere",
       token: () => null,
       waitingVersions: async () => [],
-      updates: { check: async () => ({ updated: [], waiting: [] }) },
+      updates: { check: more.check ?? (async () => ({ updated: [], waiting: [] })) },
       language: () => "en",
       shownWorkspace: () => null,
       openLink: () => {},
@@ -169,6 +187,7 @@ describe("ModuleCatalog's new modules", () => {
       changed: () => void calls.push("changed"),
       changedSoon: () => void calls.push("changed soon"),
       checks: false,
+      ...(more.keysKnown ? { keysKnown: more.keysKnown } : {}),
     });
     return { catalog, calls, library };
   }
@@ -178,9 +197,9 @@ describe("ModuleCatalog's new modules", () => {
     addWorkspace(library, { catalogId: "valheim" }, NOW);
     const { catalog, calls } = setup(library, ["maker.have"]);
     expect(catalog.wantsIndex()).toBe(true);
-    catalog.readIndex([]);
+    catalog.readIndex([entry("maker.old", ["valheim"])]);
     expect(calls).toEqual(["saved"]);
-    catalog.readIndex([entry("maker.map", ["valheim"]), entry("maker.have", ["valheim"])]);
+    catalog.readIndex([entry("maker.old", ["valheim"]), entry("maker.map", ["valheim"]), entry("maker.have", ["valheim"])]);
     expect(catalog.newModules().map(({ entry }) => entry.id)).toEqual(["maker.map"]);
 
     await catalog.page("maker.map");
@@ -192,7 +211,7 @@ describe("ModuleCatalog's new modules", () => {
     const library = emptyLibrary();
     addWorkspace(library, { catalogId: "valheim" }, NOW);
     const { catalog } = setup(library);
-    catalog.readIndex([]);
+    catalog.readIndex([entry("maker.old", [])]);
     catalog.readIndex([entry("maker.map", ["valheim"]), entry("maker.planner", ["valheim"])]);
     catalog.seeNewModules(["maker.map", "maker.planner", "maker.unknown"]);
     expect(catalog.newModules()).toEqual([]);
@@ -202,7 +221,7 @@ describe("ModuleCatalog's new modules", () => {
     const library = emptyLibrary();
     addWorkspace(library, { catalogId: "valheim" }, NOW);
     const { catalog } = setup(library);
-    catalog.readIndex([]);
+    catalog.readIndex([entry("maker.old", [])]);
     catalog.readIndex([entry("maker.map", ["valheim"])]);
     library.onlineSearch = false;
     expect(catalog.wantsIndex()).toBe(false);
@@ -216,5 +235,40 @@ describe("ModuleCatalog's new modules", () => {
     catalog.readIndex([entry("maker.map", ["valheim"])]);
     expect(catalog.newModules()).toEqual([]);
     expect(seenModules(library)).toBeNull();
+  });
+
+  it("waits for the key successions: before them a seen module could look new", () => {
+    const library = emptyLibrary();
+    addWorkspace(library, { catalogId: "valheim" }, NOW);
+    const known = { now: false };
+    const { catalog } = setup(library, [], { keysKnown: () => known.now });
+    catalog.readIndex([entry("maker.map", ["valheim"])]);
+    expect(seenModules(library)).toBeNull();
+    known.now = true;
+    catalog.readIndex([entry("maker.map", ["valheim"])]);
+    catalog.readIndex([entry("maker.map", ["valheim"]), entry("maker.planner", ["valheim"])]);
+    expect(catalog.newModules().map(({ entry }) => entry.id)).toEqual(["maker.planner"]);
+    known.now = false;
+    expect(catalog.newModules()).toEqual([]);
+  });
+
+  it("turned on while a check goes, looks again once it is over", async () => {
+    let finish!: () => void;
+    const checks: string[] = [];
+    const check = () => {
+      checks.push("check");
+      return checks.length === 1 ? new Promise<{ updated: never[]; waiting: never[] }>((done) => (finish = () => done({ updated: [], waiting: [] }))) : Promise.resolve({ updated: [], waiting: [] });
+    };
+    const library = emptyLibrary();
+    const { catalog } = setup(library, [], { check });
+    catalog.setNewModules(false);
+    const going = catalog.checkUpdates();
+    catalog.setNewModules(true);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(checks).toEqual(["check"]);
+    finish();
+    await going;
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(checks).toEqual(["check", "check"]);
   });
 });
