@@ -28,6 +28,19 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    version: "1.0.23",
+    date: "2026-12-03",
+    title: "Asks before clearing a module's storage",
+    notes: [
+      "When a module keeps too much in its own storage, Tavora stops it and asks you first: Clear storage, or Leave it stopped.",
+      "Nothing is deleted unless you say so.",
+    ],
+    prs: [
+      { number: 1120, title: "Ask before clearing a module's storage" },
+    ],
+    tags: ["privacy", "storage-guard", "website"],
+  },
+  {
     version: "1.0.22",
     date: "2026-12-03",
     title: "See when a module needs a newer Tavora",
