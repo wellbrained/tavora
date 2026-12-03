@@ -426,6 +426,8 @@ export function hostActionTable(c: HostChecks) {
     "organize-answer": { id: check<number>((value) => Number.isSafeInteger(value)), yes: bool },
     /** The answer in Tavora's question before it saves files for a module (HostViewState.pendingFolderSave). */
     "folder-save-answer": { id: check<number>((value) => Number.isSafeInteger(value)), yes: bool },
+    /** The answer in Tavora's question about a module's storage over the limit (HostViewState.pendingStorageOver): clear it, or leave the panels stopped. */
+    "storage-over-answer": { id: check<number>((value) => Number.isSafeInteger(value)), clear: bool },
     /** Undoes a save Tavora did for a module (its message, or Settings > Connections > Saved files). */
     "undo-folder-save": { owner: c.ownerId, moduleId: c.moduleId, id: matching(/^[0-9a-f]{16}$/) },
     /** Settings > Connections, Organize files: automatically or not, for the owner it showed. Turning it on asks first. */

@@ -225,8 +225,9 @@ export interface WithGamePanelsDeps {
   /** Starts a panel's page in that workspace (host.ts createView); it may not start (panels.has stays false). */
   createView(record: InstanceRecord, workspaceId: string): void;
   /**
-   * Tavora is busy with that module's pages in that workspace (clearing its storage, host.ts purgeModuleStorage): a
-   * stop or hang meanwhile is no crash, and nothing starts again until it is done (the purge starts them itself).
+   * Tavora is busy with that module's pages in that workspace (its storage went over the limit: stopped, asking the
+   * user, clearing; storage-purge.ts): a stop or hang meanwhile is no crash, and nothing starts again until it is done
+   * (a clearing starts them itself; Leave it stopped leaves them stopped).
    */
   held(moduleId: string, workspaceId: string): boolean;
   /** Runs a crash's restart after the page's event is over (setImmediate in the host; tests run it at once). */

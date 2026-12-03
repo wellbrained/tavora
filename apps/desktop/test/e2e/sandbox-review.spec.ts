@@ -109,7 +109,7 @@ test("a module compiles no code from strings and no WebAssembly, not even in a f
   await app.close();
 });
 
-test("a module cannot fill the disk through its own browser storage (G8)", async () => {
+test("a module cannot fill the disk through its own browser storage, and Tavora asks before it clears it (G11)", async () => {
   test.setTimeout(120_000);
   // The limit is 256 MB; the test uses 16 MB so it does not have to write that much.
   const { app, page, userData } = await launch(undefined, [], { env: { TAVORA_MODULE_STORAGE_LIMIT_MB: "16" } });
@@ -119,9 +119,21 @@ test("a module cannot fill the disk through its own browser storage (G8)", async
   // The module writes until Tavora stops it. Its renderer is ended, so the call never returns and is not waited for.
   void inModule(app, HOSTILE, "fillStorage('indexeddb', 8, 512)").catch(() => undefined);
 
-  await expect(page.getByTestId("notice")).toContainText("Hostile Test Module");
-  await expect(page.getByTestId("notice")).toContainText("cleared");
-  // The panel starts again, empty, and what is left on disk is far below what it tried to write.
+  // Tavora stops it and asks before it deletes anything.
+  const question = page.getByTestId("storage-over");
+  await expect(question).toContainText("Hostile Test Module");
+  await expect(panels(page, HOSTILE)).toHaveAttribute("data-status", "crashed");
+  await expect.poll(() => folderSize(path.join(userData, "Partitions"))).toBeGreaterThan(16 * 1024 * 1024);
+  // Leave it stopped: nothing is deleted. A reload, still over, stops it and asks again.
+  await page.getByTestId("storage-over-leave").click();
+  await expect(question).toBeHidden();
+  expect(await folderSize(path.join(userData, "Partitions"))).toBeGreaterThan(16 * 1024 * 1024);
+  await expect(panels(page, HOSTILE)).toHaveAttribute("data-status", "crashed");
+  await panels(page, HOSTILE).getByTestId("reload").click();
+  await expect(question).toBeVisible({ timeout: 30_000 });
+  // Clear storage: the panel starts again, empty, and what is left on disk is far below what it tried to write.
+  await page.getByTestId("storage-over-clear").click();
+  await expect(question).toBeHidden();
   await expect(panels(page, HOSTILE)).toHaveAttribute("data-status", "ready", { timeout: 15_000 });
   await expect.poll(() => inModule(app, HOSTILE, "typeof window.fillStorage").catch(() => null)).toBe("function");
   expect(await inModule<number>(app, HOSTILE, "navigator.storage.estimate().then((e) => e.usage)")).toBeLessThan(16 * 1024 * 1024);

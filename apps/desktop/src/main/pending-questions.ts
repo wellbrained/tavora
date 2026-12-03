@@ -26,6 +26,8 @@ interface QuestionKinds {
   organize: { payload: { moduleId: string; owner: string; question: OrganizeQuestion | AutomaticQuestion }; answer: boolean };
   /** Tavora's question before it saves files for a module (folders.save); yes or no. `owner`: whose copy asked. */
   folderSave: { payload: { moduleId: string; owner: string; question: FolderSaveQuestion }; answer: boolean };
+  /** A module's own browser storage in a workspace went over the limit and its panels there stopped: clear it? `owner`: whose copy. */
+  storageOver: { payload: { moduleId: string; owner: string; workspaceId: string }; answer: boolean };
   /**
    * A dialog a panel asked for before it was in its slot (in the in-game layer, or just added and not placed yet),
    * waiting for it to be there; true once it opened. `byClick`: a click opened it, so a click beside it closes it.
@@ -48,6 +50,7 @@ const NO_ANSWER: { [K in QuestionKind]: QuestionAnswer<K> } = {
   leaderboard: false,
   organize: false,
   folderSave: false,
+  storageOver: false,
   dialog: false,
   menu: null,
 };
@@ -60,7 +63,7 @@ export interface OpenQuestion<K extends QuestionKind> {
 }
 
 /** The view fields the host UI derives from the open questions (a menu and a waiting dialog are not among them). */
-export type PendingQuestionsView = Pick<HostViewState, "pendingLink" | "pendingNavigation" | "pendingGameSwitch" | "pendingConnector" | "pendingLeaderboard" | "pendingOrganize" | "pendingFolderSave">;
+export type PendingQuestionsView = Pick<HostViewState, "pendingLink" | "pendingNavigation" | "pendingGameSwitch" | "pendingConnector" | "pendingLeaderboard" | "pendingOrganize" | "pendingFolderSave" | "pendingStorageOver">;
 
 export interface PendingQuestionsOptions {
   /**
@@ -91,8 +94,8 @@ function sameScope(a: QuestionScope, b: QuestionScope): boolean {
 }
 
 /**
- * Every open question to the user: link, navigation, game switch, connector, leaderboard, waiting panel dialog and
- * module menu. One id counter and one cancel rule: a question ends with its answer, or when its scope ends.
+ * Every open question to the user: link, navigation, game switch, connector, leaderboard, organize, folder save,
+ * storage over the limit, waiting panel dialog and module menu. One id counter and one cancel rule: a question ends with its answer, or when its scope ends.
  * Knows nothing of windows; the host draws what `snapshot` and `peek` say and calls `cancel` when a panel closes,
  * a workspace is left or a screen is shown.
  */
@@ -176,6 +179,7 @@ export class PendingQuestions {
     const organizing = this.peek("organize");
     const organize = organizing && this.installedOwner(organizing.payload.moduleId) === organizing.payload.owner ? organizing : undefined;
     const save = this.shown("folderSave");
+    const storage = this.shown("storageOver");
     return {
       pendingLink: this.peek("link")?.payload.url ?? null,
       pendingNavigation: navigation ? { panel: navigation.panelName, content: navigation.content.title } : null,
@@ -184,6 +188,7 @@ export class PendingQuestions {
       pendingLeaderboard: board ? { id: board.id, instanceId: "panel" in board.scope ? board.scope.panel : "", moduleId: board.payload.moduleId, ...board.payload.question } : null,
       pendingOrganize: organize ? { id: organize.id, moduleId: organize.payload.moduleId, ...organize.payload.question } : null,
       pendingFolderSave: save ? { id: save.id, moduleId: save.payload.moduleId, ...save.payload.question } : null,
+      pendingStorageOver: storage ? { id: storage.id, moduleId: storage.payload.moduleId, workspaceId: storage.payload.workspaceId } : null,
     };
   }
 

@@ -1019,6 +1019,11 @@ export interface HostViewState {
   pendingOrganize: OrganizeQuestionView | null;
   /** Tavora's question before it saves files for a module (folders.save): every file, what changes in it, and where. */
   pendingFolderSave: FolderSaveQuestionView | null;
+  /**
+   * A module's own browser storage in a workspace went over the limit, so its panels there stopped: Tavora asks whether
+   * to clear it (storage-over-answer). One at a time; the next waits for this one's answer.
+   */
+  pendingStorageOver: { id: number; moduleId: string; workspaceId: string } | null;
   /** A save Tavora just did for a module, for its message with Undo; `seq` tells one from the next. Null before the first. */
   folderSaved: FolderSavedNotice | null;
   /** The saves Tavora keeps the old files of, by module (installed or not), for Settings > Connections > Saved files. */

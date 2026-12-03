@@ -184,7 +184,7 @@ describe("queued kinds", () => {
 
 describe("snapshot", () => {
   it("is empty without questions", () => {
-    expect(questionsWith().snapshot()).toEqual({ pendingLink: null, pendingNavigation: null, pendingGameSwitch: null, pendingConnector: null, pendingLeaderboard: null, pendingOrganize: null, pendingFolderSave: null });
+    expect(questionsWith().snapshot()).toEqual({ pendingLink: null, pendingNavigation: null, pendingGameSwitch: null, pendingConnector: null, pendingLeaderboard: null, pendingOrganize: null, pendingFolderSave: null, pendingStorageOver: null });
   });
 
   it("has the shape of the host view fields, per kind", () => {
@@ -198,6 +198,7 @@ describe("snapshot", () => {
     const organize = questions.ask("organize", { module: "m" }, { moduleId: "m", owner: "local", question: { type: "sc2replay", files } });
     const saveQuestion = { title: null, folder: "Documents/Game", files: [{ path: "a.ini", label: null, replaced: false, sizeBefore: null, sizeAfter: 1, diff: { kind: "same" as const } }] };
     const save = questions.ask("folderSave", { panel: "p1" }, { moduleId: "m", owner: "local", question: saveQuestion });
+    const storage = questions.ask("storageOver", { module: "m" }, { moduleId: "m", owner: "local", workspaceId: "w1" });
     expect(questions.snapshot()).toEqual({
       pendingLink: "https://example.com",
       pendingNavigation: { panel: "Viewer", content: "Build" },
@@ -206,6 +207,7 @@ describe("snapshot", () => {
       pendingLeaderboard: { id: board.id, instanceId: "p1", moduleId: "m", kind: "consent", name: "Ann" },
       pendingOrganize: { id: organize.id, moduleId: "m", type: "sc2replay", files },
       pendingFolderSave: { id: save.id, moduleId: "m", ...saveQuestion },
+      pendingStorageOver: { id: storage.id, moduleId: "m", workspaceId: "w1" },
     });
   });
 

@@ -194,7 +194,7 @@ import { thisDeviceName } from "./device-name";
 import { AccountClient, AccountFile, deviceOs, linkCommand, type AccountClientOptions } from "./account";
 import { discordLogin } from "./discord-login";
 import { DiscordSecretsFile, type Encryptor } from "./discord-store";
-import { PurgeCount, viewsInSession } from "./storage-purge";
+import { StorageOverFlow, viewsInSession } from "./storage-purge";
 import {
   discoverThemes,
   type InstalledTheme,
@@ -429,9 +429,9 @@ export class Host {
     shownAgain: (views) => this.logDraws(views, "dialog closed"),
     ...(timingLog ? { log: timingLog } : {}),
   });
-  /** Every open question to the user: link, navigation, game switch, connector, leaderboard, waiting panel dialog and module menu (pending-questions.ts). */
-  // A save waits for the one shown: a second module's save never takes its place under the user's cursor.
-  private readonly questions = new PendingQuestions({ installedOwner: (moduleId) => this.modules.get(moduleId)?.owner, queued: ["folderSave"] });
+  /** Every open question to the user: link, navigation, game switch, connector, leaderboard, organize, folder save, storage over the limit, waiting panel dialog and module menu (pending-questions.ts). */
+  // A save, and a question about a module's storage, waits for the one shown: a second module's never takes its place under the user's cursor.
+  private readonly questions = new PendingQuestions({ installedOwner: (moduleId) => this.modules.get(moduleId)?.owner, queued: ["folderSave", "storageOver"] });
   /** A module's menus and a panel shown big in its dialog, drawn by the host page over the panels (panel-dialogs.ts). */
   private readonly panelDialogs = new PanelDialogs({
     questions: this.questions,
@@ -561,7 +561,7 @@ export class Host {
       const entry = this.library.workspaces[workspaceId];
       if (entry && !entry.trashedAt) this.createView(record, { id: entry.id, displayName: entry.name, kind: entry.kind });
     },
-    held: (moduleId, workspaceId) => this.purging.has(`${moduleId}@${workspaceId}`),
+    held: (moduleId, workspaceId) => this.storageOver.step(moduleId, workspaceId) !== undefined,
   });
   /** The running games not in the library, the one started last at the end (game-watch.ts). */
   private unlistedRunning: readonly UnlistedGame[] = [];
@@ -763,6 +763,8 @@ export class Host {
         this.connectorQuestions.ownerChanged(moduleId);
         this.organize.ownerChanged(moduleId);
         this.folderSaves.ownerChanged(moduleId);
+        // A question about the storage of the copy before is no question about this one: it ends, and nothing is cleared.
+        if (this.questions.cancelWhere("storageOver", (payload) => payload.moduleId === moduleId) > 0) this.pushStateSoon();
       },
       modulesChanged: async (restarted) => {
         // A module removed, blocked, replaced by another publisher's or updated without the connector ends its open OBS pages now.
@@ -2320,6 +2322,9 @@ export class Host {
       },
       "organize-answer": (action) => this.organize.answer(action.id, action.yes),
       "folder-save-answer": (action) => this.folderSaves.answer(action.id, action.yes),
+      "storage-over-answer": (action) => {
+        if (this.questions.shown("storageOver")?.id === action.id) this.questions.answer<"storageOver">(action.id, action.clear);
+      },
       "undo-folder-save": async (action) => ({ ok: true, kept: await this.folderSaves.undo({ owner: action.owner, id: action.moduleId }, action.id) }),
       "set-organize-automatic": (action) => this.organize.setAutomatic({ owner: action.owner, id: action.moduleId }, action.key, action.on),
       "revoke-organize": (action) => this.organize.takeBack({ owner: action.owner, id: action.moduleId }, action.key),
@@ -3218,7 +3223,7 @@ export class Host {
       onStorageOver: () => {
         // A page closed while it was measured needs no clearing.
         const contents = view.view.webContents as WebContents | undefined;
-        if (contents && !contents.isDestroyed()) void this.purgeModuleStorage(module.manifest.id, workspace.id, contents.session);
+        if (contents && !contents.isDestroyed()) void this.storageOver.over(module.manifest.id, workspace.id, contents.session);
       },
       onReveal: () => {
         this.panels.applyBounds();
@@ -3739,41 +3744,21 @@ export class Host {
     });
   }
 
-  /** Modules being cleared right now, so several panels of one module do it once. */
-  private readonly purging = new Set<string>();
-  /** How often each module's storage was cleared lately, per workspace (a second time soon after leaves its panels stopped). */
-  private readonly purges = new PurgeCount();
-
   /**
-   * A module's browser storage grew past the limit (storage-guard.ts): stop its panels, clear the storage and start
-   * the panels again, and say so. Cleared a second time within PURGE_WINDOW_MS, the panels stay stopped until the user
-   * reloads them, so a module can't keep the disk full in a loop.
+   * A module's browser storage grew past the limit (storage-guard.ts): its panels in that workspace stop, and Tavora asks
+   * whether to clear the storage (storage-purge.ts). One question per module and workspace, however many panels; questions
+   * about several show one after another. A question that ends unanswered (its panels closed, the module went, Tavora
+   * quit) clears nothing.
    */
-  private async purgeModuleStorage(moduleId: string, workspaceId: string, ses: Electron.Session): Promise<void> {
-    const key = `${moduleId}@${workspaceId}`;
-    if (this.purging.has(key)) return;
-    this.purging.add(key);
-    try {
-      // Only the panels of the session that is over: one of the module kept or lent from another workspace has its own.
-      const views = viewsInSession(this.moduleViews(), moduleId, ses);
-      // The renderers must be gone first: one still writing would fill the storage
-      // again, and a crash reported after the reload would leave the panel crashed.
-      await Promise.all(views.map((view) => view.stop()));
-      // Said before the clearing, which can take a few seconds; the panels already show they stopped.
-      const installed = this.modules.get(moduleId);
-      const name = installed ? this.shown(installed.manifest).name : moduleId;
-      const restart = this.purges.note(key);
-      this.notice = translate(this.language, restart ? "modules.storageCleared" : "modules.storageStopped", { name });
-      this.pushState();
-      await ses.clearStorageData();
-      if (restart) for (const view of views) view.reload();
-    } catch (error) {
-      console.error("[tavora] clearing a module's storage failed", error);
-    } finally {
-      this.purging.delete(key);
-      this.pushState();
-    }
-  }
+  private readonly storageOver = new StorageOverFlow({
+    pages: (moduleId, ses) => viewsInSession(this.moduleViews(), moduleId, ses),
+    owner: (moduleId) => this.modules.get(moduleId)?.owner,
+    ask: (question) => this.questions.ask("storageOver", { module: question.moduleId }, question).answer,
+    stillThere: (question) => this.modules.get(question.moduleId)?.owner === question.owner && isLive(this.library, question.workspaceId),
+    changed: () => {
+      if (!this.window.isDestroyed()) this.pushState();
+    },
+  });
 
   private closeAllViews(): void {
     this.cover.cancel();

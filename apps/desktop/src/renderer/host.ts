@@ -357,6 +357,12 @@ export interface FolderSaveRequest {
   question: FolderSaveQuestionView;
 }
 
+/** A module's own storage went over the limit and its panels stopped: clear it? (HostViewState.pendingStorageOver). */
+export interface StorageOverRequest {
+  kind: "storage-over";
+  question: NonNullable<HostViewState["pendingStorageOver"]>;
+}
+
 /** A game of the library just started and the user chose to be asked (HostViewState.pendingGameSwitch). */
 export interface GameSwitchRequest {
   kind: "game-switch";
@@ -405,6 +411,7 @@ export type DialogRequest =
   | GrantRequest
   | OrganizeRequest
   | FolderSaveRequest
+  | StorageOverRequest
   /** The developer onboarding; `then` is the module whose Publish opened it, reviewed once it is done. */
   | { kind: "developer-start"; then?: string }
   /** Signed in on a PC without the account's recovery key: unlock the cloud copy and publisher keys here. */
@@ -565,6 +572,17 @@ watch(
     dropRequest("folder-save");
     const question = state.value?.pendingFolderSave;
     if (question) dialogQueue.request({ kind: "folder-save", question });
+  },
+);
+
+// A module's storage went over the limit and its panels stopped: Tavora asks whether to clear it. By its id, like a
+// save: the next module's question shows once this one is answered.
+watch(
+  () => state.value?.pendingStorageOver?.id ?? null,
+  () => {
+    dropRequest("storage-over");
+    const question = state.value?.pendingStorageOver;
+    if (question) dialogQueue.request({ kind: "storage-over", question });
   },
 );
 
