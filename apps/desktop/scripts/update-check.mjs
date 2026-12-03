@@ -32,6 +32,24 @@ const FEED = `http://127.0.0.1:${PORT}`;
 const installed = path.join(process.env.LOCALAPPDATA ?? "", "Programs", "Tavora");
 const exe = path.join(installed, "Tavora.exe");
 const updatesLog = path.join(process.env.APPDATA ?? "", "@tavora", "desktop", "updates.log");
+const libraryJson = path.join(process.env.APPDATA ?? "", "@tavora", "desktop", "library.json");
+
+/**
+ * Has closing the window quit Tavora (Settings > General, "When you close the window": Quit) rather than hide it in
+ * the tray, so the WM_CLOSE a scenario ends with is a user's clean quit, the one an update installs on. Kept in the
+ * library's own settings for this PC (`pc.closeAction`, library.ts closeActionOf).
+ */
+function closeQuits() {
+  let library = { version: 2 };
+  try {
+    library = JSON.parse(readFileSync(libraryJson, "utf8"));
+  } catch {
+    // No library yet (the first start) or none readable: a new one with just the setting; Tavora fills in the rest.
+  }
+  library.pc = { ...(library.pc ?? {}), closeAction: "quit" };
+  mkdirSync(path.dirname(libraryJson), { recursive: true });
+  writeFileSync(libraryJson, JSON.stringify(library));
+}
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const sha512 = (file) => createHash("sha512").update(readFileSync(file)).digest("base64");
@@ -174,6 +192,7 @@ async function scenario(name, { files, expect, end }) {
   }
   rmSync(updatesLog, { force: true });
   const server = await serve(feed);
+  closeQuits();
   const app = spawn(exe, [], { stdio: "ignore" });
   let exit = null;
   app.on("exit", (code) => (exit = code ?? -1));
