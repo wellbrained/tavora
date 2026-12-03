@@ -124,6 +124,17 @@ describe("CatalogClient.list", () => {
     expect(JSON.stringify(result)).not.toContain(SHA);
   });
 
+  it("marks a module that needs a newer Tavora than this one, and only that one", async () => {
+    const { impl } = fakeFetch(() => json({ modules: [entry({ id: "wellbrained.future", minTavora: "0.19.0" }), entry({ id: "wellbrained.fine", minTavora: "0.18.4" }), entry({ id: "wellbrained.plain" })] }));
+    const listed = async (tavoraVersion?: string) => {
+      const result = await new CatalogClient({ baseUrl: "https://catalog.test", fetchImpl: impl, ...(tavoraVersion ? { tavoraVersion } : {}) }).list({ games: [] }, "en");
+      return result.status === "ok" ? result.modules : [];
+    };
+    expect(Object.fromEntries((await listed("0.18.4")).map((module) => [module.id, module.needsTavora]))).toEqual({ "wellbrained.future": "0.19.0", "wellbrained.fine": undefined, "wellbrained.plain": undefined });
+    // Without a version to compare with, nothing is marked.
+    expect((await listed()).some((module) => "needsTavora" in module)).toBe(false);
+  });
+
   it("hands the listing's games to onGames before it decides what fits, and names games the built-in list doesn't know", async () => {
     const gameInfo = [
       { id: "9-kings", name: "9 Kings", steamAppId: 2784470 },

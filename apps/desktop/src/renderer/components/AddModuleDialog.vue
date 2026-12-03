@@ -38,6 +38,7 @@ import PanelDropdown from "./PanelDropdown.vue";
 import { installedForGame, matchesListing, notInstalled, startView } from "../lib/for-this-game";
 import { madeForWorkspace } from "../lib/game-picker";
 import { matchesModule } from "../lib/module-games";
+import { needsNewerUpdates } from "../../shared/module-updates";
 import { rememberedForGame, useCatalogList } from "../lib/use-catalog-list";
 import { MODULE_TAG_TEXT, moduleTag, type TaggedModule } from "../../shared/module-tag";
 
@@ -106,6 +107,8 @@ watch(dialog, (next) => {
 });
 /** How many modules have an update waiting. The Updates entry is listed while there are some (and while it is open, so it can say all is done). */
 const updateCount = computed(() => state.value!.modules.filter((module) => module.update).length);
+/** Newer versions that need a newer Tavora: listed in Updates, but not counted (nothing to press). */
+const needsNewerCount = computed(() => needsNewerUpdates(state.value!.modules).length);
 const query = ref("");
 /** The search opens focused; it shows its focus ring only once the user uses it. */
 const searchUsed = ref(false);
@@ -155,8 +158,8 @@ const navGroups = computed<NavGroup[]>(() => [
       ...(gameWorkspace.value && (hasGameModules.value || view.value === "game") ? [viewItem("game")] : []),
       viewItem("all"),
       viewItem("inWorkspace"),
-      ...(updateCount.value || view.value === "updates"
-        ? [{ id: "updates", label: t("addModule.category.updates"), icon: CloudDownload, badge: updateCount.value, badgeAccent: true, badgeTestid: "module-updates-count", title: t("addModule.about.updates"), testid: "module-category-updates" }]
+      ...(updateCount.value || needsNewerCount.value || view.value === "updates"
+        ? [{ id: "updates", label: t("addModule.category.updates"), icon: CloudDownload, badge: updateCount.value === 0 && needsNewerCount.value > 0 ? undefined : updateCount.value, badgeAccent: true, badgeTestid: "module-updates-count", title: t("addModule.about.updates"), testid: "module-category-updates" }]
         : []),
       ...(makesModules.value || view.value === "development" ? [viewItem("development")] : []),
     ],
@@ -188,7 +191,7 @@ const nothingShown = computed(() => !resultCount.value && (view.value !== "game"
 const askAtEnd = computed(() => !nothingShown.value && (view.value === "all" || (view.value === "game" && gameList.result.value !== null)));
 
 const title = computed(() => (view.value === "game" ? gameTitle.value : view.value === "catalog" ? t("addModule.tab.browse") : t(`addModule.category.${view.value}`)));
-const shownCount = computed(() => (view.value === "catalog" ? catalogCount.value : view.value === "updates" ? updateCount.value : resultCount.value));
+const shownCount = computed(() => (view.value === "catalog" ? catalogCount.value : view.value === "updates" ? updateCount.value + needsNewerCount.value : resultCount.value));
 
 /** How many panels of a module (of one of its panel types, if given) are already open in this workspace. */
 function openCount(moduleId: string, panelType?: string): number {

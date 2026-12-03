@@ -916,6 +916,11 @@ export interface HostViewState {
      * the installed version keeps running until then. Null when none is waiting.
      */
     update: { version: string; asks: ModulePermissions; notes: ModuleNote[] } | null;
+    /**
+     * A newer version the catalog lists that needs a newer Tavora than this one (`needs`, its minTavora). It is only
+     * shown, never installed, and not counted as an update waiting.
+     */
+    updateNeedsNewer?: { version: string; needs: string };
   }[];
   /** Folders in the modules folder that could not be loaded, and why, for module authors. */
   /** `path` is the folder's full path. Settings words the problem from `kind` and `values`; `message` is the English line for logs. */
@@ -1316,6 +1321,8 @@ export interface CatalogModuleView {
   description: string | null;
   version: string;
   minTavora: string | null;
+  /** Set (to `minTavora`) only when this Tavora is older than that: Browse says so and offers no Install. */
+  needsTavora?: string;
   /** What its manifest asks for; the user is asked again when it is added. */
   permissions: ModulePermissions;
   /** The fingerprint of the publisher key that signed it. */

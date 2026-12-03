@@ -9,7 +9,8 @@ import { ProgressButton } from "@tavora/official-ui/components/ui/progress-butto
 import { useActionStatus } from "../action-status";
 import { act, askForUpdate, dialog, state, updateQueue } from "../host";
 import { formatDate, t } from "../i18n";
-import { asksMore, updateAllPlan, waitingUpdates } from "../../shared/module-updates";
+import { asksMore, needsNewerUpdates, updateAllPlan, waitingUpdates } from "../../shared/module-updates";
+import { Badge } from "@tavora/official-ui/components/ui/badge";
 import { matchesModule } from "../lib/module-games";
 import ModuleIcon from "./ModuleIcon.vue";
 
@@ -19,6 +20,8 @@ const waiting = computed(() => waitingUpdates(state.value!.modules));
 const shown = computed(() => {
   return waiting.value.filter((module) => matchesModule([module.name, module.id], module.games ?? [], props.query));
 });
+/** Newer versions that need a newer Tavora: listed after the others, marked, with nothing to press. */
+const blocked = computed(() => needsNewerUpdates(state.value!.modules).filter((module) => matchesModule([module.name, module.id], module.games ?? [], props.query)));
 
 /** The modules being updated right now (or just now: their button says so for a moment), and the error of one that failed. */
 const { statusOf, run, working, active } = useActionStatus();
@@ -79,11 +82,11 @@ async function updateAll() {
 
 <template>
   <div class="min-h-0 flex-1 thin-scroll overflow-y-auto px-6 pb-8 [scrollbar-gutter:stable] lg:px-10" data-testid="module-updates">
-    <div v-if="!listed.length" class="text-muted-foreground py-16 text-center" data-testid="module-updates-empty">
+    <div v-if="!listed.length && !blocked.length" class="text-muted-foreground py-16 text-center" data-testid="module-updates-empty">
       <p>{{ t("addModule.updates.empty") }}</p>
     </div>
     <template v-else>
-      <div class="flex flex-wrap items-center gap-x-4 gap-y-2 pt-6">
+      <div v-if="listed.length" class="flex flex-wrap items-center gap-x-4 gap-y-2 pt-6">
         <ProgressButton :disabled="working && statusOf(ALL) === 'idle'" :status="statusOf(ALL)" :busy-label="t('addModule.updates.working')" :done-label="t('addModule.updates.done')" :failed-label="t('addModule.updates.failed')" data-testid="update-all-modules" @click="updateAll">
           <CloudDownload /> {{ t("addModule.updates.all") }}
         </ProgressButton>
@@ -128,6 +131,16 @@ async function updateAll() {
           <p v-if="errors[module.id]" class="text-destructive flex items-center gap-2 text-sm" role="alert" :data-testid="`update-error-${module.id}`">
             <CircleAlert class="size-4 flex-none" aria-hidden="true" /> {{ errors[module.id] }}
           </p>
+        </li>
+        <li v-for="module in blocked" :key="module.id" class="bg-background/40 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border p-4" :data-testid="`update-needs-tavora-${module.id}`">
+          <span class="module-tile size-10" aria-hidden="true">
+            <ModuleIcon :module-id="module.id" size="size-[34px]" />
+          </span>
+          <div class="min-w-0 flex-1 basis-48">
+            <p class="truncate font-medium" :title="module.name">{{ module.name }}</p>
+            <p class="text-muted-foreground text-sm tabular-nums" :data-testid="`update-versions-${module.id}`">{{ module.version }} → {{ module.updateNeedsNewer!.version }}</p>
+          </div>
+          <Badge variant="warning" :title="t('catalog.needsTavoraHint')">{{ t("catalog.needsTavora", { version: module.updateNeedsNewer!.needs }) }}</Badge>
         </li>
       </ul>
     </template>

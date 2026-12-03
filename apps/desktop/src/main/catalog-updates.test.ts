@@ -5,7 +5,7 @@ import path from "node:path";
 import { fingerprint, readZip, signedHash, signFiles, writeZip, type ZipFile } from "@tavora/pack";
 import { describe, expect, it } from "vitest";
 import { CatalogClient, type CatalogEntry, type CatalogVersion } from "./catalog-client";
-import { asksNothing, CatalogUpdater, findUpdates, newAsks, notesSince, type CatalogInstalled } from "./catalog-updates";
+import { asksNothing, CatalogUpdater, findNeedsNewer, findUpdates, newAsks, notesSince, type CatalogInstalled } from "./catalog-updates";
 import { checkZipData, installZipData, readOwnerRecords } from "./installer";
 import type { InstalledModule } from "./registry";
 import type { SafetyCheck } from "./safety-lists";
@@ -121,6 +121,24 @@ describe("findUpdates", () => {
     expect(findUpdates([at("1.1.0", { minTavora: "0.19.0" })], installed, TAVORA)).toEqual([]);
     expect(findUpdates([at("1.1.0", { id: "wellbrained.other" })], installed, TAVORA)).toEqual([]);
   });
+
+  it("finds the versions this Tavora cannot run on their own, with the same owner and version rules", () => {
+    expect(findNeedsNewer([at("1.1.0", { minTavora: "0.19.0" })], installed, TAVORA).map((entry) => entry.version)).toEqual(["1.1.0"]);
+    // Runnable, not newer, someone else's, or not installed: none of them is "needs a newer Tavora".
+    expect(findNeedsNewer([at("1.1.0", { minTavora: "0.18.4" })], installed, TAVORA)).toEqual([]);
+    expect(findNeedsNewer([at("1.1.0")], installed, TAVORA)).toEqual([]);
+    expect(findNeedsNewer([at("1.0.0", { minTavora: "0.19.0" })], installed, TAVORA)).toEqual([]);
+    expect(findNeedsNewer([at("1.1.0", { minTavora: "0.19.0", owner: "f".repeat(32) })], installed, TAVORA)).toEqual([]);
+    expect(findNeedsNewer([at("1.1.0", { minTavora: "0.19.0", id: "wellbrained.other" })], installed, TAVORA)).toEqual([]);
+    expect(findNeedsNewer([at("1.1.0", { minTavora: "0.20.6" })], installed, "0.20.5-beta.1").map((entry) => entry.version)).toEqual(["1.1.0"]);
+  });
+
+  it("never lists the same listing as an update and as needing a newer Tavora", () => {
+    for (const minTavora of [null, "0.18.4", "0.18.5", "0.19.0"]) {
+      const index = [at("1.1.0", { minTavora })];
+      expect(findUpdates(index, installed, TAVORA).length + findNeedsNewer(index, installed, TAVORA).length).toBe(1);
+    }
+  });
 });
 
 describe("newAsks", () => {
@@ -197,6 +215,47 @@ describe("notesSince", () => {
 });
 
 describe("CatalogUpdater", () => {
+  it("tells a version that needs a newer Tavora, downloads and installs nothing, and does not count it as waiting", async () => {
+    const key = generateKeyPairSync("ed25519").privateKey;
+    const { updater, publish, catalog, page, counts } = await setup(key);
+    const zip = zipOf("1.1.0", key);
+    publish(listing("1.1.0", zip, fingerprint(key), { minTavora: "0.19.0" }), zip);
+    const outcome = await updater.check();
+    expect(outcome).toEqual({ updated: [], waiting: [] });
+    expect(updater.needsNewer(ID)).toEqual({ version: "1.1.0", needs: "0.19.0" });
+    expect(updater.pending(ID)).toBeUndefined();
+    expect(catalog.downloads).toEqual([]);
+    expect(counts.installs).toBe(0);
+    expect(await page()).toBe("<p>1.0.0</p>");
+  });
+
+  it("forgets it once Tavora is new enough, the listing goes, or the module is forgotten", async () => {
+    const key = generateKeyPairSync("ed25519").privateKey;
+    const { updater, publish, catalog } = await setup(key);
+    const zip = zipOf("1.1.0", key);
+    publish(listing("1.1.0", zip, fingerprint(key), { minTavora: "0.19.0" }), zip);
+    await updater.check();
+    expect(updater.needsNewer(ID)).toBeDefined();
+
+    // Offline: nothing is known, so what was told stays.
+    catalog.offline = true;
+    expect((await updater.check()).unreachable).toBe(true);
+    expect(updater.needsNewer(ID)).toBeDefined();
+
+    // The listing no longer asks for a newer Tavora: it is an update now, not a notice.
+    catalog.offline = false;
+    publish(listing("1.1.0", zip, fingerprint(key), { minTavora: "0.18.0" }), zip);
+    const outcome = await updater.check();
+    expect(updater.needsNewer(ID)).toBeUndefined();
+    expect(outcome.updated.map((item) => item.manifest.version)).toEqual(["1.1.0"]);
+
+    publish(listing("1.2.0", zip, fingerprint(key), { minTavora: "0.19.0" }), zip);
+    await updater.check();
+    expect(updater.needsNewer(ID)).toEqual({ version: "1.2.0", needs: "0.19.0" });
+    updater.forget(ID);
+    expect(updater.needsNewer(ID)).toBeUndefined();
+  });
+
   it("installs an update that asks for nothing new at once, and keeps it a catalog module (C3)", async () => {
     const key = generateKeyPairSync("ed25519").privateKey;
     const { userData, updater, publish, page } = await setup(key, ["api.example.com"]);

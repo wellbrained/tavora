@@ -736,7 +736,7 @@ export class Host {
     this.onlineSearch = new OnlineSearch(options.apiUrl === undefined ? {} : { baseUrl: options.apiUrl });
     this.gameLookup = new OnlineSearch(options.apiUrl === undefined ? {} : { baseUrl: options.apiUrl });
     this.gamesSeen = new GamesSeen(path.join(options.userData, "games-seen.json"));
-    this.catalog = new CatalogClient({ ...(options.apiUrl === undefined ? {} : { baseUrl: options.apiUrl }), onGames: (games) => this.moduleCatalog.learn(games) });
+    this.catalog = new CatalogClient({ ...(options.apiUrl === undefined ? {} : { baseUrl: options.apiUrl }), tavoraVersion: app.getVersion(), onGames: (games) => this.moduleCatalog.learn(games) });
     this.workspaces = new Workspaces(workspaces, {
       save: (state) => this.savedData.saveWorkspace(state),
       // A workspace added back gets the panels it had, as a start would read them.
@@ -880,6 +880,7 @@ export class Host {
       waitingVersions: () => this.account.waitingVersions(),
       updates: this.lifecycle.updates,
       language: () => this.language,
+      tavoraVersion: app.getVersion(),
       shownWorkspace: () => this.workspaceId,
       openLink: (url) => this.openLinkInTavora(url),
       // Test runs keep the window hidden and open no mail app.
@@ -4116,6 +4117,7 @@ export class Host {
             : null)(
           this.lifecycle.updates.pending(module.manifest.id),
         ),
+        ...((blocked) => (blocked ? { updateNeedsNewer: { ...blocked } } : {}))(this.lifecycle.updates.needsNewer(module.manifest.id)),
       })),
       moduleProblems: this.moduleProblems.filter((problem) => !problem.developmentFolder && !problem.official).map(({ folder, path: full, message, kind, values }) => ({ folder, path: full, message, ...(kind ? { kind } : {}), ...(values ? { values } : {}) })),
       devBuild: !app.isPackaged,

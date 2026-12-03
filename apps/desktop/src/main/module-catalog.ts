@@ -52,6 +52,8 @@ export interface ModuleCatalogOptions {
   /** Looks for updates of the modules installed from the catalog (catalog-updates.ts). */
   updates: Pick<CatalogUpdater, "check">;
   language: () => Language;
+  /** This Tavora's version, so a listing that needs a newer one is marked (catalogView). */
+  tavoraVersion?: string;
   /** The workspace shown now, by id; null on Home. */
   shownWorkspace: () => string | null;
   /** Opens a web address like a link from a module: the workspace's Browser panel, or where the user picks. */
@@ -140,7 +142,7 @@ export class ModuleCatalog {
     const shots = await Promise.all(details.entry.shots.map((shot) => this.options.catalog.picture(shot)));
     return {
       status: "ok",
-      module: catalogView(details.entry, this.options.language(), this.scope(this.options.shownWorkspace()) ?? undefined),
+      module: catalogView(details.entry, this.options.language(), this.scope(this.options.shownWorkspace()) ?? undefined, this.options.tavoraVersion),
       screenshots: shots.filter((url): url is string => url !== null),
       readme: details.readme === null ? [] : parseReadme(details.readme),
       versions: details.versions,

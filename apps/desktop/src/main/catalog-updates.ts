@@ -70,6 +70,30 @@ export function findUpdates(
   firstKey: (key: string) => string = (key) => key,
   officialSigner: (key: string, sha256: string) => boolean = () => false,
 ): CatalogEntry[] {
+  return newerListings(index, installed, firstKey, officialSigner).filter((entry) => !needsNewerListing(entry, tavoraVersion));
+}
+
+/**
+ * The listings that would be updates but need a newer Tavora than this one. Nothing installs them (`findUpdates`
+ * leaves them out); they are only told to the user, who has to update Tavora first.
+ */
+export function findNeedsNewer(
+  index: readonly CatalogEntry[],
+  installed: readonly CatalogInstalled[],
+  tavoraVersion: string,
+  firstKey: (key: string) => string = (key) => key,
+  officialSigner: (key: string, sha256: string) => boolean = () => false,
+): CatalogEntry[] {
+  return newerListings(index, installed, firstKey, officialSigner).filter((entry) => needsNewerListing(entry, tavoraVersion));
+}
+
+/** The same rule as loading the module: a pre-release Tavora counts as its release. */
+function needsNewerListing(entry: CatalogEntry, tavoraVersion: string): boolean {
+  return entry.minTavora !== null && needsNewerTavora({ minTavora: entry.minTavora }, tavoraVersion);
+}
+
+/** The listings of an installed module's own account with a newer version, whatever Tavora they need. */
+function newerListings(index: readonly CatalogEntry[], installed: readonly CatalogInstalled[], firstKey: (key: string) => string, officialSigner: (key: string, sha256: string) => boolean): CatalogEntry[] {
   const listed = new Map(index.map((entry) => [entry.id, entry]));
   const updates: CatalogEntry[] = [];
   for (const module of installed) {
@@ -77,11 +101,16 @@ export function findUpdates(
     if (!entry) continue;
     if (module.official ? !officialSigner(entry.owner, entry.zip.sha256) : firstKey(entry.owner) !== module.owner) continue;
     if (compareModuleVersions(entry.version, module.version) <= 0) continue;
-    // The same rule as loading the module: a pre-release Tavora counts as its release.
-    if (entry.minTavora && needsNewerTavora({ minTavora: entry.minTavora }, tavoraVersion)) continue;
     updates.push(entry);
   }
   return updates;
+}
+
+/** A newer version of an installed module that needs a newer Tavora than this one: shown, never installed. */
+export interface NeedsNewerUpdate {
+  version: string;
+  /** The oldest Tavora it runs on (its `minTavora`). */
+  needs: string;
 }
 
 /**
@@ -149,6 +178,8 @@ export interface CatalogUpdaterOptions {
 
 export class CatalogUpdater {
   private readonly pendingUpdates = new Map<string, PendingUpdate>();
+  /** Newer versions found at the last check that need a newer Tavora; replaced by every check that reached the catalog. */
+  private needsNewerUpdates = new Map<string, NeedsNewerUpdate>();
   private running: Promise<CheckOutcome> | null = null;
   /** The install going for each module, by the user's yes or by a check: one at a time, so it is never installed twice. */
   private readonly installing = new Map<string, Promise<{ installed: Installed; asks: Permissions }>>();
@@ -160,9 +191,15 @@ export class CatalogUpdater {
     return this.pendingUpdates.get(id);
   }
 
+  /** The newer version of a module that needs a newer Tavora (as of the last check), if any. Nothing installs it. */
+  needsNewer(id: string): NeedsNewerUpdate | undefined {
+    return this.needsNewerUpdates.get(id);
+  }
+
   /** Forgets a waiting update, such as when its module was removed or replaced by hand. */
   forget(id: string): void {
     this.pendingUpdates.delete(id);
+    this.needsNewerUpdates.delete(id);
   }
 
   /** Looks for updates once; a check asked for while one runs gets that one's outcome. Never throws. */
@@ -206,9 +243,18 @@ export class CatalogUpdater {
       const module = installed.find((item) => item.id === id);
       if (!module || module.owner !== pending.owner || compareModuleVersions(pending.version, module.version) <= 0) this.pendingUpdates.delete(id);
     }
-    if (installed.length === 0) return outcome;
+    if (installed.length === 0) {
+      this.needsNewerUpdates = new Map();
+      return outcome;
+    }
     const index = await this.options.client.index(this.options.official?.() ? { official: true } : undefined);
     if (!index) return { ...outcome, unreachable: true };
+    // Only told, never installed or counted as waiting: there is nothing to do until Tavora itself is newer.
+    const firstKey = this.options.firstKey?.bind(this.options);
+    const officialSigner = this.options.officialSigner?.bind(this.options);
+    this.needsNewerUpdates = new Map(
+      findNeedsNewer(index, installed, this.options.tavoraVersion, firstKey, officialSigner).map((entry) => [entry.id, { version: entry.version, needs: entry.minTavora! }]),
+    );
     for (const entry of findUpdates(index, installed, this.options.tavoraVersion, this.options.firstKey?.bind(this.options), this.options.officialSigner?.bind(this.options))) {
       // The user is installing this one right now.
       if (this.installing.has(entry.id)) continue;
