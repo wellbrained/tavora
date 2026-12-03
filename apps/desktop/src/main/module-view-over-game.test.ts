@@ -1,4 +1,4 @@
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -93,7 +93,7 @@ vi.mock("electron", () => {
 });
 
 const { ModuleView, allowedHere, GAME_TOOLTIPS_CSS, ADD_DIALOG_MS, CONNECT_GAP_MS, GESTURE_MS, HEARTBEAT_MS } = await import("./module-view");
-const { STORAGE_CHECK_MS } = await import("./storage-guard");
+const { STORAGE_CHECK_MS, STORAGE_IDLE_TICKS } = await import("./storage-guard");
 const { countsAsPress, opensOtherWay } = await import("../preload/press");
 const { GATED_CALLS } = await import("./panel-gate");
 const { BLOB_PATH, CLIPBOARD_PATH, FILE_OPEN_PATH, FILE_SAVE_PATH, JSON_EXPORT_PATH, JSON_OPEN_PATH, JSON_SAVE_PATH, PICTURES_PATH } = await import("@tavora/sdk/protocol");
@@ -1304,6 +1304,35 @@ describe("the storage guard", () => {
     } finally {
       if (ses) delete ses.storagePath;
       for (const spy of spies) spy.mockRestore();
+      vi.useRealTimers();
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("still catches a module that starts writing after a quiet while, and never counts Chromium's caches", async () => {
+    const dir = await mkdtemp(path.join(os.tmpdir(), "tavora-view-guard-"));
+    vi.useFakeTimers();
+    const over: number[] = [];
+    let view: InstanceType<typeof ModuleView> | undefined;
+    let ses: { storagePath?: string } | undefined;
+    try {
+      await mkdir(path.join(dir, "Cache", "Cache_Data"), { recursive: true });
+      await writeFile(path.join(dir, "Cache", "Cache_Data", "tiles"), Buffer.alloc(200_000));
+      view = make({ storageLimit: 100_000, onStorageOver: () => over.push(Date.now()), onStatus: () => undefined });
+      ses = (view as unknown as { view: { webContents: { session: { storagePath?: string } } } }).view.webContents.session;
+      ses.storagePath = dir;
+      made.handlers["did-start-navigation"]!({ isMainFrame: true, isSameDocument: false });
+      // A full cache and nothing of its own: quiet for a while, never over.
+      for (let n = 0; n < 30; n++) await vi.advanceTimersByTimeAsync(1_000);
+      expect(over).toEqual([]);
+      // Now it writes past the limit into its own storage: caught within the longest wait.
+      await mkdir(path.join(dir, "IndexedDB"));
+      await writeFile(path.join(dir, "IndexedDB", "data"), Buffer.alloc(150_000));
+      for (let n = 0; n <= STORAGE_IDLE_TICKS && over.length === 0; n++) await vi.advanceTimersByTimeAsync(1_000);
+      await vi.waitFor(() => expect(over.length).toBeGreaterThan(0));
+      void view.dispose(true);
+    } finally {
+      if (ses) delete ses.storagePath;
       vi.useRealTimers();
       await rm(dir, { recursive: true, force: true });
     }

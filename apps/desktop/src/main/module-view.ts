@@ -41,7 +41,7 @@ import { GESTURE_MS, unused, type PanelGate, type Press } from "./panel-gate";
 import type { InstalledModule } from "./registry";
 import type { InstanceStatus } from "../shared/host-api";
 import type { ModuleData, ModuleStore, PanelStateStore } from "./storage";
-import { MODULE_STORAGE_LIMIT, overStorageLimit, STORAGE_CHECK_MS } from "./storage-guard";
+import { MODULE_STORAGE_LIMIT, nextWait, STORAGE_CHECK_MS, storageUsage } from "./storage-guard";
 
 export type { InstanceStatus } from "../shared/host-api";
 
@@ -418,7 +418,6 @@ export class ModuleView implements PanelViewAdapter {
   private heartbeat: ReturnType<typeof setInterval> | undefined;
   private lastPong = 0;
   private storageWatch: ReturnType<typeof setInterval> | undefined;
-  private measuring = false;
   /** How the page is doing; changed only by `setStatus`, read as `status`. */
   private health: InstanceStatus = "loading";
   /**
@@ -1207,24 +1206,34 @@ export class ModuleView implements PanelViewAdapter {
     }, HEARTBEAT_MS);
   }
 
-  /** Measures the module's browser storage now and then; a module cannot be left to fill the user's disk. */
+  /**
+   * Measures the module's browser storage now and then; a module cannot be left to fill the user's disk. Every second
+   * while it changes or is past half the limit, less often while it stays the same (storage-guard.ts, nextWait).
+   */
   private startStorageWatch(): void {
     this.stopStorageWatch();
     if (this.disposed) return;
     const limit = this.options.storageLimit ?? MODULE_STORAGE_LIMIT;
+    // How many ticks it waits between measures, how many are left, what it measured last.
+    const pace: { wait: number; left: number; bytes: number | undefined; measuring: boolean } = { wait: 1, left: 1, bytes: undefined, measuring: false };
     this.storageWatch = setInterval(() => {
       const contents = this.contents();
       if (!contents) return this.stopStorageWatch();
       const folder = contents.session.storagePath;
-      if (!folder || this.measuring) return;
-      this.measuring = true;
-      overStorageLimit(folder, limit)
-        .then((over) => {
+      if (!folder || pace.measuring || --pace.left > 0) return;
+      pace.measuring = true;
+      storageUsage(folder, limit)
+        .then((usage) => {
+          pace.wait = nextWait(pace.wait, pace.bytes, usage.bytes, limit);
+          pace.bytes = usage.bytes;
           // A measurement still running when the panel closes reports nothing: the panel is gone.
-          if (over && !this.disposed) this.options.onStorageOver();
+          if (usage.over && !this.disposed) this.options.onStorageOver();
         })
-        .catch(() => undefined)
-        .finally(() => (this.measuring = false));
+        .catch(() => (pace.wait = 1))
+        .finally(() => {
+          pace.left = pace.wait;
+          pace.measuring = false;
+        });
     }, STORAGE_CHECK_MS);
   }
 
