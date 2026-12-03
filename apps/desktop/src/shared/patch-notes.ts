@@ -28,6 +28,19 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    version: "1.0.20",
+    date: "2026-12-03",
+    title: "Games already running when Tavora starts",
+    notes: [
+      "A game that's already running when you start Tavora now counts as started: Tavora switches to it, asks, or shows it, as you set in \"When a game starts\".",
+      "Right after an update, Tavora stays in the workspace you were in.",
+    ],
+    prs: [
+      { number: 1115, title: "Count a game running at Tavora's start as started" },
+    ],
+    tags: ["game-start"],
+  },
+  {
     version: "1.0.19",
     date: "2026-12-03",
     title: "Modules keep their data when they show lots of pictures",
