@@ -81,7 +81,7 @@ boot.dispose();
 
 Besides the `--<token>` variables above, it sets the summary colours as `--host-background`, `--host-surface`, `--host-text`, `--host-text-muted` and `--host-accent`, plus `--radius`, the font as `--tavora-font-sans`, `color-scheme`, the `dark` class and `data-mode` (`"dark"` or `"light"`) on the page. With a design style it also sets `data-style="<id>"`, `data-look-<part>="<look>"` for every part (`data-look-buttons="keycap"`) and the sizes as `--style-border-width`, `--style-depth`, `--style-text`, `--style-control-height`, `--style-space` and `--style-glass-opacity` (`STYLE_VARIABLES`); a theme without a style takes them away again. `applyHostTheme(theme)` does only that, and `isGerman(language)` / `languageOf(language)` tell the language: anything but German is English.
 
-A module built on the shared kit (`@tavora/official-ui`) calls `connectModule` instead, which adds the kit's translator, toast position, tooltips and `<html lang>`:
+A module built on [the UI kit](./ui-kit.md) (`@tavora/official-ui`) calls `connectModule` instead, which adds the kit's translator, toast position, tooltips and `<html lang>`:
 
 ```ts
 import { connectModule } from "@tavora/official-ui";

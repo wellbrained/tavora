@@ -16,6 +16,15 @@ A [Tavora](https://mytavora.app) module, made with `@tavora/create-module`. Tavo
 - `changelog.json` holds your patch notes, newest version first. Users read them under the module in **Settings > Modules**, marked New after an update, so add an entry whenever you raise `version`.
 - `minTavora` is the oldest Tavora the module works with. Raise it when you use something newer from the SDK (the [changelog](https://docs.mytavora.app/reference/changelog) says which Tavora added what).
 
+## Check
+
+```sh
+{{run}} test
+{{run}} check
+```
+
+`test` runs your tests (`texts.test.ts` checks your English and German texts). `check` checks the module against Tavora's [module rules](https://github.com/wellbrained/tavora/blob/main/docs/module-rules.md), the same way Tavora's own modules are checked: the theme's colours and sizes, the kit's controls, saving before a panel is hidden, and your texts. Both fit CI.
+
 ## Publish
 
 In Tavora, open **Settings > Developer** and press **Publish** next to this module. The first time, Tavora walks you through signing in and choosing a developer name, which sets up your publisher key. Tavora shows what it will publish, can raise `version` and write the patch notes for you, then signs and uploads it. Users find it under **Browse** in the module library.

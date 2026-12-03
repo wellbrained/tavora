@@ -8,13 +8,17 @@
     "dev": "vite build --watch",
     "prebuild": "node scripts/check-install.cjs",
     "build": "vite build",
-    "test": "vitest run"
+    "test": "vitest run",
+    "check": "tavora-pack check"
   },
   "dependencies": {
+    "@tavora/official-ui": "^{{kitVersion}}",
     "@tavora/sdk": "^{{sdkVersion}}",
+    "tailwindcss": "^4.3.5",
     "vue": "^3.5.43"
   },
   "devDependencies": {
+    "@tailwindcss/vite": "^4.3.5",
     "@tavora/pack": "^{{packVersion}}",
     "@vitejs/plugin-vue": "^6.0.9",
     "typescript": "^5.9.3",

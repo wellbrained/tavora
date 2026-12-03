@@ -8,7 +8,8 @@
     "dev": "vite build --watch",
     "prebuild": "node scripts/check-install.cjs",
     "build": "vite build",
-    "test": "vitest run"
+    "test": "vitest run",
+    "check": "tavora-pack check"
   },
   "dependencies": {
     "@tavora/sdk": "^{{sdkVersion}}",

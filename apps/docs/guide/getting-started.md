@@ -36,7 +36,7 @@ vp create @tavora/module
 
 :::
 
-It asks where the project goes (the empty folder you are in, or a new folder in it), the module's name, its id (`publisher.module-name`), the game it is for and a template: vanilla TypeScript, Vue or React. The project builds with Vite and depends on `@tavora/sdk` and `@tavora/pack`. Its page starts with `bootstrapModule` (see [Talk to the host](#talk-to-the-host)), its `vite.config.ts` is one `moduleConfig()` call (see [Build the module](#build-the-module)), and its manifest already sets [`minTavora`](../reference/manifest.md) to the Tavora that SDK needs.
+It asks where the project goes (the empty folder you are in, or a new folder in it), the module's name, its id (`publisher.module-name`), the game it is for and a template: vanilla TypeScript, Vue or React. The project builds with Vite and depends on `@tavora/sdk` and `@tavora/pack`; the Vue one is built on [the UI kit](./ui-kit.md) too, with Tailwind CSS. `npm run check` checks it against Tavora's module rules and its texts (`tavora-pack check`). Its page starts with `bootstrapModule` (see [Talk to the host](#talk-to-the-host)), its `vite.config.ts` is one `moduleConfig()` call (see [Build the module](#build-the-module)), and its manifest already sets [`minTavora`](../reference/manifest.md) to the Tavora that SDK needs.
 
 ### From an example
 

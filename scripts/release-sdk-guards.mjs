@@ -3,8 +3,9 @@
 
 const SEMVER = /^\d+\.\d+\.\d+$/;
 
-/** The packages released to npm, each after the ones it depends on. */
-export const PACKAGES = ["sdk", "module-schema", "pack", "create-module"];
+/** The packages released to npm, by their folder in the repo, each after the ones it depends on (the kit needs the SDK;
+ * create-module's templates name the SDK, pack and kit versions). */
+export const PACKAGES = ["packages/sdk", "packages/module-schema", "packages/pack", "modules/shared", "packages/create-module"];
 
 /**
  * What stands in the way of the release, and which packages it publishes.

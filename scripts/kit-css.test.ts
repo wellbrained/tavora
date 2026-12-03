@@ -64,7 +64,7 @@ describe("elevation and layers", () => {
     expect(vars["--elevation-3"]).toBe("0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1)")
   })
 
-  // The rules checker (scripts/check-modules.mjs) allows exactly these names.
+  // The rules checker (packages/pack/rules/check-modules.mjs) allows exactly these names.
   it("have the four layers in order", () => {
     const vars = rootVars(elevation)
     expect(["--layer-lift", "--layer-sticky", "--layer-overlay", "--layer-floating"].map((name) => Number(vars[name]))).toEqual([1, 10, 20, 50])

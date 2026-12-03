@@ -31,6 +31,7 @@ The app and the official modules share one kit: `@tavora/official-ui` (`modules/
 
 - Use what the kit has. Restyle with classes where it's used, not with a copy of the component.
 - A missing control or variant is a decision for the maintainer: ask before building it. Once agreed, it goes into the kit and gets a specimen in the UI Playground (`modules/playground`).
+- The kit is on npm for module makers. A change to it raises its version in `modules/shared/package.json` (a patch for a fix, a minor for a new control; it stays `0.x`) with a `## <version>` entry in its `CHANGELOG.md`, and, as before, every built-in module's version, since they bundle it. The Version check asks for both.
 
 ## Modules
 

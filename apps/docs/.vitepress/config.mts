@@ -53,6 +53,7 @@ export default defineConfig({
           { text: "Testing your module", link: "/guide/testing" },
           { text: "Testing a panel in the browser", link: "/guide/testing-panels" },
           { text: "Look and languages", link: "/guide/look-and-languages" },
+          { text: "The UI kit", link: "/guide/ui-kit" },
           { text: "Several panels", link: "/guide/panels" },
           { text: "Settings for your module", link: "/guide/module-settings" },
           { text: "A welcome for your module", link: "/guide/module-welcome" },

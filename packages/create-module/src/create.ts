@@ -122,6 +122,7 @@ export async function createModule(options: ModuleOptions): Promise<string[]> {
     package: slugOf(dir),
     sdkVersion: VERSIONS.sdk,
     packVersion: VERSIONS.pack,
+    kitVersion: VERSIONS.kit,
     minTavora: VERSIONS.minTavora,
     ...commandsFor(options.packageManager),
   };

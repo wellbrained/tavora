@@ -25,8 +25,8 @@
     "tavora-update-key": "node apps/desktop/scripts/update-key.mjs",
     "tavora-catalog-sign": "node --experimental-strip-types --disable-warning=ExperimentalWarning --conditions=source scripts/catalog-sign.ts",
     "check:patches": "node scripts/check-patches.mjs",
-    "check:modules": "node scripts/check-modules.mjs",
-    "lint": "oxlint && node scripts/check-modules.mjs",
+    "check:modules": "node packages/pack/rules/check-modules.mjs",
+    "lint": "oxlint && node packages/pack/rules/check-modules.mjs",
     "check": "pnpm check:patches && pnpm check:modules && pnpm typecheck && pnpm test && pnpm build && pnpm test:e2e"
   },
   "devDependencies": {

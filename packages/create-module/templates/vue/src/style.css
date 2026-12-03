@@ -1,0 +1,3 @@
+/* Tavora's theme from the UI kit: colours, fonts, sizes and the kit's controls, following the theme and style the user
+   picked (connectModule in App.vue applies them). Use its classes (bg-card, text-muted-foreground, ...) for your own. */
+@import "@tavora/official-ui/theme.css";

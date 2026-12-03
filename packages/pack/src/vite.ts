@@ -55,6 +55,25 @@ function findPackage(name: string, from: string[]): string | null {
   return null;
 }
 
+/** Packages the kit's stylesheet names by their package path (its fonts, in fonts.css). */
+const KIT_STYLE_PACKAGES = ["@fontsource-variable/inter", "@fontsource-variable/jetbrains-mono"];
+
+/**
+ * Where the packages the kit's stylesheet names are, for Vite's aliases: found from the module's folder, then from the
+ * kit's, wherever the package manager put it (pnpm keeps a package's dependencies next to it, not in the module's
+ * node_modules). None without the kit.
+ */
+export function kitStyleAliases(root: string): Record<string, string> {
+  const kit = findPackage("@tavora/official-ui", [root]);
+  if (!kit) return {};
+  const aliases: Record<string, string> = {};
+  for (const name of KIT_STYLE_PACKAGES) {
+    const folder = findPackage(name, [root, kit]);
+    if (folder) aliases[name] = folder.replace(/\\/g, "/");
+  }
+  return aliases;
+}
+
 /** The licence file a notice points to. */
 export async function noticeSource(root: string, source: string): Promise<string> {
   if (source.startsWith(".")) {
@@ -108,9 +127,16 @@ function thirdPartyNoticesPlugin(root: string) {
       ids.clear();
       bundled = false;
     },
-    generateBundle(_options: unknown, bundle: Record<string, { type: string; modules?: Record<string, unknown> }>) {
+    generateBundle(_options: unknown, bundle: Record<string, { type: string; modules?: Record<string, unknown>; originalFileNames?: string[] }>) {
       bundled = true;
-      for (const file of Object.values(bundle)) if (file.type === "chunk") for (const id of Object.keys(file.modules ?? {})) ids.add(id);
+      for (const file of Object.values(bundle)) {
+        if (file.type === "chunk") {
+          for (const id of Object.keys(file.modules ?? {})) ids.add(id);
+        } else {
+          // Files a stylesheet brings along (the kit's fonts) come from their package too, and carry its licence.
+          for (const name of file.originalFileNames ?? []) ids.add(path.isAbsolute(name) ? name : path.join(root, "src", name));
+        }
+      }
     },
     async closeBundle() {
       if (!bundled) return;
@@ -136,6 +162,7 @@ export function moduleConfig(options: ModuleConfigOptions = {}) {
   const input = Object.fromEntries((options.pages ?? ["index"]).map((page) => [page, path.join(root, "src", `${page}.html`)]));
   // `any`: Vite's own plugin types are the module's, not pack's.
   const plugins: any[] = [...(options.plugins ?? []), thirdPartyNoticesPlugin(root), ...(options.notices ? [noticesPlugin(root, options.notices)] : [])];
+  const alias = { ...kitStyleAliases(root), ...options.alias };
   return {
     root: path.join(root, "src"),
     base: "./",
@@ -144,7 +171,7 @@ export function moduleConfig(options: ModuleConfigOptions = {}) {
     resolve: {
       conditions: ["source", ...CLIENT_CONDITIONS],
       dedupe: [...new Set(["vue", "@tavora/sdk", ...(options.dedupe ?? [])])],
-      ...(options.alias ? { alias: options.alias } : {}),
+      ...(Object.keys(alias).length ? { alias } : {}),
     },
     ...(options.define ? { define: options.define } : {}),
     build: {
