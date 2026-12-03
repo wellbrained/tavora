@@ -1,7 +1,7 @@
 name: Release SDK packages
 
-# Publishes the module developer packages to npm (@tavora/sdk, @tavora/module-schema, @tavora/pack,
-# @tavora/create-module) with the same checks as `pnpm release:sdk`: only versions npm doesn't have yet, from main,
+# Publishes the module developer packages to npm (@tavora/sdk, @tavora/module-schema, @tavora/pack, the UI kit
+# @tavora/official-ui, @tavora/create-module) with the same checks as `pnpm release:sdk`: only versions npm doesn't have yet, from main,
 # after typecheck and tests, each with its changelog entry. Started by hand only (Actions tab, or Tavora Admin's
 # Publish button, which opens this page), and the publish job waits in the `npm` environment until the maintainer
 # approves it there (decided 2026-11-01). npm trusts this workflow directly (trusted publishing): there is no npm

@@ -14,6 +14,9 @@
 //   For keys that sign outside Tavora (such as Tavora's own); keep the file safe and never commit it.
 // tavora-pack withdraw <file.zip | sha256>
 //   Takes back a version that is waiting for review (TAVORA_PUBLISH_TOKEN). No key needed.
+// tavora-pack check [folder…] [--update-baseline] [--all] [--summary] [--json]
+//   Checks the module in this folder (or the ones named) against Tavora's module rules and its English texts against
+//   its German ones. Fails on anything new, for CI; known breaks go in module-rules-baseline.json (check.ts).
 // A module folder named like a command (`link`) is packed when it is the only argument; `./link` always is.
 // Installed from npm as @tavora/pack; in Tavora's own repository: pnpm tavora-pack ...
 import { BUILT_IN_FILE_RULES, fileRulesGaps } from "@tavora/module-schema";
@@ -22,6 +25,7 @@ import { statSync } from "node:fs";
 import { readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { parseArgs } from "node:util";
+import { rulesWarning, runCheck } from "./check.ts";
 import { commandOf } from "./command.ts";
 import { createKeyFile, loadExistingKey } from "./keys.ts";
 import { DEFAULT_API_URL, LinkError, linkKey } from "./link.ts";
@@ -35,7 +39,11 @@ const USAGE = [
   "       tavora-pack key <new key file>",
   "       tavora-pack publish <file.zip> --key <key file>",
   "       tavora-pack withdraw <file.zip | sha256>",
+  "       tavora-pack check [folder…] [--update-baseline] [--all] [--summary] [--json]",
 ].join("\n");
+
+/** The options only check takes, passed on to the rules check as they were written. */
+const CHECK_FLAGS = ["update-baseline", "all", "summary", "json"] as const;
 
 /** What the command says without --key: publishing lives in Tavora now. */
 const NO_KEY = "Publish from Tavora: Settings > Developer > Your modules. For CI, export your key there and pass --key <file>.";
@@ -54,7 +62,16 @@ async function main(): Promise<number> {
     parsed = parseArgs({
       allowPositionals: true,
       // --api points link and publish at another copy of Tavora's service, for testing.
-      options: { out: { type: "string" }, key: { type: "string" }, api: { type: "string" }, help: { type: "boolean", short: "h" } },
+      options: {
+        out: { type: "string" },
+        key: { type: "string" },
+        api: { type: "string" },
+        help: { type: "boolean", short: "h" },
+        "update-baseline": { type: "boolean" },
+        all: { type: "boolean" },
+        summary: { type: "boolean" },
+        json: { type: "boolean" },
+      },
     });
   } catch (error) {
     console.error(`${(error as Error).message}\n${USAGE}`);
@@ -62,6 +79,18 @@ async function main(): Promise<number> {
   }
   const { values, positionals } = parsed;
   const asked = commandOf(positionals, (name) => statSync(path.resolve(name), { throwIfNoEntry: false })?.isDirectory() === true);
+  const checkFlags = CHECK_FLAGS.filter((flag) => values[flag]).map((flag) => `--${flag}`);
+  if (asked === "check") {
+    if (values.help || values.out || values.key || values.api) {
+      console.error(USAGE);
+      return values.help ? 0 : 2;
+    }
+    return runCheck([...positionals.slice(1), ...checkFlags]);
+  }
+  if (checkFlags.length) {
+    console.error(USAGE);
+    return 2;
+  }
   const linking = asked === "link";
   const publishing = asked === "publish";
   const withdrawing = asked === "withdraw";
@@ -152,6 +181,9 @@ async function main(): Promise<number> {
     console.warn(`Note: ${gaps.map((type) => `.${type}`).join(", ")} ${gaps.length === 1 ? "isn't" : "aren't"} on the file types Tavora saves and organizes yet.`);
     console.warn("The catalog and users' Tavora take this module only once Tavora's signed file rules allow them. From a development folder it can save them now; organizing a new type needs its rule first. Ask Tavora to add them.");
   }
+  // Only a note too: the rules are how Tavora's own modules look and behave, the catalog doesn't enforce them.
+  const rulesNote = await rulesWarning(dir);
+  if (rulesNote) console.warn(rulesNote);
   return 0;
 }
 

@@ -49,7 +49,14 @@ export interface WaitingKind {
   tab?: string;
 }
 
-export const PACKAGES = ["sdk", "module-schema", "pack", "create-module"] as const;
+/** The npm packages the Status page compares with main: each one's folder in the repo. */
+export const PACKAGES = [
+  { name: "@tavora/sdk", folder: "packages/sdk" },
+  { name: "@tavora/module-schema", folder: "packages/module-schema" },
+  { name: "@tavora/pack", folder: "packages/pack" },
+  { name: "@tavora/official-ui", folder: "modules/shared" },
+  { name: "@tavora/create-module", folder: "packages/create-module" },
+] as const;
 const SITES = [
   { name: "mytavora.app", url: "https://mytavora.app" },
   { name: "docs.mytavora.app", url: "https://docs.mytavora.app" },
@@ -121,9 +128,9 @@ export function registerPanelRoutes(app: Hono, options: PanelOptions): void {
     const [sites, packages] = await Promise.all([
       Promise.all(SITES.map(async (site) => ({ name: site.name, ...(await probes.site(site.url)) }))),
       Promise.all(
-        PACKAGES.map(async (name) => {
-          const [npm, main] = await Promise.all([probes.npmVersion(`@tavora/${name}`), probes.mainVersion(`packages/${name}`)]);
-          return { name: `@tavora/${name}`, npm, main, mainAhead: npm !== null && main !== null && compareVersions(main, npm) > 0 };
+        PACKAGES.map(async ({ name, folder }) => {
+          const [npm, main] = await Promise.all([probes.npmVersion(name), probes.mainVersion(folder)]);
+          return { name, npm, main, mainAhead: npm !== null && main !== null && compareVersions(main, npm) > 0 };
         }),
       ),
     ]);

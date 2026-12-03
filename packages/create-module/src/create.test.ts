@@ -59,7 +59,8 @@ describe("createModule", () => {
     await createModule({ dir: root, id: "example.notes", name: "Notes", template });
     const entry = template === "vanilla" ? "src/main.ts" : template === "react" ? "src/main.tsx" : "src/App.vue";
     const code = await readFile(path.join(root, entry), "utf8");
-    expect(code).toContain('from "@tavora/sdk/bootstrap"');
+    // Vue starts on the kit's connectModule, which runs the bootstrap and adds the kit's theme and texts.
+    expect(code).toContain(template === "vue" ? 'from "@tavora/official-ui"' : 'from "@tavora/sdk/bootstrap"');
     expect(code).not.toMatch(/applyTheme|connect\(\)/);
     const config = await readFile(path.join(root, "vite.config.ts"), "utf8");
     expect(config).toContain('from "@tavora/pack/vite"');
@@ -93,7 +94,7 @@ describe("createModule", () => {
 
   it.each(TEMPLATES)("makes a %s project that passes Tavora's module rules (pnpm check:modules)", async (template) => {
     await createModule({ dir: root, id: "example.notes", name: "Notes", template });
-    const check = path.resolve(import.meta.dirname, "../../../scripts/check-modules.mjs");
+    const check = path.resolve(import.meta.dirname, "../../pack/rules/check-modules.mjs");
     const result = spawnSync(process.execPath, [check, root], { encoding: "utf8" });
     expect(`${result.stdout}${result.stderr}`, "breaks of the module rules").not.toMatch(/new breaks? of the module rules/);
     expect(result.status).toBe(0);
@@ -152,9 +153,10 @@ describe("defaults", () => {
 });
 
 describe("versions", () => {
-  it("are the SDK's, pack's and the SDK's MIN_TAVORA in this repository", async () => {
+  it("are the SDK's, pack's, the kit's and the SDK's MIN_TAVORA in this repository", async () => {
     const pack = await json(path.resolve(import.meta.dirname, "../../pack/package.json"));
-    expect(VERSIONS).toEqual({ sdk: SDK_VERSION, pack: pack.version, minTavora: MIN_TAVORA });
+    const kit = await json(path.resolve(import.meta.dirname, "../../../modules/shared/package.json"));
+    expect(VERSIONS).toEqual({ sdk: SDK_VERSION, pack: pack.version, kit: kit.version, minTavora: MIN_TAVORA });
   });
 });
 

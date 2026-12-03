@@ -8,10 +8,12 @@ describe("commandOf", () => {
     expect(commandOf(["publish", "a.zip"], () => false)).toBe("publish");
     expect(commandOf(["withdraw", "a.zip"], () => false)).toBe("withdraw");
     expect(commandOf(["key", "new.key"], () => false)).toBe("key");
+    expect(commandOf(["check"], () => false)).toBe("check");
+    expect(commandOf(["check", "a", "b"], () => true)).toBe("check");
   });
 
   it("packs a module folder named like a command", () => {
-    for (const name of ["link", "publish", "withdraw", "key"]) expect(commandOf([name], (folder) => folder === name)).toBeNull();
+    for (const name of ["link", "publish", "withdraw", "key", "check"]) expect(commandOf([name], (folder) => folder === name)).toBeNull();
     expect(commandOf(["my-module"], () => true)).toBeNull();
   });
 

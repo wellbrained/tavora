@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { moduleConfig, noticeSource } from "./vite.ts";
+import { kitStyleAliases, moduleConfig, noticeSource } from "./vite.ts";
 
 let root: string;
 beforeEach(() => {
@@ -57,6 +57,34 @@ describe("third-party notices", () => {
     expect(text).toContain("Copyright (c) Someone");
     expect(text).toContain("Fancy - OFL-1.1");
     expect(text).toContain("Copyright 2020 The Fancy Authors");
+  });
+
+  it("credits the package a bundled file comes from, such as the kit's fonts", async () => {
+    install("some-font", { LICENSE: "Copyright 2021 Font Folk\nOFL text" });
+    writeFileSync(path.join(root, "node_modules", "some-font", "package.json"), JSON.stringify({ name: "some-font", version: "5.3.0", license: "OFL-1.1" }));
+    const plugin = thirdParty(moduleConfig({ root }));
+    plugin.generateBundle({}, { "assets/a.woff2": { type: "asset", originalFileNames: [path.join(root, "node_modules", "some-font", "files", "a.woff2")] }, "assets/b.png": { type: "asset", originalFileNames: ["logo.png"] } });
+    await plugin.closeBundle();
+    const text = readFileSync(path.join(root, "dist", "THIRD_PARTY_NOTICES.txt"), "utf8");
+    expect(text).toContain("some-font 5.3.0 - OFL-1.1");
+    expect(text).toContain("Copyright 2021 Font Folk");
+  });
+});
+
+describe("kit style aliases", () => {
+  it("point the kit's font packages at the kit's own dependencies, wherever they are", () => {
+    // The module has the kit but not its fonts: they are only found from the kit's own folder (as pnpm keeps them).
+    install("@tavora/official-ui", {});
+    install("@fontsource-variable/inter", {}, path.join(root, "node_modules", "@tavora", "official-ui"));
+    const alias = kitStyleAliases(root);
+    expect(alias["@fontsource-variable/inter"]).toBe(path.join(root, "node_modules", "@tavora", "official-ui", "node_modules", "@fontsource-variable", "inter").replace(/\\/g, "/"));
+    expect(alias["@fontsource-variable/jetbrains-mono"]).toBeUndefined();
+    expect(moduleConfig({ root, alias: { a: "b" } }).resolve.alias).toMatchObject({ a: "b", "@fontsource-variable/inter": alias["@fontsource-variable/inter"] });
+  });
+
+  it("are none without the kit", () => {
+    expect(kitStyleAliases(root)).toEqual({});
+    expect(moduleConfig({ root }).resolve).not.toHaveProperty("alias");
   });
 });
 

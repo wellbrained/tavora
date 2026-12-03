@@ -2,6 +2,11 @@
 
 What changed in `@tavora/create-module`, newest first.
 
+## 0.1.64
+
+- The Vue template is built on Tavora's UI kit, `@tavora/official-ui` 0.1.0: `connectModule`, the kit's Button, its theme and Tailwind CSS 4, so a new module looks like Tavora from the start.
+- Every template has `check` (`tavora-pack check`, the module rules and the texts) and uses `@tavora/pack` 0.4.0.
+
 ## 0.1.63
 
 - New modules use `@tavora/pack` 0.3.9.

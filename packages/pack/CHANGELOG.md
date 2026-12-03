@@ -2,6 +2,13 @@
 
 What changed in `@tavora/pack`, newest first.
 
+## 0.4.0
+
+- `tavora-pack check [folder…]` checks your module against Tavora's module rules (the same check Tavora's own modules pass: theme colours, the type scale, the kit's controls, saving on suspend, and so on) and its English texts against its German ones (the same keys, `{placeholders}` and `.one`/`.other`). It fails on anything new, so it fits CI. Known breaks go in `module-rules-baseline.json` with `--update-baseline`; a real exception gets a `// rules-allow: <rule> <reason>` comment. `--all`, `--summary` and `--json` show more. The texts are read from your text files (`texts.ts`, `locales.ts`, `i18n.ts` and the like) through your module's own Vite.
+- `tavora-pack <folder>` notes new breaks of the module rules. Only a note: the zip is made as before.
+- `moduleConfig` finds the fonts the UI kit (`@tavora/official-ui`) names in its stylesheet, wherever your package manager put them.
+- `THIRD_PARTY_NOTICES.txt` also credits the packages of files a build bundles from them, such as fonts (with their OFL licence), not only the packages of its code.
+
 ## 0.3.9
 
 - A fourth catalogue list, `rules`: the file rules (`@tavora/module-schema` `FileRules`) as entries such as `{ "rule": "save", "type": "ini" }`, `{ "rule": "organize", "type": "sc2replay", "home": ["Replays", "Multiplayer"], "roots": ["Documents", "Saved Games"] }`, `{ "rule": "secret-word", "word": "steamguard" }`. A list that names anything a hard limit refuses, or an entry twice, is never read or signed, whole. Entries of a kind this version doesn't know, and fields it doesn't know, are left out, so a newer list still counts. `fileRulesOf(list)`, `ruleEntries(rules)` and `ruleEntriesProblem(entries)` go with it; `catalogListChanges` names a rule by its kind and type (`save:ini`).

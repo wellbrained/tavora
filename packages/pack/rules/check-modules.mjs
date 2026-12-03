@@ -1,7 +1,9 @@
-// `pnpm check:modules [folder…]`: finds breaks of docs/module-rules.md in module source (`src/**/*.vue`, `.ts`, `.tsx`,
-// `.css`, without tests), so they don't depend on someone remembering the rulebook. With no folder it checks the
-// modules in `modules/` and the examples in `examples/` (or, where there is no `modules/`, the module folders in the
-// current folder, as in tavora-modules).
+// `tavora-pack check [folder…]` (in Tavora's repository `pnpm check:modules`): finds breaks of the module rules
+// (docs/module-rules.md, RULES_URL) in module source (`src/**/*.vue`, `.ts`, `.tsx`, `.css`, without tests), so they
+// don't depend on someone remembering the rulebook. With no folder it checks the modules in `modules/` and the examples
+// in `examples/` (or, where there is no `modules/`, the module folders in the current folder, or the current folder when
+// it is a module, as in tavora-modules or a module made with create-module).
+// Plain JavaScript on purpose: Tavora's repository and tavora-modules run it with node, without building @tavora/pack.
 // A folder is a module (it has a tavora.module.json) or holds modules. With no folder it also checks the app's renderer
 // and the kit (AREAS), without the rules that only make sense for a module.
 //
@@ -13,6 +15,9 @@ import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
+/** The module rules on the web, for messages a developer outside Tavora's repository reads. */
+export const RULES_URL = "https://github.com/wellbrained/tavora/blob/main/docs/module-rules.md";
+
 /** Every rule: what to do instead, in one line. */
 export const RULES = {
   color: "Use a theme token (bg-card, text-muted-foreground, var(--primary)…), not a colour of your own.",
@@ -22,7 +27,7 @@ export const RULES = {
   "font-size": "Use the scale: text-xs 12, text-sm 13, text-base 14, text-lg 16, text-xl 20 px.",
   "font-weight": "Use weight 400, 500 or 600 (font-normal, font-medium, font-semibold).",
   radius: "Use the kit's corners (rounded-sm, rounded-md, rounded-lg), not a length of your own.",
-  "kit-control": "Use the kit's control (kit map in docs/module-rules.md).",
+  "kit-control": "Use the kit's control (the kit map in the module rules).",
   "dom-query": "Reach your own elements through a template ref; the component may be shown twice.",
   "suspend-flush": "Register lifecycle.onSuspend and onDispose and write the pending save there.",
   "view-flush": "Call flushViewMemory() in onSuspend and onDispose.",
@@ -927,7 +932,7 @@ export function updatedBaseline(previous, findings, modules) {
     const texts = ((files[f.file] ??= {})[f.rule] ??= {});
     texts[f.text] = (texts[f.text] ?? 0) + 1;
   }
-  return { version: 1, about: "Known breaks of the module rules (tavora docs/module-rules.md). pnpm check:modules fails only on new ones; --update-baseline rewrites this file.", files: sortKeys(files) };
+  return { version: 1, about: `Known breaks of the module rules (${RULES_URL}). tavora-pack check fails only on new ones; --update-baseline rewrites this file.`, files: sortKeys(files) };
 }
 
 function sortKeys(value) {
@@ -950,13 +955,16 @@ export function countFindings(findings) {
 
 const show = (f, mark = "") => `${f.file}:${f.line}  ${f.rule}${mark}  ${f.message}. ${RULES[f.rule] ?? "Write it as rules-allow: <rule> <reason>."}`;
 
-/** Runs the check as `pnpm check:modules` does; returns the exit code. */
-export function main(argv, { cwd = process.cwd(), log = console.log } = {}) {
+/**
+ * Runs the check as `pnpm check:modules` and `tavora-pack check` do; returns the exit code. `command` is how the
+ * messages name it.
+ */
+export function main(argv, { cwd = process.cwd(), log = console.log, command = "pnpm check:modules" } = {}) {
   const flags = new Set(argv.filter((a) => a.startsWith("--")));
   const folders = argv.filter((a) => !a.startsWith("--"));
   const unknown = [...flags].filter((f) => !["--update-baseline", "--all", "--summary", "--json"].includes(f));
   if (unknown.length) {
-    log(`Unknown option ${unknown.join(", ")}. Use: pnpm check:modules [folder…] [--update-baseline] [--all] [--summary] [--json]`);
+    log(`Unknown option ${unknown.join(", ")}. Use: ${command} [folder…] [--update-baseline] [--all] [--summary] [--json]`);
     return 2;
   }
   const modules = findModules(cwd, folders);
@@ -995,9 +1003,9 @@ export function main(argv, { cwd = process.cwd(), log = console.log } = {}) {
   const where = [count || !areas ? `${count} module${count === 1 ? "" : "s"}` : "", areas ? `${areas} other folder${areas === 1 ? "" : "s"}` : ""].filter(Boolean).join(" and ");
   if (fresh.length) {
     log(`\n${fresh.length} new break${fresh.length === 1 ? "" : "s"} of the module rules in ${where} (${known.length} known in ${BASELINE_FILE}).`);
-    log(`Fix ${fresh.length === 1 ? "it" : "them"} (docs/module-rules.md in tavora), or mark a real exception with \`// rules-allow: <rule> <reason>\` on the line or alone on the line before.`);
+    log(`Fix ${fresh.length === 1 ? "it" : "them"} (the module rules: ${RULES_URL}), or mark a real exception with \`// rules-allow: <rule> <reason>\` on the line or alone on the line before.`);
   } else log(`Module rules: no new breaks in ${where} (${known.length} known in ${BASELINE_FILE}).`);
-  if (gone) log(`${gone} known break${gone === 1 ? " is" : "s are"} fixed; run pnpm check:modules --update-baseline to take ${gone === 1 ? "it" : "them"} out of ${BASELINE_FILE}.`);
+  if (gone) log(`${gone} known break${gone === 1 ? " is" : "s are"} fixed; run ${command} --update-baseline to take ${gone === 1 ? "it" : "them"} out of ${BASELINE_FILE}.`);
   return fresh.length ? 1 : 0;
 }
 

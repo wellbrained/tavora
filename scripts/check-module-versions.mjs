@@ -2,7 +2,7 @@
 // A built-in module (modules/<name>, id tavora.*) that a pull request changes must raise its version in tavora.module.json:
 // built-in modules update from the catalogue without an app release, so their version is what tells two copies apart.
 // The kit (modules/shared) and the SDK (packages/sdk/src) are bundled into every one of them, so a change there asks for a
-// raise of each.
+// raise of each. The kit is on npm as @tavora/official-ui too, so a change to it also raises its own version (kitProblem).
 // Tests and Markdown don't end up in a build and don't count.
 //
 //   node scripts/check-module-versions.mjs <base> [head]     (CI: origin/main and the pull request's head)
@@ -38,6 +38,19 @@ export function raised(before, next) {
   return false;
 }
 
+/**
+ * What is wrong with the kit's own version: the kit (`@tavora/official-ui`, modules/shared) is on npm, so a change to
+ * what it ships raises its version in modules/shared/package.json, with a `## <version>` entry in its CHANGELOG.md.
+ * `kit` holds its version before and after and the changelog after (null when there is none).
+ */
+export function kitProblem(files, kit) {
+  if (!files.some((file) => file.startsWith("modules/shared/") && !ignored(file))) return null;
+  if (kit.before === null || kit.next === null) return null;
+  if (!raised(kit.before, kit.next)) return `modules/shared: the kit changed, but its version is still ${kit.next} (raise it in modules/shared/package.json: a patch for a fix, a minor for a new control).`;
+  if (!kit.changelog?.split(/\r?\n/).includes(`## ${kit.next}`)) return `modules/shared: CHANGELOG.md has no "## ${kit.next}" entry for the kit's new version.`;
+  return null;
+}
+
 /** What is wrong, one line per module: `versionAt(module, "base" | "head")` reads a manifest's version (null when it isn't there). */
 export function problems(files, modules, versionAt) {
   const out = [];
@@ -66,11 +79,19 @@ function main() {
   const modules = git("ls-tree", "--name-only", `${head}:modules`)
     .split("\n")
     .filter((name) => name && name !== "shared" && JSON.parse(show(head, `modules/${name}/tavora.module.json`) ?? "{}").id?.startsWith("tavora."));
-  const versionAt = (module, side) => {
-    const text = show(side === "base" ? from : head, `modules/${module}/tavora.module.json`);
+  /** The version a JSON file names at `ref`, or null when the file isn't there. */
+  const versionOf = (ref, file) => {
+    const text = show(ref, file);
     return text === null ? null : (JSON.parse(text).version ?? null);
   };
+  const versionAt = (module, side) => versionOf(side === "base" ? from : head, `modules/${module}/tavora.module.json`);
   const found = problems(files, modules, versionAt);
+  const kit = kitProblem(files, {
+    before: versionOf(from, "modules/shared/package.json"),
+    next: versionOf(head, "modules/shared/package.json"),
+    changelog: show(head, "modules/shared/CHANGELOG.md"),
+  });
+  if (kit) found.push(kit);
   if (found.length) {
     console.error(`Built-in modules changed without a version raise (CLAUDE.md, "Built-in modules"):\n${found.map((line) => `- ${line}`).join("\n")}`);
     process.exit(1);

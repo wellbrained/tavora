@@ -20,7 +20,8 @@ in full; this file adds the how. Background: the style guide (vault `Github/Tavo
    `modules/shared/src/components` with a specimen in the UI Playground (`modules/playground`), and only then into the
    module. Never build a local version "for now". The specimen is one small file in
    `modules/playground/src/examples/<page>/`, listed under its page in `modules/playground/src/pages.ts` (its name
-   goes in `locales.ts`, in English and German).
+   goes in `locales.ts`, in English and German). The kit is on npm (`@tavora/official-ui`), so the same pull request
+   raises its version (a minor for a new control, a patch for a fix) and adds its `CHANGELOG.md` entry.
 3. **Start from a module that does it right**, not from the panel next door. Copying another panel's CSS copies its
    mistakes: hard-coded fallbacks, pixel values, private icon rules. References: `modules/notes` and `modules/todos`
    (document store, suspend flush, panel state), `modules/playground` (every kit control in use).
@@ -558,7 +559,9 @@ tokens, menus at the pointer and browser downloads. Per module it also flags a d
 `checkCatalogs` test, and key listeners on the whole window outside the page's entry script and the component it
 mounts (that is where the page's keydown with `handleUndoKey` goes). Text catalogs (`locales.ts`, `i18n.ts`, `texts/`)
 skip the colour and motion rules, since a sentence like "Items #123" isn't a colour. It runs in CI and in `pnpm lint`.
-In `tavora-modules`, `pnpm check:modules` runs the same script from the `../tavora` checkout.
+The check lives in `@tavora/pack` (`packages/pack/rules/check-modules.mjs`): module makers run it as `tavora-pack check`,
+which also checks each module's English texts against its German ones, and `tavora-pack <folder>` notes new breaks
+when it packs. In `tavora-modules`, `pnpm check:modules` runs the same script from the `../tavora` checkout.
 
 - **Run it**: `pnpm check:modules` checks `modules/*` and `examples/*` (in `tavora-modules`, every module folder), and in
   this repo the app renderer (`apps/desktop/src/renderer`) and the kit (`modules/shared/src`) too; name folders to check

@@ -1,5 +1,6 @@
 // `pnpm release:sdk`: publishes the module developer packages to npm (@tavora/sdk,
-// @tavora/module-schema, @tavora/pack, @tavora/create-module), from a clean, up-to-date main.
+// @tavora/module-schema, @tavora/pack, the kit @tavora/official-ui and @tavora/create-module), from a
+// clean, up-to-date main.
 // Usually through the "Release SDK packages" workflow (.github/workflows/release-sdk.yml): started by
 // hand, approved by the maintainer in the `npm` environment, published with npm trusted publishing (no
 // token, with provenance). It still runs on the maintainer's PC the same way.
@@ -61,7 +62,7 @@ step("Checking what can be released");
 git("fetch", "origin", "--prune", "--quiet");
 const packages = [];
 for (const dir of PACKAGES) {
-  const folder = path.join(repo, "packages", dir);
+  const folder = path.join(repo, dir);
   const { name, version } = JSON.parse(readFileSync(path.join(folder, "package.json"), "utf8"));
   let changelog = null;
   try {
@@ -97,7 +98,7 @@ try {
   for (const pkg of releasing) {
     step(`${packTo ? "Packing" : dryRun ? "Trying" : "Publishing"} ${pkg.name} ${pkg.version}`);
     const before = new Set(readdirSync(out));
-    pnpm(["pack", "--pack-destination", out], { cwd: path.join(repo, "packages", pkg.dir) });
+    pnpm(["pack", "--pack-destination", out], { cwd: path.join(repo, pkg.dir) });
     const tarball = readdirSync(out).find((file) => !before.has(file));
     if (packTo) {
       mkdirSync(packTo, { recursive: true });
