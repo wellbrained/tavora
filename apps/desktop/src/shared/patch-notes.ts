@@ -28,6 +28,21 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    version: "1.0.28",
+    date: "2026-12-03",
+    title: "New modules for your games",
+    notes: [
+      "A new module for one of your games shows on the rail, with a dot on the game, and as a card at the top of Home.",
+      "The rail's button holds new modules and updates together. Mark as seen clears the new ones, Update all updates.",
+      "Don't want this? Turn off Tell me about new modules for my games in Settings > Modules.",
+      "For this game in the module library ends with Ask for a module, so you can ask for one in one click.",
+    ],
+    prs: [
+      { number: 1124, title: "New modules for your games: rail, Home, dots, setting" },
+    ],
+    tags: ["catalog", "modules", "onboarding", "privacy", "rail", "settings", "website", "workspace"],
+  },
+  {
     version: "1.0.27",
     date: "2026-12-03",
     title: "Show Tavora where a game is",
