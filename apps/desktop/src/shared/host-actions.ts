@@ -480,6 +480,15 @@ export function hostActionTable(c: HostChecks) {
     "report-catalog-review": { reviewId },
     /** The user said yes to a catalog update that asks for more: installs exactly that version and grants what it asked for. */
     "apply-module-update": { moduleId: c.moduleId, version: filled(64) },
+    /**
+     * Install this version on a catalog module's page: goes back to that older version of a module installed from the catalog.
+     * The main process reads the version's zip from the catalog again; answers `asks` when it waits for the user's yes first.
+     */
+    "install-catalog-version": { moduleId: c.moduleId, version: filled(64) },
+    /** Keep this version (Settings > Modules): a catalog module's updates never install by themselves while it is on. */
+    "keep-module-version": { moduleId: c.moduleId, on: bool },
+    /** Settings > Developer: takes back the version of the developer's module the catalog lists now, with an optional reason for players. */
+    "take-back-catalog-version": { moduleId: c.moduleId, version: filled(64), reason: nullable(text(200)) },
     /** Deletes the data a module that is not installed left behind (owner as in leftoverModuleData). */
     "delete-module-data": { owner: c.ownerId, moduleId: c.moduleId },
     /** Moves a signed module's data from its unsigned local copy to it; Tavora restarts to do it. */

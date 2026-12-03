@@ -6,7 +6,7 @@ import path from "node:path";
 import { folderKey, isConfirmedFolder, LOCAL_OWNER, type FolderAccess } from "@tavora/module-schema";
 import { fingerprint, signFiles, writeZip, type ZipFile } from "@tavora/pack";
 import { describe, expect, it } from "vitest";
-import type { CatalogEntry } from "./catalog-client";
+import type { CatalogEntry, CatalogVersion } from "./catalog-client";
 import { GrantStore } from "./grants";
 import { loadInstalledModules } from "./installed-modules";
 import { readOwnerRecords } from "./installer";
@@ -67,7 +67,9 @@ async function setup(tavoraVersion = TAVORA) {
   let modules = new Map<string, InstalledModule>();
   let blocked = new Map<string, InstalledModule>();
   let catalogIds = new Set<string>();
-  const catalog = { index: [] as CatalogEntry[], zips: new Map<string, Buffer>() };
+  const catalog = { index: [] as CatalogEntry[], zips: new Map<string, Buffer>(), versions: [] as CatalogVersion[] };
+  // Keep this version, as `owner:id`.
+  const kept = new Set<string>();
   const counted: string[] = [];
   // movedByReload: modules whose folder the next look moves (a built-in module's first update), so it restarts their panels itself.
   const progress: Array<number | null> = [];
@@ -100,7 +102,7 @@ async function setup(tavoraVersion = TAVORA) {
     grants: () => grants,
     catalog: {
       index: async () => catalog.index,
-      details: async () => ({ entry: catalog.index[0]!, versions: [], readme: null }),
+      details: async () => ({ entry: catalog.index[0]!, versions: catalog.versions, readme: null }),
       module: async (id) => {
         const entry = catalog.index.find((item) => item.id === id);
         if (!entry) throw new Error("not listed");
@@ -163,13 +165,15 @@ async function setup(tavoraVersion = TAVORA) {
       return moved;
     },
     introduce: async (owner) => void steps.push(`introduce ${owner}`),
+    versionKept: (owner, moduleId) => kept.has(`${owner}:${moduleId}`),
+    keepVersion: (owner, moduleId, on) => void (on ? kept.add(`${owner}:${moduleId}`) : kept.delete(`${owner}:${moduleId}`)),
   });
   const zipFile = async (zip: Buffer) => {
     const file = path.join(userData, `pkg-${Math.random().toString(36).slice(2)}.zip`);
     await writeFile(file, zip);
     return file;
   };
-  return { folders, progress, counted, userData, userModules, grants, steps, lifecycle, publish, state, zipFile, modules: () => modules, blocked: () => blocked };
+  return { folders, progress, counted, userData, userModules, grants, steps, lifecycle, publish, catalog, kept, state, zipFile, modules: () => modules, blocked: () => blocked };
 }
 
 describe("ModuleLifecycle", () => {
@@ -682,5 +686,82 @@ describe("ModuleLifecycle", () => {
     expect(counted).toEqual([`install ${ID}`, `update ${ID}`]);
     await lifecycle.installFile(await zipFile(zipOf("1.2.0", key)));
     expect(counted).toHaveLength(2);
+  });
+});
+
+describe("Install this version", () => {
+  /** Tracker installed from the catalog at 1.1.0 (with a grant), and 1.0.0 still handed out on the module's page. */
+  async function installedAt110(network110: string[] = ["api.example.com"], network100: string[] = []) {
+    const world = await setup();
+    const key = generateKeyPairSync("ed25519").privateKey;
+    const owner = fingerprint(key);
+    const older = zipOf("1.0.0", key, network100);
+    const newer = zipOf("1.1.0", key, network110);
+    world.publish(listing("1.1.0", newer, owner), newer);
+    world.catalog.zips.set(createHash("sha256").update(older).digest("hex"), older);
+    await world.lifecycle.installFromCatalog(ID);
+    await world.grants.grant(world.modules().get(ID)!);
+    world.catalog.versions = [
+      { version: "1.1.0", publishedAt: "", notes: [], zip: listing("1.1.0", newer, owner).zip, available: true },
+      { version: "1.0.0", publishedAt: "", notes: [], zip: listing("1.0.0", older, owner).zip, available: true },
+    ];
+    return { ...world, key, owner, older };
+  }
+
+  it("goes back to an older version the catalog still hands out, keeps its grant and data owner, and keeps that version", async () => {
+    const { lifecycle, modules, grants, owner, kept, userData } = await installedAt110();
+    expect(await lifecycle.installCatalogVersion(ID, "1.0.0")).toEqual({ id: ID });
+    expect(modules().get(ID)).toMatchObject({ owner, manifest: { version: "1.0.0" } });
+    expect(grants.get(owner, ID)).toBeDefined();
+    expect((await readOwnerRecords(userData))[ID]).toMatchObject({ owner, catalog: true });
+    expect(kept.has(`${owner}:${ID}`)).toBe(true);
+  });
+
+  it("refuses a version taken back, one no longer handed out, the installed one and a newer one", async () => {
+    const { lifecycle, catalog, modules } = await installedAt110();
+    const [newest, older] = catalog.versions as [CatalogVersion, CatalogVersion];
+    catalog.versions = [newest, { version: "1.0.0", publishedAt: "", notes: [], pulled: true, reason: "Broken" }];
+    await expect(lifecycle.installCatalogVersion(ID, "1.0.0")).rejects.toMatchObject({ key: "error.goBackGone" });
+    catalog.versions = [newest, { version: older.version, publishedAt: "", notes: [] }];
+    await expect(lifecycle.installCatalogVersion(ID, "1.0.0")).rejects.toMatchObject({ key: "error.goBackGone" });
+    catalog.versions = [newest, older];
+    await expect(lifecycle.installCatalogVersion(ID, "1.1.0")).rejects.toMatchObject({ key: "error.goBackGone" });
+    await expect(lifecycle.installCatalogVersion(ID, "0.9.0")).rejects.toMatchObject({ key: "error.goBackGone" });
+    expect(modules().get(ID)?.manifest.version).toBe("1.1.0");
+  });
+
+  it("is only for modules installed from the catalog, and only while online", async () => {
+    const { lifecycle, zipFile, key, state } = await installedAt110();
+    state.online = false;
+    await expect(lifecycle.installCatalogVersion(ID, "1.0.0")).rejects.toMatchObject({ key: "error.catalogOff" });
+    state.online = true;
+    // Replaced by a zip picked by hand: the catalog no longer looks after it.
+    await lifecycle.installFile(await zipFile(zipOf("1.2.0", key)));
+    await expect(lifecycle.installCatalogVersion(ID, "1.0.0")).rejects.toMatchObject({ key: "error.goBackOnlyCatalog" });
+  });
+
+  it("waits for the user's yes when the older version asks for more, then keeps that version", async () => {
+    const { lifecycle, modules, grants, owner, kept } = await installedAt110([], ["api.example.com"]);
+    expect(await lifecycle.installCatalogVersion(ID, "1.0.0")).toEqual({ id: ID, asks: true });
+    expect(modules().get(ID)?.manifest.version).toBe("1.1.0");
+    expect(lifecycle.updates.pending(ID)).toMatchObject({ version: "1.0.0", back: "chosen", asks: { network: ["api.example.com"] } });
+    expect(await lifecycle.applyUpdate(ID, "1.0.0")).toBe(ID);
+    expect(modules().get(ID)?.manifest.version).toBe("1.0.0");
+    expect(grants.get(owner, ID)).toMatchObject({ network: ["api.example.com"] });
+    expect(kept.has(`${owner}:${ID}`)).toBe(true);
+  });
+
+  it("Keep this version holds automatic updates back until the user presses Update", async () => {
+    const { lifecycle, publish, modules, owner, kept, key } = await installedAt110([], []);
+    await lifecycle.installCatalogVersion(ID, "1.0.0");
+    // The catalog still lists 1.1.0: with Keep this version on it only waits.
+    const listed = zipOf("1.1.0", key, []);
+    publish(listing("1.1.0", listed, owner), listed);
+    const { updated, waiting } = await lifecycle.updates.check();
+    expect([updated.length, waiting.length]).toEqual([0, 1]);
+    expect(modules().get(ID)?.manifest.version).toBe("1.0.0");
+    await lifecycle.applyUpdate(ID, "1.1.0");
+    expect(modules().get(ID)?.manifest.version).toBe("1.1.0");
+    expect(kept.has(`${owner}:${ID}`)).toBe(false);
   });
 });

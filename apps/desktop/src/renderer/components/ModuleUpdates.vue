@@ -117,6 +117,8 @@ async function updateAll() {
           <p v-if="asksMore(module.update!)" class="text-muted-foreground flex items-center gap-2 text-sm">
             <ShieldQuestion class="size-4 flex-none" aria-hidden="true" /> {{ t("addModule.updates.askFirst") }}
           </p>
+          <!-- The installed version was taken back: this one brings no notes of its own, the developer's reason says what it fixes. -->
+          <p v-if="module.update!.takenBack?.reason" class="text-muted-foreground text-sm" :data-testid="`update-fixes-${module.id}`">{{ t("catalog.takenBackFixes", { reason: module.update!.takenBack.reason }) }}</p>
           <div v-if="module.update!.notes.length" class="bg-muted/40 flex max-h-48 flex-col gap-3 overflow-y-auto rounded-md px-4 py-3" :data-testid="`update-notes-${module.id}`">
             <article v-for="entry in module.update!.notes" :key="entry.version">
               <header class="mb-1 flex flex-wrap items-baseline gap-x-3">

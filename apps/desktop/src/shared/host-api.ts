@@ -913,14 +913,19 @@ export interface HostViewState {
     notes: { latest: string | null; unseen: boolean };
     /**
      * A catalog update that asks for more than the installed version and waits for the user's yes;
-     * the installed version keeps running until then. Null when none is waiting.
+     * the installed version keeps running until then. Null when none is waiting. `takenBack`: the installed version was
+     * taken back by its developer, and this is the version the catalog serves again, with the developer's reason.
      */
-    update: { version: string; asks: ModulePermissions; notes: ModuleNote[] } | null;
+    update: { version: string; asks: ModulePermissions; notes: ModuleNote[]; takenBack?: { reason: string | null } } | null;
     /**
      * A newer version the catalog lists that needs a newer Tavora than this one (`needs`, its minTavora). It is only
      * shown, never installed, and not counted as an update waiting.
      */
     updateNeedsNewer?: { version: string; needs: string };
+    /** An older version the user picked (Install this version) that asks for more and waits for their yes in the consent dialog. */
+    goingBack?: { version: string; asks: ModulePermissions };
+    /** Keep this version is on (Settings > Modules): its updates never install by themselves. */
+    keepVersion?: true;
   }[];
   /** Folders in the modules folder that could not be loaded, and why, for module authors. */
   /** `path` is the folder's full path. Settings words the problem from `kind` and `values`; `message` is the English line for logs. */
@@ -1243,7 +1248,7 @@ export interface GrantFolderChoice {
 }
 
 export type ActionResult =
-  | { ok: true; cancelled?: true; id?: string; shared?: number; limited?: true; added?: number; updated?: number; waiting?: number; restored?: true; existing?: true; folderChoices?: GrantFolderChoice[]; kept?: string[] }
+  | { ok: true; cancelled?: true; id?: string; shared?: number; limited?: true; added?: number; updated?: number; waiting?: number; restored?: true; existing?: true; folderChoices?: GrantFolderChoice[]; kept?: string[]; asks?: true }
   | { ok: false; error: string };
 
 /** A game installed on this PC, for the Add a game picker. Everything in it was read on this PC and stays on it. */
@@ -1463,7 +1468,19 @@ export interface CatalogPage {
   screenshots: string[];
   readme: ReadmeBlock[];
   /** Every published version with its patch notes, newest first. */
-  versions: { version: string; publishedAt: string; notes: string[] }[];
+  versions: CatalogVersionView[];
+}
+
+/**
+ * One published version on a module's page. `installable`: the catalog still hands out its zip (Install this version).
+ * `takenBack`: its developer took it back, with their reason when they gave one. A service from before 2026-12 says neither.
+ */
+export interface CatalogVersionView {
+  version: string;
+  publishedAt: string;
+  notes: string[];
+  installable?: true;
+  takenBack?: { reason: string | null };
 }
 
 /** An installed module's page from its own files: its readme and screenshots, as plain text and checked pictures. */

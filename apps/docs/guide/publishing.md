@@ -90,7 +90,9 @@ An account can have 5 versions waiting at once.
 
 ## Pull a version
 
-If a listed version turns out broken, pull it. It needs your publish token and the module's publisher key file, which signs the pull. Add a short reason if you like (at most 200 characters, no links); it shows next to the version on your module's page:
+If a listed version turns out broken, pull it. In Tavora, signed in, open Settings > Developer > Your modules, then the module's ⋯ menu > **Take back this version**. Add a short reason if you like (at most 200 characters, no links); players see it next to the version on your module's page and with the update it brings them.
+
+From the command line it needs your publish token and the module's publisher key file, which signs the pull:
 
 ::: code-group
 
@@ -117,7 +119,7 @@ TAVORA_PUBLISH_TOKEN=tvp_… vp dlx @tavora/pack pull <zip or sha256> --key publ
 :::
 
 - The catalog stops handing out that version and serves your previous one again.
-- Players who installed it keep it, and can still report it. They get your next version as a normal update.
+- Players who installed it keep it, and can still report it. Their Tavora offers the version the catalog serves again as an update, with your reason ("Fixes: …"), and installs it by itself for those who turned on Update modules automatically.
 - A pulled version can't come back, and its number can't be used again: publish the fix as a higher version.
 - Your module keeps at least one version players can install. You can't pull the last one, or one whose previous version was blocked or its key revoked; to take a whole module down, write to tavora.app@gmail.com.
 - Only an account that holds the module's key can pull, whoever uploaded the version.
@@ -141,7 +143,8 @@ While online features are on, users' Tavora looks for updates a little after sta
 - Updates wait for the user. A button in the workspace header (for example "2 updates") opens the module library on **Updates**, with your patch notes for each new version and an **Update** button. Open panels reload when they update.
 - Users who turn on **Update modules automatically** in Settings > Modules get an update that asks for nothing new at once, with a notice pointing to your patch notes.
 - An update that asks for a network host or connector the installed version didn't ask for always waits for the user's yes, even with that setting on. The installed version keeps running until they allow it, and the patch notes show in the dialog.
-- Every user gets the latest version. There's no way to pin an older one, and an older or equal version can't be published. A [pulled](#pull-a-version) version is skipped.
+- Users get the latest version, and an older or equal version can't be published. A [pulled](#pull-a-version) version is skipped, and its patch notes don't show with an update.
+- On your module's page, users can go back to an older version the catalog still keeps (**Install this version**, for the newest 3 versions). Their data and permissions stay. Tavora then keeps that version (**Keep this version** in the module's ⋯ menu in Settings > Modules) until they press Update. Make sure an older version doesn't break on data a newer one saved.
 
 A zip a user installed by hand with Install zip isn't updated from the catalog. Once they install your module from Browse, it is.
 

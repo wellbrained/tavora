@@ -69,7 +69,12 @@ watch(
   { immediate: true },
 );
 const module = computed(() => (installed.value && installed.value.owner === shownOwner.value ? installed.value : null));
-const update = computed(() => (props.request.update ? (module.value?.update ?? null) : null));
+const update = computed(() => {
+  if (!props.request.update) return null;
+  // An older version the user picked that asks for more: answered like an update, with no patch notes to show.
+  if (props.request.goingBack) return module.value?.goingBack ? { ...module.value.goingBack, notes: [] } : null;
+  return module.value?.update ?? null;
+});
 const asks = computed(() =>
   props.request.onRequest ? { network: [], connectors: props.request.onRequest.connectors, folders: [] } : props.request.update ? update.value?.asks : module.value?.permissions.missing,
 );

@@ -99,6 +99,8 @@ import {
   removeFavorite,
   setModuleLinks,
   setSiteListed,
+  isVersionKept,
+  setVersionKept,
   renameFolder,
   renameWorkspace,
   searchCatalog,
@@ -868,6 +870,12 @@ export class Host {
       trash: (dir) => (options.hidden ? rm(dir, { recursive: true, force: true }) : shell.trashItem(dir)),
       reload: () => this.modulePanels.reload(),
       introduce: (owner) => this.publisherNames.refresh([owner]),
+      versionKept: (owner, moduleId) => isVersionKept(this.library, owner, moduleId),
+      keepVersion: (owner, moduleId, on) => {
+        if (!setVersionKept(this.library, owner, moduleId, on)) return;
+        this.saveLibrary();
+        this.pushStateSoon();
+      },
       log: (line) => console.warn(`[tavora] ${line}`),
     });
     this.gameNames = new GameNames(path.join(options.userData, "game-names.json"));
@@ -1994,6 +2002,18 @@ export class Host {
     });
   }
 
+  /**
+   * Take back this version (Settings > Developer): the catalog's listing is read again here, and only while it still is
+   * the version the developer saw is it taken back, by its hash, with the account's sign-in. The catalog checks the
+   * account holds the module's key, and serves the version before it from then on.
+   */
+  private async takeBackVersion(moduleId: string, version: string, reason: string | null): Promise<void> {
+    if (!this.library.onlineSearch) throw new UserError("error.catalogOff");
+    const { entry } = await this.catalog.details(moduleId);
+    if (entry.version !== version) throw new UserError("takeBack.error.changed");
+    await this.account.pullVersion(entry.zip.sha256, reason?.replace(/\s+/g, " ").trim() || null);
+  }
+
   /** The project folder a dev module was loaded from, for Publish and Save as zip. */
   private projectOf(moduleId: string): string {
     const project = this.modules.get(moduleId)?.developmentProject;
@@ -2365,6 +2385,13 @@ export class Host {
       "reply-catalog-review": (action) => this.moduleCatalog.reply(action.reviewId, action.text),
       "report-catalog-review": (action) => this.moduleCatalog.reportReview(action.reviewId),
       "apply-module-update": async (action) => (await this.lifecycle.applyUpdate(action.moduleId, action.version)) ?? { ok: true, cancelled: true },
+      "install-catalog-version": async (action) => ({ ok: true, ...(await this.lifecycle.installCatalogVersion(action.moduleId, action.version)) }),
+      "keep-module-version": (action) => {
+        const module = this.modules.get(action.moduleId) ?? this.blockedModules.get(action.moduleId);
+        if (!module || !this.catalogModules.has(action.moduleId)) throw new LibraryError("error.moduleMissing");
+        if (setVersionKept(this.library, module.owner, action.moduleId, action.on)) this.saveLibrary();
+      },
+      "take-back-catalog-version": (action) => this.takeBackVersion(action.moduleId, action.version, action.reason),
       "delete-module-data": (action) => this.moduleLeftovers.delete(action.owner, action.moduleId),
       "move-local-data": (action) => this.moduleLeftovers.moveLocal(action.moduleId),
       "seen-module-notes": (action) => this.notesSeen.seen(action.moduleId),
@@ -4096,13 +4123,14 @@ export class Host {
         organize: this.organize.view(module),
         usedIn: this.workspacesUsing(module.manifest.id),
         notes: this.notesSeen.view(module),
-        update: ((pending) =>
-          pending
-            ? { version: pending.version, asks: { network: [...pending.asks.network], connectors: [...pending.asks.connectors], folders: [...pending.asks.folders], ...(pending.asks.organize ? { organize: [...pending.asks.organize] } : {}), ...(pending.asks.withGame ? { withGame: true } : {}) }, notes: pending.notes }
-            : null)(
-          this.lifecycle.updates.pending(module.manifest.id),
-        ),
+        ...((pending) => {
+          const view = pending && { version: pending.version, asks: { network: [...pending.asks.network], connectors: [...pending.asks.connectors], folders: [...pending.asks.folders], ...(pending.asks.organize ? { organize: [...pending.asks.organize] } : {}), ...(pending.asks.withGame ? { withGame: true } : {}) } };
+          // An older version the user picked that waits for their yes isn't an update: only its own dialog shows it.
+          if (view && pending.back === "chosen") return { update: null, goingBack: view };
+          return { update: view ? { ...view, notes: pending.notes, ...(pending.back === "taken-back" ? { takenBack: { reason: pending.reason ?? null } } : {}) } : null };
+        })(this.lifecycle.updates.pending(module.manifest.id)),
         ...((blocked) => (blocked ? { updateNeedsNewer: { ...blocked } } : {}))(this.lifecycle.updates.needsNewer(module.manifest.id)),
+        ...(this.catalogModules.has(module.manifest.id) && isVersionKept(this.library, module.owner, module.manifest.id) ? { keepVersion: true as const } : {}),
       })),
       moduleProblems: this.moduleProblems.filter((problem) => !problem.developmentFolder && !problem.official).map(({ folder, path: full, message, kind, values }) => ({ folder, path: full, message, ...(kind ? { kind } : {}), ...(values ? { values } : {}) })),
       devBuild: !app.isPackaged,

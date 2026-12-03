@@ -192,6 +192,21 @@ const REASONS: Partial<Record<ApiReason, MessageKey>> = {
   "too-many-waiting": "publish.error.tooManyWaiting",
 };
 
+/** What the catalog says when it doesn't take a version back (catalog-publish.ts `pull`), as messages for the developer. */
+const PULL_REASONS: Partial<Record<ApiReason, MessageKey>> = {
+  "reason-link": "takeBack.error.link",
+  "reason-unclear": "takeBack.error.unclear",
+  "reason-words": "takeBack.error.words",
+  "bad-reason": "takeBack.error.reason",
+  "bad-request": "takeBack.error.reason",
+  "last-version": "takeBack.error.lastVersion",
+  "already-pulled": "takeBack.error.already",
+  "still-waiting": "takeBack.error.waiting",
+  "taken-down": "takeBack.error.takenDown",
+  "not-found": "takeBack.error.notYours",
+  "sign-in-needed": "account.error.signedOut",
+};
+
 /**
  * What the catalog's "Its manifest is invalid: unknown viewport fields: wide; unknown translations.de fields: boards."
  * names: the fields as `viewport.wide, translations.de.boards`, else its sentence as it is. Null for any other answer.
@@ -730,6 +745,17 @@ export class AccountClient {
     return { id: answer.id, version: answer.version, sha256: answer.sha256, status: answer.status === "waiting" ? "waiting" : "published", reasons: [] };
   }
 
+  /**
+   * Takes back (pulls) a listed version of the account's module, by its hash, with this sign-in and the developer's
+   * reason for players (plain text, or null). The catalog checks the account holds the module's key. Its refusals are
+   * messages for the user.
+   */
+  async pullVersion(sha256: string, reason: string | null): Promise<void> {
+    this.ensure(true);
+    if (!/^[0-9a-f]{64}$/.test(sha256)) throw new UserError("takeBack.error.notYours");
+    await this.call("POST", `/versions/${sha256}/pull`, reason ? { reason } : {}, true, "/v1/catalog", { reasons: PULL_REASONS });
+  }
+
   /** This account's versions waiting for review; empty when signed out or the catalog can't say (the badges then go by the index alone). */
   async waitingVersions(): Promise<{ id: string; version: string }[]> {
     if (!this.saved) return [];
@@ -1068,7 +1094,7 @@ export class AccountClient {
     body?: unknown,
     auth = false,
     root = "/v1/account",
-    extra: { headers?: Record<string, string>; timeoutMs?: number; renews?: boolean } = {},
+    extra: { headers?: Record<string, string>; timeoutMs?: number; renews?: boolean; reasons?: Partial<Record<ApiReason, MessageKey>> } = {},
   ): Promise<Record<string, unknown>> {
     const sentWith = auth ? this.saved?.token : undefined;
     const response = await this.send(method, `${root}${path === "/" ? "" : path}`, body, auth, extra);
@@ -1081,6 +1107,9 @@ export class AccountClient {
       throw new UserError("account.error.signedOut");
     }
     const reason = apiReason(json);
+    // A call's own refusals come first: the same code can mean something else elsewhere (not-found).
+    const own = reason ? extra.reasons?.[reason] : undefined;
+    if (own) throw new UserError(own);
     // The catalog's uploads for today are used up; it says nothing about when, so: tomorrow.
     if (reason === "daily-limit" && root === "/v1/catalog") throw new UserError("publish.error.dailyLimit");
     // A 429 too, but waiting a few minutes doesn't help: a person has to look at those versions first.

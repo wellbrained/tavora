@@ -76,12 +76,26 @@ function parseTranslations(raw: unknown): CatalogEntry["translations"] {
   return translations;
 }
 
-/** One published version of a module, as GET /v1/catalog/modules/<id> lists them. */
+/**
+ * One published version of a module, as GET /v1/catalog/modules/<id> lists them. A service from before 2026-12 sends only
+ * the version, its date and notes: then no version is `available` and none is `pulled`.
+ */
 export interface CatalogVersion {
   version: string;
   publishedAt: string;
   notes: string[];
+  /** Its zip, while the catalog still hands it out (`available`): only the main process sees the hash. */
+  zip?: { sha256: string; size: number };
+  /** The catalog still hands out its zip, so this version can be installed (Install this version). */
+  available?: true;
+  /** Its developer took it back (pulled): it is never handed out again. */
+  pulled?: true;
+  /** Why it was taken back, as its developer said, as plain text. */
+  reason?: string;
 }
+
+/** Most characters a take-back reason has (the catalog's MAX_PULL_REASON). */
+export const MAX_TAKE_BACK_REASON = 200;
 
 /** Most lines of patch notes kept for one version, and most versions read for one module. */
 const MAX_NOTES = 50;
@@ -235,9 +249,16 @@ const REVIEW_REASONS: Partial<Record<ApiReason, MessageKey>> = {
 /** Keeps a version only if it has the shape the app relies on. */
 export function parseCatalogVersion(raw: unknown): CatalogVersion | null {
   if (typeof raw !== "object" || raw === null) return null;
-  const { version, publishedAt, notes } = raw as Record<string, unknown>;
+  const { version, publishedAt, notes, sha256, size, available, pulled, reason } = raw as Record<string, unknown>;
   if (typeof version !== "string" || !SEMVER.test(version) || version.length > MAX_LISTED_VERSION) return null;
-  return { version, publishedAt: typeof publishedAt === "string" && publishedAt.length <= 40 ? publishedAt : "", notes: plainNotes(notes) };
+  const shown = { version, publishedAt: typeof publishedAt === "string" && publishedAt.length <= 40 ? publishedAt : "", notes: plainNotes(notes) };
+  // Taken back: never installable, whatever else the answer says.
+  if (pulled === true) {
+    const why = plain(reason, MAX_TAKE_BACK_REASON);
+    return { ...shown, pulled: true, ...(why ? { reason: why } : {}) };
+  }
+  const zip = typeof sha256 === "string" && SHA256.test(sha256) && typeof size === "number" && Number.isSafeInteger(size) && size > 0 && size <= ZIP_LIMITS.maxArchiveBytes ? { sha256, size } : null;
+  return available === true && zip ? { ...shown, zip, available: true } : shown;
 }
 
 /** Keeps a listing only if every field has the shape the app relies on. */
