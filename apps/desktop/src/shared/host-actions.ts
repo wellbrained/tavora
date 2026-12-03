@@ -198,6 +198,10 @@ export function hostActionTable(c: HostChecks) {
     "copy-diagnostics": {},
     /** Opens the folder with the daily copies of the user's data. */
     "open-backups": {},
+    /** Saves that failed are tried again now, not after their wait (the notice's Try again). */
+    "retry-saves": {},
+    /** Opens Windows' storage settings, where the user can free up space (the disk-full notice). */
+    "open-storage-settings": {},
 
     // Library
     "open-workspace": { workspaceId: c.workspaceId },

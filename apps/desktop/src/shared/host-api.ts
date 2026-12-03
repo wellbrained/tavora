@@ -805,6 +805,9 @@ export interface UnlistedGame {
   catalogId: string | null;
 }
 
+/** Why the user's data can't be saved right now, or null when it is. */
+export type SaveFailing = "disk-full" | "failing" | null;
+
 export interface HostViewState {
   screen: Screen;
   currentWorkspaceId: string | null;
@@ -985,6 +988,8 @@ export interface HostViewState {
   pendingGameSwitch: string | null;
   snapshots: SnapshotView[];
   notice: string | null;
+  /** The user's data can't be saved right now and Tavora keeps trying (main/saved-data.ts): the disk is full, or it fails otherwise. */
+  saveFailing: SaveFailing;
   /**
    * How many of the user's saved files couldn't be opened this run: each was set aside (kept, never written over) and
    * Tavora started that part fresh. The host UI says so once each time it grows.

@@ -160,6 +160,11 @@ export class UpdateManager {
   /** The installer was started (Restart now, or on quit); it starts once. */
   private installStarted = false;
 
+  /** Whether Tavora is quitting for Restart now's installer, which waits for nothing else. */
+  get installing(): boolean {
+    return this.installStarted;
+  }
+
   constructor(options: UpdateManagerOptions) {
     this.updater = options.updater;
     this.verify = options.verify;

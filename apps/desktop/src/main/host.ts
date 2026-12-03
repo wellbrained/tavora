@@ -28,7 +28,7 @@ import {
   type WebContentsView,
 } from "electron";
 import type { TavoraWorkspace } from "@tavora/sdk/protocol";
-import type { AccountView, ActionResult, AiUsageView, BrowserCommand, CatalogListResult, CatalogPageResult, CatalogReviewsResult, DeveloperLink, InstalledGameView, LegalPage, LicenceList, ModulePageResult, WorkspaceView, HostViewState, OnlineSearchResult, PanelPlacement, ReleaseStatus, Screen, SteamLibraryResult, SteamShareResult, UnlistedGame } from "../shared/host-api";
+import type { AccountView, ActionResult, AiUsageView, BrowserCommand, CatalogListResult, CatalogPageResult, CatalogReviewsResult, DeveloperLink, InstalledGameView, LegalPage, LicenceList, ModulePageResult, WorkspaceView, HostViewState, OnlineSearchResult, PanelPlacement, ReleaseStatus, SaveFailing, Screen, SteamLibraryResult, SteamShareResult, UnlistedGame } from "../shared/host-api";
 import { MAX_PICKER_COVERS } from "../shared/host-api";
 import { GameNames } from "./game-names";
 import { moduleGames } from "./module-games";
@@ -115,7 +115,7 @@ import { fontStylesheet } from "./module-fonts";
 import type { PendingUpdate } from "./catalog-updates";
 import { setOverlayFont } from "./overlay-font";
 import { moduleBaseCss } from "./module-style";
-import { backupData, backupsDir } from "./backup";
+import { BACKUP_CHECK_MS, backupData, backupDueOnQuit, backupsDir } from "./backup";
 import { hasLibrary, loadLibrary, SavedData, WORKSPACE_FILE } from "./saved-data";
 import { CatalogClient, MAX_TAKE_BACK_REASON } from "./catalog-client";
 import { OnlineSearch } from "./online";
@@ -503,6 +503,8 @@ export class Host {
   private readonly gameNames: GameNames;
   private screen: Screen = "welcome";
   private notice: string | null = null;
+  /** The library, the workspaces or the window can't be saved right now and is tried again (saved-data.ts); null when all landed. */
+  private saveFailing: SaveFailing = null;
   /** The data modules keep, by owner: what uninstalled ones left, an unsigned copy's for its signed version (module-leftovers.ts). */
   private readonly moduleLeftovers: ModuleLeftovers;
   /** Which installed modules' patch notes the user has read (module-notes-seen.ts). */
@@ -681,6 +683,11 @@ export class Host {
     private readonly savedData: SavedData,
   ) {
     this.installed = prepared.installed;
+    // A data file that can't be saved is tried again by itself (saved-data.ts); the host UI says so while it fails.
+    savedData.onTrouble = (failing, error) => {
+      this.saveFailing = failing ? ((error as NodeJS.ErrnoException | undefined)?.code === "ENOSPC" ? "disk-full" : "failing") : null;
+      this.pushStateSoon();
+    };
     // A file of the user's set aside from now on (unreadable) reaches the host UI, which says so (keptAside).
     onUnreadableFileKept(() => this.pushStateSoon());
     // A sealed file (a sign-in or a key) that can't be read and so isn't written: the host UI says so too (sealedHeld).
@@ -1437,13 +1444,31 @@ export class Host {
     }
   }
 
-  /** The daily copy of the user's data, made a little after start so it never slows it. */
+  /**
+   * The daily copy of the user's data: a little after start so it never slows it, then whenever a new day began
+   * (checked every BACKUP_CHECK_MS, as Tavora often runs for days) and a little after the PC wakes.
+   */
   private backupSoon(): void {
-    setTimeout(() => {
-      // A daily copy of data that can't be trusted yet would push a good one out.
-      if (this.copySync.dataHeld) return;
-      backupData({ userData: this.options.userData, moduleFiles: this.files.root(), log: (line) => console.log(`[tavora] ${line}`) }).catch((error: unknown) => console.error("[tavora] backup failed", error));
-    }, 30_000).unref();
+    const backup = () => void this.backupNow().catch((error: unknown) => console.error("[tavora] backup failed", error));
+    setTimeout(backup, 30_000).unref();
+    setInterval(backup, BACKUP_CHECK_MS).unref();
+    powerMonitor.on("resume", () => setTimeout(backup, 30_000).unref());
+  }
+
+  /** Today's snapshot, unless there is one already. */
+  private async backupNow(): Promise<void> {
+    // A daily copy of data that can't be trusted yet would push a good one out.
+    if (this.copySync.dataHeld) return;
+    await backupData({ userData: this.options.userData, moduleFiles: this.files.root(), log: (line) => console.log(`[tavora] ${line}`) });
+  }
+
+  /**
+   * Quitting, once saved: today's snapshot when the newest is older than BACKUP_ON_QUIT_AFTER_MS, so a short run or one
+   * over midnight still leaves one. Not while Restart now's installer waits.
+   */
+  async backupOnQuit(): Promise<void> {
+    if (this.updates?.installing || !(await backupDueOnQuit(this.options.userData))) return;
+    await this.backupNow();
   }
 
   /**
@@ -1923,7 +1948,11 @@ export class Host {
     });
     // Behind the game, the window is not hidden and its panels keep running; but nobody sees a toast counting down.
     this.window.on("blur", () => this.setWindowBehind(true));
-    this.window.on("focus", () => this.setWindowBehind(false));
+    this.window.on("focus", () => {
+      this.setWindowBehind(false);
+      // Back from freeing up space, say: saves that failed are tried again at once.
+      if (this.saveFailing) void this.savedData.flush().catch((error: unknown) => console.error("[tavora]", error));
+    });
     this.window.webContents.on("did-finish-load", () => {
       if (this.windowBehind) this.window.webContents.send("host:window-behind", true);
     });
@@ -2093,6 +2122,10 @@ export class Host {
       },
       "copy-diagnostics": async () => {
         clipboard.writeText(await this.diagnosticReport());
+      },
+      "retry-saves": () => void this.savedData.flush().catch((error: unknown) => console.error("[tavora]", error)),
+      "open-storage-settings": async () => {
+        if (!this.options.hidden) await shell.openExternal("ms-settings:storagesense");
       },
       "open-backups": async () => {
         const dir = backupsDir(this.options.userData);
@@ -4219,6 +4252,7 @@ export class Host {
       moduleFiles: { folder: this.files.root(), custom: this.files.custom, available: this.files.available, moving: this.files.moving },
       snapshots: workspace.snapshots.map(({ id, name, savedAt }) => ({ id, name, savedAt })),
       notice: this.notice,
+      saveFailing: this.saveFailing,
       keptAside: unreadableFilesKept(),
       sealedHeld: sealedFilesHeld(),
       profile: this.userProfile.view(),

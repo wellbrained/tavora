@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { copyFile, cp, lstat, mkdir, readdir, rename, rm } from "node:fs/promises";
+import { copyFile, cp, lstat, mkdir, readdir, rename, rm, stat } from "node:fs/promises";
 import path from "node:path";
 import { isOwnerId } from "@tavora/module-schema";
 import { pathExists } from "./fsutil";
@@ -7,14 +7,29 @@ import { FILES_DIR } from "./module-files";
 import { DATA_FILES, hasLibrary } from "./saved-data";
 import { SWEEP_HOLD_FILE } from "./module-data";
 
+/** How often a running Tavora looks whether today's snapshot is made yet. */
+export const BACKUP_CHECK_MS = 60 * 60_000;
+/**
+ * Quitting makes today's snapshot only when the newest is older than this: the daily one was missed (a run shorter
+ * than its 30 seconds, or one over midnight), and one made a moment ago would be a waste.
+ */
+export const BACKUP_ON_QUIT_AFTER_MS = 12 * 60 * 60_000;
+/** How long quitting waits for that snapshot. One not done by then is left; its `.partial` goes with the next. */
+export const BACKUP_ON_QUIT_CAP_MS = 10_000;
 /** How many daily snapshots are kept. */
 export const BACKUP_KEEP = 7;
 /** A snapshot bigger than this leaves out the pictures (they can be fetched or picked again). */
 export const BACKUP_MAX_BYTES = 300 * 1024 * 1024;
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
-/** With DATA_FILES (saved-data.ts), the user's own data: every module's settings and documents. */
+/** With DATA_FILES (saved-data.ts), the user's own data: every module's settings and documents. Also in the cloud copy. */
 export const DATA_DIRS = ["module-data"];
+/**
+ * More of the user's own, backed up but not part of the cloud copy: the hotkeys (hotkeys.ts), the game overlay setups
+ * (game-overlays.ts), the stream overlay links (overlays.ts) and what each panel keeps of its own (panel-state).
+ */
+export const MORE_DATA_FILES = ["hotkeys.json", "game-overlays.json", "overlays.json"];
+export const MORE_DATA_DIRS = ["panel-state"];
 /** Pictures: the user's own images and profile picture, and the pictures modules keep (FILES_DIR, wherever its folder is). Left out of a snapshot that would be too big. */
 export const PICTURE_DIRS = ["game-icons", "profile", FILES_DIR];
 
@@ -104,17 +119,18 @@ async function makeBackup(options: BackupOptions, target: string): Promise<Backu
     for (const part of await parts(name)) size += await sizeOf(path.join(source(name), part));
     return size;
   };
-  let dirs = [...DATA_DIRS, ...PICTURE_DIRS];
+  let dirs = [...DATA_DIRS, ...MORE_DATA_DIRS, ...PICTURE_DIRS];
   let total = 0;
-  for (const name of DATA_FILES) total += await sizeOf(path.join(userData, name));
+  const files = [...DATA_FILES, ...MORE_DATA_FILES];
+  for (const name of files) total += await sizeOf(path.join(userData, name));
   for (const name of dirs) total += await sizeOfDir(name);
   const maxBytes = options.maxBytes ?? BACKUP_MAX_BYTES;
   let withPictures = true;
   if (total > maxBytes) {
-    dirs = [...DATA_DIRS];
+    dirs = [...DATA_DIRS, ...MORE_DATA_DIRS];
     withPictures = false;
     total = 0;
-    for (const name of DATA_FILES) total += await sizeOf(path.join(userData, name));
+    for (const name of files) total += await sizeOf(path.join(userData, name));
     for (const name of dirs) total += await sizeOfDir(name);
     if (total > maxBytes) {
       log(`backup skipped: the data is ${Math.round(total / 1024 / 1024)} MB`);
@@ -125,7 +141,7 @@ async function makeBackup(options: BackupOptions, target: string): Promise<Backu
   const partial = `${target}.${randomBytes(4).toString("hex")}.partial`;
   await mkdir(partial, { recursive: true });
   try {
-    for (const name of DATA_FILES) {
+    for (const name of files) {
       if (await pathExists(path.join(userData, name))) await copyFile(path.join(userData, name), path.join(partial, name));
     }
     for (const name of dirs) {
@@ -154,6 +170,20 @@ async function makeBackup(options: BackupOptions, target: string): Promise<Backu
   if (!(await pathExists(path.join(userData, SWEEP_HOLD_FILE)))) await pruneBackups(root, options.keep ?? BACKUP_KEEP);
   log(`backup ${day} made${withPictures ? "" : " (without pictures)"}`);
   return { status: "made", dir: target, withPictures };
+}
+
+/** When the newest snapshot was made (its folder's last change), or null when there is none. */
+export async function lastBackupAt(userData: string): Promise<number | null> {
+  const root = backupsDir(userData);
+  const newest = (await readdir(root).catch(() => [] as string[])).filter((name) => DAY.test(name)).sort().at(-1);
+  if (!newest) return null;
+  return (await stat(path.join(root, newest)).catch(() => null))?.mtimeMs ?? null;
+}
+
+/** Whether quitting should make a snapshot: there is none yet, or the newest is older than BACKUP_ON_QUIT_AFTER_MS. */
+export async function backupDueOnQuit(userData: string, now = Date.now()): Promise<boolean> {
+  const last = await lastBackupAt(userData);
+  return last === null || now - last > BACKUP_ON_QUIT_AFTER_MS;
 }
 
 /** Deletes snapshots older than the newest `keep`, and leftovers of an interrupted one. */
