@@ -1435,7 +1435,7 @@ export const de: Record<keyof typeof en, string> = {
   "savedData.retrying": "Tavora versucht es von selbst weiter.",
   "savedData.freeSpace": "Platz freimachen",
   "savedData.tryAgain": "Nochmal versuchen",
-  "savedData.diskFull": "Deine Festplatte ist voll. Mach etwas Platz frei, dann speichert Tavora von selbst.",
+  "savedData.diskFull": "Deine Festplatte ist voll. Sobald Platz frei ist, speichert Tavora von selbst.",
   "savedData.savedAgain": "Wieder gespeichert",
   "savedData.sealedHeld": "Eine Anmeldung oder ein Schlüssel lässt sich gerade nicht speichern, weil die Datei sich nicht öffnen lässt. Versuch es gleich noch mal.",
   "error.generic": "Etwas ist schiefgelaufen. Versuch es noch mal.",

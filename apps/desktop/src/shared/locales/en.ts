@@ -1434,7 +1434,7 @@ export const en = {
   "savedData.retrying": "Tavora keeps trying by itself.",
   "savedData.freeSpace": "Free up space",
   "savedData.tryAgain": "Try again",
-  "savedData.diskFull": "Your disk is full. Free up some space and Tavora saves by itself.",
+  "savedData.diskFull": "Your disk is full. Once there's room, Tavora saves by itself.",
   "savedData.savedAgain": "Saved again",
   "savedData.sealedHeld": "Can't save a sign-in or key right now, as its file can't be opened. Try again in a moment.",
   "error.notAllowed": "Not allowed.",
