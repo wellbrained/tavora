@@ -1,6 +1,6 @@
 import path from "node:path";
 import { translateManifest } from "@tavora/module-schema";
-import type { CatalogListResult, CatalogPageResult, CatalogReviews, CatalogReviewsResult, ModulePageResult, ReleaseStatus } from "../shared/host-api";
+import type { CatalogListResult, CatalogPageResult, CatalogReviews, CatalogReviewsResult, ModulePageResult, Releases } from "../shared/host-api";
 import { translate, type Language } from "../shared/i18n";
 import { askKey, type AskedGame } from "../shared/module-request";
 import { catalogView, type CatalogClient, type CatalogEntry, type CatalogScope } from "./catalog-client";
@@ -16,7 +16,7 @@ import { newInstallId } from "./module-request";
 import { findNewModules, markSeen, newModulesOn, noteIndex, seenKey, seenModules, setNewModulesOn, yourGames, type NewModule, type NewModulesInput } from "./new-modules";
 import { readModulePage } from "./module-page";
 import { supportTarget } from "./module-support";
-import { isReleaseCopies, releaseStatuses } from "./release-pending";
+import { isReleaseCopies, releaseStats, releaseStatuses } from "./release-pending";
 import { learnGameIds, workspaceGameIds, type ListedGame } from "./workspace-game";
 import { compareModuleVersions } from "../shared/module-version";
 
@@ -205,11 +205,12 @@ export class ModuleCatalog {
     };
   }
 
-  /** Whether each of the developer's release copies is listed, waiting for review or not sent yet; null when it can't tell. */
-  async releaseStatuses(copies: unknown): Promise<Record<string, ReleaseStatus> | null> {
+  /** Whether each of the developer's release copies is listed, waiting for review or not sent yet, and the listed ones' installs and ratings; null when it can't tell. */
+  async releases(copies: unknown): Promise<Releases | null> {
     if (!this.options.library.onlineSearch || !isReleaseCopies(copies)) return null;
     const [index, waiting] = await Promise.all([this.options.catalog.index(), this.options.waitingVersions()]);
-    return releaseStatuses(index, copies, waiting);
+    const statuses = releaseStatuses(index, copies, waiting);
+    return statuses && index ? { statuses, stats: releaseStats(index, copies) } : null;
   }
 
   /** A listed module's icon, checked like a listed picture. */

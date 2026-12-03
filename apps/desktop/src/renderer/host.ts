@@ -5,7 +5,7 @@ import { handleUndoKey, setWindowBehind, toast, undoable } from "@tavora/officia
 import { layers, openDialogLayers } from "@tavora/official-ui/lib/layers";
 import { EMPTY_INBOX, type InboxView } from "../shared/conversations";
 import { folderView } from "../shared/folder-keys";
-import type { AccountView, ActionResult, ReleaseCopy, ReleaseStatus, ModuleConnector, AiUsageView, CloudCopyView, DeveloperKeysView, DiscordView, HostAction, PairingView, HostShortcut, HostViewState, ModuleMenu, PanelBounds, PanelDialog, OrganizeQuestionView, FolderSaveQuestionView, PanelPicture, PublishView, StartGameLabel } from "../shared/host-api";
+import type { AccountView, ActionResult, ReleaseCopy, ReleaseStats, ReleaseStatus, ModuleConnector, AiUsageView, CloudCopyView, DeveloperKeysView, DiscordView, HostAction, PairingView, HostShortcut, HostViewState, ModuleMenu, PanelBounds, PanelDialog, OrganizeQuestionView, FolderSaveQuestionView, PanelPicture, PublishView, StartGameLabel } from "../shared/host-api";
 import { keyInput, shortcutForKey } from "../shared/shortcuts";
 import { asksMore } from "../shared/module-updates";
 import { noteShortcut } from "./shortcut-origin";
@@ -52,6 +52,8 @@ watch(state, (next) => {
  * open and after a Publish; nothing runs in the background otherwise.
  */
 export const releaseStatus = shallowRef<Record<string, ReleaseStatus> | null>(null);
+/** Installs and ratings of the release copies the catalog lists, from the same look; null while unknown. */
+export const releaseStats = shallowRef<Record<string, ReleaseStats> | null>(null);
 let releaseAsk = 0;
 
 /** The release copies loaded now: development-folder modules with a publishable id (not local.…). */
@@ -63,8 +65,10 @@ function releaseCopies(): ReleaseCopy[] {
 export async function refreshReleaseStatuses(): Promise<void> {
   const ask = ++releaseAsk;
   const copies = releaseCopies();
-  const answer = copies.length ? await api.releaseStatuses(copies) : null;
-  if (ask === releaseAsk) releaseStatus.value = answer;
+  const answer = copies.length ? await api.releases(copies) : null;
+  if (ask !== releaseAsk) return;
+  releaseStatus.value = answer?.statuses ?? null;
+  releaseStats.value = answer?.stats ?? null;
 }
 
 /** How many release copies need publishing; 0 while unknown. */

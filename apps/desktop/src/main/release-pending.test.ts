@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { CatalogEntry } from "./catalog-client";
-import { isReleaseCopies, releaseStatus, releaseStatuses } from "./release-pending";
+import { isReleaseCopies, releaseStats, releaseStatus, releaseStatuses } from "./release-pending";
 
 const listed = (id: string, version: string) => ({ id, version }) as CatalogEntry;
 
@@ -55,6 +55,23 @@ describe("releaseStatuses", () => {
 
   it("answers an empty catalog with every copy not published", () => {
     expect(releaseStatuses([], [{ id: "wellbrained.a", version: "1.0.0" }])).toEqual({ "wellbrained.a": "not-published" });
+  });
+});
+
+describe("releaseStats", () => {
+  it("gives installs and ratings of the listed copies only, never of other modules", () => {
+    const rating = { average: 4.6, count: 31, stars: [1, 0, 2, 6, 22] as [number, number, number, number, number] };
+    const index = [
+      { ...listed("wellbrained.a", "1.0.0"), installs: 2840, rating },
+      { ...listed("wellbrained.b", "1.0.0"), installs: 0, rating: null },
+      { ...listed("wellbrained.other", "9.0.0"), installs: 99, rating },
+    ] as CatalogEntry[];
+    const copies = [
+      { id: "wellbrained.a", version: "1.0.1" },
+      { id: "wellbrained.b", version: "1.0.0" },
+      { id: "wellbrained.c", version: "0.1.0" },
+    ];
+    expect(releaseStats(index, copies)).toEqual({ "wellbrained.a": { installs: 2840, rating }, "wellbrained.b": { installs: 0, rating: null } });
   });
 });
 
