@@ -28,6 +28,20 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    version: "1.0.25",
+    date: "2026-12-03",
+    title: "Saves that fail try again, and backups run every day",
+    notes: [
+      "If Tavora can't save your changes, it tells you once and keeps trying by itself. Try again tries right away, and when your disk is full, Free up space opens Windows' storage settings.",
+      "The daily backup now also runs when Tavora stays open for days, after your PC wakes up, and when you quit after a long time without one.",
+      "Backups now also keep your hotkeys, your overlays and what each panel remembers. Settings tells you what's in them.",
+    ],
+    prs: [
+      { number: 1121, title: "Retry failed saves with one notice; daily backups keep running" },
+    ],
+    tags: ["backup", "cloud-copy", "privacy", "saved-data", "updates", "website"],
+  },
+  {
     version: "1.0.24",
     date: "2026-12-03",
     title: "Go back to an older version",
