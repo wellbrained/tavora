@@ -112,7 +112,7 @@ import {
 import { fontStylesheet } from "./module-fonts";
 import { setOverlayFont } from "./overlay-font";
 import { moduleBaseCss } from "./module-style";
-import { BACKUP_CHECK_MS, backupData, backupsDir } from "./backup";
+import { BACKUP_CHECK_MS, backupData, backupDueOnQuit, backupsDir } from "./backup";
 import { hasLibrary, loadLibrary, SavedData, WORKSPACE_FILE } from "./saved-data";
 import { CatalogClient } from "./catalog-client";
 import { OnlineSearch } from "./online";
@@ -1440,14 +1440,26 @@ export class Host {
    * (checked every BACKUP_CHECK_MS, as Tavora often runs for days) and a little after the PC wakes.
    */
   private backupSoon(): void {
-    const backup = () => {
-      // A daily copy of data that can't be trusted yet would push a good one out.
-      if (this.copySync.dataHeld) return;
-      backupData({ userData: this.options.userData, moduleFiles: this.files.root(), log: (line) => console.log(`[tavora] ${line}`) }).catch((error: unknown) => console.error("[tavora] backup failed", error));
-    };
+    const backup = () => void this.backupNow().catch((error: unknown) => console.error("[tavora] backup failed", error));
     setTimeout(backup, 30_000).unref();
     setInterval(backup, BACKUP_CHECK_MS).unref();
     powerMonitor.on("resume", () => setTimeout(backup, 30_000).unref());
+  }
+
+  /** Today's snapshot, unless there is one already. */
+  private async backupNow(): Promise<void> {
+    // A daily copy of data that can't be trusted yet would push a good one out.
+    if (this.copySync.dataHeld) return;
+    await backupData({ userData: this.options.userData, moduleFiles: this.files.root(), log: (line) => console.log(`[tavora] ${line}`) });
+  }
+
+  /**
+   * Quitting, once saved: today's snapshot when the newest is older than BACKUP_ON_QUIT_AFTER_MS, so a short run or one
+   * over midnight still leaves one. Not while Restart now's installer waits.
+   */
+  async backupOnQuit(): Promise<void> {
+    if (this.updates?.installing || !(await backupDueOnQuit(this.options.userData))) return;
+    await this.backupNow();
   }
 
   /**

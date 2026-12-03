@@ -5,6 +5,7 @@ import { GAME_OVERLAY_SCHEME, HOST_SCHEME, MODULE_SCHEME } from "./assets";
 import { parseWindowStart } from "./background-window";
 import { catchMainErrors, recordCrash, useCrashLog } from "./crash-log";
 import { errorLog } from "./diagnostics";
+import { BACKUP_ON_QUIT_CAP_MS } from "./backup";
 import { Host } from "./host";
 import { parseTestHosts } from "./network";
 import { parseTestInstalled } from "./installed-list";
@@ -168,9 +169,16 @@ if (!app.requestSingleInstanceLock()) {
     if (flushed || !host) return;
     event.preventDefault();
     flushed = true;
-    const limit = new Promise<void>((resolve) => setTimeout(resolve, 5000).unref());
-    void Promise.race([host.flush(), limit])
+    const limit = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms).unref());
+    const quittingHost = host;
+    void Promise.race([quittingHost.flush(), limit(5000)])
       .catch((error: unknown) => console.error("[tavora] saving on quit failed", error))
+      // A missed daily backup, made now with the window already gone; it never holds quitting longer than its cap.
+      .then(() => {
+        if (!quittingHost.window.isDestroyed()) quittingHost.window.hide();
+        return Promise.race([quittingHost.backupOnQuit(), limit(BACKUP_ON_QUIT_CAP_MS)]);
+      })
+      .catch((error: unknown) => console.error("[tavora] backup on quit failed", error))
       .finally(() => app.quit());
   });
   process.on("exit", closeOverlays);

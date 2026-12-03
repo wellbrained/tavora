@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { copyFile, cp, lstat, mkdir, readdir, rename, rm } from "node:fs/promises";
+import { copyFile, cp, lstat, mkdir, readdir, rename, rm, stat } from "node:fs/promises";
 import path from "node:path";
 import { isOwnerId } from "@tavora/module-schema";
 import { pathExists } from "./fsutil";
@@ -9,6 +9,13 @@ import { SWEEP_HOLD_FILE } from "./module-data";
 
 /** How often a running Tavora looks whether today's snapshot is made yet. */
 export const BACKUP_CHECK_MS = 60 * 60_000;
+/**
+ * Quitting makes today's snapshot only when the newest is older than this: the daily one was missed (a run shorter
+ * than its 30 seconds, or one over midnight), and one made a moment ago would be a waste.
+ */
+export const BACKUP_ON_QUIT_AFTER_MS = 12 * 60 * 60_000;
+/** How long quitting waits for that snapshot. One not done by then is left; its `.partial` goes with the next. */
+export const BACKUP_ON_QUIT_CAP_MS = 10_000;
 /** How many daily snapshots are kept. */
 export const BACKUP_KEEP = 7;
 /** A snapshot bigger than this leaves out the pictures (they can be fetched or picked again). */
@@ -163,6 +170,20 @@ async function makeBackup(options: BackupOptions, target: string): Promise<Backu
   if (!(await pathExists(path.join(userData, SWEEP_HOLD_FILE)))) await pruneBackups(root, options.keep ?? BACKUP_KEEP);
   log(`backup ${day} made${withPictures ? "" : " (without pictures)"}`);
   return { status: "made", dir: target, withPictures };
+}
+
+/** When the newest snapshot was made (its folder's last change), or null when there is none. */
+export async function lastBackupAt(userData: string): Promise<number | null> {
+  const root = backupsDir(userData);
+  const newest = (await readdir(root).catch(() => [] as string[])).filter((name) => DAY.test(name)).sort().at(-1);
+  if (!newest) return null;
+  return (await stat(path.join(root, newest)).catch(() => null))?.mtimeMs ?? null;
+}
+
+/** Whether quitting should make a snapshot: there is none yet, or the newest is older than BACKUP_ON_QUIT_AFTER_MS. */
+export async function backupDueOnQuit(userData: string, now = Date.now()): Promise<boolean> {
+  const last = await lastBackupAt(userData);
+  return last === null || now - last > BACKUP_ON_QUIT_AFTER_MS;
 }
 
 /** Deletes snapshots older than the newest `keep`, and leftovers of an interrupted one. */

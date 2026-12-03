@@ -1,8 +1,8 @@
-import { mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rm, symlink, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { backupData, backupsDir, dayName, MORE_DATA_FILES, pruneBackups } from "./backup";
+import { BACKUP_ON_QUIT_AFTER_MS, backupData, backupDueOnQuit, backupsDir, dayName, lastBackupAt, MORE_DATA_FILES, pruneBackups } from "./backup";
 import { GAME_OVERLAYS_FILE } from "./game-overlays";
 import { HOTKEYS_FILE } from "./hotkeys";
 import { OVERLAYS_FILE } from "./overlays";
@@ -123,6 +123,24 @@ describe("backupData", () => {
     await mkdir(path.join(dir, "backups", "2026-10-14.partial"), { recursive: true });
     await backupData({ userData: dir, now: at(2026, 10, 15) });
     expect(await list("backups")).toEqual(["2026-10-15"]);
+  });
+});
+
+describe("backupDueOnQuit", () => {
+  it("is due with no snapshot, or when the newest day's is older than the interval", async () => {
+    const now = new Date(2026, 9, 15, 20).getTime();
+    expect(await lastBackupAt(dir)).toBeNull();
+    expect(await backupDueOnQuit(dir, now)).toBe(true);
+    const day = (name: string, time: number) => mkdir(path.join(dir, "backups", name), { recursive: true }).then(() => utimes(path.join(dir, "backups", name), time / 1000, time / 1000));
+    await day("2026-10-14", now - BACKUP_ON_QUIT_AFTER_MS + 60_000);
+    // Leftovers and other folders don't count.
+    await mkdir(path.join(dir, "backups", "2026-10-15.ab12.partial"));
+    await mkdir(path.join(dir, "backups", "before-workspaces"));
+    expect(await backupDueOnQuit(dir, now)).toBe(false);
+    expect(await backupDueOnQuit(dir, now + 120_000)).toBe(true);
+    // The newest day decides, not the newest folder change.
+    await day("2026-10-13", now);
+    expect(await backupDueOnQuit(dir, now + 120_000)).toBe(true);
   });
 });
 
