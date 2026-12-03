@@ -6,12 +6,13 @@ import path from "node:path";
 // large share of the disk. The bridge's storage has quotas; this is the
 // matching limit for the rest, so a module cannot fill the user's disk.
 // Chromium offers no per-origin quota to set, so the host measures the folder
-// while the panel is open and clears it when it grows past the limit. A module
+// while the panel is open; past the limit, it stops the module there and asks the user whether to clear it
+// (storage-purge.ts). A module
 // can write for a second, or up to STORAGE_IDLE_TICKS seconds after a quiet while, before it is stopped.
 //
 // Only what the module keeps counts. The session folder also holds Chromium's own caches (the HTTP cache, compiled
 // scripts, shaders), which Chromium keeps to a size of its own and empties itself: a module that shows many pictures,
-// such as map tiles, fills them without storing anything, and clearing its storage for that would lose its data.
+// such as map tiles, fills them without storing anything, and stopping it for that would be wrong.
 
 /** How much a module may keep in its browser storage, per workspace. */
 export const MODULE_STORAGE_LIMIT = 256 * 1024 * 1024;

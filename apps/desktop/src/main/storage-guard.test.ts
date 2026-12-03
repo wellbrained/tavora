@@ -48,8 +48,9 @@ describe("storageUsage", () => {
     expect(usage.files).toBeLessThan(5);
   });
 
-  it("goes over with many tiny files only as far as they cost the disk, not by their count alone", async () => {
-    for (let n = 0; n < 6_000; n++) await writeFile(path.join(dir, `f${n}`), "x");
+  // Thousands of files take a while to write on a busy PC: written in batches, with time to spare.
+  it("goes over with many tiny files only as far as they cost the disk, not by their count alone", { timeout: 60_000 }, async () => {
+    for (let n = 0; n < 6_000; n += 200) await Promise.all(Array.from({ length: 200 }, (_, i) => writeFile(path.join(dir, `f${n + i}`), "x")));
     // 6,000 files once counted as over whatever their size; at a cluster each they are about 23 MB.
     expect(await storageUsage(dir)).toEqual({ bytes: 6_000 * FILE_MIN_BYTES, files: 6_000, over: false });
     expect((await storageUsage(dir, 5_000 * FILE_MIN_BYTES)).over).toBe(true);

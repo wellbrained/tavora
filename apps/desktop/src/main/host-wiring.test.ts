@@ -66,16 +66,20 @@ describe("host.ts", () => {
     expect(panels).toContain("this.connectorQuestions.ownerChanged(moduleId);");
     // Its questions about organizing files end too (organize-service.ts).
     expect(panels).toContain("this.organize.ownerChanged(moduleId);");
-    expect(host).toContain('new PendingQuestions({ installedOwner: (moduleId) => this.modules.get(moduleId)?.owner, queued: ["folderSave"] })');
+    expect(host).toContain('new PendingQuestions({ installedOwner: (moduleId) => this.modules.get(moduleId)?.owner, queued: ["folderSave", "storageOver"] })');
     // The open module pages are the ones a look at the modules restarts or reloads.
     expect(body(/this\.modulePanels = new ModulePanels\(\{/)).toContain("views: () => this.moduleViews(),");
   });
 
-  it("starts panels again after clearing their storage only when it wasn't cleared just before", () => {
-    const purge = body(/private async purgeModuleStorage\(/);
-    expect(purge).toContain("const restart = this.purges.note(key);");
-    expect(purge).toContain("if (restart) for (const view of views) view.reload();");
-    expect(purge).not.toMatch(/^\s*for \(const view of views\) view\.reload\(\);/m);
+  it("asks before it clears a module's storage, one question after another, and acts only on a yes for the same copy", () => {
+    const flow = body(/private readonly storageOver = new StorageOverFlow\(\{/);
+    expect(flow).toContain('this.questions.ask("storageOver", { module: question.moduleId }, question).answer');
+    expect(flow).toContain("this.modules.get(question.moduleId)?.owner === question.owner && isLive(this.library, question.workspaceId)");
+    // Only the question shown is answered; a question about another owner's copy ends when the id changes hands.
+    expect(body(/"storage-over-answer": \(action\) => \{/)).toContain('this.questions.shown("storageOver")?.id === action.id');
+    expect(body(/this\.modulePanels = new ModulePanels\(\{/)).toContain('this.questions.cancelWhere("storageOver", (payload) => payload.moduleId === moduleId)');
+    // Nothing restarts a panel running with its game while the flow holds it.
+    expect(host).toContain("held: (moduleId, workspaceId) => this.storageOver.step(moduleId, workspaceId) !== undefined,");
   });
 
   it("deletes a refused update's installer", () => {
