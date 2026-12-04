@@ -339,12 +339,13 @@ export class ConversationStore {
   /**
    * Counts a player's stops-working report of a module version: false when this player reported this version already, or
    * another version of the module in the last 24 hours (so one player can't report every version at once). A repeat of the
-   * same version marks the conversation it came in, without counting again.
+   * same version marks the conversation it came in, without counting again; it is the player saying so again, so a
+   * still-usable mark the developer gave the earlier report doesn't carry over.
    */
   reportStopsWorking(input: { moduleId: string; version: string; userAccountId: string; conversationId: string }, now: number): boolean {
     const same = this.db.prepare("select 1 from stops_working where module_id = ? and version = ? and user_account_id = ?").get(input.moduleId, input.version, input.userAccountId);
     if (same) {
-      this.db.prepare("update stops_working set conversation_id = ? where module_id = ? and version = ? and user_account_id = ?").run(input.conversationId, input.moduleId, input.version, input.userAccountId);
+      this.db.prepare("update stops_working set conversation_id = ?, still_usable = 0 where module_id = ? and version = ? and user_account_id = ?").run(input.conversationId, input.moduleId, input.version, input.userAccountId);
       return false;
     }
     if (this.db.prepare("select 1 from stops_working where module_id = ? and user_account_id = ? and at > ?").get(input.moduleId, input.userAccountId, now - DAY_MS)) return false;
