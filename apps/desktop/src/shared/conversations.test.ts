@@ -18,6 +18,8 @@ const item = (fields: Partial<ConversationItem> = {}): ConversationItem => ({
   unread: false,
   previousId: null,
   closesInDays: null,
+  stopsWorking: null,
+  stillUsable: false,
   ...fields,
 });
 

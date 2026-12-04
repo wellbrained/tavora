@@ -32,7 +32,7 @@ function title(item: ConversationItem): string {
 
 <template>
   <SettingGroup v-if="inbox.active" :title="t('messagesSettings.title')" :description="t('messagesSettings.description')" data-testid="account-messages">
-    <SettingRow :label="t('messagesSettings.copies')" :description="copies && !copies.hasEmail ? t('messagesSettings.noEmail') : t('messagesSettings.copiesHint')">
+    <SettingRow :label="t('messagesSettings.copies')" :description="copies && !copies.hasEmail ? t('messagesSettings.noEmail') : inbox.developer ? t('messagesSettings.copiesHintMaker') : t('messagesSettings.copiesHint')">
       <Switch :model-value="copiesOn" :disabled="!copies || !copies.hasEmail" :aria-label="t('messagesSettings.copies')" data-testid="messages-email-copies" @update:model-value="setCopies" />
     </SettingRow>
     <div class="-mx-5 border-b px-5 py-4 last:border-b-0">

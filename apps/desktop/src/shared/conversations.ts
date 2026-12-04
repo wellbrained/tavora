@@ -20,6 +20,8 @@ export const MAX_MESSAGE_LENGTH = 2000;
 export const MAX_NOTE_LENGTH = 500;
 /** Days without a message after which a developer conversation closes by itself (the service's rule; only used in texts). */
 export const IDLE_DAYS = 30;
+/** The highest panel error count a "stops working" report carries (the service's rule). */
+export const MAX_REPORTED_ERRORS = 10_000;
 
 export interface ConversationItem {
   id: string;
@@ -43,6 +45,10 @@ export interface ConversationItem {
   previousId: string | null;
   /** Days until it closes by itself, once that is at most three days away. */
   closesInDays: number | null;
+  /** Developer side only: a player says this version stops working, and the developer didn't mark it still usable. */
+  stopsWorking: { version: string } | null;
+  /** Developer side only: the developer marked the player's "stops working" report still usable. */
+  stillUsable: boolean;
 }
 
 export interface ConversationMessage {
@@ -53,6 +59,15 @@ export interface ConversationMessage {
   at: string;
   /** On the first message of a request: the Tavora and module version it was sent from. */
   versions?: { tavora: string; module: string };
+  /** The player said this version stops working; `errors` is how often Tavora saw its panels stop with an error, when it knew. */
+  stopsWorking?: { version: string; errors: number | null };
+}
+
+/** How many players say a version of one of the developer's modules stops working (not marked still usable). */
+export interface StopsWorkingCount {
+  moduleId: string;
+  version: string;
+  players: number;
 }
 
 export interface ConversationDetail {
@@ -181,15 +196,18 @@ export interface InboxView {
   developerNote: boolean;
   /** The account's published modules and how users reach the developer about each; null until read. */
   contacts: ModuleContact[] | null;
+  /** How many players say a version of the account's modules stops working; empty for anyone else. */
+  stopsWorking: StopsWorkingCount[];
   /** How users reach the developer about a module that has no setting of its own; null until read. */
   contactDefault: Contact | null;
 }
 
-export const EMPTY_INBOX: InboxView = { active: false, items: null, developer: false, icon: false, unread: 0, cause: null, why: null, note: null, emailCopies: null, developerNote: false, contacts: null, contactDefault: null };
+export const EMPTY_INBOX: InboxView = { active: false, items: null, developer: false, icon: false, unread: 0, cause: null, why: null, note: null, emailCopies: null, developerNote: false, contacts: null, contactDefault: null, stopsWorking: [] };
 
 /** What the dialogs need before a request is written: the contact state and the versions that go with it. */
 export type ContactDraft =
-  | { status: "ok"; moduleName: string; versions: { tavora: string; module: string } }
+  // `errors`: how often the module's panels stopped with an error on this PC since the installed version; null when it isn't installed here.
+  | { status: "ok"; moduleName: string; versions: { tavora: string; module: string }; errors: number | null }
   | { status: "off"; moduleName: string; kind: Exclude<ContactKind, "tavora">; value: string | null; host: string | null }
   | { status: "signed-out" | "own" | "error"; error?: string };
 

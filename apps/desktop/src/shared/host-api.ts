@@ -1481,6 +1481,8 @@ export type ReleaseStatus = "not-published" | "new-version" | "in-review" | "cur
 
 /** A listed module's installs and ratings, as the catalog's index counts them, for the developer's own modules. */
 export interface ReleaseStats {
+  /** The version the catalog lists now. */
+  version: string;
   installs: number;
   rating: CatalogRating | null;
 }

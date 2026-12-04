@@ -81,6 +81,7 @@ function itemTitle(item: ConversationItem): string {
                   <template #description>
                     <span class="flex flex-wrap gap-1.5">
                       <Badge v-if="item.type" variant="secondary">{{ t(`contact.type.${item.type}`) }}</Badge>
+                      <Badge v-if="item.stopsWorking" variant="destructive" :data-testid="`inbox-stops-working-${item.id}`">{{ t("inbox.stopsWorking") }}</Badge>
                       <Badge :variant="item.state === 'open' ? 'success' : 'outline'">{{ stateLabel(item) }}</Badge>
                     </span>
                   </template>
