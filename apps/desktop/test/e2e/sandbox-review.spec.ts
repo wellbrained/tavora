@@ -129,6 +129,9 @@ test("a module cannot fill the disk through its own browser storage, and Tavora 
   await expect(question).toBeHidden();
   expect(await folderSize(path.join(userData, "Partitions"))).toBeGreaterThan(16 * 1024 * 1024);
   await expect(panels(page, HOSTILE)).toHaveAttribute("data-status", "crashed");
+  // The answer stands: the storage is still over and measured every second, but Tavora doesn't ask again on its own.
+  await page.waitForTimeout(10_000);
+  await expect(question).toBeHidden();
   await panels(page, HOSTILE).getByTestId("reload").click();
   await expect(question).toBeVisible({ timeout: 30_000 });
   // Clear storage: the panel starts again, empty, and what is left on disk is far below what it tried to write.

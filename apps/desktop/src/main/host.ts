@@ -3484,9 +3484,10 @@ export class Host {
       fontCss: (theme) => fontStylesheet(theme.font),
       ...(this.options.moduleStorageLimit === undefined ? {} : { storageLimit: this.options.moduleStorageLimit }),
       onStorageOver: () => {
-        // A page closed while it was measured needs no clearing.
+        // A page closed while it was measured needs no clearing. A page Tavora stopped (Leave it stopped, the user's Stop)
+        // writes nothing more and its storage stays over: it is asked about again only once it is reloaded.
         const contents = view.view.webContents as WebContents | undefined;
-        if (contents && !contents.isDestroyed()) void this.storageOver.over(module.manifest.id, workspace.id, contents.session);
+        if (contents && !contents.isDestroyed() && !view.stoppedByTavora) void this.storageOver.over(module.manifest.id, workspace.id, contents.session);
       },
       onReveal: () => {
         this.panels.applyBounds();
