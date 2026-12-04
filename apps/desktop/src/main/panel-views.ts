@@ -1,6 +1,7 @@
 import { dialogPictureKey } from "../shared/dialog-picture";
 import { isOpen, isSteppedAside, noPopups, overlayPictures, panelStep, popupsStep, settlingAfterOverlay, type PopupsEvent, type PopupsOverPanels } from "../shared/popups-over-panels";
 import type { InstanceStatus, PanelPicture, PanelPlacement } from "../shared/host-api";
+import { inwardEnd, inwardStart } from "../shared/panel-edges";
 import type { OverlayPanel } from "./game-overlay-window";
 import { INSTANCE_ID } from "./ids";
 import { LAYOUT_LIMITS } from "./layout";
@@ -54,9 +55,6 @@ function isRectLike(raw: unknown): raw is Record<keyof PanelRect, number> {
 export function clampRect(raw: unknown, size: { width: number; height: number }): PanelRect | null {
   if (!isRectLike(raw)) return null;
   const item = raw;
-  // A hair of slack, so 99.9999 from the layout still counts as 100.
-  const inwardStart = (n: number) => Math.ceil(n - 0.01);
-  const inwardEnd = (n: number) => Math.floor(n + 0.01);
   const x = Math.min(inwardStart(item.x as number), size.width);
   const y = Math.min(inwardStart(item.y as number), size.height);
   const right = Math.min(inwardEnd((item.x as number) + (item.width as number)), size.width);
