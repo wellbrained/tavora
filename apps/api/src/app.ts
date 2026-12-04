@@ -421,6 +421,7 @@ export function createApp({ db, clientKey, rateLimiter, steam, steamRateLimiter,
       accounts: accounts.store,
       catalog,
       notifier: createNotifier({ store: accounts.store, mailer: accounts.mailer, ...(accounts.mailDailyLimit === undefined ? {} : { mailDailyLimit: accounts.mailDailyLimit }), ...(accounts.now ? { now: accounts.now } : {}) }),
+      ...(accounts.now ? { now: accounts.now } : {}),
     });
     const routes = conversationRoutes({
       conversations: talk,

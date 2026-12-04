@@ -97,7 +97,24 @@ export interface Message {
   text: string;
   createdAt: number;
   versions: { tavora: string; module: string } | null;
+  /** The user said this version stops working or loses their data; `errors` is how often Tavora saw its panels stop with an error since that version, when it knows. */
+  stopsWorking: StopsWorkingFact | null;
 }
+
+export interface StopsWorkingFact {
+  version: string;
+  errors: number | null;
+}
+
+/** How many players say a version of one of the developer's modules stops working, and nobody marked still usable. */
+export interface StopsWorkingCount {
+  moduleId: string;
+  version: string;
+  players: number;
+}
+
+/** The highest error count a stops-working report may carry. */
+export const MAX_REPORTED_ERRORS = 10_000;
 
 export interface ConversationReport {
   conversationId: string;
@@ -194,6 +211,16 @@ export class ConversationStore {
         user_account_id text not null, module_id text not null, at integer not null,
         primary key (user_account_id, module_id)
       );
+      -- "Stops working" reports (2026-12-04): one per player per module version; the developer can mark one still usable.
+      create table if not exists stops_working (
+        module_id text not null, version text not null, user_account_id text not null,
+        conversation_id text not null references conversations (id) on delete cascade,
+        at integer not null, still_usable integer not null default 0,
+        primary key (module_id, version, user_account_id)
+      );
+      create index if not exists stops_working_conversation on stops_working (conversation_id);
+      -- When the developer last got the stops-working email about a module: at most one a day, whichever version.
+      create table if not exists stops_working_mails (module_id text primary key, at integer not null);
       -- Blocks from before this table are read from their conversations; safe to run at every start.
       insert or ignore into conversation_blocks (user_account_id, module_id, at)
         select user_account_id, module_id, coalesce(closed_at, created_at) from conversations
@@ -202,6 +229,9 @@ export class ConversationStore {
     // Contact kinds (2026-10-30): a row from before has only enabled and link, read as a kind (contactFromLegacy).
     const columns = (this.db.prepare("pragma table_info(module_contact)").all() as { name: string }[]).map((column) => column.name);
     if (!columns.includes("kind")) this.db.exec("alter table module_contact add column kind text; alter table module_contact add column value text;");
+    // Stops-working reports (2026-12-04): the message that says so keeps the version and the error count.
+    const messageColumns = (this.db.prepare("pragma table_info(messages)").all() as { name: string }[]).map((column) => column.name);
+    if (!messageColumns.includes("stops_working")) this.db.exec("alter table messages add column stops_working text;");
   }
 
   close(): void {
@@ -216,13 +246,24 @@ export class ConversationStore {
   }
 
   messages(conversationId: string): Message[] {
-    return (this.db.prepare("select * from messages where conversation_id = ? order by id").all(conversationId) as unknown as { id: number; conversation_id: string; sender: Message["from"]; text: string; created_at: number; versions: string | null }[]).map((row) => ({
+    return (
+      this.db.prepare("select * from messages where conversation_id = ? order by id").all(conversationId) as unknown as {
+        id: number;
+        conversation_id: string;
+        sender: Message["from"];
+        text: string;
+        created_at: number;
+        versions: string | null;
+        stops_working: string | null;
+      }[]
+    ).map((row) => ({
       id: row.id,
       conversationId: row.conversation_id,
       from: row.sender,
       text: row.text,
       createdAt: row.created_at,
       versions: row.versions ? (JSON.parse(row.versions) as Message["versions"]) : null,
+      stopsWorking: row.stops_working ? (JSON.parse(row.stops_working) as StopsWorkingFact) : null,
     }));
   }
 
@@ -284,6 +325,67 @@ export class ConversationStore {
     return row ? toConversation(row) : null;
   }
 
+  /** The version the conversation's newest stops-working report names, unless the developer marked it still usable; null without one. */
+  stopsWorkingOf(conversationId: string): { version: string } | null {
+    const row = this.db.prepare("select version from stops_working where conversation_id = ? and still_usable = 0 order by at desc, rowid desc limit 1").get(conversationId) as { version: string } | undefined;
+    return row ? { version: row.version } : null;
+  }
+
+  /** Whether the conversation has a stops-working report at all, marked still usable or not. */
+  hasStopsWorking(conversationId: string): boolean {
+    return this.db.prepare("select 1 from stops_working where conversation_id = ? limit 1").get(conversationId) !== undefined;
+  }
+
+  /**
+   * Counts a player's stops-working report of a module version: false when this player reported this version already, or
+   * another version of the module in the last 24 hours (so one player can't report every version at once). A repeat of the
+   * same version marks the conversation it came in, without counting again.
+   */
+  reportStopsWorking(input: { moduleId: string; version: string; userAccountId: string; conversationId: string }, now: number): boolean {
+    const same = this.db.prepare("select 1 from stops_working where module_id = ? and version = ? and user_account_id = ?").get(input.moduleId, input.version, input.userAccountId);
+    if (same) {
+      this.db.prepare("update stops_working set conversation_id = ? where module_id = ? and version = ? and user_account_id = ?").run(input.conversationId, input.moduleId, input.version, input.userAccountId);
+      return false;
+    }
+    if (this.db.prepare("select 1 from stops_working where module_id = ? and user_account_id = ? and at > ?").get(input.moduleId, input.userAccountId, now - DAY_MS)) return false;
+    this.db.prepare("insert into stops_working (module_id, version, user_account_id, conversation_id, at) values (?, ?, ?, ?, ?)").run(input.moduleId, input.version, input.userAccountId, input.conversationId, now);
+    return true;
+  }
+
+  /** The developer says the module can still be used (or takes that back): the conversation's reports stop counting. */
+  setStillUsable(conversationId: string, stillUsable: boolean): void {
+    this.db.prepare("update stops_working set still_usable = ? where conversation_id = ?").run(stillUsable ? 1 : 0, conversationId);
+  }
+
+  /** How many players say each version of the developer's modules stops working, counting only reports not marked still usable. */
+  stopsWorkingCounts(developerAccountId: string): StopsWorkingCount[] {
+    return (
+      this.db
+        .prepare(
+          "select s.module_id as moduleId, s.version as version, count(*) as players from stops_working s join conversations c on c.id = s.conversation_id where c.developer_account_id = ? and s.still_usable = 0 group by s.module_id, s.version order by s.module_id, max(s.at) desc",
+        )
+        .all(developerAccountId) as unknown as StopsWorkingCount[]
+    ).map((row) => ({ moduleId: row.moduleId, version: row.version, players: Number(row.players) }));
+  }
+
+  /** How many players say this module version stops working now. */
+  stopsWorkingPlayers(moduleId: string, version: string): number {
+    return Number((this.db.prepare("select count(*) as n from stops_working where module_id = ? and version = ? and still_usable = 0").get(moduleId, version) as { n: number }).n);
+  }
+
+  /** Whether the stops-working email about a module may go now (none in the last 24 hours); records it when so. */
+  takeStopsWorkingMail(moduleId: string, now: number): boolean {
+    const row = this.db.prepare("select at from stops_working_mails where module_id = ?").get(moduleId) as { at: number } | undefined;
+    if (row && now - row.at < DAY_MS) return false;
+    this.db.prepare("insert into stops_working_mails (module_id, at) values (?, ?) on conflict (module_id) do update set at = excluded.at").run(moduleId, now);
+    return true;
+  }
+
+  /** Gives back the mail turn taken at `at` for an email that could not go, so the next report tries again. */
+  returnStopsWorkingMail(moduleId: string, at: number): void {
+    this.db.prepare("delete from stops_working_mails where module_id = ? and at = ?").run(moduleId, at);
+  }
+
   /** How many of a kind an account did in the last 24 hours, and when the oldest was. */
   countToday(accountId: string, kind: "conversation" | "message", now: number): { count: number; oldest: number | null } {
     const row = this.db.prepare("select count(*) as n, min(at) as oldest from limits where account_id = ? and kind = ? and at > ?").get(accountId, kind, now - DAY_MS) as { n: number; oldest: number | null };
@@ -293,14 +395,19 @@ export class ConversationStore {
   // ── Writing ────────────────────────────────────────────────────────────
 
   /** Starts a developer conversation with its first message. */
-  startDeveloper(input: { moduleId: string; moduleName: string; developerAccountId: string; userAccountId: string; type: RequestType; text: string; versions: { tavora: string; module: string }; previousId: string | null }, now: number): Conversation {
+  startDeveloper(
+    input: { moduleId: string; moduleName: string; developerAccountId: string; userAccountId: string; type: RequestType; text: string; versions: { tavora: string; module: string }; previousId: string | null; stopsWorking?: StopsWorkingFact | null },
+    now: number,
+  ): Conversation {
     const id = randomBytes(12).toString("base64url");
     this.db
       .prepare(
         "insert into conversations (id, kind, module_id, module_name, developer_account_id, user_account_id, type, label, state, created_at, last_message_at, previous_id) values (?, 'developer', ?, ?, ?, ?, ?, ?, 'open', ?, ?, ?)",
       )
       .run(id, input.moduleId, input.moduleName, input.developerAccountId, input.userAccountId, input.type, newLabel(), now, now, input.previousId);
-    this.db.prepare("insert into messages (conversation_id, sender, text, created_at, versions) values (?, 'user', ?, ?, ?)").run(id, input.text, now, JSON.stringify(input.versions));
+    this.db
+      .prepare("insert into messages (conversation_id, sender, text, created_at, versions, stops_working) values (?, 'user', ?, ?, ?, ?)")
+      .run(id, input.text, now, JSON.stringify(input.versions), input.stopsWorking ? JSON.stringify(input.stopsWorking) : null);
     this.log(input.userAccountId, "conversation", now);
     this.log(input.userAccountId, "message", now);
     return this.get(id)!;
@@ -319,8 +426,10 @@ export class ConversationStore {
   }
 
   /** Adds a message and moves the conversation's last activity; `account` is the sender's account, null for Tavora. */
-  addMessage(conversationId: string, from: Message["from"], account: string | null, text: string, now: number): Message {
-    const result = this.db.prepare("insert into messages (conversation_id, sender, text, created_at) values (?, ?, ?, ?)").run(conversationId, from, text, now);
+  addMessage(conversationId: string, from: Message["from"], account: string | null, text: string, now: number, extra: { versions?: Message["versions"]; stopsWorking?: StopsWorkingFact | null } = {}): Message {
+    const result = this.db
+      .prepare("insert into messages (conversation_id, sender, text, created_at, versions, stops_working) values (?, ?, ?, ?, ?, ?)")
+      .run(conversationId, from, text, now, extra.versions ? JSON.stringify(extra.versions) : null, extra.stopsWorking ? JSON.stringify(extra.stopsWorking) : null);
     this.db.prepare("update conversations set last_message_at = ? where id = ?").run(now, conversationId);
     // A user who deleted a Tavora conversation sees it again when Tavora writes.
     if (from === "tavora") this.db.prepare("update conversations set deleted_by_user = 0 where id = ?").run(conversationId);
@@ -415,6 +524,7 @@ export class ConversationStore {
       this.db.prepare("delete from conversations where state = 'closed' and closed_at <= ? and id not in (select conversation_id from conversation_reports)").run(now - KEEP_DAYS * DAY_MS).changes,
     );
     this.db.prepare("delete from limits where at <= ?").run(now - 2 * DAY_MS);
+    this.db.prepare("delete from stops_working_mails where at <= ?").run(now - 2 * DAY_MS);
     return { closed, deleted };
   }
 
@@ -445,11 +555,13 @@ export class ConversationStore {
         this.db.prepare("delete from conversations where id = ?").run(row.id);
         continue;
       }
-      this.db.prepare("update messages set text = '', versions = null where conversation_id = ? and sender = ?").run(row.id, asUser ? "user" : "developer");
+      this.db.prepare("update messages set text = '', versions = null, stops_working = null where conversation_id = ? and sender = ?").run(row.id, asUser ? "user" : "developer");
       this.db.prepare(`update conversations set ${asUser ? "user_account_id = null, deleted_by_user = 1" : "developer_account_id = null, deleted_by_other = 1"} where id = ?`).run(row.id);
       if (!this.closeConversation(row.id, "left", now)) this.db.prepare("update conversations set close_reason = 'left' where id = ?").run(row.id);
     }
     this.db.prepare("delete from conversation_reports where reporter_account_id = ?").run(accountId);
+    // The account's stops-working reports go with it: they no longer count.
+    this.db.prepare("delete from stops_working where user_account_id = ?").run(accountId);
     // One of these whose reports just went, and whose sides are both gone, goes too. No other conversation changed.
     for (const id of new Set([...own.map((row) => row.id), ...reported.map((row) => row.conversation_id)])) this.purgeIfDone(id);
     this.db.prepare("delete from conversation_blocks where user_account_id = ?").run(accountId);
@@ -677,6 +789,36 @@ export function builtInTexts(): Record<(typeof TEXT_KEYS)[number], { en: string;
 export interface ConversationNotifier {
   /** Sends the receiving side an email copy of a new message when it wants one and has an address. Never throws; best effort. */
   message(conversation: Conversation, from: Message["from"], text: string, first: boolean): Promise<boolean>;
+  /**
+   * Tells the developer that players say a version stops working, even with email copies off: it can't wait (decided
+   * 2026-12-04). At most one a day per module. False when it didn't go. Never throws; best effort.
+   */
+  stopsWorking?(conversation: Conversation, version: string): Promise<boolean>;
+}
+
+/** The stops-working email, by language: one player or several. */
+const STOPS_WORKING_MAIL: Record<MailLanguage, { one: string; many: string; body: string }> = {
+  en: {
+    one: "A player says {module} {version} stops working",
+    many: "{players} players say {module} {version} stops working",
+    body:
+      "{lead} or loses their data.\n\nRead it in Tavora under Messages. If this version is broken, you can take it back: Settings > Your modules.\n\nWe send this even with email copies off, because it can't wait. You get at most one of these a day.\n\nTavora\n",
+  },
+  de: {
+    one: "Ein Spieler sagt, {module} {version} geht nicht mehr",
+    many: "{players} Spieler sagen, {module} {version} geht nicht mehr",
+    body:
+      "{lead} oder verliert Daten.\n\nLies es in Tavora unter Nachrichten. Ist diese Version kaputt, kannst du sie zurücknehmen: Einstellungen > Deine Module.\n\nDiese E-Mail kommt auch, wenn E-Mail-Kopien aus sind, weil das nicht warten kann. Du bekommst höchstens eine davon am Tag.\n\nTavora\n",
+  },
+};
+
+/** The stops-working email for a module version that this many players reported. */
+export function stopsWorkingMail(language: MailLanguage, module: string, version: string, players: number): { subject: string; text: string } {
+  const texts = STOPS_WORKING_MAIL[language];
+  // Filled in one pass with a function, so a module name with "$&" or "{version}" in it stays as it is.
+  const values: Record<string, string> = { players: String(players), module, version };
+  const subject = (players > 1 ? texts.many : texts.one).replace(/\{(players|module|version)\}/g, (_, name: string) => values[name]!);
+  return { subject, text: texts.body.replace("{lead}", () => subject) };
 }
 
 /**
@@ -684,7 +826,19 @@ export interface ConversationNotifier {
  * to answer in the Tavora app, if its `emailCopies` is on and it has an address. The editable text (`mail.newRequest`,
  * `mail.newReply`, `mail.tavora`) replaces the opening line. The daily mail limit applies, with the reserved mails left alone.
  */
-export function createConversationNotifier({ conversations, accounts, catalog, notifier }: { conversations: ConversationStore; accounts: AccountStore; catalog: CatalogStore; notifier: Notifier }): ConversationNotifier {
+export function createConversationNotifier({
+  conversations,
+  accounts,
+  catalog,
+  notifier,
+  now = Date.now,
+}: {
+  conversations: ConversationStore;
+  accounts: AccountStore;
+  catalog: CatalogStore;
+  notifier: Notifier;
+  now?: () => number;
+}): ConversationNotifier {
   return {
     async message(conversation, from, text, first) {
       try {
@@ -712,6 +866,26 @@ export function createConversationNotifier({ conversations, accounts, catalog, n
       } catch {
         return false;
       }
+    },
+    async stopsWorking(conversation, version) {
+      const { moduleId, developerAccountId } = conversation;
+      if (!moduleId || !developerAccountId) return false;
+      const turn = now();
+      if (!conversations.takeStopsWorkingMail(moduleId, turn)) return false;
+      let sent = false;
+      try {
+        const account = accounts.account(developerAccountId);
+        if (account?.email && conversations.takeMailCopy(new Date(now()).toISOString().slice(0, 10))) {
+          const players = conversations.stopsWorkingPlayers(moduleId, version);
+          const mail = stopsWorkingMail(mailLanguage(catalog.languageOf(developerAccountId)), conversation.moduleName ?? moduleId, version, Math.max(1, players));
+          sent = await notifier.send({ to: account.email, subject: mail.subject, text: mail.text });
+        }
+      } catch {
+        sent = false;
+      }
+      // One that didn't go leaves the day's turn, so the next report tries again.
+      if (!sent) conversations.returnStopsWorkingMail(moduleId, turn);
+      return sent;
     },
   };
 }
@@ -784,7 +958,10 @@ export function conversationRoutes({ conversations, catalog, accounts, clientKey
   const iso = (at: number | null) => (at === null ? null : new Date(at).toISOString());
 
   /** One conversation as its viewer sees it: the other side only as a title. */
-  const item = (conversation: Conversation, role: "user" | "developer") => ({
+  const item = (conversation: Conversation, role: "user" | "developer") => {
+    // Only the developer sees it: a player said this version stops working, and the developer didn't mark it still usable.
+    const stopsWorking = role === "developer" ? conversations.stopsWorkingOf(conversation.id) : null;
+    return {
     id: conversation.id,
     kind: conversation.kind,
     role,
@@ -800,7 +977,11 @@ export function conversationRoutes({ conversations, catalog, accounts, clientKey
     unread: conversations.unread(conversation, sideOf(role)),
     previousId: conversation.previousId,
     closesInDays: conversations.closesInDays(conversation, now()),
-  });
+    stopsWorking,
+    // Whether the developer marked it still usable, so the inbox can offer to take that back.
+    stillUsable: role === "developer" && stopsWorking === null && conversations.hasStopsWorking(conversation.id),
+    };
+  };
   const detail = (conversation: Conversation, role: "user" | "developer") => ({
     conversation: item(conversation, role),
     messages: conversations.messages(conversation.id).map((message) => ({
@@ -810,6 +991,7 @@ export function conversationRoutes({ conversations, catalog, accounts, clientKey
       text: message.text,
       at: iso(message.createdAt),
       ...(message.versions ? { versions: message.versions } : {}),
+      ...(message.stopsWorking ? { stopsWorking: message.stopsWorking } : {}),
     })),
   });
 
@@ -843,7 +1025,12 @@ export function conversationRoutes({ conversations, catalog, accounts, clientKey
       return role ? [item(conversation, role)] : [];
     });
     const developer = ownsPublished(account.id).some((entry) => conversations.contact(entry.id, account.id).kind === "tavora");
-    return context.json({ conversations: list, inbox: { open: list.filter((entry) => entry.state === "open").length, unread: list.filter((entry) => entry.unread).length, developer } });
+    return context.json({
+      conversations: list,
+      inbox: { open: list.filter((entry) => entry.state === "open").length, unread: list.filter((entry) => entry.unread).length, developer },
+      // How many players say each version of the account's modules stops working; never shown to anyone else.
+      stopsWorking: conversations.stopsWorkingCounts(account.id),
+    });
   });
 
   // Starts a conversation with the developer of a module.
@@ -861,7 +1048,10 @@ export function conversationRoutes({ conversations, catalog, accounts, clientKey
     const text = cleanMessage(input.text);
     const versions = input.versions as Record<string, unknown> | null | undefined;
     if (
-      Object.keys(input).some((key) => !["moduleId", "type", "text", "versions", "previousId"].includes(key)) ||
+      Object.keys(input).some((key) => !["moduleId", "type", "text", "versions", "previousId", "stopsWorking", "errors"].includes(key)) ||
+      (input.stopsWorking !== undefined && typeof input.stopsWorking !== "boolean") ||
+      (input.stopsWorking === true && input.type !== "bug") ||
+      (input.errors !== undefined && input.errors !== null && (input.stopsWorking !== true || !Number.isSafeInteger(input.errors) || (input.errors as number) < 0 || (input.errors as number) > MAX_REPORTED_ERRORS)) ||
       !isOneOf(TYPES, input.type) ||
       typeof text !== "string" ||
       typeof versions !== "object" ||
@@ -874,11 +1064,29 @@ export function conversationRoutes({ conversations, catalog, accounts, clientKey
       versions.module.length > 64 ||
       (input.previousId !== undefined && input.previousId !== null && typeof input.previousId !== "string")
     ) {
-      return bad(context, `Send { moduleId, type: one of ${TYPES.join(", ")}, text: 1 to ${MAX_MESSAGE_LENGTH} characters, versions: { tavora, module } }.`);
+      return bad(
+        context,
+        `Send { moduleId, type: one of ${TYPES.join(", ")}, text: 1 to ${MAX_MESSAGE_LENGTH} characters, versions: { tavora, module }, stopsWorking?: true for a bug that stops the module working, errors?: 0 to ${MAX_REPORTED_ERRORS} with it }.`,
+      );
     }
+    const stopsWorking: StopsWorkingFact | null = input.stopsWorking === true ? { version: versions.module, errors: typeof input.errors === "number" ? input.errors : null } : null;
+    // Only a version the catalog has (listed or taken back) counts and mails, so made-up versions can't flood the developer.
+    const published = stopsWorking !== null && listed.versions.some((version) => version.version === stopsWorking.version);
     const at = now();
     const age = at - Date.parse(account.createdAt);
     if (age < MIN_ACCOUNT_AGE_MS) return context.json({ error: "New accounts can write after a day.", reason: "account-too-new", hours: hoursUntil(at - age + MIN_ACCOUNT_AGE_MS) }, 403);
+    // A player who already talks to the developer about the module adds the stops-working report there (decided 2026-12-04).
+    const already = stopsWorking && !conversations.blockedFor(account.id, input.moduleId) ? conversations.openFor(account.id, input.moduleId) : null;
+    if (already && stopsWorking) {
+      const sentToday = conversations.countToday(account.id, "message", at);
+      if (sentToday.count >= DAILY_MESSAGES) return context.json({ error: `You can send ${DAILY_MESSAGES} messages a day.`, reason: "daily-limit", hours: hoursUntil((sentToday.oldest ?? at) + DAY_MS) }, 429);
+      const refusedText = filterRefusal(context, text);
+      if (refusedText) return refusedText;
+      conversations.addMessage(already.id, "user", account.id, text, at, { versions: { tavora: versions.tavora, module: versions.module }, stopsWorking });
+      conversations.markRead(already.id, "user");
+      tellStopsWorking(already, stopsWorking, published, text, false, at);
+      return context.json(detail(conversations.get(already.id)!, "user"));
+    }
     const today = conversations.countToday(account.id, "conversation", at);
     if (today.count >= DAILY_CONVERSATIONS) {
       return context.json({ error: `You can start ${DAILY_CONVERSATIONS} conversations a day.`, reason: "daily-limit", hours: hoursUntil((today.oldest ?? at) + DAY_MS) }, 429);
@@ -895,13 +1103,30 @@ export function conversationRoutes({ conversations, catalog, accounts, clientKey
       previousId = previous.id;
     }
     const conversation = conversations.startDeveloper(
-      { moduleId: input.moduleId, moduleName: listed.module.name, developerAccountId: developerId, userAccountId: account.id, type: input.type, text, versions: { tavora: versions.tavora, module: versions.module }, previousId },
+      { moduleId: input.moduleId, moduleName: listed.module.name, developerAccountId: developerId, userAccountId: account.id, type: input.type, text, versions: { tavora: versions.tavora, module: versions.module }, previousId, stopsWorking },
       at,
     );
     conversations.markRead(conversation.id, "user");
-    void notifier?.message(conversation, "user", text, true).catch(() => undefined);
+    if (stopsWorking) tellStopsWorking(conversation, stopsWorking, published, text, true, at);
+    else void notifier?.message(conversation, "user", text, true).catch(() => undefined);
     return context.json(detail(conversation, "user"), 201);
   });
+
+  /**
+   * Counts a stops-working report once per player and published version, and tells the developer: the stops-working email
+   * for a report that counts (at most one a day, even with copies off), else the usual copy when they want copies.
+   */
+  function tellStopsWorking(conversation: Conversation, fact: StopsWorkingFact, published: boolean, text: string, first: boolean, at: number): void {
+    const counted =
+      published &&
+      conversation.userAccountId !== null &&
+      conversation.moduleId !== null &&
+      conversations.reportStopsWorking({ moduleId: conversation.moduleId, version: fact.version, userAccountId: conversation.userAccountId, conversationId: conversation.id }, at);
+    void (async () => {
+      const mailed = counted && notifier?.stopsWorking ? await notifier.stopsWorking(conversation, fact.version) : false;
+      if (!mailed) await notifier?.message(conversation, "user", text, first);
+    })().catch(() => undefined);
+  }
 
   /** The conversation and the caller's side of it, or the refusal to send. */
   const mine = (context: Context<Env>) => {
@@ -947,6 +1172,18 @@ export function conversationRoutes({ conversations, catalog, accounts, clientKey
     // The user's own close is "Closed by you"; only the developer picks an outcome.
     const reason: CloseReason = found.role === "user" ? "user" : ((input.outcome as Outcome | undefined) ?? "none");
     conversations.closeConversation(found.conversation.id, reason, now());
+    return context.json(detail(conversations.get(found.conversation.id)!, found.role));
+  });
+
+  // The developer says the module can still be used: the conversation's stops-working reports stop counting ({ stillUsable: false } takes it back).
+  user.post("/:id/still-usable", small, async (context) => {
+    const found = mine(context);
+    if (!found) return notFound(context);
+    if (found.role !== "developer") return context.json({ error: "Only the module's developer can say this.", reason: "not-publisher" }, 403);
+    const input = await body(context);
+    if (!input || Object.keys(input).some((key) => key !== "stillUsable") || (input.stillUsable !== undefined && typeof input.stillUsable !== "boolean")) return bad(context, "Send {} or { stillUsable: true or false }.");
+    if (!conversations.hasStopsWorking(found.conversation.id)) return context.json({ error: "Nobody said this stops working.", reason: "conflict" }, 409);
+    conversations.setStillUsable(found.conversation.id, input.stillUsable !== false);
     return context.json(detail(conversations.get(found.conversation.id)!, found.role));
   });
 
