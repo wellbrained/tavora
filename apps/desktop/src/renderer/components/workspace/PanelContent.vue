@@ -77,16 +77,18 @@ async function installMoved() {
 
 // The still image is shown at the size it was taken (its pixels over the
 // screen's pixel ratio), so resizing a split crops or reveals it instead of
-// stretching it. It sits where the view sat: with display scaling the slot
-// has fractions and the view's edges are on whole pixels, rounded inwards
-// (shared/panel-edges.ts), so the content doesn't jump as the picture comes and goes.
+// stretching it.
 const imageBox = ref<{ left: number; top: number; width: number; height: number } | null>(null);
+// It sits on the screen pixels the view drew on: with display scaling the slot's edges have fractions, while the view's
+// are rounded inwards to whole pixels and then onto the screen's (shared/panel-edges.ts). Anywhere else the content
+// would jump a pixel as the picture comes and goes.
+const viewEdge = (slotEdge: number) => onScreen(inwardStart(slotEdge), devicePixelRatio) - slotEdge;
 function onImageLoad(event: Event) {
   const img = event.target as HTMLImageElement;
   const slot = element.value?.getBoundingClientRect();
   imageBox.value = {
-    left: slot ? onScreen(inwardStart(slot.left), devicePixelRatio) - slot.left : 0,
-    top: slot ? onScreen(inwardStart(slot.top), devicePixelRatio) - slot.top : 0,
+    left: slot ? viewEdge(slot.left) : 0,
+    top: slot ? viewEdge(slot.top) : 0,
     width: img.naturalWidth / devicePixelRatio,
     height: img.naturalHeight / devicePixelRatio,
   };
