@@ -71,7 +71,7 @@ describe("releaseStats", () => {
       { id: "wellbrained.b", version: "1.0.0" },
       { id: "wellbrained.c", version: "0.1.0" },
     ];
-    expect(releaseStats(index, copies)).toEqual({ "wellbrained.a": { installs: 2840, rating }, "wellbrained.b": { installs: 0, rating: null } });
+    expect(releaseStats(index, copies)).toEqual({ "wellbrained.a": { version: "1.0.0", installs: 2840, rating }, "wellbrained.b": { version: "1.0.0", installs: 0, rating: null } });
   });
 });
 

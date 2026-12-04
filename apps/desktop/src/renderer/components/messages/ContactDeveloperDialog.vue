@@ -3,8 +3,10 @@
 // needs a sign-in; the developer never sees who wrote. The Tavora and module version are filled in and shown before
 // sending. If the developer chose another way (contactChoice), that is offered instead: a link opens with a warning
 // that it leaves Tavora and isn't anonymous, an email address or Discord name can be copied; Nobody says so.
+// A bug report asks whether the module can still be used: a player who actively says No sends a "stops working" report,
+// and Tavora adds how often the module's panels stopped with an error on this PC since that version (only the count).
 import { ArrowUpRight, Copy, MessageCircle } from "@lucide/vue";
-import { computed, onMounted, ref } from "vue";
+import { computed, onMounted, ref, watch } from "vue";
 import { Button } from "@tavora/official-ui/components/ui/button";
 import { DialogButton, DialogFooter } from "@tavora/official-ui/components/ui/dialog";
 import { Label } from "@tavora/official-ui/components/ui/label";
@@ -24,6 +26,13 @@ const emit = defineEmits<{ close: [] }>();
 
 const draft = ref<ContactDraft | null>(null);
 const kind = ref<RequestType>("bug");
+/** Can you still use it? "works" until the player picks otherwise; only a bug report asks. */
+const use = ref<"works" | "breaks">("works");
+// Another type asks nothing about it: back to the default, so a later Bug report starts from Yes again.
+watch(kind, (next) => {
+  if (next !== "bug") use.value = "works";
+});
+const stopsWorking = computed(() => kind.value === "bug" && use.value === "breaks");
 const text = ref("");
 /** Sending and opening a link: each ends (a throw shows as an error), so the buttons are usable again. */
 const sender = useTask({ describe: () => t("error.generic") });
@@ -44,11 +53,29 @@ onMounted(loadDraft);
 const length = computed(() => [...text.value.trim()].length);
 const problem = computed(() => messageProblem(text.value));
 const name = computed(() => (draft.value && "moduleName" in draft.value ? draft.value.moduleName : props.moduleName));
+/** What Tavora adds to a "stops working" report: the panel error count since the version, or only that it stops working. */
+const facts = computed(() => {
+  if (draft.value?.status !== "ok") return "";
+  const { errors, versions } = draft.value;
+  return errors ? t("contact.facts", { count: errors, version: versions.module }) : t("contact.factsNone", { version: versions.module });
+});
 
 async function send() {
   if (problem.value || busy.value) return;
   answered.value = null;
-  const result = await sender.run(() => act({ type: "inbox-send-request", moduleId: props.moduleId, requestType: kind.value, text: text.value.trim(), ...(props.previousId ? { previousId: props.previousId } : {}) }, { quiet: true }));
+  const result = await sender.run(() =>
+    act(
+      {
+        type: "inbox-send-request",
+        moduleId: props.moduleId,
+        requestType: kind.value,
+        text: text.value.trim(),
+        ...(props.previousId ? { previousId: props.previousId } : {}),
+        ...(stopsWorking.value ? { stopsWorking: true } : {}),
+      },
+      { quiet: true },
+    ),
+  );
   if (!result) return;
   if (!result.ok) {
     answered.value = result.error;
@@ -120,6 +147,13 @@ function signIn() {
           <RadioField v-for="option in REQUEST_TYPES" :key="option" :value="option" :label="t(`contact.type.${option}`)" :data-testid="`contact-type-${option}`" />
         </RadioGroup>
       </div>
+      <div v-if="kind === 'bug'" class="grid gap-2" data-testid="contact-use">
+        <Label class="text-muted-foreground font-normal">{{ t("contact.use") }}</Label>
+        <RadioGroup v-model="use" class="-mx-2 gap-0.5" :aria-label="t('contact.use')">
+          <RadioField value="works" :label="t('contact.use.works')" data-testid="contact-use-works" />
+          <RadioField value="breaks" :label="t('contact.use.breaks')" data-testid="contact-use-breaks" />
+        </RadioGroup>
+      </div>
       <div class="grid gap-1.5">
         <Textarea v-model="text" class="min-h-32 text-sm" :placeholder="t('contact.placeholder')" :aria-label="t('contact.placeholder')" :disabled="busy" data-testid="contact-text" />
         <p class="text-muted-foreground flex justify-between gap-3 text-xs">
@@ -127,6 +161,7 @@ function signIn() {
           <span class="flex-none" :class="length > MAX_MESSAGE_LENGTH && 'text-destructive'">{{ length }} / {{ MAX_MESSAGE_LENGTH }}</span>
         </p>
       </div>
+      <p v-if="stopsWorking" class="text-muted-foreground text-sm" data-testid="contact-facts">{{ facts }}</p>
       <p class="text-muted-foreground text-sm">{{ t("contact.anonymous") }}</p>
       <p v-if="error" class="text-destructive text-sm" role="alert" data-testid="contact-error">{{ error }}</p>
       </div>

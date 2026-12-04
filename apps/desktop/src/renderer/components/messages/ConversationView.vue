@@ -1,8 +1,9 @@
 <script setup lang="ts">
 // One conversation: who it is with, the messages as plain text, a reply box while it is open, and Close, Block,
 // Report and Delete. A closed conversation is read-only and says why. Nothing the service sent is shown as markup.
+// A player's "stops working" report shows as a badge to the developer, who can mark it Still usable (and undo that).
 import { computed, nextTick, ref, watch } from "vue";
-import { Ban, Flag, Trash2, X } from "@lucide/vue";
+import { Ban, CircleCheck, Flag, Trash2, Undo2, X } from "@lucide/vue";
 import { Badge } from "@tavora/official-ui/components/ui/badge";
 import { Button } from "@tavora/official-ui/components/ui/button";
 import { TextLink } from "@tavora/official-ui/components/ui/text-link";
@@ -26,6 +27,8 @@ const sending = useTask({ describe: () => t("error.generic") });
 const busy = sending.busy;
 const error = sending.error;
 const closing = ref(false);
+/** Still usable (or its undo) on its way. */
+const marking = useTask({ describe: () => t("error.generic") });
 const reporting = ref(false);
 const thread = ref<HTMLElement | null>(null);
 
@@ -149,6 +152,18 @@ function remove() {
   });
 }
 
+/** What Tavora added to a "stops working" report, under its message. */
+function factsLine(fact: NonNullable<ConversationMessage["stopsWorking"]>): string {
+  if (fact.errors === null) return t("inbox.factsUnknown", { version: fact.version });
+  return fact.errors > 0 ? t("inbox.facts", { count: fact.errors, version: fact.version }) : t("inbox.factsNone", { version: fact.version });
+}
+
+async function setStillUsable(stillUsable: boolean) {
+  const id = props.id;
+  const result = await marking.run(() => act({ type: "inbox-still-usable", id, stillUsable }));
+  if (result?.ok && props.id === id) await load();
+}
+
 async function afterChange() {
   await load();
 }
@@ -167,11 +182,17 @@ async function afterChange() {
           <h3 class="truncate font-medium" data-testid="conversation-title">{{ titleOf(item) }}</h3>
           <p class="text-muted-foreground mt-1 flex flex-wrap items-center gap-2 text-xs">
             <Badge v-if="item.type" variant="secondary">{{ t(`contact.type.${item.type}`) }}</Badge>
+            <Badge v-if="item.stopsWorking" variant="destructive" data-testid="conversation-stops-working">{{ t("inbox.stopsWorking") }}</Badge>
+            <Badge v-else-if="item.stillUsable" variant="outline" data-testid="conversation-still-usable">{{ t("inbox.stillUsable") }}</Badge>
             <Badge :variant="open ? 'success' : 'outline'" data-testid="conversation-state">{{ open ? t("inbox.state.open") : t("inbox.state.closed") }}</Badge>
             <span v-if="item.module">{{ item.module.name }}</span>
           </p>
         </div>
         <div class="flex flex-none flex-wrap gap-1">
+          <Button v-if="item.stopsWorking" size="sm" variant="ghost" :disabled="marking.busy.value" data-testid="conversation-mark-usable" @click="setStillUsable(true)"><CircleCheck /> {{ t("inbox.stillUsable") }}</Button>
+          <Button v-else-if="item.stillUsable" size="sm" variant="ghost" :disabled="marking.busy.value" :aria-label="t('inbox.stillUsableUndoLabel')" data-testid="conversation-unmark-usable" @click="setStillUsable(false)"
+            ><Undo2 /> {{ t("inbox.stillUsableUndo") }}</Button
+          >
           <Button v-if="open && item.kind === 'developer'" size="sm" variant="ghost" data-testid="conversation-close" @click="closeOwn"><X /> {{ t("inbox.close") }}</Button>
           <Button v-if="item.kind === 'developer'" size="sm" variant="ghost" data-testid="conversation-block" :disabled="!open" @click="block"><Ban /> {{ t("inbox.block") }}</Button>
           <Button v-if="item.kind === 'developer'" size="sm" variant="ghost" data-testid="conversation-report" @click="reporting = true"><Flag /> {{ t("inbox.report") }}</Button>
@@ -195,6 +216,7 @@ async function afterChange() {
           <span class="text-muted-foreground text-xs">{{ author(message) }} · {{ formatDate(message.at, { dateStyle: "medium", timeStyle: "short" }) }}</span>
           <p class="max-w-[85%] rounded-lg px-3 py-2 text-sm break-words whitespace-pre-wrap" :class="message.mine ? 'bg-primary/15' : 'bg-muted'">{{ message.text }}</p>
           <span v-if="message.versions" class="text-muted-foreground text-xs">{{ t("inbox.versions", { tavora: message.versions.tavora, module: message.versions.module }) }}</span>
+          <span v-if="message.stopsWorking" class="text-muted-foreground text-xs" :data-testid="`message-facts-${message.id}`">{{ factsLine(message.stopsWorking) }}</span>
         </div>
       </div>
 

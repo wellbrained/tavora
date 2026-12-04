@@ -45,7 +45,7 @@ export function releaseStats(index: readonly CatalogEntry[], copies: readonly Re
   return Object.fromEntries(
     copies.flatMap((copy) => {
       const entry = listed.get(copy.id);
-      return entry ? [[copy.id, { installs: entry.installs, rating: entry.rating }]] : [];
+      return entry ? [[copy.id, { version: entry.version, installs: entry.installs, rating: entry.rating }]] : [];
     }),
   );
 }

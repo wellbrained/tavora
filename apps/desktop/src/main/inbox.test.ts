@@ -2,7 +2,7 @@ import { mkdtemp, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { Inbox, parseItem, parseMessage, type InboxOptions } from "./inbox";
+import { Inbox, parseItem, parseMessage, parseStopsWorking, type InboxOptions } from "./inbox";
 
 const ID = "AbCdEfGhIjKlMnOp";
 const ID2 = "ZyXwVuTsRqPoNmLk";
@@ -29,21 +29,24 @@ const row = (fields: Record<string, unknown> = {}) => ({
 
 /** A pretend service: what GET /v1/conversations answers, and every request made. */
 function service() {
-  const state = { conversations: [] as unknown[], developer: false, texts: {} as Record<string, unknown>, calls: [] as { method: string; url: string; body: unknown }[] };
+  const state = { conversations: [] as unknown[], developer: false, stopsWorking: [] as unknown[], joined: false, texts: {} as Record<string, unknown>, calls: [] as { method: string; url: string; body: unknown }[] };
   const impl = (async (input: string | URL | Request, init?: RequestInit) => {
     const url = String(input).replace("https://api.test", "");
     const method = init?.method ?? "GET";
     state.calls.push({ method, url, body: init?.body ? JSON.parse(String(init.body)) : undefined });
-    if (url === "/v1/conversations" && method === "GET") return json({ conversations: state.conversations, inbox: { open: 0, unread: 0, developer: state.developer } });
+    if (url === "/v1/conversations" && method === "GET") return json({ conversations: state.conversations, inbox: { open: 0, unread: 0, developer: state.developer }, stopsWorking: state.stopsWorking });
     if (url === "/v1/conversations/settings") return json({ emailCopies: true, hasEmail: true });
     if (url === "/v1/texts") return json({ texts: state.texts });
     if (url === "/v1/catalog/modules/wellbrained.timer") return json({ module: { id: "wellbrained.timer", name: "Timer", version: "1.2.0", contact: { enabled: true, link: null } } });
     if (url === "/v1/catalog/modules/wellbrained.discord") return json({ module: { id: "wellbrained.discord", name: "Chat", version: "1.0.0", contact: { kind: "discord-user", value: "wellbrained", enabled: false, link: null } } });
     if (url === "/v1/catalog/modules/wellbrained.quiet") return json({ module: { id: "wellbrained.quiet", name: "Quiet", version: "1.0.0", contact: { enabled: false, link: "https://github.com/x/y/issues" } } });
     if (url === "/v1/conversations" && method === "POST") {
+      // A "stops working" report joins the conversation open already: 200 with that one.
+      if (state.joined) return json({ conversation: row({ id: ID2 }), messages: [] });
       state.conversations = [row()];
       return json({ conversation: row(), messages: [] }, 201);
     }
+    if (/^\/v1\/conversations\/[A-Za-z0-9_-]{16}\/still-usable$/.test(url)) return json({ conversation: row({ role: "developer", stillUsable: true }), messages: [] });
     if (/^\/v1\/conversations\/[A-Za-z0-9_-]{16}\/(block|report|close|messages)$/.test(url)) return json({ conversation: row(), messages: [] });
     return json({ error: "Not found.", reason: "not-found" }, 404);
   }) as typeof fetch;
@@ -90,6 +93,30 @@ describe("parsing what the service sends", () => {
     expect(parseItem(row({ createdAt: "nope" }))).toBeNull();
     expect(parseItem(row({ closeReason: "invented" }))).toMatchObject({ closeReason: null });
     expect(parseItem(row({ closesInDays: 99 }))).toMatchObject({ closesInDays: null });
+  });
+
+  it("reads a stops-working report on a conversation, and none from an older service", () => {
+    expect(parseItem(row())).toMatchObject({ stopsWorking: null, stillUsable: false });
+    expect(parseItem(row({ role: "developer", stopsWorking: { version: "1.3.0" } }))).toMatchObject({ stopsWorking: { version: "1.3.0" }, stillUsable: false });
+    expect(parseItem(row({ role: "developer", stopsWorking: null, stillUsable: true }))).toMatchObject({ stopsWorking: null, stillUsable: true });
+    expect(parseItem(row({ stopsWorking: { version: "not a version" } }))).toMatchObject({ stopsWorking: null });
+  });
+
+  it("reads the stops-working facts on a message, the error count only when it makes sense", () => {
+    const message = (stopsWorking: unknown) => parseMessage({ id: 1, from: "user", text: "x", at: "2026-10-27T10:00:00.000Z", stopsWorking });
+    expect(message({ version: "1.3.0", errors: 4 })).toMatchObject({ stopsWorking: { version: "1.3.0", errors: 4 } });
+    expect(message({ version: "1.3.0", errors: null })).toMatchObject({ stopsWorking: { version: "1.3.0", errors: null } });
+    expect(message({ version: "1.3.0", errors: -2 })).toMatchObject({ stopsWorking: { version: "1.3.0", errors: null } });
+    expect(message({ version: "1.3.0", errors: 99_999 })).toMatchObject({ stopsWorking: { version: "1.3.0", errors: 10_000 } });
+    expect(message({ version: 13 })).not.toHaveProperty("stopsWorking");
+    expect(message(undefined)).not.toHaveProperty("stopsWorking");
+  });
+
+  it("reads the developer's stops-working counts, leaving out what doesn't fit", () => {
+    expect(parseStopsWorking([{ moduleId: "wellbrained.map", version: "1.3.0", players: 3 }, { moduleId: "x", version: "1.0.0", players: 0 }, { moduleId: 5, version: "1.0.0", players: 1 }, null])).toEqual([
+      { moduleId: "wellbrained.map", version: "1.3.0", players: 3 },
+    ]);
+    expect(parseStopsWorking(undefined)).toEqual([]);
   });
 
   it("reads a message as plain text", () => {
@@ -202,6 +229,16 @@ describe("the inbox view", () => {
     expect(inbox.view().note).toMatchObject({ kind: "appeared", paragraphs: [[{ text: "Wellbrained", em: true }, { text: " answered about Timer.", em: false }]] });
   });
 
+  it("shows the developer's stops-working counts, and none after signing out", async () => {
+    const fake = service();
+    fake.state.developer = true;
+    fake.state.stopsWorking = [{ moduleId: "wellbrained.timer", version: "1.2.0", players: 2 }];
+    const { inbox } = await make({}, fake);
+    expect(inbox.view().stopsWorking).toEqual([{ moduleId: "wellbrained.timer", version: "1.2.0", players: 2 }]);
+    inbox.accountChanged(false);
+    expect(inbox.view().stopsWorking).toEqual([]);
+  });
+
   it("asks developers for the one-time note once", async () => {
     const fake = service();
     fake.state.developer = true;
@@ -222,6 +259,53 @@ describe("writing", () => {
     expect(post.body).toEqual({ moduleId: "wellbrained.timer", type: "bug", text: "It crashes.", versions: { tavora: "0.21.44", module: "1.1.0" } });
     expect(inbox.view().note).toMatchObject({ kind: "appeared" });
     expect(inbox.view().cause).toBe("sent");
+  });
+
+  it("counts the panel errors of the installed version only, for the draft", async () => {
+    const asked: string[] = [];
+    const panelErrors = async (moduleId: string, version: string) => {
+      asked.push(`${moduleId}@${version}`);
+      return 4;
+    };
+    const installed = await make({ installedVersion: (id) => (id === "wellbrained.timer" ? "1.1.0" : undefined), panelErrors });
+    expect(await installed.inbox.contactDraft("wellbrained.timer")).toMatchObject({ status: "ok", versions: { module: "1.1.0" }, errors: 4 });
+    expect(asked).toEqual(["wellbrained.timer@1.1.0"]);
+    // Not installed here: the catalog's version never ran on this PC.
+    const notInstalled = await make({ panelErrors });
+    expect(await notInstalled.inbox.contactDraft("wellbrained.timer")).toMatchObject({ status: "ok", versions: { module: "1.2.0" }, errors: null });
+  });
+
+  it("sends a stops-working bug report with the error count, and opens the conversation it joined", async () => {
+    const fake = service();
+    fake.state.joined = true;
+    const { inbox } = await make({ installedVersion: () => "1.1.0", panelErrors: async () => 4 }, fake);
+    expect(await inbox.sendRequest("wellbrained.timer", "bug", "Markers are gone.", undefined, true)).toBe(ID2);
+    expect(fake.state.calls.find((call) => call.method === "POST")!.body).toEqual({
+      moduleId: "wellbrained.timer",
+      type: "bug",
+      text: "Markers are gone.",
+      versions: { tavora: "0.21.44", module: "1.1.0" },
+      stopsWorking: true,
+      errors: 4,
+    });
+  });
+
+  it("sends no error count it doesn't know, and no stops-working flag on anything but a bug report", async () => {
+    const fake = service();
+    const { inbox } = await make({}, fake);
+    await inbox.sendRequest("wellbrained.timer", "bug", "Gone.", undefined, true);
+    await inbox.sendRequest("wellbrained.timer", "question", "Why?", undefined, true);
+    const posts = fake.state.calls.filter((call) => call.method === "POST").map((call) => call.body as Record<string, unknown>);
+    expect(posts[0]).toMatchObject({ stopsWorking: true });
+    expect(posts[0]).not.toHaveProperty("errors");
+    expect(posts[1]).not.toHaveProperty("stopsWorking");
+  });
+
+  it("marks a conversation still usable, and takes that back", async () => {
+    const { inbox, fake } = await make();
+    await inbox.setStillUsable(ID, true);
+    await inbox.setStillUsable(ID, false);
+    expect(fake.state.calls.filter((call) => call.url.endsWith("/still-usable")).map((call) => call.body)).toEqual([{}, { stillUsable: false }]);
   });
 
   it("offers the public link when contact is off, and refuses to send", async () => {

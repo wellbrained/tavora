@@ -515,8 +515,11 @@ export function hostActionTable(c: HostChecks) {
     "seen-module-notes": { moduleId: c.moduleId },
 
     // Messages (conversations with developers and Tavora)
-    /** Sends a developer a request about a module; answers with the new conversation's id. The versions are added by the main process. */
-    "inbox-send-request": { moduleId: c.moduleId, requestType: oneOf(...REQUEST_TYPES), text: text(4000), previousId: optional(conversationId) },
+    /**
+     * Sends a developer a request about a module; answers with the conversation's id (a new one, or the open one a
+     * "stops working" report joined). The versions, and with `stopsWorking` the panel error count, are added by the main process.
+     */
+    "inbox-send-request": { moduleId: c.moduleId, requestType: oneOf(...REQUEST_TYPES), text: text(4000), previousId: optional(conversationId), stopsWorking: optional(bool) },
     "inbox-reply": { id: conversationId, text: text(4000) },
     /** The user closes their own; the developer closes with an outcome. */
     "inbox-close": { id: conversationId, outcome: optional(oneOf(...OUTCOMES)) },
@@ -525,6 +528,8 @@ export function hostActionTable(c: HostChecks) {
     "inbox-report": { id: conversationId, report: conversationReport },
     /** Deletes a conversation for this account only. */
     "inbox-delete": { id: conversationId },
+    /** The developer says the module can still be used despite a "stops working" report (or takes that back). */
+    "inbox-still-usable": { id: conversationId, stillUsable: bool },
     /** The email copy switch (Settings > Account > Messages). */
     "inbox-email-copies": { on: bool },
     /** How users reach the developer about a module: in Tavora, an address the developer chose (the service checks it), or not at all. */

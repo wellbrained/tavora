@@ -65,6 +65,11 @@ export interface ModuleViewOptions {
   /** The stylesheet with a theme's font: its files and --tavora-font-sans (module-fonts.ts). */
   fontCss(theme: TavoraTheme): string;
   onStatus(status: InstanceStatus): void;
+  /**
+   * The page stopped with an error: its process went (not by Tavora's stop), it didn't load, or an error nothing caught
+   * (the first in each page load, so a page that throws in a loop counts once). Only that it happened (panel-errors.ts).
+   */
+  onError?(): void;
   /** The module's own browser storage grew past the limit; the host clears it (see storage-guard.ts). */
   onStorageOver(): void;
   /** What a module may keep in its browser storage, in bytes. */
@@ -536,6 +541,7 @@ export class ModuleView implements PanelViewAdapter {
         if (this.disposed) return this.closeNow();
         this.documents++;
         this.pendingDocument = true;
+        this.errorCounted = false;
         this.lastConnect = 0;
         this.disconnect();
         this.setStatus("loading");
@@ -550,6 +556,7 @@ export class ModuleView implements PanelViewAdapter {
       if (httpResponseCode < 400) return;
       if (this.disposed) return this.closeNow();
       console.warn(`[tavora] module ${module.manifest.id} failed to load ${url}: HTTP ${httpResponseCode}`);
+      this.countError();
       this.disconnect();
       this.setStatus("failed");
     });
@@ -578,6 +585,7 @@ export class ModuleView implements PanelViewAdapter {
       if (!isMainFrame || errorCode === -3) return;
       if (this.disposed) return this.closeNow();
       console.warn(`[tavora] module ${module.manifest.id} failed to load ${url}: ${description}`);
+      this.countError();
       this.disconnect();
       this.setStatus("failed");
     });
@@ -590,9 +598,18 @@ export class ModuleView implements PanelViewAdapter {
     contents.on("render-process-gone", (_event, details) => {
       if (this.disposed) return this.closeNow();
       // Tavora's own stop (stop()) is no crash of the module's.
-      if (!this.stoppedByTavora) recordCrash({ type: "module page", reason: details.reason, exitCode: details.exitCode, moduleId: module.manifest.id });
+      if (!this.stoppedByTavora) {
+        recordCrash({ type: "module page", reason: details.reason, exitCode: details.exitCode, moduleId: module.manifest.id });
+        // A crash counts even when the page already threw: it stopped twice.
+        this.errorCounted = false;
+        this.countError();
+      }
       this.disconnect();
       this.setStatus("crashed");
+    });
+    // An error nothing caught in the page shows in its console as "Uncaught …"; only that one happened is kept, never its text.
+    contents.on("console-message", (event) => {
+      if (event.level === "error" && event.message.startsWith("Uncaught")) this.countError();
     });
 
     this.hideUntilSettled();
@@ -653,6 +670,8 @@ export class ModuleView implements PanelViewAdapter {
   private documents = 0;
   /** The page counted last has not come yet (did-navigate), so a block can still take it back. */
   private pendingDocument = false;
+  /** This page load already counted an error (onError). */
+  private errorCounted = false;
   /** Until when this page may open its dialog once without a click (a panel just added), or null. */
   private addPass: { until: number } | null = null;
 
@@ -1255,6 +1274,13 @@ export class ModuleView implements PanelViewAdapter {
     return this.stopping;
   }
   private stopping = false;
+
+  /** Tells the host the page stopped with an error, once per page load. */
+  private countError(): void {
+    if (this.disposed || this.errorCounted) return;
+    this.errorCounted = true;
+    this.options.onError?.();
+  }
 
   /** Loads the page again; with `next`, from the module as installed now (an update may be in another folder). */
   reload(next?: InstalledModule): void {

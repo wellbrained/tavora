@@ -2,8 +2,9 @@
 // One of the developer's modules on Your modules, once, however many copies it has (dev-modules.ts). Closed it is
 // one calm line: icon, name, version, installs and ratings once the catalog lists it, where it stands in the catalog
 // as words, a Publish button only when there is something to publish, and a menu for the rest. Opened it shows each
-// copy's folder and, once the module is in the catalog, how users can reach the developer about it.
-import { CircleCheck, Ellipsis, FileArchive, FolderOpen, Hourglass, Undo2, Upload } from "@lucide/vue";
+// copy's folder and, once the module is in the catalog, how users can reach the developer about it. When players say
+// the listed version stops working, a line under it says how many, with Read them and Take back.
+import { CircleCheck, Ellipsis, FileArchive, FolderOpen, Hourglass, TriangleAlert, Undo2, Upload } from "@lucide/vue";
 import { computed, ref } from "vue";
 import { Button } from "@tavora/official-ui/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@tavora/official-ui/components/ui/collapsible";
@@ -13,7 +14,7 @@ import { cn } from "@tavora/official-ui/lib/utils";
 import type { CatalogModuleView, CatalogPage } from "../../../shared/host-api";
 import type { Contact, ModuleContact } from "../../../shared/conversations";
 import { versionAfterTakeBack } from "../../../shared/catalog-versions";
-import { act, api, publishModule, releaseStats, saveModuleZip, showToast } from "../../host";
+import { act, api, inbox, openInbox, publishModule, releaseStats, saveModuleZip, showToast } from "../../host";
 import { t } from "../../i18n";
 import CatalogModuleDialog from "../CatalogModuleDialog.vue";
 import CatalogRating from "../CatalogRating.vue";
@@ -56,6 +57,19 @@ const takingBack = ref<{ version: string; previous: string | null } | null>(null
 async function openTakeBack() {
   const page = await loadPage();
   if (page) takingBack.value = { version: page.module.version, previous: versionAfterTakeBack(page.versions, page.module.version) };
+}
+
+/** How many players say the version the catalog lists now stops working (none marked still usable), for a row that can take it back. */
+const breaks = computed(() => {
+  const listed = stats.value?.version;
+  if (!canTakeBack.value || !listed) return null;
+  const players = inbox.value.stopsWorking.find((entry) => entry.moduleId === id.value && entry.version === listed)?.players ?? 0;
+  return players > 0 ? { version: listed, players } : null;
+});
+/** Read them: the inbox, at the first conversation that says so. */
+function readThem() {
+  const version = breaks.value?.version;
+  openInbox((inbox.value.items ?? []).find((item) => item.module?.id === id.value && item.stopsWorking?.version === version)?.id);
 }
 
 /** The module's catalog page, for Take back and See the reviews; null, having said why, when it can't be had. */
@@ -150,6 +164,13 @@ async function saveContact(contact: Contact): Promise<string | null> {
       </DropdownMenu>
       <TakeBackDialog v-if="takingBack" :module-id="id" :version="takingBack.version" :previous="takingBack.previous" @close="takingBack = null" />
       <CatalogModuleDialog v-if="reviewsPage" :module="reviewsPage" at-reviews installed own @close="reviewsPage = null" />
+    </div>
+
+    <div v-if="breaks" class="-mx-5 flex items-center gap-2 px-5 pb-3 pl-[64px] text-sm" :data-testid="`dev-breaks-${id}`">
+      <TriangleAlert class="text-warning size-4 flex-none" aria-hidden="true" />
+      <span class="text-warning min-w-0 flex-1">{{ t("devModules.breaks", { count: breaks.players, version: breaks.version }) }}</span>
+      <Button variant="ghost" size="sm" class="flex-none" :data-testid="`dev-breaks-read-${id}`" @click="readThem">{{ t("devModules.readThem") }}</Button>
+      <Button variant="secondary" size="sm" class="flex-none" :disabled="pageLoad.busy.value" :data-testid="`dev-breaks-take-back-${id}`" @click="openTakeBack"><Undo2 />{{ t("takeBack.confirm", { version: breaks.version }) }}</Button>
     </div>
 
     <CollapsibleContent class="bg-muted/40 -mx-5 flex flex-col px-5 pb-4 pl-[92px]" :data-testid="`dev-module-details-${id}`">

@@ -83,6 +83,7 @@ const WRITES: { file: string; what: string; calls: string[] }[] = [
   { file: "official-key-store.ts", what: "official-publisher-key.bin: development builds only", calls: ["fsutil.writeFileAtomic(this.file)"] },
   { file: "official-publish.ts", what: "the official publishes' log, and a manifest in the developer's own folder", calls: ["appendFile(path.join(this.options.userData, \"official-publishes.log\"))", "writeFile(file)"] },
   { file: "pairing.ts", what: "pairing's steps and pairing-answers.json, one pairing at a time", calls: ["fsutil.writeFileAtomic(file)", "fsutil.writeFileAtomic(this.file(id, step))"] },
+  { file: "panel-errors.ts", what: "panel-errors.json: how often each module's panels stopped with an error since its version, only the count", calls: ["fsutil.writeFileAtomic(this.file)"] },
   { file: "panel-cover.ts", what: "open-times.json: how fast layouts open here, set aside when damaged", calls: ["json.readJsonOrSetAside(this.file)", "fsutil.writeFileAtomic(this.file)"] },
   { file: "profile.ts", what: "the profile picture, not JSON", calls: ["fsutil.writeFileAtomic(path.join(dir, file))"] },
   { file: "publisher-names.ts", what: "publisher-names.json: downloaded, set aside when damaged", calls: ["json.readJsonOrSetAside(this.options.file)", "fsutil.writeFileAtomic(this.options.file)"] },

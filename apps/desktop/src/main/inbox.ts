@@ -15,6 +15,7 @@ import {
   inboxCause,
   inboxIcon,
   linkHost,
+  MAX_REPORTED_ERRORS,
   NOTE_KEYS,
   noteText,
   readContact,
@@ -29,6 +30,7 @@ import {
   type InboxView,
   type ModuleContact,
   type NoteTexts,
+  type StopsWorkingCount,
 } from "../shared/conversations";
 import { translate, type Language, type MessageKey } from "../shared/i18n";
 import { writeFileAtomic } from "./fsutil";
@@ -39,6 +41,7 @@ const POLL_MS = 5 * 60_000;
 const TEXTS_MS = 60 * 60_000;
 const MAX_ITEMS = 500;
 const MAX_MESSAGES = 500;
+const MAX_STOPS_WORKING = 500;
 const ID = /^[A-Za-z0-9_-]{16}$/;
 const SEMVER = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/;
 
@@ -86,6 +89,8 @@ export interface InboxOptions {
   file: string;
   /** The version of a module installed here, if it is. */
   installedVersion: (moduleId: string) => string | undefined;
+  /** How often the module's panels stopped with an error on this PC since that version (panel-errors.ts). */
+  panelErrors?: (moduleId: string, version: string) => Promise<number>;
   /** Whether the account has set up developer access (a developer name). */
   isDeveloper: () => boolean;
   /** The published modules of the account (from the catalog and the account's linked keys). */
@@ -100,6 +105,8 @@ export interface InboxOptions {
 
 const text = (value: unknown, max: number): string | null => (typeof value === "string" && value.length <= max ? value : null);
 const date = (value: unknown): string | null => (typeof value === "string" && value.length <= 40 && !Number.isNaN(Date.parse(value)) ? value : null);
+const version = (value: unknown): string | null => (typeof value === "string" && value.length <= 64 && SEMVER.test(value) ? value : null);
+const record = (value: unknown): Record<string, unknown> | null => (typeof value === "object" && value !== null && !Array.isArray(value) ? (value as Record<string, unknown>) : null);
 
 export function parseItem(raw: unknown): ConversationItem | null {
   if (typeof raw !== "object" || raw === null) return null;
@@ -114,6 +121,7 @@ export function parseItem(raw: unknown): ConversationItem | null {
   if (!createdAt || !lastMessageAt || title === null || label === null || (r.state !== "open" && r.state !== "closed")) return null;
   const closeReason = typeof r.closeReason === "string" && (CLOSE_REASONS as readonly string[]).includes(r.closeReason) ? (r.closeReason as ConversationItem["closeReason"]) : null;
   const closesInDays = typeof r.closesInDays === "number" && Number.isInteger(r.closesInDays) && r.closesInDays >= 1 && r.closesInDays <= 30 ? r.closesInDays : null;
+  const stopsVersion = version(record(r.stopsWorking)?.version);
   return {
     id: r.id,
     kind: r.kind,
@@ -130,6 +138,8 @@ export function parseItem(raw: unknown): ConversationItem | null {
     unread: r.unread === true,
     previousId: typeof r.previousId === "string" && ID.test(r.previousId) ? r.previousId : null,
     closesInDays,
+    stopsWorking: stopsVersion ? { version: stopsVersion } : null,
+    stillUsable: r.stillUsable === true,
   };
 }
 
@@ -141,7 +151,21 @@ export function parseMessage(raw: unknown): ConversationMessage | null {
   if (!Number.isSafeInteger(r.id) || !at || body === null || (r.from !== "user" && r.from !== "developer" && r.from !== "tavora")) return null;
   const v = (typeof r.versions === "object" && r.versions !== null ? r.versions : null) as Record<string, unknown> | null;
   const versions = v && typeof v.tavora === "string" && typeof v.module === "string" && v.tavora.length <= 64 && v.module.length <= 64 ? { tavora: v.tavora, module: v.module } : null;
-  return { id: r.id as number, from: r.from, mine: r.mine === true, text: body, at, ...(versions ? { versions } : {}) };
+  const fact = record(r.stopsWorking);
+  const stopsVersion = version(fact?.version);
+  const errors = Number.isSafeInteger(fact?.errors) && (fact!.errors as number) >= 0 ? Math.min(fact!.errors as number, MAX_REPORTED_ERRORS) : null;
+  return { id: r.id as number, from: r.from, mine: r.mine === true, text: body, at, ...(versions ? { versions } : {}), ...(stopsVersion ? { stopsWorking: { version: stopsVersion, errors } } : {}) };
+}
+
+/** The developer's "stops working" counts from the list's answer; anything that doesn't fit is left out. */
+export function parseStopsWorking(raw: unknown): StopsWorkingCount[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.slice(0, MAX_STOPS_WORKING).flatMap((entry) => {
+    const r = record(entry);
+    const v = version(r?.version);
+    if (!r || typeof r.moduleId !== "string" || r.moduleId.length > 200 || !v || !Number.isSafeInteger(r.players) || (r.players as number) < 1) return [];
+    return [{ moduleId: r.moduleId, version: v, players: r.players as number }];
+  });
 }
 
 function parseTexts(raw: unknown): NoteTexts {
@@ -160,6 +184,7 @@ export class Inbox {
   private readonly o: InboxOptions;
   private items: ConversationItem[] | null = null;
   private developer = false;
+  private stopsWorking: StopsWorkingCount[] = [];
   private emailCopies: InboxView["emailCopies"] = null;
   private contacts: ModuleContact[] | null = null;
   private contactDefault: Contact | null = null;
@@ -204,6 +229,7 @@ export class Inbox {
     if (!signedIn) {
       this.items = null;
       this.developer = false;
+      this.stopsWorking = [];
       this.emailCopies = null;
       this.contacts = null;
       this.contactDefault = null;
@@ -236,6 +262,7 @@ export class Inbox {
       developerNote: (this.o.isDeveloper() || this.developer) && !this.remembered.developerNoteSeen,
       contacts: this.contacts,
       contactDefault: this.contactDefault,
+      stopsWorking: this.stopsWorking,
     };
   }
 
@@ -290,10 +317,12 @@ export class Inbox {
       const items = raw.map(parseItem).filter((item): item is ConversationItem => item !== null);
       const inbox = (typeof list.inbox === "object" && list.inbox !== null ? list.inbox : {}) as Record<string, unknown>;
       const developer = inbox.developer === true;
+      const stopsWorking = parseStopsWorking(list.stopsWorking);
       const settings = await this.request("GET", "/v1/conversations/settings").catch(() => null);
       if (stale()) return;
       this.items = items;
       this.developer = developer;
+      this.stopsWorking = stopsWorking;
       if (settings) {
         this.emailCopies = { on: settings.emailCopies === true, hasEmail: settings.hasEmail === true };
         this.contactDefault = readContact(settings.contact ?? { enabled: true });
@@ -387,9 +416,12 @@ export class Inbox {
       const name = text(module.name, 200) ?? moduleId;
       const contact = readContact(module.contact ?? { enabled: true });
       if (contact.kind !== "tavora") return { status: "off", moduleName: name, kind: contact.kind, value: contact.value, host: CONTACT_LINK_KINDS.includes(contact.kind) ? linkHost(contact.value) : null };
-      const version = this.o.installedVersion(moduleId) ?? (typeof module.version === "string" && SEMVER.test(module.version) ? module.version : null);
-      if (!version) return { status: "error", error: this.say("error.generic") };
-      return { status: "ok", moduleName: name, versions: { tavora: this.o.tavoraVersion, module: version } };
+      const installed = this.o.installedVersion(moduleId);
+      const moduleVersion = installed ?? version(module.version);
+      if (!moduleVersion) return { status: "error", error: this.say("error.generic") };
+      // Counted only for a copy installed here: the catalog's version never ran on this PC.
+      const errors = installed && this.o.panelErrors ? await this.o.panelErrors(moduleId, installed).catch(() => null) : null;
+      return { status: "ok", moduleName: name, versions: { tavora: this.o.tavoraVersion, module: moduleVersion }, errors };
     } catch (error) {
       return { status: "error", error: this.errorText(error) };
     }
@@ -409,12 +441,18 @@ export class Inbox {
 
   // ── Writing ────────────────────────────────────────────────────────────
 
-  async sendRequest(moduleId: string, type: string, body: string, previousId?: string): Promise<string> {
+  /**
+   * Sends a request; answers with its conversation's id. With `stopsWorking` (a bug report only), the player says the
+   * version stops working: the panel error count goes along, and with a conversation about the module open already, the
+   * service adds it there (200) instead of starting one.
+   */
+  async sendRequest(moduleId: string, type: string, body: string, previousId?: string, stopsWorking = false): Promise<string> {
     const draft = await this.contactDraft(moduleId);
     if (draft.status === "signed-out") throw new UserError("account.error.signedOut");
     if (draft.status === "off") throw new UserError("inbox.error.contactOff");
     if (draft.status !== "ok") throw new UserError("error.generic");
-    const answer = await this.request("POST", "/v1/conversations", { moduleId, type, text: body.trim(), versions: draft.versions, ...(previousId ? { previousId } : {}) });
+    const stops = stopsWorking && type === "bug" ? { stopsWorking: true, ...(draft.errors === null ? {} : { errors: Math.min(draft.errors, MAX_REPORTED_ERRORS) }) } : {};
+    const answer = await this.request("POST", "/v1/conversations", { moduleId, type, text: body.trim(), versions: draft.versions, ...(previousId ? { previousId } : {}), ...stops });
     const detail = this.detail(answer);
     await this.refresh(true);
     if (detail?.status !== "ok") throw new UserError("error.generic");
@@ -438,6 +476,12 @@ export class Inbox {
 
   async report(id: string, report: { reason: string; note: string | null }): Promise<void> {
     await this.request("POST", `/v1/conversations/${id}/report`, reportBody(report));
+  }
+
+  /** The developer says the module can still be used despite the conversation's "stops working" report, or takes that back. */
+  async setStillUsable(id: string, stillUsable: boolean): Promise<void> {
+    await this.request("POST", `/v1/conversations/${id}/still-usable`, stillUsable ? {} : { stillUsable: false });
+    await this.refresh();
   }
 
   async delete(id: string): Promise<void> {

@@ -162,6 +162,7 @@ import { Streaming } from "./streaming";
 import { unpackedPath } from "./unpacked";
 import { findInstalledGames, matchInstalled, type InstalledGame } from "./launcher-games";
 import { GamesSeen } from "./games-seen";
+import { PanelErrors } from "./panel-errors";
 import { catalogIdFor, gameKey } from "./installed-list";
 import { steamFolderFinder } from "./steam-cloud";
 import { findSteamDir, isSteamAppId, loadAppInfo, lookUpSteamDir } from "./steam-icons";
@@ -673,6 +674,8 @@ export class Host {
   private readonly gameLookup: OnlineSearch;
   /** When each installed game was last seen running; local only, it orders the Add a game list. */
   private readonly gamesSeen: GamesSeen;
+  /** How often each module's panels stopped with an error since its installed version (a "stops working" report sends it). */
+  private readonly panelErrors: PanelErrors;
   /** Tavora's module catalog (catalog-client.ts). */
   private readonly catalog: CatalogClient;
   /** Every workspace's panels, layout and snapshots (workspace.ts). */
@@ -774,6 +777,7 @@ export class Host {
     this.onlineSearch = new OnlineSearch(options.apiUrl === undefined ? {} : { baseUrl: options.apiUrl });
     this.gameLookup = new OnlineSearch(options.apiUrl === undefined ? {} : { baseUrl: options.apiUrl });
     this.gamesSeen = new GamesSeen(path.join(options.userData, "games-seen.json"));
+    this.panelErrors = new PanelErrors(path.join(options.userData, "panel-errors.json"));
     this.catalog = new CatalogClient({ ...(options.apiUrl === undefined ? {} : { baseUrl: options.apiUrl }), tavoraVersion: app.getVersion(), onGames: (games) => this.moduleCatalog.learn(games) });
     this.workspaces = new Workspaces(workspaces, {
       save: (state) => this.savedData.saveWorkspace(state),
@@ -1087,6 +1091,7 @@ export class Host {
       tavoraVersion: app.getVersion(),
       file: path.join(options.userData, "inbox.json"),
       installedVersion: (moduleId) => this.modules.get(moduleId)?.manifest.version,
+      panelErrors: (moduleId, version) => this.panelErrors.count(moduleId, version),
       isDeveloper: () => this.account.view().developer !== null,
       ownModules: async () => {
         // A paused key is still the account's: its modules stay its own.
@@ -2534,7 +2539,8 @@ export class Host {
       "check-module-updates": () => this.moduleCatalog.checkUpdatesNow(),
       "ask-module": (action) => this.moduleCatalog.ask({ name: askedName(action.name), steamAppId: action.steamAppId, gameId: action.gameId }),
       "report-catalog-module": (action) => this.moduleCatalog.report(action.moduleId, { reason: action.reason, note: action.note }),
-      "inbox-send-request": (action) => this.accountFlows.messages(() => this.inbox.sendRequest(action.moduleId, action.requestType, action.text, action.previousId)),
+      "inbox-send-request": (action) => this.accountFlows.messages(() => this.inbox.sendRequest(action.moduleId, action.requestType, action.text, action.previousId, action.stopsWorking === true)),
+      "inbox-still-usable": (action) => this.accountFlows.messages(() => this.inbox.setStillUsable(action.id, action.stillUsable)),
       "inbox-reply": (action) => this.accountFlows.messages(() => this.inbox.reply(action.id, action.text)),
       "inbox-close": (action) => this.accountFlows.messages(() => this.inbox.close(action.id, action.outcome)),
       "inbox-block": (action) => this.accountFlows.messages(() => this.inbox.block(action.id, action.report)),
@@ -3512,6 +3518,11 @@ export class Host {
       appSettings: this.data.appSettings(module.owner, module.manifest.id),
       appBlobs: this.data.appBlobs(module.owner, module.manifest.id),
       connectors: this.panelConnectors(record, module, workspace),
+      // Counted for the version installed now: an update may have reloaded the page from another one.
+      onError: () => {
+        const installed = this.modules.get(record.moduleId);
+        if (installed) void this.panelErrors.record(installed.manifest.id, installed.manifest.version);
+      },
       onStatus: (status) => {
         if (!measured && status === "ready") {
           measured = true;
