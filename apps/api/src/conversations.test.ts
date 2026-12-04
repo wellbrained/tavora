@@ -24,8 +24,8 @@ const DAY = 24 * 3_600_000;
 const ADMIN = "a".repeat(24);
 const VERSIONS = { tavora: "0.21.39", module: "1.0.0" };
 
-function moduleZip(key: KeyObject, id = "wellbrained.timer", name = "Timer"): Buffer {
-  const manifest = { id, name, version: "1.0.0", apiVersion: "1", entry: "index.html", games: [], viewport: { minWidth: 200, minHeight: 150 }, permissions: { network: [] } };
+function moduleZip(key: KeyObject, id = "wellbrained.timer", name = "Timer", version = "1.0.0"): Buffer {
+  const manifest = { id, name, version, apiVersion: "1", entry: "index.html", games: [], viewport: { minWidth: 200, minHeight: 150 }, permissions: { network: [] } };
   const files: ZipFile[] = [{ name: "tavora.module.json", data: Buffer.from(JSON.stringify(manifest)) }, { name: "index.html", data: Buffer.from("<p>timer</p>") }];
   return writeZip([...files, signFiles(files, key)]);
 }
@@ -909,6 +909,62 @@ describe("stops-working reports", () => {
     const back = (await (await call("POST", `/v1/conversations/${conversation.id}/still-usable`, devToken, { stillUsable: false })).json()) as Marked;
     expect(back.conversation).toMatchObject({ stopsWorking: { version: "1.0.0" }, stillUsable: false });
     expect(((await (await call("GET", "/v1/conversations", devToken)).json()) as Listing).stopsWorking).toEqual([{ moduleId: "wellbrained.timer", version: "1.0.0", players: 1 }]);
+  });
+
+  it("count one version per player and module a day, and mail the developer once a day per module", async () => {
+    const { user, start, call, devToken, inbox, flush, catalog, key, clock } = setup();
+    catalog.add(moduleZip(key, "wellbrained.timer", "Timer", "1.1.0"));
+    const mara = user("mara@example.com");
+    await start(mara.token, breaks);
+    await start(mara.token, { ...breaks, versions: { tavora: "0.21.39", module: "1.1.0" } });
+    await start(user("ole@example.com").token, { ...breaks, versions: { tavora: "0.21.39", module: "1.1.0" } });
+    await flush();
+    // Mara's second version waits a day; Ole's counts. One mail for the module today.
+    expect(((await (await call("GET", "/v1/conversations", devToken)).json()) as Listing).stopsWorking).toEqual([
+      { moduleId: "wellbrained.timer", version: "1.1.0", players: 1 },
+      { moduleId: "wellbrained.timer", version: "1.0.0", players: 1 },
+    ]);
+    expect(inbox.mails()).toHaveLength(1);
+    clock.now += DAY + 1;
+    await start(mara.token, { ...breaks, versions: { tavora: "0.21.39", module: "1.1.0" } });
+    await flush();
+    expect(((await (await call("GET", "/v1/conversations", devToken)).json()) as Listing).stopsWorking).toContainEqual({ moduleId: "wellbrained.timer", version: "1.1.0", players: 2 });
+    expect(sent(inbox)[1]!.subject).toBe("2 players say Timer 1.1.0 stops working");
+  });
+
+  it("give a developer with copies on the usual copy once the day's stops-working mail went", async () => {
+    const { user, start, call, devToken, inbox, flush } = setup();
+    await call("PUT", "/v1/conversations/settings", devToken, { emailCopies: true });
+    await start(user("mara@example.com").token, breaks);
+    await start(user("ole@example.com").token, { ...breaks, text: "Same here, it shows nothing." });
+    await flush();
+    expect(sent(inbox).map((mail) => mail.subject)).toEqual(["A player says Timer 1.0.0 stops working", "New message in Tavora"]);
+    expect(sent(inbox)[1]!.text).toContain("Same here, it shows nothing.");
+  });
+
+  it("never join a conversation once the player was blocked about the module", async () => {
+    const { user, start, call, devToken } = setup();
+    const mara = user("mara@example.com");
+    const old = (await (await start(mara.token, { text: "First." })).json()) as Detail;
+    await call("POST", `/v1/conversations/${old.conversation.id}/close`, mara.token, {});
+    const open = (await (await start(mara.token, { text: "Second." })).json()) as Detail;
+    // The developer blocks the closed one: a stops-working report can't slip into the open one.
+    expect((await call("POST", `/v1/conversations/${old.conversation.id}/block`, devToken, {})).status).toBe(200);
+    expect((await start(mara.token, breaks)).status).toBe(403);
+    const seen = (await (await call("GET", `/v1/conversations/${open.conversation.id}`, mara.token)).json()) as Detail;
+    expect(seen.messages).toHaveLength(1);
+  });
+
+  it("mark the newer conversation when a player reports the same version again, without counting twice", async () => {
+    const { user, start, call, devToken } = setup();
+    const mara = user("mara@example.com");
+    const first = (await (await start(mara.token, breaks)).json()) as Detail;
+    await call("POST", `/v1/conversations/${first.conversation.id}/close`, devToken, {});
+    const second = (await (await start(mara.token, breaks)).json()) as Detail;
+    const list = (await (await call("GET", "/v1/conversations", devToken)).json()) as Listing;
+    expect(list.conversations.find((entry) => entry.id === second.conversation.id)).toMatchObject({ stopsWorking: { version: "1.0.0" } });
+    expect(list.stopsWorking).toEqual([{ moduleId: "wellbrained.timer", version: "1.0.0", players: 1 }]);
+    expect((await call("POST", `/v1/conversations/${second.conversation.id}/still-usable`, devToken, {})).status).toBe(200);
   });
 
   it("count and mail only for a version the catalog has, so made-up versions reach nobody", async () => {

@@ -219,8 +219,8 @@ export class ConversationStore {
         primary key (module_id, version, user_account_id)
       );
       create index if not exists stops_working_conversation on stops_working (conversation_id);
-      -- When the developer last got the stops-working email about a module version: at most one a day.
-      create table if not exists stops_working_mails (module_id text not null, version text not null, at integer not null, primary key (module_id, version));
+      -- When the developer last got the stops-working email about a module: at most one a day, whichever version.
+      create table if not exists stops_working_mails (module_id text primary key, at integer not null);
       -- Blocks from before this table are read from their conversations; safe to run at every start.
       insert or ignore into conversation_blocks (user_account_id, module_id, at)
         select user_account_id, module_id, coalesce(closed_at, created_at) from conversations
@@ -336,15 +336,20 @@ export class ConversationStore {
     return this.db.prepare("select 1 from stops_working where conversation_id = ? limit 1").get(conversationId) !== undefined;
   }
 
-  /** Counts a player's stops-working report of a module version; false when this player reported this version already. */
+  /**
+   * Counts a player's stops-working report of a module version: false when this player reported this version already, or
+   * another version of the module in the last 24 hours (so one player can't report every version at once). A repeat of the
+   * same version marks the conversation it came in, without counting again.
+   */
   reportStopsWorking(input: { moduleId: string; version: string; userAccountId: string; conversationId: string }, now: number): boolean {
-    return (
-      Number(
-        this.db
-          .prepare("insert or ignore into stops_working (module_id, version, user_account_id, conversation_id, at) values (?, ?, ?, ?, ?)")
-          .run(input.moduleId, input.version, input.userAccountId, input.conversationId, now).changes,
-      ) > 0
-    );
+    const same = this.db.prepare("select 1 from stops_working where module_id = ? and version = ? and user_account_id = ?").get(input.moduleId, input.version, input.userAccountId);
+    if (same) {
+      this.db.prepare("update stops_working set conversation_id = ? where module_id = ? and version = ? and user_account_id = ?").run(input.conversationId, input.moduleId, input.version, input.userAccountId);
+      return false;
+    }
+    if (this.db.prepare("select 1 from stops_working where module_id = ? and user_account_id = ? and at > ?").get(input.moduleId, input.userAccountId, now - DAY_MS)) return false;
+    this.db.prepare("insert into stops_working (module_id, version, user_account_id, conversation_id, at) values (?, ?, ?, ?, ?)").run(input.moduleId, input.version, input.userAccountId, input.conversationId, now);
+    return true;
   }
 
   /** The developer says the module can still be used (or takes that back): the conversation's reports stop counting. */
@@ -368,17 +373,17 @@ export class ConversationStore {
     return Number((this.db.prepare("select count(*) as n from stops_working where module_id = ? and version = ? and still_usable = 0").get(moduleId, version) as { n: number }).n);
   }
 
-  /** Whether the stops-working email about a module version may go now (none in the last 24 hours); records it when so. */
-  takeStopsWorkingMail(moduleId: string, version: string, now: number): boolean {
-    const row = this.db.prepare("select at from stops_working_mails where module_id = ? and version = ?").get(moduleId, version) as { at: number } | undefined;
+  /** Whether the stops-working email about a module may go now (none in the last 24 hours); records it when so. */
+  takeStopsWorkingMail(moduleId: string, now: number): boolean {
+    const row = this.db.prepare("select at from stops_working_mails where module_id = ?").get(moduleId) as { at: number } | undefined;
     if (row && now - row.at < DAY_MS) return false;
-    this.db.prepare("insert into stops_working_mails (module_id, version, at) values (?, ?, ?) on conflict (module_id, version) do update set at = excluded.at").run(moduleId, version, now);
+    this.db.prepare("insert into stops_working_mails (module_id, at) values (?, ?) on conflict (module_id) do update set at = excluded.at").run(moduleId, now);
     return true;
   }
 
-  /** Gives back a mail turn taken for an email that could not go, so the next report tries again. */
-  returnStopsWorkingMail(moduleId: string, version: string): void {
-    this.db.prepare("delete from stops_working_mails where module_id = ? and version = ?").run(moduleId, version);
+  /** Gives back the mail turn taken at `at` for an email that could not go, so the next report tries again. */
+  returnStopsWorkingMail(moduleId: string, at: number): void {
+    this.db.prepare("delete from stops_working_mails where module_id = ? and at = ?").run(moduleId, at);
   }
 
   /** How many of a kind an account did in the last 24 hours, and when the oldest was. */
@@ -786,7 +791,7 @@ export interface ConversationNotifier {
   message(conversation: Conversation, from: Message["from"], text: string, first: boolean): Promise<boolean>;
   /**
    * Tells the developer that players say a version stops working, even with email copies off: it can't wait (decided
-   * 2026-12-04). At most one a day per module version. False when it didn't go. Never throws; best effort.
+   * 2026-12-04). At most one a day per module. False when it didn't go. Never throws; best effort.
    */
   stopsWorking?(conversation: Conversation, version: string): Promise<boolean>;
 }
@@ -810,8 +815,10 @@ const STOPS_WORKING_MAIL: Record<MailLanguage, { one: string; many: string; body
 /** The stops-working email for a module version that this many players reported. */
 export function stopsWorkingMail(language: MailLanguage, module: string, version: string, players: number): { subject: string; text: string } {
   const texts = STOPS_WORKING_MAIL[language];
-  const subject = (players > 1 ? texts.many : texts.one).replace("{players}", String(players)).replace("{module}", module).replace("{version}", version);
-  return { subject, text: texts.body.replace("{lead}", subject) };
+  // Filled in one pass with a function, so a module name with "$&" or "{version}" in it stays as it is.
+  const values: Record<string, string> = { players: String(players), module, version };
+  const subject = (players > 1 ? texts.many : texts.one).replace(/\{(players|module|version)\}/g, (_, name: string) => values[name]!);
+  return { subject, text: texts.body.replace("{lead}", () => subject) };
 }
 
 /**
@@ -863,7 +870,8 @@ export function createConversationNotifier({
     async stopsWorking(conversation, version) {
       const { moduleId, developerAccountId } = conversation;
       if (!moduleId || !developerAccountId) return false;
-      if (!conversations.takeStopsWorkingMail(moduleId, version, now())) return false;
+      const turn = now();
+      if (!conversations.takeStopsWorkingMail(moduleId, turn)) return false;
       let sent = false;
       try {
         const account = accounts.account(developerAccountId);
@@ -876,7 +884,7 @@ export function createConversationNotifier({
         sent = false;
       }
       // One that didn't go leaves the day's turn, so the next report tries again.
-      if (!sent) conversations.returnStopsWorkingMail(moduleId, version);
+      if (!sent) conversations.returnStopsWorkingMail(moduleId, turn);
       return sent;
     },
   };
@@ -1068,7 +1076,7 @@ export function conversationRoutes({ conversations, catalog, accounts, clientKey
     const age = at - Date.parse(account.createdAt);
     if (age < MIN_ACCOUNT_AGE_MS) return context.json({ error: "New accounts can write after a day.", reason: "account-too-new", hours: hoursUntil(at - age + MIN_ACCOUNT_AGE_MS) }, 403);
     // A player who already talks to the developer about the module adds the stops-working report there (decided 2026-12-04).
-    const already = stopsWorking ? conversations.openFor(account.id, input.moduleId) : null;
+    const already = stopsWorking && !conversations.blockedFor(account.id, input.moduleId) ? conversations.openFor(account.id, input.moduleId) : null;
     if (already && stopsWorking) {
       const sentToday = conversations.countToday(account.id, "message", at);
       if (sentToday.count >= DAILY_MESSAGES) return context.json({ error: `You can send ${DAILY_MESSAGES} messages a day.`, reason: "daily-limit", hours: hoursUntil((sentToday.oldest ?? at) + DAY_MS) }, 429);
