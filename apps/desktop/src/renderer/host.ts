@@ -61,8 +61,8 @@ function releaseCopies(): ReleaseCopy[] {
   return (state.value?.modules ?? []).filter((module) => module.origin.kind === "dev" && !module.id.startsWith("local.")).map((module) => ({ id: module.id, version: module.version }));
 }
 
-/** One look at the catalog for the release copies; a newer ask makes an older answer not count. */
-export async function refreshReleaseStatuses(): Promise<void> {
+/** One look at the catalog for the release copies' statuses and stats; a newer ask makes an older answer not count. */
+export async function refreshReleases(): Promise<void> {
   const ask = ++releaseAsk;
   const copies = releaseCopies();
   const answer = copies.length ? await api.releases(copies) : null;
@@ -701,7 +701,7 @@ export function openProfile(section: ProfileSection = "profile"): void {
 watch(
   () => releaseCopies().map((copy) => `${copy.id}@${copy.version}`).join(","),
   () => {
-    if (settingsOpen.value) void refreshReleaseStatuses();
+    if (settingsOpen.value) void refreshReleases();
   },
 );
 
@@ -709,7 +709,7 @@ watch(
 watch(
   () => publish.value?.status,
   (status) => {
-    if (status === "published") void refreshReleaseStatuses();
+    if (status === "published") void refreshReleases();
   },
 );
 

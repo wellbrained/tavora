@@ -38,8 +38,8 @@ import ContactDeveloperDialog from "./messages/ContactDeveloperDialog.vue";
 import ReportModuleDialog from "./messages/ReportModuleDialog.vue";
 import { compareModuleVersions } from "../../shared/module-version";
 
-/** `actions: false`: no Install or Add, for the developer's own module opened from Settings > Developer. */
-const props = withDefaults(defineProps<{ module: CatalogModuleView; installed: boolean; status?: ProgressButtonStatus; progress?: number | null; size?: string; error?: string; atReviews?: boolean; local?: InstalledModule; actions?: boolean }>(), { status: "idle", progress: null, actions: true });
+/** `own`: the developer's own module, opened from Settings > Developer: no Install, Add, Contact or Report. */
+const props = withDefaults(defineProps<{ module: CatalogModuleView; installed: boolean; status?: ProgressButtonStatus; progress?: number | null; size?: string; error?: string; atReviews?: boolean; local?: InstalledModule; own?: boolean }>(), { status: "idle", progress: null });
 /** `add`: Add or Add all, with the panel types to open; `addPanel`: one from the list of them. */
 const emit = defineEmits<{ close: []; install: []; add: [panelTypes: string[]]; addPanel: [panelType: string] }>();
 /** The installed module, whose panel types its Add offers. */
@@ -175,10 +175,12 @@ async function openHomepage() {
         </div>
         <div class="flex flex-none items-center gap-2">
           <Badge v-if="needsTavora" variant="warning" :title="t('catalog.needsTavoraHint')" data-testid="catalog-info-needs-tavora">{{ t("catalog.needsTavora", { version: needsTavora }) }}</Badge>
-          <AddPanelsButtons v-if="actions && here && status === 'idle'" :module="here" popover testid="catalog-info-add" toggle-testid="catalog-info-panels" :blocked="notHere"
+          <template v-if="!own">
+          <AddPanelsButtons v-if="here && status === 'idle'" :module="here" popover testid="catalog-info-add" toggle-testid="catalog-info-panels" :blocked="notHere"
             @add="emit('add', $event)" @add-panel="emit('addPanel', $event)"
           />
-          <ProgressButton v-else-if="actions && !needsTavora" :disabled="!!notHere" :disabled-reason="notHere ?? undefined" :status="status" :progress="progress" :busy-label="t('catalog.installing')" :done-label="t('catalog.installed')" :failed-label="t('catalog.installFailed')" data-testid="catalog-info-install" @click="emit('install')">{{ t("catalog.install") }}</ProgressButton>
+          <ProgressButton v-else-if="!needsTavora" :disabled="!!notHere" :disabled-reason="notHere ?? undefined" :status="status" :progress="progress" :busy-label="t('catalog.installing')" :done-label="t('catalog.installed')" :failed-label="t('catalog.installFailed')" data-testid="catalog-info-install" @click="emit('install')">{{ t("catalog.install") }}</ProgressButton>
+          </template>
           <Button variant="ghost" size="icon" :aria-label="t('common.close')" @click="emit('close')"><X class="size-4" /></Button>
         </div>
       </header>
@@ -276,12 +278,12 @@ async function openHomepage() {
               <p class="text-muted-foreground mt-1.5">{{ t("catalog.supportHint") }}</p>
             </section>
 
-            <section v-if="catalogParts" data-testid="catalog-info-contact">
+            <section v-if="catalogParts && !own" data-testid="catalog-info-contact">
               <Button size="sm" variant="outline" :aria-label="t('contact.label', { name: module.name })" :data-testid="`catalog-contact-${module.id}`" @click="contacting = true">{{ t("contact.button") }}</Button>
               <p class="text-muted-foreground mt-1.5">{{ t("contact.hint") }}</p>
             </section>
 
-            <section v-if="catalogParts" data-testid="catalog-info-report">
+            <section v-if="catalogParts && !own" data-testid="catalog-info-report">
               <p v-if="reported" class="text-muted-foreground" role="status" :data-testid="`catalog-reported-${module.id}`">{{ t("catalog.reported") }}</p>
               <Button v-else size="sm" variant="ghost" class="text-muted-foreground -ml-2" :data-testid="`catalog-report-${module.id}`"
                 :aria-label="t('catalog.reportLabel', { name: module.name })" @click="reporting = true"

@@ -1,6 +1,6 @@
-// Settings > Development tags a release copy that the catalog does not have yet or has only in an older
-// version, so the developer sees at a glance what is left to publish. The catalog's index is asked once
-// and compared on this PC with the order the update check uses.
+// Settings > Developer tags a release copy that the catalog does not have yet or has only in an older
+// version, so the developer sees at a glance what is left to publish, and shows the listed ones' installs and
+// ratings. The catalog's index is asked once and compared on this PC with the order the update check uses.
 import type { ReleaseCopy, ReleaseStats, ReleaseStatus } from "../shared/host-api";
 import type { CatalogEntry } from "./catalog-client";
 import { compareModuleVersions } from "../shared/module-version";

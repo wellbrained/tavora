@@ -10,7 +10,7 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@tavora/off
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@tavora/official-ui/components/ui/dropdown-menu";
 import { useTask } from "@tavora/official-ui/use-task";
 import { cn } from "@tavora/official-ui/lib/utils";
-import type { CatalogModuleView } from "../../../shared/host-api";
+import type { CatalogModuleView, CatalogPage } from "../../../shared/host-api";
 import type { Contact, ModuleContact } from "../../../shared/conversations";
 import { versionAfterTakeBack } from "../../../shared/catalog-versions";
 import { act, api, publishModule, releaseStats, saveModuleZip, showToast } from "../../host";
@@ -53,23 +53,32 @@ const stats = computed(() => releaseStats.value?.[id.value] ?? null);
 const canTakeBack = computed(() => props.accounts && props.signedIn && (props.entry.status === "current" || props.entry.status === "new-version"));
 /** The version the catalog lists now, and the one players get again, read from the module's page before the dialog opens. */
 const takingBack = ref<{ version: string; previous: string | null } | null>(null);
-const pageLoad = useTask({ describe: () => t("catalog.pageMissing") });
 async function openTakeBack() {
+  const page = await loadPage();
+  if (page) takingBack.value = { version: page.module.version, previous: versionAfterTakeBack(page.versions, page.module.version) };
+}
+
+/** The module's catalog page, for Take back and See the reviews; null, having said why, when it can't be had. */
+const pageLoad = useTask({ describe: () => t("catalog.pageMissing") });
+async function loadPage(): Promise<CatalogPage | null> {
   const page = await pageLoad.run(() => api.catalogPage(id.value));
   // It threw: the load says so (a newer load that took over says nothing).
-  if (page === undefined) return pageLoad.error.value ? showToast(pageLoad.error.value) : undefined;
-  if (page.status !== "ok") return showToast(page.status === "off" ? t("error.catalogOff") : t("catalog.pageMissing"));
-  takingBack.value = { version: page.module.version, previous: versionAfterTakeBack(page.versions, page.module.version) };
+  if (page === undefined) {
+    if (pageLoad.error.value) showToast(pageLoad.error.value);
+    return null;
+  }
+  if (page.status !== "ok") {
+    showToast(page.status === "off" ? t("error.catalogOff") : t("catalog.pageMissing"));
+    return null;
+  }
+  return page;
 }
 
 /** See the reviews: the module's catalog page, opened at its reviews. */
-const reviewsOf = ref<CatalogModuleView | null>(null);
-const reviewsLoad = useTask({ describe: () => t("catalog.pageMissing") });
+const reviewsPage = ref<CatalogModuleView | null>(null);
 async function openReviews() {
-  const page = await reviewsLoad.run(() => api.catalogPage(id.value));
-  if (page === undefined) return reviewsLoad.error.value ? showToast(reviewsLoad.error.value) : undefined;
-  if (page.status !== "ok") return showToast(page.status === "off" ? t("error.catalogOff") : t("catalog.pageMissing"));
-  reviewsOf.value = page.module;
+  const page = await loadPage();
+  if (page) reviewsPage.value = page.module;
 }
 
 async function saveContact(contact: Contact): Promise<string | null> {
@@ -140,7 +149,7 @@ async function saveContact(contact: Contact): Promise<string | null> {
         </DropdownMenuContent>
       </DropdownMenu>
       <TakeBackDialog v-if="takingBack" :module-id="id" :version="takingBack.version" :previous="takingBack.previous" @close="takingBack = null" />
-      <CatalogModuleDialog v-if="reviewsOf" :module="reviewsOf" at-reviews installed :actions="false" @close="reviewsOf = null" />
+      <CatalogModuleDialog v-if="reviewsPage" :module="reviewsPage" at-reviews installed own @close="reviewsPage = null" />
     </div>
 
     <CollapsibleContent class="bg-muted/40 -mx-5 flex flex-col px-5 pb-4 pl-[92px]" :data-testid="`dev-module-details-${id}`">

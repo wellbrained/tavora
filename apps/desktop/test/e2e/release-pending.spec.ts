@@ -1,6 +1,6 @@
 // Release copies in Settings > Development say what the catalog still lacks: a "New version" badge when the
 // copy is newer, "Not published yet" when the catalog has no such module, nothing when it is up to date or the
-// catalog can't be reached, and the Settings sidebar counts the ones with a badge.
+// catalog can't be reached, and the Settings sidebar counts the ones with a badge. Listed ones show their installs and rating.
 
 import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
@@ -41,7 +41,8 @@ test("a release copy says when the catalog is behind it, and the sidebar counts 
   const folders = [await copy("wellbrained.fresh", "0.2.0"), await copy("wellbrained.mine", "0.1.0"), await copy("wellbrained.same", "0.1.0-alpha.13"), await copy("local.work", "0.1.0")];
   const server = createServer((request, response) => {
     response.writeHead(200, { "content-type": "application/json" });
-    response.end(JSON.stringify({ modules: request.url?.startsWith("/v1/catalog") ? [listed("wellbrained.fresh", "0.1.0"), listed("wellbrained.same", "0.1.0-alpha.13")] : [] }));
+    const rated = { ...listed("wellbrained.same", "0.1.0-alpha.13"), installs: 2840, rating: { average: 4.6, count: 31, stars: [1, 0, 2, 6, 22] } };
+    response.end(JSON.stringify({ modules: request.url?.startsWith("/v1/catalog") ? [listed("wellbrained.fresh", "0.1.0"), rated] : [] }));
   });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   const url = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
@@ -56,6 +57,11 @@ test("a release copy says when the catalog is behind it, and the sidebar counts 
     await expect(page.getByTestId("module-pending-wellbrained.mine")).toHaveText("Not published yet");
     await expect(page.getByTestId("module-pending-wellbrained.same")).toHaveCount(0);
     await expect(page.getByTestId("module-pending-local.work")).toHaveCount(0);
+    // Listed modules show their installs and rating; one the catalog doesn't have shows none.
+    await expect(page.getByTestId("dev-installs-wellbrained.same")).toHaveText("2840 installs");
+    await expect(page.getByTestId("dev-stats-wellbrained.same").getByTestId("catalog-rating")).toContainText("4.6");
+    await expect(page.getByTestId("dev-installs-wellbrained.fresh")).toHaveText("0 installs");
+    await expect(page.getByTestId("dev-stats-wellbrained.mine")).toHaveCount(0);
   } finally {
     await app.close();
     server.close();

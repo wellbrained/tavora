@@ -16,7 +16,7 @@ import { ListRow } from "@tavora/official-ui/components/ui/list-row";
 import { TextLink } from "@tavora/official-ui/components/ui/text-link";
 import { rank } from "@/lib/search";
 import { cn } from "@tavora/official-ui/lib/utils";
-import { act, hiddenSettingIds, hiddenSettings, makesModules, openSettings, refreshReleaseStatuses, releasePendingCount, settingsOpen, settingsTarget, state } from "../../host";
+import { act, hiddenSettingIds, hiddenSettings, makesModules, openSettings, refreshReleases, releasePendingCount, settingsOpen, settingsTarget, state } from "../../host";
 import { formatDate, t } from "../../i18n";
 import AboutSection from "./AboutSection.vue";
 import AppearanceSection from "./AppearanceSection.vue";
@@ -98,7 +98,7 @@ watch(settingsOpen, (open) => {
   searchUsed.value = false;
   opening = true;
   void show(settingsTarget.value.section, settingsTarget.value.setting).then(() => (opening = false));
-  void refreshReleaseStatuses();
+  void refreshReleases();
 });
 // Asked again while open (e.g. Ctrl+/ over Settings): go there.
 watch(settingsTarget, (target) => {
