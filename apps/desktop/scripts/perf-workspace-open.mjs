@@ -4,6 +4,12 @@
 //   pnpm perf:workspace-open                       3 cold starts, 6 switches in each
 //   pnpm perf:workspace-open --starts 5 --switches 10 --steps
 //   pnpm perf:workspace-open --modules tavora.notes,tavora.todos
+//   pnpm perf:workspace-open --module-dirs ../tavora-modules --workspaces "enshrouded=local.enshrouded,tavora.notes;poe2=local.poe2-builds,tavora.notes"
+//
+// `--workspaces` names each game workspace by its catalog id (poe2, satisfactory, enshrouded: a game module opens only
+// in its own game) with the panels it opens (`module:type` for a panel type); switches go round them in order. Without
+// it, poe2 and satisfactory both get `--modules`. `--module-dirs` adds development folders (a tavora-modules checkout
+// for the game modules, which load as local.<module>).
 //
 // It makes a throwaway data folder with two game workspaces of the same panels (7 built-in modules by default, laid out
 // side by side so each is in sight), then starts Tavora a few times. "cold" is the workspace Tavora opens as it starts;
@@ -35,11 +41,24 @@ const { values } = parseArgs({
     keep: { type: "boolean", default: false },
     steps: { type: "boolean", default: false },
     profile: { type: "string" },
+    workspaces: { type: "string" },
+    "module-dirs": { type: "string" },
   },
 });
 const starts = Number(values.starts);
 const switches = Number(values.switches);
 const modules = values.modules.split(",").filter(Boolean);
+/** Each workspace's catalog id and the modules it opens, in the order switches go round them. */
+const plan = values.workspaces
+  ? values.workspaces.split(";").filter(Boolean).map((entry) => {
+      const [id, list = ""] = entry.split("=");
+      return { id: id.trim(), modules: list.split(",").map((m) => m.trim()).filter(Boolean) };
+    })
+  : [
+      { id: "poe2", modules },
+      { id: "satisfactory", modules },
+    ];
+const moduleDirs = (values["module-dirs"] ?? "").split(path.delimiter).filter(Boolean).map((dir) => path.resolve(dir));
 
 if (process.platform !== "win32") {
   console.error("This benchmark runs on Windows only (it stops Tavora with taskkill).");
@@ -67,20 +86,18 @@ async function freePort() {
 
 function library() {
   const at = "2026-10-01T12:00:00.000Z";
-  const workspace = (id, name, text) => ({ id, kind: "game", catalogId: id, name, icon: { kind: "monogram", text }, showNews: false, addedAt: at, lastOpenedAt: id === "poe2" ? at : null, trashedAt: null });
+  const first = plan[0].id;
+  const workspace = (id) => ({ id, kind: "game", catalogId: id, name: id, icon: { kind: "monogram", text: id.slice(0, 2).toUpperCase() }, showNews: false, addedAt: at, lastOpenedAt: id === first ? at : null, trashedAt: null });
   return {
     version: 2,
-    workspaces: { poe2: workspace("poe2", "Path of Exile 2", "PE2"), satisfactory: workspace("satisfactory", "Satisfactory", "S") },
+    workspaces: Object.fromEntries(plan.map(({ id }) => [id, workspace(id)])),
     folders: {},
-    root: [
-      { kind: "workspace", id: "poe2" },
-      { kind: "workspace", id: "satisfactory" },
-    ],
+    root: plan.map(({ id }) => ({ kind: "workspace", id })),
     favorites: [],
     sort: "manual",
     rail: { expanded: false, width: 280 },
     startup: "last-workspace",
-    lastWorkspaceId: "poe2",
+    lastWorkspaceId: first,
   };
 }
 
@@ -93,6 +110,7 @@ class Run {
     const run = new Run();
     const port = await freePort();
     const env = { ...process.env, TAVORA_USER_DATA: userData, TAVORA_TIMINGS: "1", TAVORA_HIDDEN: process.env.PERF_VISIBLE ? "0" : "1", TAVORA_LOCALE: "en", TAVORA_STEAM_ICONS_URL: "off", TAVORA_TEST_INSTALLED: "[]", TAVORA_PICTURES_DIR: path.join(userData, "Pictures"), TAVORA_DOCUMENTS_DIR: path.join(userData, "Documents") };
+    if (moduleDirs.length) env.TAVORA_MODULE_DIRS = [path.resolve(desktop, "../../examples"), ...moduleDirs].join(path.delimiter);
     delete env.ELECTRON_RUN_AS_NODE;
     run.startedAt = performance.now();
     run.child = spawn(electron, [desktop, `--remote-debugging-port=${port}`, "--remote-debugging-address=127.0.0.1"], { env, stdio: ["ignore", "pipe", "pipe"] });
@@ -220,7 +238,7 @@ async function measure(run, label, results) {
   // The step lines come right after it.
   await sleep(50);
   results.push({ label, data, drawn, held, made, total, steps: run.stepsAfter(index) });
-  console.log(`  ${label.padEnd(6)} views ${String(made).padStart(3)} ms + data ${String(data).padStart(5)} ms + drawn ${String(drawn - data).padStart(4)} ms + cover ${String(held).padStart(3)} ms = ${String(total).padStart(5)} ms`);
+  console.log(`  ${label.padEnd(18)} views ${String(made).padStart(3)} ms + data ${String(data).padStart(5)} ms + drawn ${String(drawn - data).padStart(4)} ms + cover ${String(held).padStart(3)} ms = ${String(total).padStart(5)} ms`);
   if (values.steps) for (const step of run.stepsAfter(index)) console.log(`      ${step}`);
 }
 
@@ -236,14 +254,17 @@ process.once("SIGINT", () => {
 try {
   if (!values.profile) {
     await writeFile(path.join(userData, "library.json"), JSON.stringify(library()));
-    console.log(`Setting up ${modules.length} panels in two workspaces (${userData})`);
+    console.log(`Setting up ${plan.map((w) => `${w.id}: ${w.modules.join(", ")}`).join("; ")} (${userData})`);
     run = await Run.start(userData);
     await sleep(3000);
-    for (const workspaceId of ["satisfactory", "poe2"]) {
+    // The first workspace last, so Tavora starts on it.
+    for (const { id: workspaceId, modules } of [...plan.slice(1), plan[0]]) {
       await run.act({ type: "open-workspace", workspaceId });
       await sleep(1500);
-      for (const moduleId of modules) {
-        await run.act({ type: "open-module", moduleId });
+      for (const entry of modules) {
+        // A panel type after a colon: local.poe2-builds:gear.
+        const [moduleId, panelType] = entry.split(":");
+        await run.act({ type: "open-module", moduleId, ...(panelType ? { panelType } : {}) });
         await sleep(400);
       }
       await sleep(3000);
@@ -269,13 +290,13 @@ try {
   for (let start = 1; start <= starts; start++) {
     console.log(`Start ${start}`);
     run = await Run.start(userData);
-    await measure(run, "cold", results);
-    let at = "poe2";
+    await measure(run, `cold ${plan[0].id}`, results);
+    let at = 0;
     for (let i = 0; i < switches; i++) {
       await sleep(1500);
-      at = at === "poe2" ? "satisfactory" : "poe2";
-      const measured = measure(run, "warm", results);
-      await run.act({ type: "open-workspace", workspaceId: at });
+      at = (at + 1) % plan.length;
+      const measured = measure(run, `warm ${plan[at].id}`, results);
+      await run.act({ type: "open-workspace", workspaceId: plan[at].id });
       await measured;
     }
     await sleep(1500);
@@ -292,8 +313,11 @@ const median = (list) => {
   const sorted = [...list].sort((a, b) => a - b);
   return sorted.length ? sorted[Math.floor((sorted.length - 1) / 2)] : NaN;
 };
-for (const label of ["cold", "warm"]) {
-  const of = results.filter((result) => result.label === label);
+const labels = [...new Set(results.map((result) => result.label))].sort();
+// With several workspaces, every switch together too.
+if (plan.length > 1) labels.push("warm");
+for (const label of labels) {
+  const of = results.filter((result) => result.label === label || (label === "warm" && result.label.startsWith("warm ")));
   if (!of.length) continue;
   const totals = of.map((r) => r.total);
   console.log(`${label}: median ${median(totals)} ms from the click to the cover gone (min ${Math.min(...totals)}, max ${Math.max(...totals)}, n=${of.length}); views ${median(of.map((r) => r.made))}, data ${median(of.map((r) => r.data))}, drawn ${median(of.map((r) => r.drawn))}`);
