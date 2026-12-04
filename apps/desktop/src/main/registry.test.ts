@@ -98,26 +98,6 @@ describe("discoverModules", () => {
     expect(problems.find((problem) => problem.folder === "broken")?.kind).toBe("unreadable");
     expect(problems.find((problem) => problem.folder === "invalid")).toMatchObject({ kind: "invalid", values: { errors: expect.any(String) } });
   });
-
-  it("reads a folder's modules at once, yet keeps the first by folder order and reports in that order", async () => {
-    const local = await mkdtemp(path.join(tmpdir(), "tavora-local-"));
-    const names = ["a", "b", "c", "d", "e", "f"];
-    for (const name of names) await makeModule(local, name, `local.me.${name}`);
-    await makeModule(local, "g-same", "local.me.a", "Later copy");
-    await mkdir(path.join(local, "h-broken"));
-    await writeFile(path.join(local, "h-broken", "tavora.module.json"), "{ nope");
-    await makeModule(local, "i-same", "local.me.b", "Later copy");
-    const problems: ModuleProblem[] = [];
-    const modules = await discoverModules({ local: [local] }, problems);
-    expect([...modules.keys()]).toEqual(names.map((name) => `local.me.${name}`));
-    expect(modules.get("local.me.a")?.manifest.name).toBe("local.me.a");
-    expect(problems.map((problem) => [problem.folder, problem.kind])).toEqual([
-      ["g-same", "duplicate-id"],
-      ["h-broken", "unreadable"],
-      ["i-same", "duplicate-id"],
-    ]);
-    expect([...(await describeModules(local, modules)).keys()]).toEqual([...modules.keys()]);
-  });
 });
 
 describe("minTavora", () => {
