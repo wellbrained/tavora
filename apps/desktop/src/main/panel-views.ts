@@ -525,11 +525,13 @@ export class PanelViews {
 
   /**
    * A workspace is left or Home shown: every view goes except those running in the in-game layer or kept (KeepReason).
-   * The kept ones leave the window's sight at once, paused unless they run out of sight, with no picture taken of them.
+   * The kept ones leave the window's sight at once, paused unless they run out of sight, with no picture taken of them
+   * and none kept from before: back in their workspace, they show their page as it is now.
    */
   closeAll(): void {
     this.closeDialog();
     this.endOpening(false);
+    let pictures = false;
     for (const [instanceId, { adapter }] of this.entries) {
       if (this.lent.has(instanceId)) continue;
       if (!this.keep.has(instanceId)) {
@@ -537,10 +539,12 @@ export class PanelViews {
         continue;
       }
       this.inSight.delete(instanceId);
+      pictures = this.standIns.delete(instanceId) || pictures;
       adapter.setVisible(false);
       if (!this.runsOutOfSight(instanceId)) adapter.suspend();
     }
     this.bounds.clear();
+    if (pictures) this.sendPictures();
   }
 
   /** The window goes or Tavora quits: every view is disposed. Resolves once their pages saved and closed (at most CLOSE_CAP_MS). */

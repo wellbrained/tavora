@@ -1462,12 +1462,17 @@ describe("cleanup", () => {
     expect(rig.views.has(A)).toBe(false);
   });
 
-  it("hides and pauses the panels of the workspace just left at once, with no picture, and shows the same page when it is back", () => {
+  it("hides and pauses the panels of the workspace just left at once, with no picture, and shows the same page when it is back", async () => {
     const rig = panelViewsRig();
     const a = rig.add(A);
     const b = rig.add(B);
     rig.views.place([place(A), place(B)]);
     expect(a.visible).toBe(true);
+    // A picture of it from an earlier tab switch is not shown when it is back.
+    rig.views.place([place(B)]);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(Object.keys(rig.frozen.at(-1)!)).toContain(A);
+    rig.views.place([place(A), place(B)]);
     rig.world.away.add(A);
     rig.world.away.add(B);
     rig.views.keepRunning(A, "left");
@@ -1478,6 +1483,7 @@ describe("cleanup", () => {
     expect(a.visible).toBe(false);
     expect(a.suspended).toBe(true);
     expect(capture).not.toHaveBeenCalled();
+    expect(Object.keys(rig.frozen.at(-1)!)).not.toContain(A);
     expect(rig.views.has(B)).toBe(false);
     expect(b.disposed).toBe(true);
     // Back in its workspace: the same page shows and runs again.

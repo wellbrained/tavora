@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { LEFT_CAP_BYTES, LEFT_KEPT_MS, LEFT_MEMORY_CHECK_MS, LeftWorkspace, lowOnMemory } from "./left-workspace";
-import type { KeepReason } from "./panel-views";
+import type { KeepReason, PanelViewAdapter } from "./panel-views";
 
 const MB = 1024 * 1024;
 
@@ -10,8 +10,10 @@ function rig() {
   const keep = new Map<string, Set<KeepReason>>();
   const lent = new Set<string>();
   const released: string[] = [];
+  const browsers = new Set<string>();
   const world = { memory: 100 * MB as number | null, low: false };
   const panels = {
+    get: (id: string) => (views.has(id) ? ({ kind: browsers.has(id) ? "browser" : "module" } as PanelViewAdapter) : undefined),
     has: (id: string) => views.has(id),
     isLent: (id: string) => lent.has(id),
     isKept: (id: string, why?: KeepReason) => (why ? (keep.get(id)?.has(why) ?? false) : (keep.get(id)?.size ?? 0) > 0),
@@ -36,7 +38,7 @@ function rig() {
     for (const id of ids) if (!keep.has(id) && !lent.has(id)) views.delete(id);
   };
   const keptLeft = () => [...keep].filter(([, why]) => why.has("left")).map(([id]) => id);
-  return { left, views, keep, lent, released, world, open, leave, keptLeft };
+  return { left, views, keep, lent, browsers, released, world, open, leave, keptLeft };
 }
 
 describe("LeftWorkspace", () => {
@@ -120,6 +122,26 @@ describe("LeftWorkspace", () => {
     r.left.letGo();
     expect(r.released).toEqual(["a3"]);
     expect(r.keep.get("a2")).toEqual(new Set(["overlay"]));
+  });
+
+  it("keeps no Browser tab: hidden, it would go on playing", () => {
+    const r = rig();
+    r.open("a1", "web");
+    r.browsers.add("web");
+    r.leave("A", ["a1", "web"], "B");
+    expect(r.keptLeft()).toEqual(["a1"]);
+    expect(r.views.has("web")).toBe(false);
+  });
+
+  it("gives back nothing for a page that started anew while kept", () => {
+    const r = rig();
+    r.open("a1");
+    r.leave("A", ["a1"], "B");
+    // Its module changed owner: the view went, its keep reason stayed (PanelViews.restart).
+    r.views.delete("a1");
+    r.leave("B", [], "A");
+    expect(r.left.entered("A")).toBe(false);
+    expect(r.keep.size).toBe(0);
   });
 
   it("lets go after a while unused", () => {

@@ -15,7 +15,7 @@ export function lowOnMemory(free: number, total: number): boolean {
 }
 
 export interface LeftWorkspaceDeps {
-  panels: Pick<PanelViews, "has" | "isKept" | "isLent" | "keepRunning" | "stopKeeping" | "letGo">;
+  panels: Pick<PanelViews, "get" | "has" | "isKept" | "isLent" | "keepRunning" | "stopKeeping" | "letGo">;
   /** What the pages of these panels use now, in bytes; null when that can't be told. */
   memoryOf(instanceIds: readonly string[]): number | null;
   /** Windows runs low on memory now. */
@@ -62,18 +62,20 @@ export class LeftWorkspace {
     if (!from || from.workspaceId === to) return;
     if (this.kept) this.letGo();
     const { panels } = this.deps;
-    // A panel lent to the in-game layer or kept for another reason stays anyway.
-    const instanceIds = from.instanceIds.filter((id) => panels.has(id) && !panels.isLent(id) && !panels.isKept(id));
+    // A panel lent to the in-game layer or kept for another reason stays anyway. Only module pages are kept: a hidden
+    // Browser tab can't be paused and would go on playing.
+    const instanceIds = from.instanceIds.filter((id) => panels.get(id)?.kind === "module" && !panels.isLent(id) && !panels.isKept(id));
     if (instanceIds.length === 0 || this.games.size > 0 || this.deps.lowOnMemory()) return;
     const bytes = this.deps.memoryOf(instanceIds);
     if (bytes === null || bytes > LEFT_CAP_BYTES) return;
     for (const id of instanceIds) panels.keepRunning(id, "left");
     const kept: Kept = { workspaceId: from.workspaceId, instanceIds, timers: [] };
-    kept.timers.push(setTimeout(() => this.letGo(), LEFT_KEPT_MS));
+    // Neither keeps Tavora from quitting.
+    kept.timers.push(setTimeout(() => this.letGo(), LEFT_KEPT_MS).unref());
     kept.timers.push(
       setInterval(() => {
         if (this.deps.lowOnMemory()) this.letGo();
-      }, LEFT_MEMORY_CHECK_MS),
+      }, LEFT_MEMORY_CHECK_MS).unref(),
     );
     this.kept = kept;
   }
@@ -85,7 +87,8 @@ export class LeftWorkspace {
       if (kept?.workspaceId !== workspaceId) continue;
       this.stopTimers(kept);
       for (const id of kept.instanceIds) {
-        if (this.deps.panels.isKept(id, "left")) found = true;
+        // A page that started anew meanwhile (its module changed owner) has no view to give back.
+        if (this.deps.panels.isKept(id, "left") && this.deps.panels.has(id)) found = true;
         this.deps.panels.stopKeeping(id, "left");
       }
     }
@@ -127,7 +130,7 @@ export class LeftWorkspace {
   }
 
   private stopTimers(kept: Kept): void {
-    for (const timer of kept.timers) clearTimeout(timer);
+    for (const timer of kept.timers) clearTimeout(timer); // clears an interval too
     kept.timers = [];
   }
 }

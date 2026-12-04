@@ -16,7 +16,6 @@ import {
   dialog,
   ipcMain,
   Notification,
-  webContents,
   nativeImage,
   nativeTheme,
   powerMonitor,
@@ -24,6 +23,7 @@ import {
   screen,
   session,
   shell,
+  webContents,
   type IpcMainEvent,
   type IpcMainInvokeEvent,
   type Referrer,
@@ -3069,7 +3069,7 @@ export class Host {
   private gamesRunning(running: ReadonlySet<string>, initial: boolean): void {
     // The watcher stops when the window closes and reports every game as closed: there is nothing left to switch.
     if (this.windowClosed) return;
-    // A game starting gets the memory of the workspace kept from before.
+    // A game starting lets go of the workspace kept from before, so the game has the memory.
     this.left.gamesRunning(running);
     const atStart = initial && this.firstLookAtStart;
     if (initial) this.firstLookAtStart = false;
