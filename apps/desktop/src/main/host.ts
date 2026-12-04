@@ -236,7 +236,7 @@ import type { PanelOpenManyResult, PanelOpenResult } from "@tavora/sdk/protocol"
 import { openManySlots } from "../shared/panel-layout";
 import { initialBounds, MIN_SIZE, type WindowState } from "./window-state";
 import { WindowFrame } from "./window-frame";
-import { FIRE_AFTER_MS, FIRE_AFTER_START_MS, layoutKey, OpenTimes, PanelCover } from "./panel-cover";
+import { openingPlan, OpenTimes, PanelCover } from "./panel-cover";
 import { clampRect, PanelViews, type PanelViewAdapter } from "./panel-views";
 import { withGameInstanceId, WithGamePanels, type WithGameModule } from "./with-game";
 
@@ -3421,11 +3421,10 @@ export class Host {
     // Only this workspace's own module pages are waited for: a panel in the in-game layer runs on from another workspace.
     if (this.records(workspace.id).some((record) => this.moduleView(record.instanceId) && !this.panels.isLent(record.instanceId))) {
       // The first workspace after the start opens with every panel starting from nothing: its times are kept apart.
-      const first = !this.coveredSinceStart;
+      const plan = openingPlan(workspace.id, this.records(workspace.id), !this.coveredSinceStart);
       this.coveredSinceStart = true;
-      const layout = layoutKey(first ? `start:${workspace.id}` : workspace.id, this.records(workspace.id));
-      this.panels.startOpening(OPENING_CAP_MS, layout);
-      this.cover.start(this.appearance.host, translate(this.language, "panel.loading", { name: workspace.displayName }), this.openTimes.estimate(layout), first ? FIRE_AFTER_START_MS : FIRE_AFTER_MS);
+      this.panels.startOpening(OPENING_CAP_MS, plan.key);
+      this.cover.start(this.appearance.host, translate(this.language, "panel.loading", { name: workspace.displayName }), this.openTimes.estimate(plan.key), plan.fireAfterMs);
       // The host UI covers the panels from now on, not each panel with its own loader.
       this.pushStateSoon();
     }

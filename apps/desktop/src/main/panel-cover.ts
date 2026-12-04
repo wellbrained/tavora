@@ -51,6 +51,14 @@ export function layoutKey(gameId: string, panels: readonly { moduleId: string; p
   return sha256Hex(JSON.stringify([gameId, types])).slice(0, 24);
 }
 
+/**
+ * How a workspace opens under the cover: the first one after Tavora started (`first`), whose panels all start from
+ * nothing, keeps its times apart from switches and waits FIRE_AFTER_START_MS for the fire.
+ */
+export function openingPlan(gameId: string, panels: readonly { moduleId: string; panelType?: string | null | undefined }[], first: boolean): { key: string; fireAfterMs: number } {
+  return { key: layoutKey(first ? `start:${gameId}` : gameId, panels), fireAfterMs: first ? FIRE_AFTER_START_MS : FIRE_AFTER_MS };
+}
+
 /** How many past openings an estimate is made from. */
 const SAMPLES = 3;
 /** Layouts kept in the file; the ones opened longest ago go first. */
