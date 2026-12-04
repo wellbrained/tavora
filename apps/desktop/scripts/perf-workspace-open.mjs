@@ -12,11 +12,12 @@
 // panel's start, step by step. Compare runs on the same PC, back to back: other programs move the numbers.
 //
 // The window is the tests' one (TAVORA_HIDDEN: shown, but see-through, click-through and off the taskbar), so the PC
-// can be used meanwhile; PERF_VISIBLE=1 shows it. The app is driven through the DevTools protocol on 127.0.0.1 only,
+// can be used meanwhile; PERF_VISIBLE=1 shows it. The two give different numbers (the see-through one was about 100 ms
+// faster on a switch), so compare runs made the same way. The app is driven through the DevTools protocol on 127.0.0.1 only,
 // not Playwright, which changes how windows draw. Every Tavora it starts is stopped, and the data folder deleted
 // (--keep keeps it). PERF_JSON=<file> writes every result with its steps.
 import { spawn, execFileSync } from "node:child_process";
-import { existsSync } from "node:fs";
+import { existsSync, rmSync } from "node:fs";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:net";
 import os from "node:os";
@@ -40,10 +41,17 @@ const starts = Number(values.starts);
 const switches = Number(values.switches);
 const modules = values.modules.split(",").filter(Boolean);
 
+if (process.platform !== "win32") {
+  console.error("This benchmark runs on Windows only (it stops Tavora with taskkill).");
+  process.exit(1);
+}
 if (!existsSync(path.join(desktop, "out", "main", "index.cjs"))) {
   console.error("Build Tavora first: pnpm build");
   process.exit(1);
 }
+
+/** The Tavora started last and not stopped yet: stopped at the end even when its start failed half-way. */
+let current;
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -98,6 +106,7 @@ class Run {
     run.child.stdout.on("data", take);
     run.child.stderr.on("data", take);
     run.port = port;
+    current = run;
     run.page = await run.hostPage();
     return run;
   }
@@ -111,9 +120,13 @@ class Run {
   /** The next line (from now on) that matches. */
   next(pattern, ms = 15_000) {
     return new Promise((resolve, reject) => {
-      const waiter = { test: (line) => pattern.test(line), resolve: (line) => (clearTimeout(timer), this.waiters.splice(this.waiters.indexOf(waiter), 1), resolve(line)) };
+      const drop = () => {
+        const at = this.waiters.indexOf(waiter);
+        if (at >= 0) this.waiters.splice(at, 1);
+      };
+      const waiter = { test: (line) => pattern.test(line), resolve: (line) => (clearTimeout(timer), drop(), resolve(line)) };
       const timer = setTimeout(() => {
-        this.waiters.splice(this.waiters.indexOf(waiter), 1);
+        drop();
         reject(new Error(`no line like ${pattern} within ${ms} ms`));
       }, ms);
       this.waiters.push(waiter);
@@ -146,6 +159,7 @@ class Run {
   }
 
   stop() {
+    if (current === this) current = undefined;
     this.page?.close();
     if (this.child.exitCode === null) {
       try {
@@ -213,6 +227,12 @@ async function measure(run, label, results) {
 const userData = values.profile ? path.resolve(values.profile) : await mkdtemp(path.join(os.tmpdir(), "tavora-perf-"));
 const results = [];
 let run;
+// Ctrl+C stops the Tavora running now and deletes the data folder, as the end of a run does.
+process.once("SIGINT", () => {
+  current?.stop();
+  if (!values.keep && !values.profile) rmSync(userData, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 });
+  process.exit(130);
+});
 try {
   if (!values.profile) {
     await writeFile(path.join(userData, "library.json"), JSON.stringify(library()));
@@ -264,7 +284,7 @@ try {
     await sleep(1500);
   }
 } finally {
-  run?.stop();
+  current?.stop();
   if (!values.keep && !values.profile) await rm(userData, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 }).catch(() => console.warn(`Could not delete ${userData}`));
 }
 

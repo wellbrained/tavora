@@ -4254,7 +4254,6 @@ export class Host {
     });
   }
 
-  /** With TAVORA_TIMINGS, says how long each panel took to draw once shown: without being covered, it showed empty that long. */
   /** Each panel's start, step by step, in ms since its workspace began to open (TAVORA_TIMINGS). */
   private logStartSteps(views: PanelViewAdapter[], startedAt: number): void {
     if (!timingLog) return;
@@ -4262,10 +4261,11 @@ export class Host {
     if (this.openingPlacedAt !== null) timingLog(`  host UI placed the panels at ${at(this.openingPlacedAt)} ms`);
     for (const view of views.filter((item): item is ModuleView => item instanceof ModuleView)) {
       const steps = [...view.startSteps].map(([name, ms]) => `${name} ${at(ms)}`).join(", ");
-      timingLog(`  ${view.moduleId}${view.typeName ? ` (${view.typeName})` : ""}: ${steps}`);
+      if (steps) timingLog(`  ${view.moduleId}${view.typeName ? ` (${view.typeName})` : ""}: ${steps}`);
     }
   }
 
+  /** With TAVORA_TIMINGS, says how long each panel took to draw once shown: without being covered, it showed empty that long. */
   private logDraws(views: PanelViewAdapter[], what: string): void {
     if (!timingLog) return;
     const shownAt = performance.now();

@@ -439,10 +439,13 @@ export class ModuleView implements PanelViewAdapter {
   revealed = false;
   /**
    * When the current page reached each step of its start (performance.now), for the timing log of a development run
-   * (TAVORA_TIMINGS): `view`, `navigate`, `dom-ready`, `loaded`, `hello`, `first-call`, `quiet` (its calls last went
-   * quiet), `revealed:<why>`, `shown` and `drawn`. Each is kept once per page, except `quiet`.
+   * (TAVORA_TIMINGS): `view` (the view's first page only), `navigate`, `dom-ready`, `loaded`, `hello`, `first-call`,
+   * `quiet` (its calls last went quiet), `revealed:<why>`, `shown` and `drawn`. Each is kept once per page, except
+   * `quiet`. They start over when a new page has come (did-navigate), so a navigation that is blocked keeps them.
    */
   readonly startSteps = new Map<string, number>();
+  /** When the main frame last began to go to a new page (performance.now). */
+  private navigatingAt = 0;
   private step(name: string, again = false): void {
     if (again || !this.startSteps.has(name)) this.startSteps.set(name, performance.now());
   }
@@ -544,10 +547,7 @@ export class ModuleView implements PanelViewAdapter {
       if (event.isMainFrame && !event.isSameDocument) {
         // A closed panel's page that goes elsewhere has nothing more to save here.
         if (this.disposed) return this.closeNow();
-        const made = this.startSteps.get("view");
-        this.startSteps.clear();
-        if (made !== undefined && this.documents === 0) this.startSteps.set("view", made);
-        this.step("navigate");
+        this.navigatingAt = performance.now();
         this.documents++;
         this.pendingDocument = true;
         this.lastConnect = 0;
@@ -561,6 +561,10 @@ export class ModuleView implements PanelViewAdapter {
     contents.on("did-navigate", (_event, url, httpResponseCode) => {
       // The page counted at its start is there now: nothing can take it back.
       this.pendingDocument = false;
+      const made = this.documents <= 1 ? this.startSteps.get("view") : undefined;
+      this.startSteps.clear();
+      if (made !== undefined) this.startSteps.set("view", made);
+      this.startSteps.set("navigate", this.navigatingAt);
       if (httpResponseCode < 400) return;
       if (this.disposed) return this.closeNow();
       console.warn(`[tavora] module ${module.manifest.id} failed to load ${url}: HTTP ${httpResponseCode}`);
