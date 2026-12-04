@@ -28,6 +28,20 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    version: "1.0.34",
+    date: "2026-12-04",
+    title: "Say when a module stops working",
+    notes: [
+      "In a bug report, tell the developer if the module stops working or loses your data. Tavora adds how often its panels stopped with an error.",
+      "Module makers see \"Stops working\" in Messages, and how many players say so in Settings > Your modules, with Take back right there.",
+      "Still usable in a conversation tells Tavora the module works after all.",
+    ],
+    prs: [
+      { number: 1134, title: "App: \"stops working\" bug reports" },
+    ],
+    tags: ["modules", "publishing", "settings", "website", "workspace"],
+  },
+  {
     version: "1.0.33",
     date: "2026-12-04",
     title: "Faster workspaces",
