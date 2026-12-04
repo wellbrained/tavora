@@ -16,6 +16,7 @@
     "release": "pnpm --filter @tavora/desktop release",
     "perf:system-info": "pnpm --filter @tavora/desktop perf:system-info",
     "perf:media": "pnpm --filter @tavora/desktop perf:media",
+    "perf:workspace-open": "pnpm --filter @tavora/desktop perf:workspace-open",
     "release:fold": "pnpm --filter @tavora/desktop release:fold",
     "release:lock-status": "pnpm --filter @tavora/desktop release:lock-status",
     "release:refresh": "pnpm --filter @tavora/desktop release:refresh",

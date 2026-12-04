@@ -244,13 +244,14 @@ export class PanelCover {
     if (this.active) this.place();
   }
 
-  /** The panels have drawn: the cover goes, after the fire's minimum if it showed. */
-  finish(): void {
-    if (!this.active) return;
+  /** The panels have drawn: the cover goes, after the fire's minimum if it showed. Returns how long it stays for that, in ms. */
+  finish(): number {
+    if (!this.active) return 0;
     clearTimeout(this.holdTimer);
     const wait = holdFor(this.now() - this.shownAt, this.fireAt);
     if (wait > 0) this.holdTimer = setTimeout(() => this.cancel(), wait);
     else this.cancel();
+    return wait;
   }
 
   /** Takes the cover away at once (a dialog opens over the workspace, the workspace is left). */

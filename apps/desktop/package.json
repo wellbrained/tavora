@@ -15,7 +15,8 @@
     "release:refresh": "node scripts/release-refresh.mjs",
     "dev": "node --conditions=source scripts/dev.mjs",
     "perf:system-info": "node scripts/perf-system-info.mjs",
-    "perf:media": "node scripts/perf-media.mjs"
+    "perf:media": "node scripts/perf-media.mjs",
+    "perf:workspace-open": "node scripts/perf-workspace-open.mjs"
   },
   "devDependencies": {
     "@electron/asar": "3.4.1",

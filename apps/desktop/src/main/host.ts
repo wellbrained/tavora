@@ -668,6 +668,10 @@ export class Host {
   private readonly emblem: string | null;
   /** Counts workspace openings, so the end of one that was left does not end the next. */
   private openings = 0;
+  /** When the host UI first placed the panels of the workspace opening now (performance.now), for the timing log. */
+  private openingPlacedAt: number | null = null;
+  /** When the workspace opening now began to make its panels' views (performance.now), for the timing log. */
+  private openingAskedAt = 0;
   private readonly onlineSearch: OnlineSearch;
   /** Looks up the game being added (add-workspace), apart from the search box, so neither cancels the other. */
   private readonly gameLookup: OnlineSearch;
@@ -1900,6 +1904,7 @@ export class Host {
     });
     ipcMain.on("host:panel-bounds", (event, bounds: unknown) => {
       if (fromHost(event)) {
+        if (timingLog && this.panels.opening) this.openingPlacedAt ??= performance.now();
         this.panels.place(bounds);
         this.panelDialogs.openPending();
       }
@@ -3401,6 +3406,8 @@ export class Host {
   private openCurrentWorkspace(): void {
     const workspace = this.workspace;
     if (!workspace) return;
+    this.openingPlacedAt = null;
+    this.openingAskedAt = performance.now();
     for (const record of this.records(workspace.id)) this.createView(record, workspace);
     this.workspaces.relayout();
     // Only this workspace's own module pages are waited for: a panel in the in-game layer runs on from another workspace.
@@ -3427,9 +3434,11 @@ export class Host {
       if (opening !== this.openings || !this.cover.covering) return;
       const total = performance.now() - startedAt;
       timings.record("workspace-drawn", total);
-      timingLog?.(`workspace open: data ${Math.round(took)} ms, every panel drawn ${Math.round(total)} ms, cover fire ${this.cover.fireShown ? "shown" : "not shown"}`);
+      const fire = this.cover.fireShown;
       void this.openTimes.record(layout, total);
-      this.cover.finish();
+      const hold = this.cover.finish();
+      timingLog?.(`workspace open: data ${Math.round(took)} ms, every panel drawn ${Math.round(total)} ms, cover fire ${fire ? "shown" : "not shown"}, cover held ${Math.round(hold)} ms more, views made ${Math.round(startedAt - this.openingAskedAt)} ms before`);
+      this.logStartSteps(shown, startedAt);
     });
   }
 
@@ -4246,6 +4255,17 @@ export class Host {
   }
 
   /** With TAVORA_TIMINGS, says how long each panel took to draw once shown: without being covered, it showed empty that long. */
+  /** Each panel's start, step by step, in ms since its workspace began to open (TAVORA_TIMINGS). */
+  private logStartSteps(views: PanelViewAdapter[], startedAt: number): void {
+    if (!timingLog) return;
+    const at = (ms: number) => Math.round(ms - startedAt);
+    if (this.openingPlacedAt !== null) timingLog(`  host UI placed the panels at ${at(this.openingPlacedAt)} ms`);
+    for (const view of views.filter((item): item is ModuleView => item instanceof ModuleView)) {
+      const steps = [...view.startSteps].map(([name, ms]) => `${name} ${at(ms)}`).join(", ");
+      timingLog(`  ${view.moduleId}${view.typeName ? ` (${view.typeName})` : ""}: ${steps}`);
+    }
+  }
+
   private logDraws(views: PanelViewAdapter[], what: string): void {
     if (!timingLog) return;
     const shownAt = performance.now();
