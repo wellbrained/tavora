@@ -28,6 +28,18 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    version: "1.0.32",
+    date: "2026-12-04",
+    title: "Settings open without flicker",
+    notes: [
+      "A module's settings open in one step.",
+    ],
+    prs: [
+      { number: 1131, title: "Module settings open in one step, without flicker (#711)" },
+    ],
+    tags: ["workspace"],
+  },
+  {
     version: "1.0.31",
     date: "2026-12-04",
     title: "Installs and ratings of your modules",
