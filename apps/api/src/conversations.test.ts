@@ -967,6 +967,19 @@ describe("stops-working reports", () => {
     expect((await call("POST", `/v1/conversations/${second.conversation.id}/still-usable`, devToken, {})).status).toBe(200);
   });
 
+  it("drop the still-usable mark when the player reports the same version again (security audit 2026-12-04)", async () => {
+    const { user, start, call, devToken } = setup();
+    const mara = user("mara@example.com");
+    const first = (await (await start(mara.token, breaks)).json()) as Detail;
+    expect((await call("POST", `/v1/conversations/${first.conversation.id}/still-usable`, devToken, {})).status).toBe(200);
+    await call("POST", `/v1/conversations/${first.conversation.id}/close`, devToken, {});
+    const second = (await (await start(mara.token, breaks)).json()) as Detail;
+    const list = (await (await call("GET", "/v1/conversations", devToken)).json()) as Listing;
+    // The developer never marked the new one: it shows the version and counts again, still as one player.
+    expect(list.conversations.find((entry) => entry.id === second.conversation.id)).toMatchObject({ stopsWorking: { version: "1.0.0" }, stillUsable: false });
+    expect(list.stopsWorking).toEqual([{ moduleId: "wellbrained.timer", version: "1.0.0", players: 1 }]);
+  });
+
   it("count and mail only for a version the catalog has, so made-up versions reach nobody", async () => {
     const { user, start, call, devToken, inbox, flush } = setup();
     const mara = user("mara@example.com");
