@@ -1,5 +1,12 @@
 [
   {
+    "version": "0.3.116",
+    "date": "2026-12-04",
+    "notes": [
+      "A safety update for diagrams."
+    ]
+  },
+  {
     "version": "0.3.115",
     "date": "2026-12-03",
     "notes": [
