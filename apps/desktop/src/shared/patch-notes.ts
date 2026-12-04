@@ -33,17 +33,6 @@ export const PATCH_NOTES: readonly PatchNote[] = [
     title: "Panels stay still under hints and menus",
     notes: [
       "With display scaling, a panel no longer moves a pixel when you point at its tab or a menu opens over it.",
-    ],
-    prs: [
-      { number: 1156, title: "Panels don't jump a pixel when a tab's hint opens over them" },
-    ],
-    tags: ["workspace"],
-  },
-  {
-    version: "1.0.44",
-    date: "2026-12-04",
-    title: "Tray, Start game and faster workspaces",
-    notes: [
       "Workspaces open faster, and going back to the one you just left is almost instant.",
       "Tavora uses less of your PC while you play and while it just sits there. It looks for your installed games only while its window is in front.",
       "Closing the window keeps Tavora running in the tray, so it still sees your games and shows your overlays. Right-click its icon to quit, or pick Quit under \"When you close the window\" in Settings > General.",
@@ -73,6 +62,7 @@ export const PATCH_NOTES: readonly PatchNote[] = [
       "Modules can tell Tavora when they're ready to show.",
     ],
     prs: [
+      { number: 1156, title: "Panels don't jump a pixel when a tab's hint opens over them" },
       { number: 1151, title: "Running dot breathes without repaints: its ring scales and fades on the compositor" },
       { number: 1149, title: "A left workspace's hidden panels: their last click is used up, they're muted, and other workspaces' keys don't reach them" },
       { number: 1148, title: "Going back to the workspace just left is instant: its panels wait, hidden and paused" },
