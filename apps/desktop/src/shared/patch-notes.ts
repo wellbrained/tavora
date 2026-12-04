@@ -28,6 +28,18 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    version: "1.0.36",
+    date: "2026-12-04",
+    title: "Faster start",
+    notes: [
+      "Your workspace appears sooner when Tavora starts.",
+    ],
+    prs: [
+      { number: 1139, title: "At Tavora's start the loading fire waits 800 ms" },
+    ],
+    tags: ["workspace"],
+  },
+  {
     version: "1.0.35",
     date: "2026-12-04",
     title: "Panels show sooner",
