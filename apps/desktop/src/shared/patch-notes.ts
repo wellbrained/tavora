@@ -28,6 +28,17 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    version: "1.0.39",
+    date: "2026-12-04",
+    title: "Less work in the tray",
+    notes: [
+      "Tavora looks for your installed games only while its window is in front, not every minute while it's in the tray or you play.",
+    ],
+    prs: [
+      { number: 1145, title: "Start game looks for installed games once a minute only while Tavora's window has the focus" },
+    ],
+  },
+  {
     version: "1.0.38",
     date: "2026-12-04",
     title: "Less work while idle",
