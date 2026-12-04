@@ -2,6 +2,11 @@
 
 What changed in `@tavora/pack`, newest first.
 
+## 0.4.2
+
+- `THIRD_PARTY_NOTICES.txt` credits files a stylesheet brings along from the `third-party.json` nearest them, up to their package: the UI kit's fonts (Inter and JetBrains Mono, OFL), which `@tavora/official-ui` 0.1.1 ships itself.
+- `moduleConfig` still finds the fonts of `@tavora/official-ui` 0.1.0, which named them by package path.
+
 ## 0.4.1
 
 - `tavora-pack pull <zip | sha256> --key <key file> [--reason <text>]` takes a listed version off the catalog: it's never handed out again, and the catalog serves your previous version. It needs `TAVORA_PUBLISH_TOKEN` and the module's publisher key, which signs the pull (`PULL_STATEMENT`, `pullSignature`), so a leaked token alone pulls nothing. The reason (at most 200 characters, no links) shows on your module's page. The catalog keeps at least one version players can install, and a pulled number can't be published again, so the fix ships as a higher version. `pullVersion` does the same from code. `tavora-pack withdraw` stays for versions waiting for review.

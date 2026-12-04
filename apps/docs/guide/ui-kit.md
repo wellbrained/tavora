@@ -13,7 +13,7 @@ npm install @tavora/official-ui tailwindcss
 npm install -D @tailwindcss/vite
 ```
 
-It needs `vue` 3.5, `tailwindcss` 4 and `@tavora/sdk`. Add the Tailwind plugin to the build; `moduleConfig` also finds the kit's fonts:
+It needs `vue` 3.5, `tailwindcss` 4 and `@tavora/sdk`. Add the Tailwind plugin to the build. The kit brings its fonts (Inter and JetBrains Mono, SIL Open Font License) with it, and `moduleConfig` credits them in your `THIRD_PARTY_NOTICES.txt`:
 
 ```ts
 // vite.config.ts

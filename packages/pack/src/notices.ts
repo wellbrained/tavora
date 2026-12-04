@@ -466,8 +466,33 @@ export function readThirdParty(dir: string): ExtraItem[] {
   }));
 }
 
-/** What the packages of a build and its folder's third-party.json come to: the text for its THIRD_PARTY_NOTICES.txt, and what is wrong. */
-export function noticesFor(root: string, moduleIds: Iterable<string>, options: { name: string; version: string }) {
-  const notices = buildNotices({ packages: packagesInPaths(moduleIds), extra: readThirdParty(root) });
+/**
+ * The folder of the third-party.json that credits a bundled file: the nearest one above it, up to the package the file
+ * belongs to (the kit keeps its fonts in src/fonts and credits them in its own third-party.json); null without one.
+ */
+export function thirdPartyFolderOf(file: string): string | null {
+  let dir = path.dirname(path.resolve(file));
+  for (;;) {
+    if (existsSync(path.join(dir, "third-party.json"))) return dir;
+    const up = path.dirname(dir);
+    if (up === dir || existsSync(path.join(dir, "package.json")) || path.basename(dir) === "node_modules") return null;
+    dir = up;
+  }
+}
+
+/**
+ * What the packages of a build and its folder's third-party.json come to: the text for its THIRD_PARTY_NOTICES.txt, and
+ * what is wrong. `files` are the files the build brought along from elsewhere (a stylesheet's fonts): the third-party.json
+ * nearest each credits it too.
+ */
+export function noticesFor(root: string, moduleIds: Iterable<string>, options: { name: string; version: string }, files: Iterable<string> = []) {
+  const folders = new Set([path.resolve(root)]);
+  for (const file of files) {
+    const folder = thirdPartyFolderOf(file);
+    if (folder) folders.add(folder);
+  }
+  const seen = new Set<string>();
+  const extra = [...folders].flatMap((folder) => readThirdParty(folder)).filter((item) => !seen.has(`${item.name}@${item.version}`) && Boolean(seen.add(`${item.name}@${item.version}`)));
+  const notices = buildNotices({ packages: packagesInPaths(moduleIds), extra });
   return { notices, text: renderNotices(notices, options) };
 }

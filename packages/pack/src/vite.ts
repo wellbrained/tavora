@@ -55,7 +55,7 @@ function findPackage(name: string, from: string[]): string | null {
   return null;
 }
 
-/** Packages the kit's stylesheet names by their package path (its fonts, in fonts.css). */
+/** Packages the kit's stylesheet named by their package path (its fonts, in fonts.css) up to 0.1.0; 0.1.1 ships the fonts itself. */
 const KIT_STYLE_PACKAGES = ["@fontsource-variable/inter", "@fontsource-variable/jetbrains-mono"];
 
 /**
@@ -119,12 +119,15 @@ function noticesPlugin(root: string, notices: Record<string, string>) {
  */
 function thirdPartyNoticesPlugin(root: string) {
   const ids = new Set<string>();
+  /** Files a stylesheet brings along (the kit's fonts), credited by their package or by the third-party.json nearest them. */
+  const files = new Set<string>();
   // Set once a bundle was made: a dev server closing runs closeBundle too, with nothing bundled.
   let bundled = false;
   return {
     name: "tavora-third-party-notices",
     buildStart() {
       ids.clear();
+      files.clear();
       bundled = false;
     },
     generateBundle(_options: unknown, bundle: Record<string, { type: string; modules?: Record<string, unknown>; originalFileNames?: string[] }>) {
@@ -134,7 +137,11 @@ function thirdPartyNoticesPlugin(root: string) {
           for (const id of Object.keys(file.modules ?? {})) ids.add(id);
         } else {
           // Files a stylesheet brings along (the kit's fonts) come from their package too, and carry its licence.
-          for (const name of file.originalFileNames ?? []) ids.add(path.isAbsolute(name) ? name : path.join(root, "src", name));
+          for (const name of file.originalFileNames ?? []) {
+            const full = path.isAbsolute(name) ? name : path.join(root, "src", name);
+            ids.add(full);
+            files.add(full);
+          }
         }
       }
     },
@@ -143,7 +150,7 @@ function thirdPartyNoticesPlugin(root: string) {
       const { noticesFor } = await loadNotices();
       const read = (file: string): Record<string, unknown> | null => (existsSync(file) ? (JSON.parse(readFileSync(file, "utf8")) as Record<string, unknown>) : null);
       const info = read(path.join(root, "tavora.module.json")) ?? read(path.join(root, "package.json")) ?? {};
-      const { notices, text } = noticesFor(root, ids, { name: String(info.name ?? "This module"), version: String(info.version ?? "") });
+      const { notices, text } = noticesFor(root, ids, { name: String(info.name ?? "This module"), version: String(info.version ?? "") }, files);
       for (const problem of notices.problems) console.warn(`[tavora-pack] third-party notices: ${problem.package} ${problem.message}`);
       const dist = path.join(root, "dist");
       mkdirSync(dist, { recursive: true });
