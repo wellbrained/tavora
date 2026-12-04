@@ -26,6 +26,7 @@ import GrantDialog from "../GrantDialog.vue";
 import LeaderboardQuestion from "../LeaderboardQuestion.vue";
 import BrowserToolbar from "./BrowserToolbar.vue";
 import CampfireLoader from "./CampfireLoader.vue";
+import { inwardStart } from "../../../shared/panel-edges";
 import { DOCK } from "./dock-context";
 
 const props = defineProps<{ params: IDockviewPanelProps }>();
@@ -76,13 +77,21 @@ async function installMoved() {
 
 // The still image is shown at the size it was taken (its pixels over the
 // screen's pixel ratio), so resizing a split crops or reveals it instead of
-// stretching it.
-const imageSize = ref<{ width: number; height: number } | null>(null);
+// stretching it. It sits where the view sat: with display scaling the slot
+// has fractions and the view's edges are on whole pixels, rounded inwards
+// (shared/panel-edges.ts), so the content doesn't jump as the picture comes and goes.
+const imageBox = ref<{ left: number; top: number; width: number; height: number } | null>(null);
 function onImageLoad(event: Event) {
   const img = event.target as HTMLImageElement;
-  imageSize.value = { width: img.naturalWidth / devicePixelRatio, height: img.naturalHeight / devicePixelRatio };
+  const slot = element.value?.getBoundingClientRect();
+  imageBox.value = {
+    left: slot ? inwardStart(slot.left) - slot.left : 0,
+    top: slot ? inwardStart(slot.top) - slot.top : 0,
+    width: img.naturalWidth / devicePixelRatio,
+    height: img.naturalHeight / devicePixelRatio,
+  };
 }
-watch(image, () => (imageSize.value = null));
+watch(image, () => (imageBox.value = null));
 
 onMounted(() => dock.register(id, element.value!));
 onBeforeUnmount(() => dock.unregister(id, element.value!));
@@ -147,7 +156,11 @@ onBeforeUnmount(() => dock.unregister(id, element.value!));
       decoding="sync"
       alt=""
       class="absolute top-0 left-0 max-w-none"
-      :style="imageSize ? { width: `${imageSize.width}px`, height: `${imageSize.height}px` } : { width: '100%', height: '100%' }"
+      :style="
+        imageBox
+          ? { left: `${imageBox.left}px`, top: `${imageBox.top}px`, width: `${imageBox.width}px`, height: `${imageBox.height}px` }
+          : { width: '100%', height: '100%' }
+      "
       draggable="false"
       @load="onImageLoad"
     />
