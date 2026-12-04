@@ -28,6 +28,18 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    version: "1.0.41",
+    date: "2026-12-04",
+    title: "Faster switching",
+    notes: [
+      "Going back to the workspace you just left is now almost instant.",
+    ],
+    prs: [
+      { number: 1148, title: "Going back to the workspace just left is instant: its panels wait, hidden and paused" },
+    ],
+    tags: ["workspace"],
+  },
+  {
     version: "1.0.40",
     date: "2026-12-04",
     title: "Leave it stopped stays answered",
