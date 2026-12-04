@@ -47,9 +47,13 @@ if (app.isPackaged) clearUnsafeEnvironment(process.env);
 
 // Both schemes behave like https origins: standard URL parsing, a secure
 // context and per-origin storage. Neither may register service workers.
+// Module pages and the host UI keep their compiled scripts (V8's code cache, in
+// each session's own "Code Cache" folder), so a panel opened again starts sooner.
+// V8 checks every entry against the script it was made from: a module updated
+// since compiles anew. The storage guard doesn't count the folder (CHROMIUM_CACHES).
 protocol.registerSchemesAsPrivileged([
-  { scheme: MODULE_SCHEME, privileges: { standard: true, secure: true, supportFetchAPI: true } },
-  { scheme: HOST_SCHEME, privileges: { standard: true, secure: true, supportFetchAPI: true } },
+  { scheme: MODULE_SCHEME, privileges: { standard: true, secure: true, supportFetchAPI: true, codeCache: true } },
+  { scheme: HOST_SCHEME, privileges: { standard: true, secure: true, supportFetchAPI: true, codeCache: true } },
   { scheme: GAME_OVERLAY_SCHEME, privileges: { standard: true, secure: true, supportFetchAPI: true } },
 ]);
 
