@@ -1,3 +1,10 @@
+## 0.4.23
+
+A panel can say it has drawn what it shows first, so Tavora shows it sooner. It comes with the next Tavora (`PANEL_READY_TAVORA` in `protocol.ts`, 1.0.35; the number is given when it merges), so `MIN_TAVORA` stays (Tavora 0.21.43).
+
+- `panel.ready()`: Tavora keeps a new page hidden until it has filled in. Without this call it waits until the page's calls have been quiet for 150 ms; after it, the panel shows as soon as the calls the page made are answered. Call it once, when what the panel shows first is in the page (after Vue's `nextTick` for data that just came); too early shows it half-filled. Only the first call after the page loads counts. Needs no click or permission. On an older Tavora it does nothing.
+- `@tavora/sdk/testing`: `panel.ready()` sets the panel's `ready`.
+
 ## 0.4.22
 
 A module can ask whether one of its games runs. It comes with the next Tavora (`GAME_RUNNING_TAVORA` in `protocol.ts`, 1.0.15; the number is given when it merges), so `MIN_TAVORA` stays (Tavora 0.21.43).

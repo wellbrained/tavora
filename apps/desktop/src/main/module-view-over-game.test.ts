@@ -92,7 +92,7 @@ vi.mock("electron", () => {
   };
 });
 
-const { ModuleView, allowedHere, GAME_TOOLTIPS_CSS, ADD_DIALOG_MS, CONNECT_GAP_MS, GESTURE_MS, HEARTBEAT_MS } = await import("./module-view");
+const { ModuleView, allowedHere, GAME_TOOLTIPS_CSS, ADD_DIALOG_MS, CONNECT_GAP_MS, GESTURE_MS, HEARTBEAT_MS, SETTLE_MS } = await import("./module-view");
 const { STORAGE_CHECK_MS, STORAGE_IDLE_TICKS } = await import("./storage-guard");
 const { countsAsPress, opensOtherWay } = await import("../preload/press");
 const { GATED_CALLS } = await import("./panel-gate");
@@ -187,6 +187,53 @@ describe("closing a panel", () => {
       vi.useRealTimers();
     }
   });
+});
+
+describe("showing a page", () => {
+  /** How the bridge reports the page's calls, and its panel.ready. */
+  type Calls = { onBridgeBusy(busy: boolean, served: number): void; onPageReady(): void; hideUntilSettled(): void };
+  const showing = (run: (view: InstanceType<typeof ModuleView>, calls: Calls) => void) => {
+    vi.useFakeTimers();
+    try {
+      const view = make({ onStatus: () => undefined });
+      run(view, view as unknown as Calls);
+    } finally {
+      vi.useRealTimers();
+    }
+  };
+
+  it("waits until its calls have been quiet for a moment", () =>
+    showing((view, calls) => {
+      calls.onBridgeBusy(true, 0);
+      calls.onBridgeBusy(false, 3);
+      vi.advanceTimersByTime(SETTLE_MS - 1);
+      expect(view.revealed).toBe(false);
+      vi.advanceTimersByTime(1);
+      expect(view.revealed).toBe(true);
+    }));
+
+  it("shows a page that said it is ready as soon as its calls are answered", () =>
+    showing((view, calls) => {
+      calls.onBridgeBusy(true, 0);
+      calls.onPageReady();
+      // A call it made before is still out: the page has not drawn its answer yet.
+      expect(view.revealed).toBe(false);
+      calls.onBridgeBusy(false, 4);
+      expect(view.revealed).toBe(true);
+      expect(view.startSteps.has("ready")).toBe(true);
+      expect(view.startSteps.has("revealed:ready")).toBe(true);
+    }));
+
+  it("forgets that the page was ready when a new page starts", () =>
+    showing((view, calls) => {
+      calls.onBridgeBusy(true, 0);
+      calls.onPageReady();
+      calls.hideUntilSettled();
+      calls.onBridgeBusy(false, 1);
+      expect(view.revealed).toBe(false);
+      vi.advanceTimersByTime(SETTLE_MS);
+      expect(view.revealed).toBe(true);
+    }));
 });
 
 describe("one press", () => {

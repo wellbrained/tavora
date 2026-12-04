@@ -13,7 +13,7 @@ import { SwitchField } from "@tavora/official-ui/components/ui/switch";
 import { Toaster } from "@tavora/official-ui/components/ui/toast";
 import { isComposing } from "@tavora/official-ui/lib/keys";
 import type { TavoraSDK } from "@tavora/sdk";
-import { computed, onBeforeUnmount, onMounted, provide, ref, shallowRef, watch } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref, shallowRef, watch } from "vue";
 import { flushViewsOnLifecycle } from "./lifecycleFlush";
 import { SDK } from "./sdk";
 import { exampleFor } from "./examples";
@@ -150,6 +150,9 @@ onMounted(async () => {
     cleanup.push(connected.ui.onThemeChange((theme) => (hostTheme.value = theme)));
     void connected.storage.app.delete(OLD_DEV_TOOLS_KEY).catch(() => undefined);
     if (saved && !pickedEarly) page.value = saved;
+    await nextTick();
+    // What shows first is in the page: Tavora shows the panel now instead of waiting a moment.
+    void connected.panel.ready();
   } catch {
     // Not inside Tavora.
   }

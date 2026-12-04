@@ -57,6 +57,7 @@ function makeContext(instanceId = INSTANCE, moduleId = "local.example.a"): Bridg
     setDialog: () => Promise.resolve(),
     setDialogTitle: () => {},
     setLive: () => {},
+    ready: () => {},
     workspace: { id: "poe2", displayName: "Path of Exile 2", kind: "game" },
     data: registry.get("local", moduleId, "poe2"),
     appSettings: registry.appSettings("local", moduleId),
@@ -340,6 +341,13 @@ describe("panel content", () => {
       expect(await call(p, "panel.setDialogTitle", params)).toMatchObject({ error: { code: "INVALID_PARAMS" } });
     }
     expect(titles).toEqual(["Countdown", null]);
+  });
+
+  it("passes on that the page is ready, which needs no click", async () => {
+    let ready = 0;
+    const p = await connected({ ...makeContext(), ready: () => void ready++ });
+    expect(await call(p, "panel.ready")).toMatchObject({ ok: true, result: null });
+    expect(ready).toBe(1);
   });
 
   it("passes on a live view's state when it is small enough, and refuses a big or missing one", async () => {

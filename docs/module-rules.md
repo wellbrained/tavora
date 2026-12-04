@@ -361,6 +361,11 @@ The UI Playground (Tavora features > Settings) shows one page, several pages and
 - **Connect** with `connectModule({ texts: { en, de } })`. It applies the theme now and on every change, the language,
   toast position, title tooltips and `<html lang>`. No own theme or language plumbing. (Without Vue:
   `bootstrapModule` from `@tavora/sdk/bootstrap`.)
+- **Ready**: once what the panel shows first is in the page, call `sdk.panel.ready()` (after Vue's `nextTick` when its
+  data just came). Tavora keeps a new page hidden until then, so nobody watches it fill in, and shows it as soon as the
+  calls it made are answered. Without it, Tavora waits until the page's calls have been quiet for 150 ms. Call it after
+  the data that shows first (pictures with their own boxes may follow), never before: too early shows a half-filled
+  panel. A Tavora older than 1.0.35 skips it.
 - **Texts**: every word the user sees goes through the translator, in English and German, following the Writing rules.
   That includes data labels (categories, regions, types, station names), fallback names ("Meal plan"), tab and window
   titles. No sentences glued together in templates (`{{ a }} · {{ b }}`); use one text with placeholders and `.one` /

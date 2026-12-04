@@ -247,6 +247,8 @@ export interface MemoryHost {
   readonly dialogTitle: string | null;
   /** What `panel.setLive` last set. */
   readonly live: JsonValue | null;
+  /** Whether the page called `panel.ready`. */
+  readonly ready: boolean;
   /** What `overlay.setSources` last set. */
   readonly sources: readonly OverlaySource[];
   /** The user added or removed game overlays on the Overlay page: `overlay.onOverGameChange` fires with the keys now shown. */
@@ -454,6 +456,7 @@ interface Panel {
   dialog: { open: boolean; width: number; height: number };
   dialogTitle: string | null;
   live: JsonValue | null;
+  ready: boolean;
   sources: OverlaySource[];
   navigate: ((content: PanelContent) => void | Promise<void>) | null;
   /** A Settings press that came before the page had a `panel.onOpenSettings` handler: the first handler gets it, as in the SDK. */
@@ -706,6 +709,10 @@ const handlers: Handlers = {
       fail("QUOTA_EXCEEDED", `the live state is limited to ${panel.shared.limits.maxOverlayStateBytes} bytes`);
     }
     panel.live = state === null ? null : parse(JSON.stringify(state));
+    return null;
+  },
+  "panel.ready": (panel) => {
+    panel.ready = true;
     return null;
   },
   "panels.open": (panel, { type, content }) => {
@@ -1177,6 +1184,7 @@ export function createMemoryHost(options: MemoryHostOptions = {}): { sdk: Tavora
     dialog: { open: false, width: DIALOG.width, height: DIALOG.height },
     dialogTitle: null,
     live: null,
+    ready: false,
     sources: [],
     navigate: null,
     earlySettings: null,
@@ -1255,6 +1263,9 @@ export function createMemoryHost(options: MemoryHostOptions = {}): { sdk: Tavora
       setState: async (value) => void (await call("panel.setState", { value })),
       getLaunch: () => call("panel.getLaunch"),
       setLive: async (state) => void (await call("panel.setLive", { state })),
+      ready: async () => {
+        if (supportsCall(shared.version, "panel.ready")) await call("panel.ready");
+      },
       setContent: async (content) => void (await call("panel.setContent", { content })),
       isMaximized: () => call("panel.isMaximized"),
       setMaximized: async (maximized) => void (await call("panel.setMaximized", { maximized })),
@@ -1506,6 +1517,9 @@ export function createMemoryHost(options: MemoryHostOptions = {}): { sdk: Tavora
     },
     get live() {
       return panel.live;
+    },
+    get ready() {
+      return panel.ready;
     },
     get sources() {
       return panel.sources.map((source) => ({ ...source }));

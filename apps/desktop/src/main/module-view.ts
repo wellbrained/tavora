@@ -358,7 +358,8 @@ function moduleSession(module: InstalledModule, workspace: TavoraWorkspace, blob
 
 /**
  * A page is kept hidden until it has settled, so nobody watches it build itself. It has settled
- * when its requests have been answered and none has followed for SETTLE_MS; a page that never
+ * when its requests have been answered and none has followed for SETTLE_MS, or, once it said it has
+ * drawn what it shows first (panel.ready), as soon as they are answered; a page that never
  * connects is shown after NO_BRIDGE_MS, and no page is held back longer than REVEAL_CAP_MS.
  */
 export const SETTLE_MS = 150;
@@ -443,10 +444,12 @@ export class ModuleView implements PanelViewAdapter {
   }
   /** False while the page is still loading or filling itself with data; the host keeps the view hidden until then. */
   revealed = false;
+  /** The current page said it has drawn what it shows first (panel.ready): it is shown once its calls are answered. */
+  private pageReady = false;
   /**
    * When the current page reached each step of its start (performance.now), for the timing log of a development run
    * (TAVORA_TIMINGS): `view` (the view's first page only), `navigate`, `dom-ready`, `loaded`, `hello`, `first-call`,
-   * `quiet` (its calls last went quiet), `revealed:<why>`, `shown` and `drawn`. Each is kept once per page, except
+   * `ready` (panel.ready), `quiet` (its calls last went quiet), `revealed:<why>`, `shown` and `drawn`. Each is kept once per page, except
    * `quiet`. They start over when a new page has come (did-navigate), so a navigation that is blocked keeps them.
    */
   readonly startSteps = new Map<string, number>();
@@ -724,6 +727,7 @@ export class ModuleView implements PanelViewAdapter {
   private hideUntilSettled(): void {
     if (this.disposed) return;
     this.revealed = false;
+    this.pageReady = false;
     this.firstDrawn = false;
     // Over the game nothing else shows the view again (the host leaves such a panel alone), so it hides and shows itself.
     if (this.overGame) this.view.setVisible(false);
@@ -749,10 +753,19 @@ export class ModuleView implements PanelViewAdapter {
     if (this.disposed) return;
     if (busy) this.step("first-call");
     else if (served > 0) this.step("quiet", true);
-    if (!busy && served > 0 && !this.revealed) this.settleTimer = setTimeout(() => this.reveal("settled"), SETTLE_MS);
+    if (busy || served === 0 || this.revealed) return;
+    if (this.pageReady) this.reveal("ready");
+    else this.settleTimer = setTimeout(() => this.reveal("settled"), SETTLE_MS);
   }
 
-  private reveal(why: "settled" | "no-bridge" | "cap" | "trouble"): void {
+  /** panel.ready: the page has drawn what it shows first. The call is still being answered, so onBridgeBusy shows the page. */
+  private onPageReady(): void {
+    if (this.disposed || this.pageReady) return;
+    this.step("ready");
+    this.pageReady = true;
+  }
+
+  private reveal(why: "settled" | "ready" | "no-bridge" | "cap" | "trouble"): void {
     if (this.revealed || this.disposed) return;
     this.step(`revealed:${why}`);
     this.revealed = true;
@@ -845,6 +858,9 @@ export class ModuleView implements PanelViewAdapter {
         setDialog: (open, size) => this.requestDialog(open, size),
         setDialogTitle: (title) => this.options.setDialogTitle(title),
         setLive: (state) => this.options.setLive(state),
+        ready: () => {
+          if (this.bridge === bridge) this.onPageReady();
+        },
         workspace,
         data,
         // Its state is kept as the owner it runs as: another owner's copy of the module under its id never reads it.

@@ -14,7 +14,7 @@ import { toast, Toaster, undoable } from "@tavora/official-ui/components/ui/toas
 import { Toolbar } from "@tavora/official-ui/components/ui/toolbar";
 import { TavoraError, type JsonValue, type TavoraSDK, type TavoraTheme } from "@tavora/sdk";
 import type { DocumentHandle } from "@tavora/sdk/store";
-import { computed, defineAsyncComponent, h, onBeforeUnmount, onMounted, ref, shallowRef, watch } from "vue";
+import { computed, defineAsyncComponent, h, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from "vue";
 import BoardMenu from "./BoardMenu.vue";
 import { openBoardLibrary, type BoardKind, type BoardLibrary } from "./board-library";
 import { BoardNotSaved } from "./boardSave";
@@ -86,6 +86,8 @@ let otherState: Record<string, JsonValue> = {};
 let stateRead = false;
 let viewTimer: ReturnType<typeof setTimeout> | undefined;
 let stopSession: (() => void) | undefined;
+/** Tavora heard that the first board is in the page (panel.ready). */
+let readySaid = false;
 const cleanup: (() => void)[] = [];
 
 const level = computed(() => sizeLevel(boardState.value.bytes));
@@ -132,6 +134,14 @@ function sessionOpened(session: BoardSession) {
   library.value?.attach(session);
   const offs = [session.onState((next) => (boardState.value = next)), session.onNotice(notify)];
   stopSession = () => offs.forEach((off) => off());
+  // The first board and its pictures are in the page: Tavora shows the panel now instead of waiting a moment.
+  if (!readySaid) {
+    readySaid = true;
+    void session.loaded().then(async () => {
+      await nextTick();
+      void sdk.value?.panel.ready();
+    });
+  }
 }
 
 function sessionClosed(session: BoardSession) {

@@ -9,7 +9,7 @@ import { escapeCloses } from "@tavora/official-ui/lib/keys";
 import { Button } from "@tavora/official-ui/components/ui/button";
 import { settingsDialogSize } from "@tavora/official-ui/components/ui/module-settings";
 import type { TavoraSDK } from "@tavora/sdk";
-import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from "vue";
 import ConnectionSection from "./ConnectionSection.vue";
 import AppsDialog from "./AppsDialog.vue";
 import { memory, num } from "./format";
@@ -69,6 +69,15 @@ onBeforeUnmount(() => {
 
 const status = computed(() => monitor.value?.status.value ?? "loading");
 const snapshot = computed(() => monitor.value?.snapshot.value ?? null);
+// The first values are in (they come as the PC sends them, not as answers), or why there are none: Tavora shows the
+// panel now instead of waiting a moment. What they asked for meanwhile (the traffic) is answered before it shows.
+const stopReady = watch([status, snapshot], async ([now, values]) => {
+  if (!(now === "denied" || now === "empty" || now === "error" || (now === "ready" && values))) return;
+  stopReady();
+  await nextTick();
+  void sdk.value?.panel.ready();
+});
+
 const tavora = computed(() => {
   const now = snapshot.value?.tavora;
   return now ? t("tavora", { cpu: num(now.cpu, 1, language.value), memory: memory(now.memoryBytes, language.value) }) : "";

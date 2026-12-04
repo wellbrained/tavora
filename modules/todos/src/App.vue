@@ -14,7 +14,7 @@ import { handleUndoKey, toast, Toaster, undoable, type Undoable, type UndoAnswer
 import { EmptyState } from "@tavora/official-ui/components/ui/empty-state";
 import { Toolbar } from "@tavora/official-ui/components/ui/toolbar";
 import type { JsonValue, MenuOptions, TavoraSDK } from "@tavora/sdk";
-import { computed, onBeforeUnmount, onMounted, provide, ref, shallowRef, watch, type ComponentPublicInstance } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref, shallowRef, watch, type ComponentPublicInstance } from "vue";
 import AddInput from "./AddInput.vue";
 import EditPlate from "./EditPlate.vue";
 import GroupSection, { type DropTarget } from "./GroupSection.vue";
@@ -249,16 +249,22 @@ onMounted(async () => {
         moved("game", over);
       }),
     );
-    if (connected.supports("panel.isOverGame"))
-      void connected.panel
-        .isOverGame()
-        .then((over) => !heardOverGame && moved("game", over))
-        .catch(() => {});
+    const overGame = connected.supports("panel.isOverGame")
+      ? connected.panel
+          .isOverGame()
+          .then((over) => void (!heardOverGame && moved("game", over)))
+          .catch(() => {})
+      : undefined;
     addEventListener("keydown", onKey);
     cleanup.push(() => removeEventListener("keydown", onKey));
     cleanup.push(() => void todos.dispose().catch(() => undefined));
     sdk.value = connected;
     store.value = todos;
+    // Over the game the panel shows another view: it is known before the panel shows.
+    await overGame;
+    await nextTick();
+    // What shows first is in the page: Tavora shows the panel now instead of waiting a moment.
+    void connected.panel.ready();
   } catch (reason) {
     error.value = errorMessage(reason);
   }

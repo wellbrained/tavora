@@ -13,7 +13,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@tavora/official-ui/com
 import { TabStrip, type StripTab } from "@tavora/official-ui/components/ui/tabs";
 import { Toaster, toast } from "@tavora/official-ui/components/ui/toast";
 import { TavoraError, type JsonValue, type TavoraSDK } from "@tavora/sdk";
-import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from "vue";
 import FileList from "./FileList.vue";
 import ImagePane from "./ImagePane.vue";
 import PdfPane from "./PdfPane.vue";
@@ -98,7 +98,14 @@ onMounted(async () => {
     cleanup.push(connected.lifecycle.onSuspend(flushNow), connected.lifecycle.onDispose(flushNow));
     // Back from hidden: the original may have changed meanwhile.
     cleanup.push(connected.lifecycle.onResume(() => tabState.value.active && void checkOriginal(tabState.value.active)));
-    for (const id of tabState.value.tabs) void checkOriginal(id);
+    const checks = tabState.value.tabs.map((id) => checkOriginal(id));
+    // With no file open, what shows first is in the page once the checks are (they can add a notice): Tavora shows the
+    // panel now instead of waiting a moment. An open file draws only once the panel is in sight, so that one waits.
+    if (!tabState.value.active) {
+      await Promise.all(checks);
+      await nextTick();
+      void connected.panel.ready();
+    }
   } catch (reason) {
     error.value = errorMessage(reason);
   }

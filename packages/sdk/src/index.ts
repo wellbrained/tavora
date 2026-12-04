@@ -221,7 +221,7 @@ export { AUDIO_TYPES, BLOB_ID, BLOB_TYPES, DEFAULT_THEME_FONT, OVERLAY_FONT_PATH
 const MENU_TIMEOUT_MS = 60 * 60_000;
 
 /** Version of this SDK package, sent to the host during the handshake. */
-export const SDK_VERSION = "0.4.22";
+export const SDK_VERSION = "0.4.23";
 
 /**
  * The oldest Tavora that has everything this SDK version offers, worked out from the table of calls
@@ -390,6 +390,14 @@ export interface TavoraSDK {
      * handler the dialog shows the panel as it is. Needs Tavora 0.23.43 or newer.
      */
     onOpenSettings(fn: (target: { key: string }) => void): Unsubscribe;
+    /**
+     * Says the page has drawn what it shows first, so Tavora shows the panel right away. Without it, Tavora waits until the
+     * page's calls have been quiet for a moment, so nobody watches it fill in. Call it once, when what the panel shows
+     * first is in the page (after Vue's `nextTick` for data that just came): from then on, Tavora shows it as soon as the
+     * calls it made are answered. Call it too early and the panel shows half-filled. Only the first call after the page loads
+     * counts. Needs no click or permission. On a Tavora older than `PANEL_READY_TAVORA` it does nothing.
+     */
+    ready(): Promise<void>;
     /**
      * What this panel's live view shows: while the user shows the panel in their game and the in-game layer is closed,
      * Tavora shows the module's overlay page (the manifest's `overlay`) read-only and click-through in the panel's spot,
@@ -1302,6 +1310,9 @@ async function createClient(port: MessagePort, requestTimeoutMs: number): Promis
       getLaunch: () => call("panel.getLaunch"),
       setLive: async (state) => {
         await call("panel.setLive", { state });
+      },
+      ready: async () => {
+        if (supportsCall(host.host.version, "panel.ready")) await call("panel.ready");
       },
       setContent: async (content) => {
         await call("panel.setContent", { content });
