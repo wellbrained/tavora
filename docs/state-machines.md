@@ -131,6 +131,10 @@ the pull request that makes it explicit.
 
 - **Panel dialog** (`components/PanelDialog.vue`, `main/panel-views.ts` `dialogState`; opened, and a dialog asked for
   before its panel had its slot kept waiting, by `main/panel-dialogs.ts`) → `closed | placing | drawn | shown`.
+  These are not stored as one value: `placing` is `bounds` set, `shown` is `shown`. The module hears of its dialog
+  (`told`) only once its view is out of its slot. `drawn` means the page then drew the dialog's content out of sight at
+  the window's corner and its picture (`dialogPicture`) is in the frame: the frame shows with it, and the picture goes
+  once the page is in (#711).
   A menu of the panel over its dialog is already one value (`dialogMenu`: `null | picturing | out`): the view steps aside
   behind its picture (`dialogPicture`) while the host page draws the menu.
 
