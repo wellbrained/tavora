@@ -1394,9 +1394,10 @@ export class Host {
     void host.folderSaves.recover().then(() => host.pushStateSoon());
     void host.refreshSafetyLists();
     setInterval(() => void host.refreshSafetyLists(), SAFETY_REFRESH_MS).unref();
-    // Which games Start game can start: looked up now and once a minute, never from a state being built.
+    // Which games Start game can start: looked up now, then once a minute while the window has the focus (and when it
+    // gets it back), never from a state being built.
     void host.refreshStartable();
-    setInterval(() => void host.refreshStartable(), 60_000).unref();
+    setInterval(() => void host.refreshStartable(true), 60_000).unref();
     host.notesSeen.noteNew();
     // The system's light or dark setting changed (or Tavora's own native theme did, which applyTheme ignores).
     nativeTheme.on("updated", () => {
@@ -2023,6 +2024,8 @@ export class Host {
     this.window.on("blur", () => this.setWindowBehind(true));
     this.window.on("focus", () => {
       this.setWindowBehind(false);
+      // Start game's buttons catch up with what was installed or removed meanwhile.
+      if (Date.now() - (this.installedForFolders?.at ?? 0) > 60_000) void this.refreshStartable();
       // Back from freeing up space, say: saves that failed are tried again at once.
       if (this.saveFailing) void this.savedData.flush().catch((error: unknown) => console.error("[tavora]", error));
       // Startup apps may have been switched in Task Manager or Windows Settings meanwhile.
@@ -3930,8 +3933,13 @@ export class Host {
     return map;
   }
 
-  /** Looks at the launchers' games again (at start, then every minute) and pushes the state when that changes what can be started. */
-  private async refreshStartable(): Promise<void> {
+  /**
+   * Looks at the launchers' games again (at start, then every minute) and pushes the state when that changes what can be
+   * started. With `whenSeen`, only while the window has the focus: in the tray or behind a game nobody sees the buttons, and
+   * a look runs reg.exe four times.
+   */
+  private async refreshStartable(whenSeen = false): Promise<void> {
+    if (whenSeen && (this.window.isDestroyed() || !this.window.isFocused())) return;
     const games = await this.lookForGames(true);
     if (!games) return;
     const before = JSON.stringify(this.startableNow());
