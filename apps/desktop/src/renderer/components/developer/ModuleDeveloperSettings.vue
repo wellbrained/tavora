@@ -92,7 +92,7 @@ function editNote(row: KeyRow) {
 }
 /** Emails about your publishing the service couldn't send lately: you check those versions were yours. */
 const unsent = computed(() => view.value?.unsentNotices ?? []);
-const UNSENT_TEXT = { published: "account.developer.unsentPublished", waiting: "account.developer.unsentWaiting", withdrawn: "account.developer.unsentWithdrawn" } as const;
+const UNSENT_TEXT = { published: "account.developer.unsentPublished", waiting: "account.developer.unsentWaiting", withdrawn: "account.developer.unsentWithdrawn", pulled: "account.developer.unsentPulled" } as const;
 /** The key a build server gets as a file: the newest linked key Tavora keeps, the one it signs with. */
 /** Tavora can make or add a key here: it keeps keys for this account on this PC, or makes the account's recovery key first. */
 const canKeep = computed(() => keys.value?.status === "ready" || keys.value?.status === "none");

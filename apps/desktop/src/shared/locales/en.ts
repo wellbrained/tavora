@@ -389,6 +389,7 @@ export const en = {
   "account.developer.unsentPublished": "{name} {version} published · {date}",
   "account.developer.unsentWaiting": "{name} {version} sent for review · {date}",
   "account.developer.unsentWithdrawn": "{name} {version} taken back · {date}",
+  "account.developer.unsentPulled": "{name} {version} taken off the catalog · {date}",
   "account.developer.export": "Export",
   "account.developer.exportMine": "Export my key",
   "account.developer.fileOnly": "key file",
