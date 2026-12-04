@@ -28,6 +28,17 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    version: "1.0.30",
+    date: "2026-12-04",
+    title: "Tavora icon on the taskbar",
+    notes: [
+      "After you open Tavora from the tray, its taskbar button shows Tavora's icon again.",
+    ],
+    prs: [
+      { number: 1127, title: "Taskbar: Tavora's icon again after the tray" },
+    ],
+  },
+  {
     version: "1.0.29",
     date: "2026-12-04",
     title: "Start your game from Tavora",
