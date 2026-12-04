@@ -236,7 +236,7 @@ import type { PanelOpenManyResult, PanelOpenResult } from "@tavora/sdk/protocol"
 import { openManySlots } from "../shared/panel-layout";
 import { initialBounds, MIN_SIZE, type WindowState } from "./window-state";
 import { WindowFrame } from "./window-frame";
-import { layoutKey, OpenTimes, PanelCover } from "./panel-cover";
+import { FIRE_AFTER_MS, FIRE_AFTER_START_MS, layoutKey, OpenTimes, PanelCover } from "./panel-cover";
 import { clampRect, PanelViews, type PanelViewAdapter } from "./panel-views";
 import { withGameInstanceId, WithGamePanels, type WithGameModule } from "./with-game";
 
@@ -673,6 +673,8 @@ export class Host {
   private openingPlacedAt: number | null = null;
   /** When the workspace opening now began to make its panels' views (performance.now), for the timing log. */
   private openingAskedAt = 0;
+  /** A workspace was covered while it opened since Tavora started: the next one is not the first. */
+  private coveredSinceStart = false;
   private readonly onlineSearch: OnlineSearch;
   /** Looks up the game being added (add-workspace), apart from the search box, so neither cancels the other. */
   private readonly gameLookup: OnlineSearch;
@@ -3418,9 +3420,12 @@ export class Host {
     this.workspaces.relayout();
     // Only this workspace's own module pages are waited for: a panel in the in-game layer runs on from another workspace.
     if (this.records(workspace.id).some((record) => this.moduleView(record.instanceId) && !this.panels.isLent(record.instanceId))) {
-      const layout = layoutKey(workspace.id, this.records(workspace.id));
+      // The first workspace after the start opens with every panel starting from nothing: its times are kept apart.
+      const first = !this.coveredSinceStart;
+      this.coveredSinceStart = true;
+      const layout = layoutKey(first ? `start:${workspace.id}` : workspace.id, this.records(workspace.id));
       this.panels.startOpening(OPENING_CAP_MS, layout);
-      this.cover.start(this.appearance.host, translate(this.language, "panel.loading", { name: workspace.displayName }), this.openTimes.estimate(layout));
+      this.cover.start(this.appearance.host, translate(this.language, "panel.loading", { name: workspace.displayName }), this.openTimes.estimate(layout), first ? FIRE_AFTER_START_MS : FIRE_AFTER_MS);
       // The host UI covers the panels from now on, not each panel with its own loader.
       this.pushStateSoon();
     }

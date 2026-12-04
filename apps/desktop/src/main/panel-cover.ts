@@ -10,8 +10,8 @@ import { sha256Hex } from "./hash";
 // first frame; under the cover they all draw, and the cover goes once every one has, so they appear in one frame.
 // The cover is plain. Tavora's fire (the Campfire loader) shows on it only when the workspace is expected to take long:
 // from the start when it took long last time, else once it runs past FIRE_AFTER_MS (FIRE_AFTER_START_MS for the first
-// workspace after Tavora starts, whose panels all start from nothing). Once shown, the fire stays at least FIRE_MIN_MS,
-// so it never flashes. The cover never stays longer than DRAW_CAP_MS after the panels were shown.
+// workspace after Tavora starts, whose panels all start from nothing, and whose times are kept apart). Once shown, the
+// fire stays at least FIRE_MIN_MS, so it never flashes. The cover never stays longer than DRAW_CAP_MS after the panels were shown.
 
 /** Opening a workspace that is expected to take longer than this shows the fire from the start; any other shows it this late. */
 export const FIRE_AFTER_MS = 500;
@@ -209,8 +209,6 @@ export class PanelCover {
   /** The cover's view has loaded a page once; later covers are written into it (start). */
   private pageLoaded = false;
   private holdTimer: ReturnType<typeof setTimeout> | undefined;
-  /** A cover was shown since Tavora started: the next one is not the first workspace's. */
-  private startedOnce = false;
   private readonly now: () => number;
 
   constructor(private readonly options: PanelCoverOptions) {
@@ -226,14 +224,16 @@ export class PanelCover {
     return this.active && this.now() - this.shownAt >= this.fireAt;
   }
 
-  /** Covers the workspace now. `estimateMs` is how long this workspace took to open last time (undefined when never). */
-  start(theme: TavoraTheme, label: string, estimateMs: number | undefined): void {
+  /**
+   * Covers the workspace now. `estimateMs` is how long this workspace took to open last time (undefined when never);
+   * `fireAfterMs` is FIRE_AFTER_START_MS for the first workspace after Tavora starts.
+   */
+  start(theme: TavoraTheme, label: string, estimateMs: number | undefined, fireAfterMs = FIRE_AFTER_MS): void {
     clearTimeout(this.holdTimer);
     const view = (this.view ??= this.createView());
     this.active = true;
     this.shownAt = this.now();
-    this.fireAt = fireDelay(estimateMs, this.startedOnce ? FIRE_AFTER_MS : FIRE_AFTER_START_MS);
-    this.startedOnce = true;
+    this.fireAt = fireDelay(estimateMs, fireAfterMs);
     // The colour shows at once, before the page has loaded; the page only adds the fire and the card's border.
     view.setBackgroundColor(theme.tokens.background);
     const radius = this.options.radius?.() ?? COVER_RADIUS;

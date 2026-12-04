@@ -184,7 +184,7 @@ describe("the cover", () => {
   it("shows a start that is done before FIRE_AFTER_START_MS without the fire, and holds nothing", () => {
     const { cover, advance, state } = setup();
     cover.setBounds({ x: 0, y: 0, width: 100, height: 100 });
-    cover.start(theme("dark", "#000"), "Loading", 400);
+    cover.start(theme("dark", "#000"), "Loading", 400, FIRE_AFTER_START_MS);
     advance(FIRE_AFTER_MS + 100);
     expect(cover.fireShown).toBe(false);
     expect(cover.finish()).toBe(0);
@@ -194,9 +194,6 @@ describe("the cover", () => {
   it("keeps the fire its minimum when it had just faded in", () => {
     const { cover, advance, state } = setup();
     cover.setBounds({ x: 0, y: 0, width: 100, height: 100 });
-    // The first cover after the start waits longer; this is a later one.
-    cover.start(theme("dark", "#000"), "Loading", undefined);
-    cover.cancel();
     cover.start(theme("dark", "#000"), "Loading", undefined);
     advance(FIRE_AFTER_MS + 100);
     cover.finish();
