@@ -28,6 +28,19 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    version: "1.0.31",
+    date: "2026-12-04",
+    title: "Installs and ratings of your modules",
+    notes: [
+      "Settings > Developer shows how often each of your published modules was installed and how players rate it.",
+      "Press the stars to see how many gave each rating, or read the reviews.",
+    ],
+    prs: [
+      { number: 1128, title: "Installs and ratings under Settings > Developer" },
+    ],
+    tags: ["catalog", "modules", "publishing", "settings", "website"],
+  },
+  {
     version: "1.0.30",
     date: "2026-12-04",
     title: "Tavora icon on the taskbar",
