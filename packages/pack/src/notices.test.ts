@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { buildNotices, declaredLicence, findLicenceFile, holderOf, licenceFiles, packagesInPaths, readThirdParty } from "./notices.ts";
+import { buildNotices, declaredLicence, findLicenceFile, holderOf, licenceFiles, noticesFor, packagesInPaths, readThirdParty, thirdPartyFolderOf } from "./notices.ts";
 
 let root: string;
 beforeEach(() => {
@@ -58,6 +58,50 @@ describe("readThirdParty", () => {
     const extra = readThirdParty(root);
     expect(extra[0]!.texts).toEqual([]);
     expect(buildNotices({ packages: [], extra }).problems.map((p) => p.kind)).toEqual(["no-text"]);
+  });
+});
+
+describe("files a build brings along", () => {
+  /** A kit like @tavora/official-ui: fonts in src/fonts, credited in its own third-party.json. */
+  function kit(): string {
+    const dir = path.join(root, "kit");
+    mkdirSync(path.join(dir, "src", "fonts"), { recursive: true });
+    mkdirSync(path.join(dir, "third-party"));
+    writeFileSync(path.join(dir, "package.json"), JSON.stringify({ name: "kit", version: "1.0.0", license: "MIT" }));
+    writeFileSync(path.join(dir, "third-party.json"), JSON.stringify([{ name: "Inter", license: "OFL-1.1", group: "fonts", files: ["third-party/Inter-OFL.txt"] }]));
+    writeFileSync(path.join(dir, "third-party", "Inter-OFL.txt"), "Copyright 2016 The Inter Project Authors");
+    writeFileSync(path.join(dir, "src", "fonts", "inter.woff2"), "");
+    return dir;
+  }
+
+  it("are credited by the third-party.json next to their package's package.json", () => {
+    const dir = kit();
+    expect(thirdPartyFolderOf(path.join(dir, "src", "fonts", "inter.woff2"))).toBe(dir);
+    // Not past the package a file belongs to: a third-party.json further up credits other things.
+    mkdirSync(path.join(root, "other", "src"), { recursive: true });
+    writeFileSync(path.join(root, "other", "package.json"), "{}");
+    writeFileSync(path.join(root, "third-party.json"), "[]");
+    expect(thirdPartyFolderOf(path.join(root, "other", "src", "a.woff2"))).toBeNull();
+  });
+
+  it("read a third-party.json in node_modules only from Tavora's own packages", () => {
+    const tavora = install("@tavora/official-ui", JSON.stringify({ name: "@tavora/official-ui", version: "0.1.1" }), { "third-party.json": "[]", "src/fonts/inter.woff2": "" });
+    expect(thirdPartyFolderOf(path.join(tavora, "src", "fonts", "inter.woff2"))).toBe(tavora);
+    const other = install("some-font", JSON.stringify({ name: "some-font", version: "1.0.0" }), { "third-party.json": "{}", "files/a.woff2": "" });
+    expect(thirdPartyFolderOf(path.join(other, "files", "a.woff2"))).toBeNull();
+  });
+
+  it("put the kit's fonts in a module's notices, once, next to the module's own", () => {
+    const dir = kit();
+    const module = path.join(root, "module");
+    mkdirSync(module);
+    writeFileSync(path.join(module, "third-party.json"), JSON.stringify([{ name: "Nunito", license: "OFL-1.1", group: "fonts", files: ["n.txt"] }]));
+    writeFileSync(path.join(module, "n.txt"), "Copyright 2014 The Nunito Project Authors");
+    const font = path.join(dir, "src", "fonts", "inter.woff2");
+    const { notices, text } = noticesFor(module, [], { name: "Module", version: "1.0.0" }, [font, font]);
+    expect(notices.entries.map((entry) => entry.name).sort()).toEqual(["Inter", "Nunito"]);
+    expect(notices.problems).toEqual([]);
+    expect(text).toContain("The Inter Project Authors");
   });
 });
 

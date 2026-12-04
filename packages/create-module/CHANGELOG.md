@@ -2,6 +2,10 @@
 
 What changed in `@tavora/create-module`, newest first.
 
+## 0.1.66
+
+- New modules use `@tavora/official-ui` 0.1.1, which brings its fonts itself, and `@tavora/pack` 0.4.2, which credits them in the module's notices.
+
 ## 0.1.65
 
 - New modules use `@tavora/pack` 0.4.1.

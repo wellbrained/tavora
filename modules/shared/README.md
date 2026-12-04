@@ -18,7 +18,7 @@ npm install -D @tailwindcss/vite @tavora/pack
 
 It needs `vue` 3.5, `tailwindcss` 4 and `@tavora/sdk`.
 
-`vite.config.ts`, with `moduleConfig` from `@tavora/pack/vite` (it also finds the kit's fonts):
+`vite.config.ts`, with `moduleConfig` from `@tavora/pack/vite` (0.4.2 or newer, which credits the kit's fonts in your notices):
 
 ```ts
 import { moduleConfig } from "@tavora/pack/vite";
@@ -68,4 +68,4 @@ onMounted(async () => (kit.value = await connectModule({ texts: { en, de } })));
   modules are checked. Run it in CI.
 
 Docs: [docs.mytavora.app](https://docs.mytavora.app/guide/ui-kit). MIT licence; the fonts are Inter and JetBrains Mono
-(SIL Open Font License, through Fontsource).
+(SIL Open Font License, through Fontsource), shipped in `src/fonts/` with their licences in `third-party/`.
