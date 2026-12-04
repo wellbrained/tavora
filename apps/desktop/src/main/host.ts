@@ -1128,6 +1128,9 @@ export class Host {
       },
     });
     this.window.removeMenu();
+    // A run from source is electron.exe: once it showed a Windows notification, Electron's Start menu shortcut for it
+    // (Electron.lnk) gives the taskbar button the atom icon. The window's own app ID keeps Tavora's icon there.
+    if (!app.isPackaged && process.platform === "win32") this.window.setAppDetails({ appId: "gg.tavora.desktop.dev", appIconPath: options.icon });
     this.startEntry = options.startEntry ?? memoryStartEntry();
     this.startMode = this.startEntry.get();
     app.on("before-quit", () => (this.quitting = true));
@@ -2193,12 +2196,7 @@ export class Host {
   showWindow(): void {
     if (this.window.isDestroyed()) return;
     if (this.window.isMinimized()) this.window.restore();
-    if (!this.window.isVisible()) {
-      this.window.show();
-      // Back from the tray, Windows can give the taskbar button the program's own icon (in a run from source,
-      // electron.exe's); setting Tavora's again keeps it.
-      this.window.setIcon(this.options.icon);
-    }
+    if (!this.window.isVisible()) this.window.show();
     this.window.focus();
   }
 
