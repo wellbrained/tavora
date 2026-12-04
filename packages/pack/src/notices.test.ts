@@ -74,7 +74,7 @@ describe("files a build brings along", () => {
     return dir;
   }
 
-  it("are credited by the third-party.json nearest them, up to their package", () => {
+  it("are credited by the third-party.json next to their package's package.json", () => {
     const dir = kit();
     expect(thirdPartyFolderOf(path.join(dir, "src", "fonts", "inter.woff2"))).toBe(dir);
     // Not past the package a file belongs to: a third-party.json further up credits other things.
@@ -82,6 +82,13 @@ describe("files a build brings along", () => {
     writeFileSync(path.join(root, "other", "package.json"), "{}");
     writeFileSync(path.join(root, "third-party.json"), "[]");
     expect(thirdPartyFolderOf(path.join(root, "other", "src", "a.woff2"))).toBeNull();
+  });
+
+  it("read a third-party.json in node_modules only from Tavora's own packages", () => {
+    const tavora = install("@tavora/official-ui", JSON.stringify({ name: "@tavora/official-ui", version: "0.1.1" }), { "third-party.json": "[]", "src/fonts/inter.woff2": "" });
+    expect(thirdPartyFolderOf(path.join(tavora, "src", "fonts", "inter.woff2"))).toBe(tavora);
+    const other = install("some-font", JSON.stringify({ name: "some-font", version: "1.0.0" }), { "third-party.json": "{}", "files/a.woff2": "" });
+    expect(thirdPartyFolderOf(path.join(other, "files", "a.woff2"))).toBeNull();
   });
 
   it("put the kit's fonts in a module's notices, once, next to the module's own", () => {

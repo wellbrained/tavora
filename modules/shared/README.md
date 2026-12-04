@@ -18,7 +18,7 @@ npm install -D @tailwindcss/vite @tavora/pack
 
 It needs `vue` 3.5, `tailwindcss` 4 and `@tavora/sdk`.
 
-`vite.config.ts`, with `moduleConfig` from `@tavora/pack/vite`:
+`vite.config.ts`, with `moduleConfig` from `@tavora/pack/vite` (0.4.2 or newer, which credits the kit's fonts in your notices):
 
 ```ts
 import { moduleConfig } from "@tavora/pack/vite";

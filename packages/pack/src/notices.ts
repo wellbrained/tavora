@@ -467,15 +467,26 @@ export function readThirdParty(dir: string): ExtraItem[] {
 }
 
 /**
- * The folder of the third-party.json that credits a bundled file: the nearest one above it, up to the package the file
- * belongs to (the kit keeps its fonts in src/fonts and credits them in its own third-party.json); null without one.
+ * The folder of the third-party.json that credits a bundled file: the one next to the package.json of the package the
+ * file belongs to (the kit keeps its fonts in src/fonts and credits them in its own third-party.json). Only Tavora's
+ * packages and folders outside node_modules count: another package's third-party.json is in no shape we know.
+ * Null without one.
  */
 export function thirdPartyFolderOf(file: string): string | null {
   let dir = path.dirname(path.resolve(file));
   for (;;) {
-    if (existsSync(path.join(dir, "third-party.json"))) return dir;
+    if (existsSync(path.join(dir, "package.json"))) {
+      if (!existsSync(path.join(dir, "third-party.json"))) return null;
+      if (!dir.split(path.sep).includes("node_modules")) return dir;
+      try {
+        const name = readJson(path.join(dir, "package.json")).name;
+        return typeof name === "string" && name.startsWith("@tavora/") ? dir : null;
+      } catch {
+        return null;
+      }
+    }
     const up = path.dirname(dir);
-    if (up === dir || existsSync(path.join(dir, "package.json")) || path.basename(dir) === "node_modules") return null;
+    if (up === dir || path.basename(dir) === "node_modules") return null;
     dir = up;
   }
 }
