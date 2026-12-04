@@ -437,6 +437,18 @@ export class ModuleView implements PanelViewAdapter {
   }
   /** False while the page is still loading or filling itself with data; the host keeps the view hidden until then. */
   revealed = false;
+  /**
+   * When the current page reached each step of its start (performance.now), for the timing log of a development run
+   * (TAVORA_TIMINGS): `view` (the view's first page only), `navigate`, `dom-ready`, `loaded`, `hello`, `first-call`,
+   * `quiet` (its calls last went quiet), `revealed:<why>`, `shown` and `drawn`. Each is kept once per page, except
+   * `quiet`. They start over when a new page has come (did-navigate), so a navigation that is blocked keeps them.
+   */
+  readonly startSteps = new Map<string, number>();
+  /** When the main frame last began to go to a new page (performance.now). */
+  private navigatingAt = 0;
+  private step(name: string, again = false): void {
+    if (again || !this.startSteps.has(name)) this.startSteps.set(name, performance.now());
+  }
   private revealTimers: ReturnType<typeof setTimeout>[] = [];
   private settleTimer: ReturnType<typeof setTimeout> | undefined;
   /** When the user last clicked or typed in this panel, or when it opened; panels.open switches the one used last. */
@@ -469,6 +481,7 @@ export class ModuleView implements PanelViewAdapter {
       onNeedsTavora: () => options.onNeedsTavora?.(),
     });
     this.gate = this.session.gate;
+    this.step("view");
     this.view = new WebContentsView({
       webPreferences: {
         session: moduleSession(module, workspace, options.data.blobs, options.appBlobs, {
@@ -534,6 +547,7 @@ export class ModuleView implements PanelViewAdapter {
       if (event.isMainFrame && !event.isSameDocument) {
         // A closed panel's page that goes elsewhere has nothing more to save here.
         if (this.disposed) return this.closeNow();
+        this.navigatingAt = performance.now();
         this.documents++;
         this.pendingDocument = true;
         this.lastConnect = 0;
@@ -547,6 +561,10 @@ export class ModuleView implements PanelViewAdapter {
     contents.on("did-navigate", (_event, url, httpResponseCode) => {
       // The page counted at its start is there now: nothing can take it back.
       this.pendingDocument = false;
+      const made = this.documents <= 1 ? this.startSteps.get("view") : undefined;
+      this.startSteps.clear();
+      if (made !== undefined) this.startSteps.set("view", made);
+      this.startSteps.set("navigate", this.navigatingAt);
       if (httpResponseCode < 400) return;
       if (this.disposed) return this.closeNow();
       console.warn(`[tavora] module ${module.manifest.id} failed to load ${url}: HTTP ${httpResponseCode}`);
@@ -557,6 +575,7 @@ export class ModuleView implements PanelViewAdapter {
     // The theme's colours go in a second one, replaced when the theme changes.
     contents.on("dom-ready", () => {
       if (this.disposed) return;
+      this.step("dom-ready");
       // A new document starts without the style of Tavora's own for over the game.
       this.gameCss = undefined;
       if (this.overGame) void this.applyGameStyle();
@@ -569,9 +588,10 @@ export class ModuleView implements PanelViewAdapter {
     });
     contents.on("did-finish-load", () => {
       if (this.disposed || this.health !== "loading") return;
+      this.step("loaded");
       this.setStatus("ready");
       this.startHeartbeat();
-      this.later(NO_BRIDGE_MS, () => this.bridge === undefined && this.reveal());
+      this.later(NO_BRIDGE_MS, () => this.bridge === undefined && this.reveal("no-bridge"));
     });
     contents.on("did-fail-load", (_event, errorCode, description, url, isMainFrame) => {
       // -3 is ERR_ABORTED: a navigation replaced by another, not a failure.
@@ -686,7 +706,7 @@ export class ModuleView implements PanelViewAdapter {
     // Over the game nothing else shows the view again (the host leaves such a panel alone), so it hides and shows itself.
     if (this.overGame) this.view.setVisible(false);
     this.clearRevealTimers();
-    this.later(REVEAL_CAP_MS, () => this.reveal());
+    this.later(REVEAL_CAP_MS, () => this.reveal("cap"));
   }
 
   private later(ms: number, run: () => void): void {
@@ -705,11 +725,14 @@ export class ModuleView implements PanelViewAdapter {
     this.settleTimer = undefined;
     if (this.end.step === "saving") return this.end.settle();
     if (this.disposed) return;
-    if (!busy && served > 0 && !this.revealed) this.settleTimer = setTimeout(() => this.reveal(), SETTLE_MS);
+    if (busy) this.step("first-call");
+    else if (served > 0) this.step("quiet", true);
+    if (!busy && served > 0 && !this.revealed) this.settleTimer = setTimeout(() => this.reveal("settled"), SETTLE_MS);
   }
 
-  private reveal(): void {
+  private reveal(why: "settled" | "no-bridge" | "cap" | "trouble"): void {
     if (this.revealed || this.disposed) return;
+    this.step(`revealed:${why}`);
     this.revealed = true;
     this.clearRevealTimers();
     if (this.overGame) this.view.setVisible(true);
@@ -757,6 +780,7 @@ export class ModuleView implements PanelViewAdapter {
       return;
     }
     this.lastConnect = Date.now();
+    this.step("hello");
     this.disconnect();
     const launch = this.options.launch();
     this.startPage(launch);
@@ -915,6 +939,7 @@ export class ModuleView implements PanelViewAdapter {
     this.view.setVisible(visible);
     if (visible === this.shown) return;
     this.shown = visible;
+    if (visible) this.step("shown");
     if (visible) this.drawing = this.awaitFrame();
     else for (const done of [...this.frameWaiters.values()]) done();
   }
@@ -970,6 +995,7 @@ export class ModuleView implements PanelViewAdapter {
           }, ON_SCREEN_MS);
           if (this.shown && this.revealed && !this.firstDrawn) {
             this.firstDrawn = true;
+            this.step("drawn");
             this.options.onDrawn?.();
           }
         } else solid();
@@ -1428,7 +1454,7 @@ export class ModuleView implements PanelViewAdapter {
     if (status !== "ready" && status !== "unresponsive") this.stopHeartbeat();
     this.health = status;
     // A page that failed has nothing to wait for; show whatever it is.
-    if (status === "failed" || status === "crashed") this.reveal();
+    if (status === "failed" || status === "crashed") this.reveal("trouble");
     this.options.onStatus(status);
   }
 }
