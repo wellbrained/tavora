@@ -215,11 +215,12 @@ export interface PanelInGame<W extends PanelHolder> {
 /**
  * Why a panel's view stays out of sight: it runs for an overlay or panel item of the in-game overlays whose setup can
  * show now (`overlay`), or with its game running (a `withGame` type, `game`); or it rests, paused, behind an item of a
- * setup that can't show now (`resting`: no game of it runs), so it comes back as it was when that setup can.
+ * setup that can't show now (`resting`: no game of it runs), so it comes back as it was when that setup can; or its
+ * workspace is the one just left (`left`, left-workspace.ts), so going back to it shows it at once.
  */
-export type KeepReason = "overlay" | "game" | "resting";
+export type KeepReason = "overlay" | "game" | "resting" | "left";
 
-/** The reasons that keep a panel running out of sight; `resting` only keeps its view. */
+/** The reasons that keep a panel running out of sight; `resting` and `left` only keep its view. */
 const RUNS: readonly KeepReason[] = ["overlay", "game"];
 
 export interface PanelViewState {
@@ -522,11 +523,23 @@ export class PanelViews {
     this.remove(instanceId, "restart");
   }
 
-  /** A workspace is left or Home shown: every view goes except those running in the in-game layer or kept (KeepReason). */
+  /**
+   * A workspace is left or Home shown: every view goes except those running in the in-game layer or kept (KeepReason).
+   * The kept ones leave the window's sight at once, paused unless they run out of sight, with no picture taken of them.
+   */
   closeAll(): void {
     this.closeDialog();
     this.endOpening(false);
-    for (const instanceId of this.entries.keys()) if (!this.lent.has(instanceId) && !this.keep.has(instanceId)) this.remove(instanceId, "release");
+    for (const [instanceId, { adapter }] of this.entries) {
+      if (this.lent.has(instanceId)) continue;
+      if (!this.keep.has(instanceId)) {
+        this.remove(instanceId, "release");
+        continue;
+      }
+      this.inSight.delete(instanceId);
+      adapter.setVisible(false);
+      if (!this.runsOutOfSight(instanceId)) adapter.suspend();
+    }
     this.bounds.clear();
   }
 

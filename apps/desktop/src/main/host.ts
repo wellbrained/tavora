@@ -16,6 +16,7 @@ import {
   dialog,
   ipcMain,
   Notification,
+  webContents,
   nativeImage,
   nativeTheme,
   powerMonitor,
@@ -238,6 +239,7 @@ import { initialBounds, MIN_SIZE, type WindowState } from "./window-state";
 import { WindowFrame } from "./window-frame";
 import { openingPlan, OpenTimes, PanelCover } from "./panel-cover";
 import { clampRect, PanelViews, type PanelViewAdapter } from "./panel-views";
+import { LeftWorkspace, lowOnMemory } from "./left-workspace";
 import { withGameInstanceId, WithGamePanels, type WithGameModule } from "./with-game";
 
 /**
@@ -450,6 +452,12 @@ export class Host {
     windowGone: () => this.window.isDestroyed(),
     shownAgain: (views) => this.logDraws(views, "dialog closed"),
     ...(timingLog ? { log: timingLog } : {}),
+  });
+  /** The workspace just left, kept hidden and paused so going back to it is instant (left-workspace.ts). */
+  private readonly left = new LeftWorkspace({
+    panels: this.panels,
+    memoryOf: (instanceIds) => this.memoryOf(instanceIds),
+    lowOnMemory: () => lowOnMemory(os.freemem(), os.totalmem()),
   });
   /** Every open question to the user: link, navigation, game switch, connector, leaderboard, organize, folder save, storage over the limit, waiting panel dialog and module menu (pending-questions.ts). */
   // A save, and a question about a module's storage, waits for the one shown: a second module's never takes its place under the user's cursor.
@@ -675,6 +683,8 @@ export class Host {
   private openingAskedAt = 0;
   /** A workspace was covered while it opened since Tavora started: the next one is not the first. */
   private coveredSinceStart = false;
+  /** The workspace opening now shows panels kept from when it was left (left-workspace.ts). */
+  private openingFromKept = false;
   private readonly onlineSearch: OnlineSearch;
   /** Looks up the game being added (add-workspace), apart from the search box, so neither cancels the other. */
   private readonly gameLookup: OnlineSearch;
@@ -1061,7 +1071,11 @@ export class Host {
       gameListed: (workspaceId) => {
         if (this.gameWatcher.active) void this.gameWatcher.libraryChanged(workspaceId);
       },
-      overlaysChanged: () => this.syncOverlayPanels(),
+      overlaysChanged: () => {
+        this.syncOverlayPanels();
+        // The workspace kept from before went to Trash.
+        this.left.forgetGone((workspaceId) => isLive(this.library, workspaceId));
+      },
       screen: {
         shown: () => this.workspaceId,
         onHome: () => this.screen === "welcome" && this.workspaceId === null,
@@ -2739,11 +2753,14 @@ export class Host {
     };
   }
 
-  private showScreen(next: Screen): void {
+  /** `to`: the workspace opened next, when it is one. */
+  private showScreen(next: Screen, to: string | null = null): void {
     if (this.screen === next && next !== "workspace") return;
     this.notice = null;
+    const from = this.workspaceId;
     // The workspace being left takes its questions (a link, a navigation) with it.
-    if (this.workspaceId !== null) this.questions.cancel({ workspace: this.workspaceId });
+    if (from !== null) this.questions.cancel({ workspace: from });
+    this.left.leave(from === null ? null : { workspaceId: from, instanceIds: this.records(from).map((record) => record.instanceId) }, to);
     this.closeAllViews();
     // The Overlay page's views leave the window with the page.
     if (this.screen === "overlay") this.closeOverlayPage();
@@ -2918,7 +2935,7 @@ export class Host {
     if (!isLive(this.library, workspaceId)) throw new LibraryError("error.workspaceGone");
     this.questions.cancel({ workspace: workspaceId }, "gameSwitch");
     if (this.workspaceId === workspaceId) return;
-    this.showScreen("workspace");
+    this.showScreen("workspace", workspaceId);
     markOpened(this.library, workspaceId, new Date());
     this.saveLibrary();
     this.openCurrentWorkspace();
@@ -3052,6 +3069,8 @@ export class Host {
   private gamesRunning(running: ReadonlySet<string>, initial: boolean): void {
     // The watcher stops when the window closes and reports every game as closed: there is nothing left to switch.
     if (this.windowClosed) return;
+    // A game starting gets the memory of the workspace kept from before.
+    this.left.gamesRunning(running);
     const atStart = initial && this.firstLookAtStart;
     if (initial) this.firstLookAtStart = false;
     // Modules hear which of their games started or stopped (game.running), whatever the switch below says.
@@ -3419,6 +3438,8 @@ export class Host {
     if (!workspace) return;
     this.openingPlacedAt = null;
     this.openingAskedAt = performance.now();
+    // Its panels kept from when it was left show as they were: that opening's time says nothing of the next one's.
+    this.openingFromKept = this.left.entered(workspace.id);
     for (const record of this.records(workspace.id)) this.createView(record, workspace);
     this.workspaces.relayout();
     // Only this workspace's own module pages are waited for: a panel in the in-game layer runs on from another workspace.
@@ -3437,6 +3458,7 @@ export class Host {
   private openingEnded({ show, startedAt, tag: layout }: { show: boolean; startedAt: number; tag: string }): void {
     const took = performance.now() - startedAt;
     const opening = ++this.openings;
+    const fromKept = this.openingFromKept;
     if (!show) return this.cover.cancel();
     timings.record("workspace-open", took);
     this.pushState();
@@ -3448,7 +3470,7 @@ export class Host {
       const total = performance.now() - startedAt;
       timings.record("workspace-drawn", total);
       const fire = this.cover.fireShown;
-      void this.openTimes.record(layout, total);
+      if (!fromKept) void this.openTimes.record(layout, total);
       const hold = this.cover.finish();
       timingLog?.(`workspace open: data ${Math.round(took)} ms, every panel drawn ${Math.round(total)} ms, cover fire ${fire ? "shown" : "not shown"}, cover held ${Math.round(hold)} ms more, views made ${Math.round(startedAt - this.openingAskedAt)} ms before`);
       this.logStartSteps(shown, startedAt);
@@ -4155,6 +4177,21 @@ export class Host {
     this.panels.closeAll();
   }
 
+  /** What the pages of these panels use, in bytes (their processes' private memory); null when none has a process yet. */
+  private memoryOf(instanceIds: readonly string[]): number | null {
+    const pids = new Set<number>();
+    for (const instanceId of instanceIds) {
+      const adapter = this.panels.get(instanceId);
+      const contents = adapter ? webContents.fromId(adapter.webContentsId) : undefined;
+      const pid = contents && !contents.isDestroyed() ? contents.getOSProcessId() : 0;
+      if (pid) pids.add(pid);
+    }
+    if (pids.size === 0) return null;
+    let kilobytes = 0;
+    for (const metric of app.getAppMetrics()) if (pids.has(metric.pid)) kilobytes += metric.memory.privateBytes ?? metric.memory.workingSetSize;
+    return kilobytes * 1024;
+  }
+
   /** A panel's module view; undefined for a Browser panel or when it has none. */
   private moduleView(instanceId: string): ModuleView | undefined {
     const view = this.panels.get(instanceId);
@@ -4663,6 +4700,7 @@ export class Host {
    */
   private closePanelPages(): Promise<void> {
     if (this.panelPages.step !== "running") return this.panelPages.done;
+    this.left.stop();
     const limit = new Promise<void>((resolve) => setTimeout(resolve, CLOSE_CAP_MS + 500).unref());
     const done: Promise<void> = Promise.race([Promise.resolve().then(() => this.panels.disposeAll()), limit])
       .catch((error: unknown) => console.error("[tavora] closing the panels failed", error))
