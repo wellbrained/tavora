@@ -72,6 +72,7 @@ Methods without params must be sent with `params` left out.
 | `panel.setDialog` | `{ open, width?, height? }` | `null`; `true` shows the panel big in a dialog centred over the workspace, with the module's name and a close button over the dimmed app, `false` puts it back in its slot. `width` and `height` are the page's size in it (240 to 2000, default 560 x 640); Tavora makes it fit the workspace. `true` only right after a real click or key press in the panel (`PERMISSION_DENIED` otherwise), or once within 10 seconds of the page starting for a panel whose launch reason is `add` (a welcome; that dialog doesn't close on a click beside it); over the game it closes the in-game layer and opens the dialog in Tavora, which comes to the front (Tavora 0.21.95 and newer; versions before this one did nothing over the game) |
 | `panel.setDialogTitle` | `{ title }` | `null`; `title` is a string of 1 to 200 characters, or `null`. Changes the title in the frame of the panel's dialog (the module's name by default) while the dialog is open, for example to name the thing its settings are about; shown as plain text on one line. `null` goes back to the module's name. Nothing happens while no dialog is open, and the next one starts with the module's name again. Needs no click and no permission; `INVALID_PARAMS` for an empty or too long title (Tavora 0.23.71 and newer) |
 | `panel.setMaximized` | `{ maximized }` | `null`; `true` makes the panel fill the workspace, as Maximize in its menu does, `false` puts it back. Nothing happens while the panel is the only one, as it fills the workspace already. `true` only right after a real click or key press in the panel (`PERMISSION_DENIED` otherwise) (Tavora 0.20.20 and newer) |
+| `panel.ready` | none | `null`; the page has drawn what it shows first. Tavora keeps a new page hidden until it has filled in: after this call it shows the panel as soon as the calls the page made are answered, instead of waiting until they have been quiet for 150 ms. Only the first call after the page loads counts. Needs no click and no permission (Tavora 1.0.35 and newer; the SDK skips it on an older one) |
 | `panel.setLive` | `{ state }` | `null`; `state` is any JSON up to 16 KB, or `null`. What this panel's [live view](#live-views) shows; `null` shows nothing. `QUOTA_EXCEEDED` when too big. Needs no click and no permission (Tavora 0.21.11 and newer) |
 | `workspace.getViewport` | none | `{ width, height }` of the panel in CSS pixels |
 | `ui.getLanguage` | none | the language of Tavora's own texts as a code, `"en"` or `"de"` for now; show your module in it, or in English when you have no translation |
@@ -466,6 +467,7 @@ A Tavora older than **Since** throws `UNKNOWN_METHOD` for the call; `sdk.support
 | `game.running` | 1.0.15 |  |  |
 | `panel.setDialog` | 0.21.95 |  | opening |
 | `panel.setDialogTitle` | 0.23.71 |  |  |
+| `panel.ready` | 1.0.35 |  |  |
 | `panel.setLive` | 0.21.11 |  |  |
 | `panels.open` | 0.17.18 |  | always |
 | `panels.openMany` | 0.23.29 |  | always |

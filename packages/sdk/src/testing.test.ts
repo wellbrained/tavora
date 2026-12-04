@@ -344,6 +344,17 @@ describe("panel", () => {
     expect(over).not.toHaveBeenCalled();
   });
 
+  it("tells Tavora the page is ready, and skips that on a Tavora older than PANEL_READY_TAVORA", async () => {
+    const { sdk, host } = createMemoryHost();
+    expect(host.ready).toBe(false);
+    await sdk.panel.ready();
+    expect(host.ready).toBe(true);
+    const older = createMemoryHost({ version: "1.0.34" });
+    expect(older.sdk.supports("panel.ready")).toBe(false);
+    await expect(older.sdk.panel.ready()).resolves.toBeUndefined();
+    expect(older.host.ready).toBe(false);
+  });
+
   it("keeps the dialog's title only while the dialog is open", async () => {
     const { sdk, host } = createMemoryHost();
     expect(sdk.supports("panel.setDialogTitle")).toBe(true);

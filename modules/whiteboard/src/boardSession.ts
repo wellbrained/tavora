@@ -102,8 +102,8 @@ export function createBoardSession(options: SessionOptions): BoardSession {
   let opening = true;
   /** The board's stored pictures being read back; a picture of the board waits for them, so none is left out. */
   let picturesLoading: Promise<unknown> = Promise.resolve();
-  let markLoaded!: () => void;
-  const loaded = new Promise<void>((resolve) => (markLoaded = resolve));
+  let markBoardLoaded!: () => void;
+  const boardLoaded = new Promise<void>((resolve) => (markBoardLoaded = resolve));
 
   let state: BoardState = { ...initialBoardState(data), ...saver.state };
   const stateListeners = new Set<(state: BoardState) => void>();
@@ -237,7 +237,7 @@ export function createBoardSession(options: SessionOptions): BoardSession {
       if (loaded.length > 0) instance.addFiles(loaded);
       set({ picturesLoaded: loaded.length });
     });
-    void picturesLoading.catch(() => undefined).then(markLoaded);
+    void picturesLoading.catch(() => undefined).then(markBoardLoaded);
   }
 
   // Saves when the panel goes away, is hidden or the window closes.
@@ -333,7 +333,7 @@ export function createBoardSession(options: SessionOptions): BoardSession {
     },
     change,
     ready,
-    loaded: () => loaded,
+    loaded: () => boardLoaded,
     scroll: (scrollX, scrollY, zoom) => set({ view: viewOf({ scrollX, scrollY, zoom, width: api?.getAppState().width ?? 0, height: api?.getAppState().height ?? 0 }) }),
     recheckLocks: () => locks.recheck(),
     flush: () => saver.settled(),
