@@ -30,7 +30,7 @@ import {
   type WebContentsView,
 } from "electron";
 import type { TavoraWorkspace } from "@tavora/sdk/protocol";
-import type { AccountView, ActionResult, AiUsageView, BrowserCommand, CatalogListResult, CatalogPageResult, CatalogReviewsResult, DeveloperLink, GameProgramView, InstalledGameView, StartGameLabel, LegalPage, LicenceList, ModulePageResult, NewModuleView, WorkspaceView, HostViewState, OnlineSearchResult, PanelPlacement, ReleaseStatus, SaveFailing, Screen, SteamLibraryResult, SteamShareResult, UnlistedGame } from "../shared/host-api";
+import type { AccountView, ActionResult, AiUsageView, BrowserCommand, CatalogListResult, CatalogPageResult, CatalogReviewsResult, DeveloperLink, GameProgramView, InstalledGameView, StartGameLabel, LegalPage, LicenceList, ModulePageResult, NewModuleView, WorkspaceView, HostViewState, OnlineSearchResult, PanelPlacement, Releases, SaveFailing, Screen, SteamLibraryResult, SteamShareResult, UnlistedGame } from "../shared/host-api";
 import { MAX_PICKER_COVERS, type StartWithWindows } from "../shared/host-api";
 import type { MessageKey } from "../shared/i18n-core";
 import { GameNames } from "./game-names";
@@ -1878,7 +1878,7 @@ export class Host {
     ipcMain.handle("host:catalog-reviews", async (event, moduleId: unknown): Promise<CatalogReviewsResult> =>
       fromHost(event) && isModuleId(moduleId) ? this.moduleCatalog.reviews(moduleId) : { status: "gone" },
     );
-    ipcMain.handle("host:release-statuses", async (event, copies: unknown): Promise<Record<string, ReleaseStatus> | null> => (fromHost(event) ? this.moduleCatalog.releaseStatuses(copies) : null));
+    ipcMain.handle("host:releases", async (event, copies: unknown): Promise<Releases | null> => (fromHost(event) ? this.moduleCatalog.releases(copies) : null));
     ipcMain.handle("host:catalog-icon", async (event, moduleId: unknown): Promise<string | null> => (fromHost(event) && isModuleId(moduleId) ? this.moduleCatalog.icon(moduleId) : null));
     ipcMain.handle("host:steam-library", async (event, profile: unknown): Promise<SteamLibraryResult> => {
       if (!fromHost(event) || typeof profile !== "string") return { status: "error", error: translate(this.language, "error.notUnderstood") };

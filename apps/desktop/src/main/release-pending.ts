@@ -1,7 +1,7 @@
-// Settings > Development tags a release copy that the catalog does not have yet or has only in an older
-// version, so the developer sees at a glance what is left to publish. The catalog's index is asked once
-// and compared on this PC with the order the update check uses.
-import type { ReleaseCopy, ReleaseStatus } from "../shared/host-api";
+// Settings > Developer tags a release copy that the catalog does not have yet or has only in an older
+// version, so the developer sees at a glance what is left to publish, and shows the listed ones' installs and
+// ratings. The catalog's index is asked once and compared on this PC with the order the update check uses.
+import type { ReleaseCopy, ReleaseStats, ReleaseStatus } from "../shared/host-api";
 import type { CatalogEntry } from "./catalog-client";
 import { compareModuleVersions } from "../shared/module-version";
 
@@ -35,6 +35,17 @@ export function releaseStatuses(index: readonly CatalogEntry[] | null, copies: r
     copies.map((copy) => {
       const status = releaseStatus(copy.version, listed.get(copy.id) ?? null);
       return [copy.id, status !== "current" && inReview.has(`${copy.id}@${copy.version}`) ? "in-review" : status];
+    }),
+  );
+}
+
+/** Installs and ratings of the copies the index lists; those it doesn't list have none. */
+export function releaseStats(index: readonly CatalogEntry[], copies: readonly ReleaseCopy[]): Record<string, ReleaseStats> {
+  const listed = new Map(index.map((entry) => [entry.id, entry]));
+  return Object.fromEntries(
+    copies.flatMap((copy) => {
+      const entry = listed.get(copy.id);
+      return entry ? [[copy.id, { installs: entry.installs, rating: entry.rating }]] : [];
     }),
   );
 }

@@ -9,7 +9,7 @@ import { DialogButton, DialogFooter } from "@tavora/official-ui/components/ui/di
 import { Label } from "@tavora/official-ui/components/ui/label";
 import { Textarea } from "@tavora/official-ui/components/ui/textarea";
 import { useTask } from "@tavora/official-ui/use-task";
-import { act, refreshReleaseStatuses, showToast } from "../../host";
+import { act, refreshReleases, showToast } from "../../host";
 import { t } from "../../i18n";
 import ModalDialog from "../ModalDialog.vue";
 
@@ -37,7 +37,7 @@ async function takeBack() {
   if (!result) return;
   if (!result.ok) return task.fail(result.error);
   showToast(t("takeBack.done", { version: props.version }));
-  void refreshReleaseStatuses();
+  void refreshReleases();
   emit("close");
 }
 </script>

@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createApp, defineComponent, h, type App } from "vue";
 import type { CatalogVersionView } from "../../shared/host-api";
 
-const host = vi.hoisted(() => ({ act: vi.fn(), followDialog: vi.fn(), updateModuleNow: vi.fn(), showToast: vi.fn(), refreshReleaseStatuses: vi.fn() }));
+const host = vi.hoisted(() => ({ act: vi.fn(), followDialog: vi.fn(), updateModuleNow: vi.fn(), showToast: vi.fn(), refreshReleases: vi.fn() }));
 vi.mock("../host", async () => {
   const { shallowRef } = await import("vue");
   return { ...host, dialog: shallowRef({ kind: "add-module" }), state: shallowRef(null) };

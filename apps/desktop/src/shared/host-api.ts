@@ -1479,6 +1479,18 @@ export interface CatalogReviews {
 /** What a release copy still needs: a first publish, a newer version, or nothing; in-review: this version is published and waits for a person at Tavora. */
 export type ReleaseStatus = "not-published" | "new-version" | "in-review" | "current";
 
+/** A listed module's installs and ratings, as the catalog's index counts them, for the developer's own modules. */
+export interface ReleaseStats {
+  installs: number;
+  rating: CatalogRating | null;
+}
+
+/** What the catalog says about the developer's release copies: each copy's status, and installs and ratings for those it lists. */
+export interface Releases {
+  statuses: Record<string, ReleaseStatus>;
+  stats: Record<string, ReleaseStats>;
+}
+
 /** A release copy loaded from a development folder: its id and the version in its manifest. */
 export interface ReleaseCopy {
   id: string;
@@ -1584,8 +1596,8 @@ export interface TavoraHostApi {
   catalogIcon(moduleId: string): Promise<string | null>;
   /** A catalog module's ratings and reviews, and the user's own rating. Never rejects. */
   catalogReviews(moduleId: string): Promise<CatalogReviewsResult>;
-  /** Of these release copies, which still need publishing, from one look at the catalog; null when it can't be reached. Never rejects. */
-  releaseStatuses(copies: ReleaseCopy[]): Promise<Record<string, ReleaseStatus> | null>;
+  /** Of these release copies, which still need publishing, and installs and ratings of the listed ones, from one look at the catalog; null when it can't be reached. Never rejects. */
+  releases(copies: ReleaseCopy[]): Promise<Releases | null>;
   /** Where the visible panels are. Panels not listed are hidden. */
   /** Tavora's own toasts are drawn by a page above the panels (main/toast-view.ts); the host page keeps their list. */
   toasts: {
