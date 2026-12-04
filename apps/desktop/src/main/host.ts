@@ -458,6 +458,7 @@ export class Host {
     panels: this.panels,
     memoryOf: (instanceIds) => this.memoryOf(instanceIds),
     lowOnMemory: () => lowOnMemory(os.freemem(), os.totalmem()),
+    ...(timingLog ? { log: timingLog } : {}),
   });
   /** Every open question to the user: link, navigation, game switch, connector, leaderboard, organize, folder save, storage over the limit, waiting panel dialog and module menu (pending-questions.ts). */
   // A save, and a question about a module's storage, waits for the one shown: a second module's never takes its place under the user's cursor.
