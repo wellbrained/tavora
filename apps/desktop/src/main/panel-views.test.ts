@@ -1482,6 +1482,9 @@ describe("cleanup", () => {
     expect(rig.views.has(A)).toBe(true);
     expect(a.visible).toBe(false);
     expect(a.suspended).toBe(true);
+    // The click made on the way out opens nothing from it, and it isn't heard (security audit 2026-12-04).
+    expect(a.pressesUsed).toBe(1);
+    expect(a.muted).toBe(true);
     expect(capture).not.toHaveBeenCalled();
     expect(Object.keys(rig.frozen.at(-1)!)).not.toContain(A);
     expect(rig.views.has(B)).toBe(false);
@@ -1492,6 +1495,7 @@ describe("cleanup", () => {
     rig.views.place([place(A)]);
     expect(a.visible).toBe(true);
     expect(a.suspended).toBe(false);
+    expect(a.muted).toBe(false);
     expect(a.disposed).toBe(false);
   });
 

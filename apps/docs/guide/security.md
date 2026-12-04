@@ -11,6 +11,7 @@ To report a problem, see [Security policy](https://github.com/wellbrained/tavora
 - The **main process** is the only part with access to the operating system. It checks every message a module sends.
 - The **host UI** (library, docking, Settings) is trusted code, but it is still sandboxed and has no Node access.
 - Every **module** is untrusted. Each module gets, per workspace, its own browser session, its own origin (`tavora-module://<module id>/`) and its own renderer process, separate from the host and from other modules. It runs with `sandbox` and `contextIsolation` on, without Node and without `<webview>`.
+- When you leave a workspace, its module panels may stay open, hidden and told to pause, for up to 30 minutes, so going back is instant. Meanwhile a click you made in one just before leaving can't be used for anything that needs a click, the module's hotkeys work only in their own workspace, and the panels are muted.
 - When you double-click the line between two panels, the main process measures how far each panel's page scrolls, to fit it. The script runs in an isolated world of its own, so the page's scripts can't change it, only reads sizes, and passes back two numbers (0 to 4000 px). It is the same for module pages and Browser panel pages.
 
 ## What a module cannot do

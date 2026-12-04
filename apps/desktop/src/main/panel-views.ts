@@ -124,6 +124,11 @@ export interface PanelViewAdapter {
   setVisible(visible: boolean): void;
   suspend(): void;
   resume(): void;
+  /**
+   * Its workspace was left and the page stays, hidden (kept): a click made in it before opens nothing more, and when
+   * `paused` it plays no sound until it resumes. A Browser panel has none.
+   */
+  leftBehind?(paused: boolean): void;
   setInDialog(open: boolean): void;
   /** Gives the page the keyboard focus (a panel dialog's page, once placed). */
   focus(): void;
@@ -541,7 +546,11 @@ export class PanelViews {
       this.inSight.delete(instanceId);
       pictures = this.standIns.delete(instanceId) || pictures;
       adapter.setVisible(false);
-      if (!this.runsOutOfSight(instanceId)) adapter.suspend();
+      const paused = !this.runsOutOfSight(instanceId);
+      if (paused) adapter.suspend();
+      // Nobody sees it now: the user's last click there (a moment ago, on the way out) opens no dialog or clipboard
+      // later, and a module that goes on playing while paused isn't heard from a workspace that isn't shown.
+      adapter.leftBehind?.(paused);
     }
     this.bounds.clear();
     if (pictures) this.sendPictures();

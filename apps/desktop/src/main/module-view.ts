@@ -1242,8 +1242,23 @@ export class ModuleView implements PanelViewAdapter {
   resume(): void {
     if (!this.suspended) return;
     this.suspended = false;
+    this.setMuted(false);
     this.session.setSuspended(false);
     this.bridge?.emit("lifecycle.resume", null);
+  }
+
+  /** Its workspace was left and the page stays, hidden (PanelViewAdapter.leftBehind). */
+  leftBehind(paused: boolean): void {
+    this.gate.usePress();
+    if (paused && this.suspended) this.setMuted(true);
+  }
+
+  /** Whether Tavora muted the page while it is kept, hidden (leftBehind); resume() lets it be heard again. */
+  private muted = false;
+  private setMuted(muted: boolean): void {
+    if (muted === this.muted) return;
+    this.muted = muted;
+    this.contents()?.setAudioMuted(muted);
   }
 
   /** Called when the page's preload answers a heartbeat ping. */

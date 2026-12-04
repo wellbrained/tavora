@@ -43,6 +43,14 @@ export class MemoryPanelView implements PanelViewAdapter, OverlayPanel {
   }
   resume(): void {
     this.suspended = false;
+    this.muted = false;
+  }
+  /** Times its last click was used up as its workspace was left, and whether it is muted (as ModuleView does). */
+  pressesUsed = 0;
+  muted = false;
+  leftBehind(paused: boolean): void {
+    this.pressesUsed++;
+    if (paused && this.suspended) this.muted = true;
   }
   setInDialog(open: boolean): void {
     this.inDialog = open;

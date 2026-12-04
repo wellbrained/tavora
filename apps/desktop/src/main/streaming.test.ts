@@ -142,6 +142,27 @@ describe("the hotkey dialog", () => {
     expect(lent).toEqual([]);
   });
 
+  it("takes no key for a panel kept hidden from the workspace just left, and sends it no press (security audit 2026-12-04)", async () => {
+    const { streaming, registered, heard, world } = await setup();
+    // elden-ring has a key for the module, set while it had a panel of it.
+    world.workspaceId = "elden-ring";
+    world.panels[0] = { ...world.panels[0]!, workspaceId: "elden-ring" };
+    const asked = streaming.hotkeysFor(MODULE, "elden-ring").set("next", "item-1", "Next song");
+    streaming.answer(streaming.request()!.id, "set", "F7");
+    await asked;
+    streaming.sync();
+    expect(registered.has("F7")).toBe(true);
+    // That panel is closed; the module's panel of poe2, the workspace just left, stays, hidden.
+    const kept: HotkeyBinding[] = [];
+    world.panels = [{ moduleId: MODULE.manifest.id, workspaceId: "poe2", usedAt: 9, inSight: () => false, hotkeyPressed: (binding) => kept.push(binding) }];
+    streaming.sync();
+    expect(registered.has("F7")).toBe(false);
+    // A press that comes anyway (taken a moment before) reaches nothing.
+    (streaming as unknown as { pressed: (record: object) => void }).pressed({ owner: MODULE.owner, moduleId: MODULE.manifest.id, workspaceId: "elden-ring", action: "next", target: "item-1", accelerator: "F7" });
+    expect(kept).toEqual([]);
+    expect(heard).toEqual([]);
+  });
+
   it("refuses a key used in the same workspace and keeps the dialog open", async () => {
     const { streaming, hotkeys } = await setup();
     const first = hotkeys.set("start-pause", "item-1", "Boss timer");

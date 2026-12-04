@@ -31,7 +31,7 @@ export interface HotkeyListener {
   usedAt: number;
   /** False while it runs only with its game, out of sight: a press goes to a panel in sight first. True when left out. */
   inSight?(): boolean;
-  /** The panel's workspace: a press goes to one of the workspace shown first (not one lent from another to the game layer). */
+  /** The panel's workspace: a press goes only to a panel of the key's own workspace (not one lent or kept from another). */
   readonly workspaceId?: string;
   hotkeyPressed(binding: HotkeyBinding): void;
 }
@@ -107,7 +107,10 @@ export class Streaming {
     return module !== undefined && module.owner === owner && this.options.grants.allowed(module).connectors.includes("stream-overlay");
   }
 
-  /** The module panels of the workspace shown now. */
+  /**
+   * Every module panel with a page: those of the workspace shown, and those running elsewhere (lent to the game layer,
+   * running for an overlay or with their game, or kept hidden from the workspace just left).
+   */
   private panelListeners(): HotkeyListener[] {
     return this.options.panels.adapters().flatMap((view) => (view.hotkeys ? [view.hotkeys] : []));
   }
@@ -326,7 +329,8 @@ export class Streaming {
     this.dropStalePending();
     const workspaceId = this.options.workspaceId();
     const listeners = this.panelListeners();
-    const open = new Set(listeners.map((panel) => panel.moduleId));
+    // Only a panel of the workspace itself needs its keys: not one kept hidden from another workspace, or lent from it.
+    const open = new Set(listeners.filter((panel) => (panel.workspaceId ?? workspaceId) === workspaceId).map((panel) => panel.moduleId));
     const installed = (record: HotkeyRecord) => this.options.installed.shown(record.moduleId)?.owner === record.owner;
     const wanted = workspaceId === null ? [] : this.hotkeys.all().filter((record) => record.workspaceId === workspaceId && !isOverlayAction(record.action) && open.has(record.moduleId) && installed(record));
     // The keys of game overlays follow what shows instead (a game's setup, All games, Everywhere), so they take no key
@@ -356,8 +360,9 @@ export class Streaming {
 
   /**
    * One press is one action: it goes to one panel of the module, the one used last, so several panels don't each act on
-   * it; for a key of a workspace not shown (its module's item is on screen), to a panel of that workspace. A panel of the workspace shown comes first (not one lent from another workspace to the game layer), then one in
-   * sight: one running only with its game can't act on what needs the user (PanelGate), so the press would be lost there.
+   * it, and always to a panel of the key's own workspace (never one lent from, or kept hidden from, another workspace);
+   * for a key of a workspace not shown, only while its module's item is on screen. A panel in sight comes first: one
+   * running only with its game can't act on what needs the user (PanelGate), so the press would be lost there.
    */
   private pressed(record: HotkeyRecord): void {
     if (isOverlayAction(record.action)) return this.overlayKeys?.pressed(record);
@@ -365,11 +370,10 @@ export class Streaming {
     // A key of a workspace not shown works only for a panel of that workspace running behind the module's item on screen.
     const shown = this.options.workspaceId() === record.workspaceId;
     if (!shown && !this.runsForOverlay(record, listeners)) return;
-    const here = (item: HotkeyListener) => ((item.workspaceId ?? record.workspaceId) === record.workspaceId ? 1 : 0);
     const inSight = (item: HotkeyListener) => (item.inSight?.() ?? true ? 1 : 0);
     const panel = listeners
-      .filter((item) => item.moduleId === record.moduleId && (shown || item.workspaceId === record.workspaceId))
-      .sort((a, b) => here(b) - here(a) || inSight(b) - inSight(a) || b.usedAt - a.usedAt)[0];
+      .filter((item) => item.moduleId === record.moduleId && (item.workspaceId ?? record.workspaceId) === record.workspaceId)
+      .sort((a, b) => inSight(b) - inSight(a) || b.usedAt - a.usedAt)[0];
     panel?.hotkeyPressed({ action: record.action, target: record.target });
   }
 
