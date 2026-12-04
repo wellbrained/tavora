@@ -732,6 +732,11 @@ export class BrowserPanel implements PanelViewAdapter {
   setInDialog(): void {}
   focus(): void {}
   setMaximized(): void {}
+  /** A Browser panel never goes in a dialog: nothing waits on its frames. */
+  nextFrame(): Promise<void> {
+    return Promise.resolve();
+  }
+
   capture(): Promise<string | null> {
     return stillOf(this.view);
   }

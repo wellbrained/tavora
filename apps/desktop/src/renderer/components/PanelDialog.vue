@@ -21,8 +21,8 @@ let observer: ResizeObserver | undefined;
 let roomObserver: ResizeObserver | undefined;
 let showTimer: ReturnType<typeof setTimeout> | undefined;
 
-/** The longest the frame stays invisible waiting for the page to draw. */
-const SHOW_AFTER_MS = 700;
+/** The longest the frame stays invisible waiting for the page to draw, as long as the host waits for it (SHOW_DIALOG_CAP_MS). */
+const SHOW_AFTER_MS = 1500;
 /** False while the page has not drawn in the frame: an empty frame would show as a blank box before it. */
 const shown = ref(false);
 watch(panelDialogDrawn, (drawn) => drawn && (shown.value = true));

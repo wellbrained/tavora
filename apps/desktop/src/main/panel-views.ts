@@ -65,15 +65,41 @@ export function clampRect(raw: unknown, size: { width: number; height: number })
   return rect.width > 0 && rect.height > 0 ? rect : null;
 }
 
+/** The longest the page waits out of sight for the host UI to show the frame. */
+export const SHOW_DIALOG_CAP_MS = 1500;
+/** How many of its frames a page in its dialog gets to take the frame's size before its frame shows without a picture. */
+export const DIALOG_PICTURE_FRAMES = 10;
+
+/** Where a page in its dialog waits, out of sight, for its frame: one pixel inside the window's top-right corner. */
+export function outOfSight(rect: PanelRect, window: { width: number }): PanelRect {
+  return { ...rect, x: window.width - 1, y: 1 - rect.height };
+}
+
+/** Whether a PNG picture (a data: URL) has the shape of `rect`: taken once the page had the frame's size, at any pixel ratio. */
+export function pictureFits(url: string, rect: { width: number; height: number }): boolean {
+  const header = Buffer.from(url.slice(url.indexOf(",") + 1, url.indexOf(",") + 33), "base64");
+  if (header.length < 24 || header.toString("latin1", 12, 16) !== "IHDR") return true;
+  const width = header.readUInt32BE(16);
+  const height = header.readUInt32BE(20);
+  return width >= rect.width - 1 && height > 0 && Math.abs(width / height - rect.width / rect.height) < 0.02;
+}
+
+/** The panel in its dialog: how big it asked to be, where the host UI put it, whether it shows there, its still from before, and whether its module was told. */
+interface DialogState {
+  instanceId: string;
+  width: number;
+  height: number;
+  bounds: PanelRect | null;
+  shown: boolean;
+  still: Promise<string | null>;
+  /** Null until the view is out of sight; then resolves once its module has been told it is in its dialog. */
+  told: Promise<void> | null;
+}
+
 /**
  * What Panel views needs from a panel's native view. ModuleView and BrowserPanel are the real ones; tests use a
  * fake that only counts calls.
  */
-/** How far left of its place a panel's page waits while its dialog's frame is not shown yet. */
-const OFFSCREEN_PX = 20000;
-/** The longest the page waits out of sight for the host UI to show the frame. */
-export const SHOW_DIALOG_CAP_MS = 1500;
-
 export interface PanelViewAdapter {
   readonly kind: "module" | "browser";
   /** The panel as a hotkey hears it, for a module panel; a Browser panel has none. */
@@ -104,6 +130,8 @@ export interface PanelViewAdapter {
   setMaximized(maximized: boolean): void;
   /** A still image of the page as a data: URL, or null when there is none. */
   capture(): Promise<string | null>;
+  /** Resolves once the page has drawn its next frame (now while it is hidden). */
+  nextFrame(): Promise<void>;
   /**
    * Closes the page for good. A module page may save for a moment first (at most CLOSE_CAP_MS); resolves once it is
    * closed. `now` closes it without waiting, for a panel whose data is being deleted.
@@ -272,7 +300,7 @@ export class PanelViews {
   private dialogMenu: { step: "picturing" | "out" } | null = null;
   /** The picture standing in for the panel in its dialog while a menu is open, until the page has drawn again. */
   private dialogPicture: { instanceId: string; picture: Picture } | null = null;
-  private dialogState: { instanceId: string; width: number; height: number; bounds: PanelRect | null; shown: boolean; still: Promise<string | null> } | null = null;
+  private dialogState: DialogState | null = null;
 
   constructor(private readonly deps: PanelViewsDeps) {}
 
@@ -612,9 +640,11 @@ export class PanelViews {
     // A panel in its dialog is placed there and stays in sight above the dimmed app, while the others step aside.
     const dialog = this.dialogState?.instanceId === instanceId ? (this.dialogState.bounds ?? undefined) : undefined;
     const rect = dialog ?? this.bounds.get(instanceId);
-    // Until the host UI shows the frame, the page is laid out of sight (far outside the window) so it can draw but not show bare.
+    // Until the host UI shows the frame, the page is laid out of sight so it can draw but not show bare: beyond the window's
+    // top-right corner, all but its own corner pixel, which lies under the window buttons. A page wholly outside the window
+    // keeps its slot's size and draws nothing new, so its picture for the frame would show it stretched (#711).
     const inFrame = this.dialogState?.instanceId === instanceId && !this.dialogState.shown;
-    if (rect) adapter.setBounds(dialog && inFrame ? { ...dialog, x: dialog.x - OFFSCREEN_PX } : rect);
+    if (rect) adapter.setBounds(dialog && inFrame ? outOfSight(dialog, this.deps.windowSize()) : rect);
     // Its panel shows a question in its place: the page waits, hidden, until it is answered.
     if (this.deps.asking(instanceId)) {
       this.followSight(instanceId, adapter, rect !== undefined, false);
@@ -878,6 +908,8 @@ export class PanelViews {
       this.inSight.delete(instanceId);
       adapter.setVisible(false);
     }
+    // The panel going into its dialog is out of sight now: its module may switch its page.
+    if (this.dialogState) this.tellDialog(this.dialogState);
     this.deps.log?.(`overlay ${seq}: ${targets.length} panels out ${Math.round(this.now() - askedAt)} ms after asking (${ahead} pictures taken ahead, ${pictured.length - ahead} new)`);
     this.deps.overlayReady?.(seq);
   }
@@ -1060,7 +1092,9 @@ export class PanelViews {
    * The panel may go in a dialog: it is in sight in the workspace, or (`unplaced`, for the Overlay page) it runs in the
    * background with no slot, and its dialog is over that page. Opens it (a dialog already open closes) unless the panel has it.
    * The panel's module hears of the dialog only once its still image is taken (a panel with no slot has none), so the image
-   * shows the page as it was before the module switched it to what the dialog shows.
+   * shows the page as it was before the module switched it to what the dialog shows, and only once its view is out of
+   * sight (stepped aside for the dialog, or placed out of sight in its frame): switched in its slot, the page would show
+   * the dialog's content squeezed into the slot until it steps aside (#711).
    */
   openDialog(instanceId: string, size: { width: number; height: number }, unplaced = false): boolean {
     const adapter = this.get(instanceId);
@@ -1068,12 +1102,18 @@ export class PanelViews {
     if (this.dialogState?.instanceId === instanceId) return false;
     this.closeDialog();
     const still = this.canBePictured(instanceId, adapter) ? this.pictureOf(adapter) : Promise.resolve(null);
-    const state = { instanceId, ...size, bounds: null, shown: false, still };
+    const state: DialogState = { instanceId, ...size, bounds: null, shown: false, still, told: null };
     this.dialogState = state;
-    void still.then(() => {
-      if (this.dialogState === state) adapter.setInDialog(true);
-    });
+    this.tellDialog(state);
     return true;
+  }
+
+  /** Tells the dialog's module it is in its dialog, once its still is taken and its view is out of sight (see openDialog); once. */
+  private tellDialog(state: DialogState): void {
+    if (state.told || this.dialogState !== state || this.inSight.has(state.instanceId)) return;
+    state.told = state.still.then(() => {
+      if (this.dialogState === state) this.get(state.instanceId)?.setInDialog(true);
+    });
   }
 
   /** The host UI's frame is on screen: the panel's page goes into it, above every other view. */
@@ -1088,10 +1128,39 @@ export class PanelViews {
     if (first) this.deps.mount(adapter);
     open.bounds = rect;
     this.layOut(open.instanceId, adapter);
-    // The frame's own focus trap took the keys when it opened; the page, once in the frame, takes them over.
-    if (first) void adapter.drawn.then(() => this.dialogState === open && this.deps.dialogDrawn?.(open.instanceId));
+    this.tellDialog(open);
+    // The host UI shows the frame once the page has drawn in it (drawnInDialog), and moves the page in after (showDialog).
+    if (first) void this.drawnInDialog(open, adapter);
     // Only for this opening: a dialog closed and opened again meanwhile waits for its own frame.
     if (first) setTimeout(() => this.dialogState === open && this.showDialog(open.instanceId), SHOW_DIALOG_CAP_MS);
+  }
+
+  /**
+   * The page, out of sight in its frame, has drawn what its module shows in the dialog: its picture goes into the frame,
+   * and only then may the host UI show the frame. Frame and page so appear together, never an empty frame first nor the
+   * panel as it was in its slot (#711). With no picture the frame shows all the same, once the page has drawn.
+   */
+  private async drawnInDialog(open: DialogState, adapter: PanelViewAdapter): Promise<void> {
+    await adapter.drawn;
+    // The module switches its page once told; the frame after that is the one with the dialog's content.
+    await open.told;
+    if (this.dialogState !== open) return;
+    // The page takes the frame's size a few frames after its view was resized: a picture taken before shows it at its
+    // slot's size, stretched. Each frame it is taken again, until it fits or DIALOG_PICTURE_FRAMES have passed.
+    let image: string | null = null;
+    for (let frame = 0; frame < DIALOG_PICTURE_FRAMES && !image; frame++) {
+      await adapter.nextFrame();
+      if (this.dialogState !== open || open.bounds === null || adapter.status !== "ready" || !adapter.revealed || !adapter.capturable) break;
+      const taken = await this.pictureOf(adapter);
+      if (!taken) break;
+      if (pictureFits(taken, open.bounds)) image = taken;
+    }
+    if (this.dialogState !== open || this.deps.windowGone()) return;
+    if (image && !open.shown && !this.dialogMenu) {
+      this.dialogPicture = { instanceId: open.instanceId, picture: this.picture(image) };
+      this.sendPictures();
+    }
+    this.deps.dialogDrawn?.(open.instanceId);
   }
 
   /** The host UI's frame is on screen (or took too long): the page moves into it, in the same step, and takes the keys. */
@@ -1101,6 +1170,8 @@ export class PanelViews {
     if (!open || !adapter || open.instanceId !== instanceId || open.shown || open.bounds === null) return;
     open.shown = true;
     this.layOut(open.instanceId, adapter);
+    // The picture it showed in the frame until now goes once the page has drawn there.
+    if (this.dialogPicture?.instanceId === instanceId && !this.dialogMenu) this.dropDialogPictureOnceSettled();
     // The frame's own focus trap took the keys when it opened; the page, once in the frame, takes them over.
     if (adapter.revealed && !this.dialogCovered && !this.deps.asking(open.instanceId)) adapter.focus();
   }
@@ -1144,10 +1215,15 @@ export class PanelViews {
     const open = this.dialogState;
     if (!open) return;
     this.layOut(open.instanceId);
+    this.dropDialogPictureOnceSettled();
+  }
+
+  /** The picture in the dialog's frame goes once the page has drawn over it, unless a newer one (a menu's) took its place. */
+  private dropDialogPictureOnceSettled(): void {
     const shown = this.dialogPicture;
     if (!shown) return;
     void this.settledThenGone(shown.instanceId).then(() => {
-      if (this.dialogPicture !== shown) return;
+      if (this.dialogPicture !== shown || this.dialogMenu) return;
       this.dialogPicture = null;
       this.sendPictures();
     });

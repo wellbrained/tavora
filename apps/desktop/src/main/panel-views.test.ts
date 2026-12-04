@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { clampRect, FREEZE_TIMEOUT_MS, FROZEN_GONE_MS, PREPARED_FRESH_MS, SHOW_DIALOG_CAP_MS, STAND_INS_KEPT } from "./panel-views";
+import { clampRect, outOfSight, pictureFits, FREEZE_TIMEOUT_MS, FROZEN_GONE_MS, PREPARED_FRESH_MS, SHOW_DIALOG_CAP_MS, STAND_INS_KEPT } from "./panel-views";
 import { panelViewsRig } from "./panel-views.test-helper";
 import { dialogPictureKey } from "../shared/dialog-picture";
 
@@ -1047,9 +1047,9 @@ describe("panel dialog", () => {
     rig.views.place([place(A), place(B, 400)]);
     rig.views.openDialog(A, { width: 600, height: 400 });
     await vi.advanceTimersByTimeAsync(0);
-    expect(a.inDialog).toBe(true);
     expect(rig.views.snapshot().dialog).toEqual({ instanceId: A, width: 600, height: 400, placed: false });
     await rig.views.freeze(true);
+    expect(a.inDialog).toBe(true);
     rig.views.placeDialog({ x: 100, y: 50, width: 600.4, height: 400 });
     rig.views.showDialog(A);
     expect(a.bounds).toEqual({ x: 100, y: 50, width: 600, height: 400 });
@@ -1114,7 +1114,7 @@ describe("panel dialog", () => {
     rig.views.placeDialog({ x: 100, y: 50, width: 600, height: 400 });
     // The first opening's wait runs out: the new frame is not on screen yet, so the page stays out of sight.
     await vi.advanceTimersByTimeAsync(SHOW_DIALOG_CAP_MS / 2 + 1);
-    expect(a.bounds!.x).toBeLessThan(0);
+    expect(a.bounds).toEqual(outOfSight({ x: 100, y: 50, width: 600, height: 400 }, rig.world.size));
     // Its own wait does show it.
     await vi.advanceTimersByTimeAsync(SHOW_DIALOG_CAP_MS / 2);
     expect(a.bounds).toEqual({ x: 100, y: 50, width: 600, height: 400 });
@@ -1126,10 +1126,10 @@ describe("panel dialog", () => {
     rig.views.place([place(A)]);
     rig.views.openDialog(A, { width: 600, height: 400 });
     rig.views.placeDialog({ x: 100, y: 50, width: 600, height: 400 });
-    expect(a.bounds!.x + a.bounds!.width).toBeLessThan(0);
+    expect(a.bounds).toEqual(outOfSight({ x: 100, y: 50, width: 600, height: 400 }, rig.world.size));
     expect(rig.views.snapshot().dialog?.placed).toBe(true);
     rig.views.showDialog("other");
-    expect(a.bounds!.x).toBeLessThan(0);
+    expect(a.bounds).toEqual(outOfSight({ x: 100, y: 50, width: 600, height: 400 }, rig.world.size));
     rig.views.showDialog(A);
     expect(a.bounds).toEqual({ x: 100, y: 50, width: 600, height: 400 });
     expect(a.visible).toBe(true);
@@ -1235,6 +1235,96 @@ describe("panel dialog", () => {
     expect(rig.frozen).toEqual([{ [A]: before }]);
   });
 
+  it("tells the module only once its view is out of its slot, so the dialog's page never shows squeezed in the slot (#711)", async () => {
+    const rig = panelViewsRig();
+    const a = rig.add(A);
+    const seen: boolean[] = [];
+    a.setInDialog = (open) => {
+      a.inDialog = open;
+      seen.push(a.visible);
+    };
+    rig.views.place([place(A)]);
+    rig.views.openDialog(A, { width: 600, height: 400 });
+    await vi.advanceTimersByTimeAsync(0);
+    // Its still is taken, but the view is still in sight in its slot: the module waits.
+    expect(a.visible).toBe(true);
+    expect(a.inDialog).toBe(false);
+    await rig.views.freeze(true);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(a.inDialog).toBe(true);
+    expect(seen).toEqual([false]);
+  });
+
+  it("tells the module once its page is placed out of sight in the frame, if that comes before it steps aside", async () => {
+    const rig = panelViewsRig();
+    const a = rig.add(A);
+    rig.views.place([place(A)]);
+    rig.views.openDialog(A, { width: 600, height: 400 });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(a.inDialog).toBe(false);
+    rig.views.placeDialog({ x: 100, y: 50, width: 600, height: 400 });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(a.bounds).toEqual(outOfSight({ x: 100, y: 50, width: 600, height: 400 }, rig.world.size));
+    expect(a.inDialog).toBe(true);
+  });
+
+  it("shows the frame only with a picture of the page as the dialog shows it, then lets it go once the page is in (#711)", async () => {
+    const rig = panelViewsRig();
+    const a = rig.add(A);
+    rig.views.place([place(A)]);
+    rig.views.openDialog(A, { width: 600, height: 400 });
+    await rig.views.freeze(true);
+    // The module switched its page when told: a picture taken now shows the dialog's content.
+    a.capture = () => Promise.resolve("data:image/png;base64,SETTINGS");
+    let frame = () => {};
+    a.nextFrame = () => new Promise<void>((resolve) => (frame = resolve));
+    rig.views.placeDialog({ x: 100, y: 50, width: 600, height: 400 });
+    await vi.advanceTimersByTimeAsync(0);
+    // Not before the page has drawn once more since its module was told.
+    expect(rig.calls).not.toContain(`dialogDrawn ${A}`);
+    frame();
+    await vi.advanceTimersByTimeAsync(0);
+    const key = dialogPictureKey(A);
+    expect(rig.frozen.at(-1)?.[key]).toBe("data:image/png;base64,SETTINGS");
+    expect(rig.calls).toContain(`dialogDrawn ${A}`);
+    rig.views.showDialog(A);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(rig.frozen.at(-1)?.[key]).toBeUndefined();
+  });
+
+  it("shows the frame without a picture when none can be taken", async () => {
+    const rig = panelViewsRig();
+    const a = rig.add(A);
+    rig.views.place([place(A)]);
+    rig.views.openDialog(A, { width: 600, height: 400 });
+    await rig.views.freeze(true);
+    a.capture = () => Promise.resolve(null);
+    rig.views.placeDialog({ x: 100, y: 50, width: 600, height: 400 });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(rig.calls).toContain(`dialogDrawn ${A}`);
+    expect(rig.frozen.at(-1)?.[dialogPictureKey(A)]).toBeUndefined();
+  });
+
+  it("waits out of sight with one corner pixel in the window, so it takes the frame's size (#711)", () => {
+    expect(outOfSight({ x: 100, y: 50, width: 600, height: 400 }, { width: 1000 })).toEqual({ x: 999, y: -399, width: 600, height: 400 });
+  });
+
+  it("takes the picture again until it has the frame's shape", async () => {
+    const rig = panelViewsRig();
+    const a = rig.add(A);
+    rig.views.place([place(A)]);
+    rig.views.openDialog(A, { width: 600, height: 400 });
+    await rig.views.freeze(true);
+    const shots = [png(300, 500), png(300, 500), png(600, 400)];
+    a.capture = () => Promise.resolve(shots.shift() ?? null);
+    rig.views.placeDialog({ x: 100, y: 50, width: 600, height: 400 });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(shots).toEqual([]);
+    expect(rig.frozen.at(-1)?.[dialogPictureKey(A)]).toBe(png(600, 400));
+    expect(pictureFits(png(1200, 800), { width: 600, height: 400 })).toBe(true);
+    expect(pictureFits(png(300, 500), { width: 600, height: 400 })).toBe(false);
+  });
+
   it("lets a panel with no slot open its dialog (over the Overlay page), telling its module without a picture", async () => {
     const rig = panelViewsRig();
     const a = rig.add(A);
@@ -1263,7 +1353,7 @@ describe("panel dialog", () => {
     rig.add(B);
     rig.views.place([place(A), place(B, 400)]);
     rig.views.openDialog(A, { width: 1, height: 1 });
-    await vi.advanceTimersByTimeAsync(0);
+    await rig.views.freeze(true);
     expect(a.inDialog).toBe(true);
     rig.views.openDialog(B, { width: 2, height: 2 });
     expect(a.inDialog).toBe(false);
@@ -1811,3 +1901,14 @@ describe("popups over panels as one state", () => {
     expect(steps(rig)).toEqual({ overlay: "all", panels: {} });
   });
 });
+
+/** A PNG data: URL with just its header, of this size. */
+function png(width: number, height: number): string {
+  const header = Buffer.alloc(33);
+  Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]).copy(header);
+  header.writeUInt32BE(13, 8);
+  header.write("IHDR", 12, "latin1");
+  header.writeUInt32BE(width, 16);
+  header.writeUInt32BE(height, 20);
+  return `data:image/png;base64,${header.toString("base64")}`;
+}
