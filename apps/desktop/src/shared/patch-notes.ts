@@ -28,6 +28,18 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    version: "1.0.44",
+    date: "2026-12-04",
+    title: "Lighter while you play",
+    notes: [
+      "The green dot that shows a game is running uses less of your PC.",
+    ],
+    prs: [
+      { number: 1151, title: "Running dot breathes without repaints: its ring scales and fades on the compositor" },
+    ],
+    tags: ["games"],
+  },
+  {
     version: "1.0.43",
     date: "2026-12-04",
     title: "Workspaces you leave stay quiet",
