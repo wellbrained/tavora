@@ -6,6 +6,7 @@ What changed in `@tavora/pack`, newest first.
 
 - `THIRD_PARTY_NOTICES.txt` credits files a stylesheet brings along from the `third-party.json` nearest them, up to their package: the UI kit's fonts (Inter and JetBrains Mono, OFL), which `@tavora/official-ui` 0.1.1 ships itself.
 - `moduleConfig` still finds the fonts of `@tavora/official-ui` 0.1.0, which named them by package path.
+- A `third-party.json` may only name files inside its own folder, also through links. Before, a package in `node_modules` could copy any file of your PC into the module's notices.
 
 ## 0.4.1
 

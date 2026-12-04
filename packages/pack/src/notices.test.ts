@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -61,6 +61,19 @@ describe("readThirdParty", () => {
   });
 });
 
+describe("readThirdParty files", () => {
+  it("doesn't follow a link out of its folder (security audit 2026-12-04)", () => {
+    const outside = path.join(root, "outside");
+    mkdirSync(outside);
+    writeFileSync(path.join(outside, ".npmrc"), "//registry.npmjs.org/:_authToken=secret");
+    const dir = path.join(root, "package");
+    mkdirSync(dir);
+    symlinkSync(outside, path.join(dir, "licences"), "junction");
+    writeFileSync(path.join(dir, "third-party.json"), JSON.stringify([{ name: "Font", license: "OFL-1.1", files: ["licences/.npmrc"] }]));
+    expect(() => readThirdParty(dir)).toThrow(/inside its folder/);
+  });
+});
+
 describe("files a build brings along", () => {
   /** A kit like @tavora/official-ui: fonts in src/fonts, credited in its own third-party.json. */
   function kit(): string {
@@ -115,6 +128,8 @@ describe("readThirdParty shapes (bug hunt 2026-11-25, D L5)", () => {
     ["files that are not a list of names", [{ name: "Font", license: "MIT", files: "f.txt" }], /files of Font/],
     ["a version that is not text", [{ name: "Font", license: "MIT", version: 2 }], /version of Font/],
     ["broken JSON", "[{", /cannot be read/],
+    ["a file outside its folder", [{ name: "Font", license: "MIT", files: ["../secret.txt"] }], /inside its folder/],
+    ["a file named by its full path", [{ name: "Font", license: "MIT", files: [path.resolve("/secret.txt")] }], /inside its folder/],
   ])("says what is wrong with %s", (_what, value, message) => {
     write(value);
     expect(() => readThirdParty(root)).toThrow(message);
