@@ -28,6 +28,18 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    version: "1.0.43",
+    date: "2026-12-04",
+    title: "Workspaces you leave stay quiet",
+    notes: [
+      "When you switch workspaces, the panels of the one you left are muted and get none of your hotkeys or clicks until you go back.",
+    ],
+    prs: [
+      { number: 1149, title: "A left workspace's hidden panels: their last click is used up, they're muted, and other workspaces' keys don't reach them" },
+    ],
+    tags: ["modules", "privacy", "website", "workspace"],
+  },
+  {
     version: "1.0.42",
     date: "2026-12-04",
     title: "Emails not sent: taken off the catalog",
