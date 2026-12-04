@@ -9,11 +9,17 @@ import { sha256Hex } from "./hash";
 // over the whole workspace. Pages only draw while they are shown, and a heavy one takes a few hundred ms for its
 // first frame; under the cover they all draw, and the cover goes once every one has, so they appear in one frame.
 // The cover is plain. Tavora's fire (the Campfire loader) shows on it only when the workspace is expected to take long:
-// from the start when it took long last time, else once it runs past FIRE_AFTER_MS. Once shown, the fire stays at
-// least FIRE_MIN_MS, so it never flashes. The cover never stays longer than DRAW_CAP_MS after the panels were shown.
+// from the start when it took long last time, else once it runs past FIRE_AFTER_MS (FIRE_AFTER_START_MS for the first
+// workspace after Tavora starts, whose panels all start from nothing). Once shown, the fire stays at least FIRE_MIN_MS,
+// so it never flashes. The cover never stays longer than DRAW_CAP_MS after the panels were shown.
 
 /** Opening a workspace that is expected to take longer than this shows the fire from the start; any other shows it this late. */
 export const FIRE_AFTER_MS = 500;
+/**
+ * The same for the first workspace Tavora opens after it starts. That one takes longer, and a fire shown at
+ * FIRE_AFTER_MS would hold the workspace back for its minimum: a start that is done by then shows only the plain cover.
+ */
+export const FIRE_AFTER_START_MS = 800;
 /** How long the fire stays at least once it showed. */
 export const FIRE_MIN_MS = 300;
 /** How long the cover waits for the panels' first frames, at most. A broken module cannot hide the workspace. */
@@ -28,9 +34,9 @@ const COVER_PARTITION = "tavora-cover";
 /** How long the fire takes to fade in, in the cover page. */
 const FIRE_FADE_MS = 200;
 
-/** When the fire shows, in ms after the cover appeared: at once when the workspace took long last time, else FIRE_AFTER_MS. */
-export function fireDelay(estimateMs: number | undefined): number {
-  return estimateMs !== undefined && estimateMs > FIRE_AFTER_MS ? 0 : FIRE_AFTER_MS;
+/** When the fire shows, in ms after the cover appeared: at once when the workspace took longer than `after` last time, else after `after`. */
+export function fireDelay(estimateMs: number | undefined, after = FIRE_AFTER_MS): number {
+  return estimateMs !== undefined && estimateMs > after ? 0 : after;
 }
 
 /** How long to keep the cover once the panels have drawn, `elapsed` ms after it appeared: the fire's minimum, if it showed. */
@@ -203,6 +209,8 @@ export class PanelCover {
   /** The cover's view has loaded a page once; later covers are written into it (start). */
   private pageLoaded = false;
   private holdTimer: ReturnType<typeof setTimeout> | undefined;
+  /** A cover was shown since Tavora started: the next one is not the first workspace's. */
+  private startedOnce = false;
   private readonly now: () => number;
 
   constructor(private readonly options: PanelCoverOptions) {
@@ -224,7 +232,8 @@ export class PanelCover {
     const view = (this.view ??= this.createView());
     this.active = true;
     this.shownAt = this.now();
-    this.fireAt = fireDelay(estimateMs);
+    this.fireAt = fireDelay(estimateMs, this.startedOnce ? FIRE_AFTER_MS : FIRE_AFTER_START_MS);
+    this.startedOnce = true;
     // The colour shows at once, before the page has loaded; the page only adds the fire and the card's border.
     view.setBackgroundColor(theme.tokens.background);
     const radius = this.options.radius?.() ?? COVER_RADIUS;

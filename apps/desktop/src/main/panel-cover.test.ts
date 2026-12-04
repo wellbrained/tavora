@@ -34,7 +34,7 @@ vi.mock("electron", () => {
   return { WebContentsView, session: { fromPartition: () => ses } };
 });
 
-const { coverPage, fireDelay, FIRE_AFTER_MS, FIRE_MIN_MS, holdFor, layoutKey, OpenTimes, PanelCover } = await import("./panel-cover");
+const { coverPage, fireDelay, FIRE_AFTER_MS, FIRE_AFTER_START_MS, FIRE_MIN_MS, holdFor, layoutKey, OpenTimes, PanelCover } = await import("./panel-cover");
 
 const theme = (mode: "dark" | "light", background: string) =>
   ({ mode, tokens: { background, border: "#333", "muted-foreground": "#999" } }) as never;
@@ -46,6 +46,12 @@ describe("when the fire shows", () => {
     expect(fireDelay(200)).toBe(FIRE_AFTER_MS);
     // Never opened here: plain, and the fire fades in if it runs long.
     expect(fireDelay(undefined)).toBe(FIRE_AFTER_MS);
+  });
+
+  it("waits longer for the first workspace after Tavora starts", () => {
+    expect(fireDelay(undefined, FIRE_AFTER_START_MS)).toBe(FIRE_AFTER_START_MS);
+    expect(fireDelay(600, FIRE_AFTER_START_MS)).toBe(FIRE_AFTER_START_MS);
+    expect(fireDelay(900, FIRE_AFTER_START_MS)).toBe(0);
   });
 
   it("keeps the fire its minimum once it showed, and nothing before", () => {
@@ -175,9 +181,22 @@ describe("the cover", () => {
     expect(state().visible).toBe(true);
   });
 
+  it("shows a start that is done before FIRE_AFTER_START_MS without the fire, and holds nothing", () => {
+    const { cover, advance, state } = setup();
+    cover.setBounds({ x: 0, y: 0, width: 100, height: 100 });
+    cover.start(theme("dark", "#000"), "Loading", 400);
+    advance(FIRE_AFTER_MS + 100);
+    expect(cover.fireShown).toBe(false);
+    expect(cover.finish()).toBe(0);
+    expect(state().visible).toBe(false);
+  });
+
   it("keeps the fire its minimum when it had just faded in", () => {
     const { cover, advance, state } = setup();
     cover.setBounds({ x: 0, y: 0, width: 100, height: 100 });
+    // The first cover after the start waits longer; this is a later one.
+    cover.start(theme("dark", "#000"), "Loading", undefined);
+    cover.cancel();
     cover.start(theme("dark", "#000"), "Loading", undefined);
     advance(FIRE_AFTER_MS + 100);
     cover.finish();
