@@ -30,342 +30,66 @@ export const PATCH_NOTES: readonly PatchNote[] = [
   {
     version: "1.0.44",
     date: "2026-12-04",
-    title: "Lighter while you play",
+    title: "Tray, Start game and faster workspaces",
     notes: [
-      "The green dot that shows a game is running uses less of your PC.",
-    ],
-    prs: [
-      { number: 1151, title: "Running dot breathes without repaints: its ring scales and fades on the compositor" },
-    ],
-    tags: ["games"],
-  },
-  {
-    version: "1.0.43",
-    date: "2026-12-04",
-    title: "Workspaces you leave stay quiet",
-    notes: [
+      "Workspaces open faster, and going back to the one you just left is almost instant.",
+      "Tavora uses less of your PC while you play and while it just sits there. It looks for your installed games only while its window is in front.",
+      "Closing the window keeps Tavora running in the tray, so it still sees your games and shows your overlays. Right-click its icon to quit, or pick Quit under \"When you close the window\" in Settings > General.",
+      "New in Settings > General: Start with Windows, in the tray or with the window.",
+      "Press Start game next to a game's name, or right-click it in the rail, when Tavora knows how to start it.",
+      "Right-click a game, then Game on this PC, to show Tavora where it is. Tavora then sees when you play games no launcher knows, like itch or portable ones.",
+      "A game that's already running when you start Tavora now counts as started: Tavora switches to it, asks, or shows it, as you set in \"When a game starts\".",
+      "A new module for one of your games shows on the rail, with a dot on the game, and as a card at the top of Home. Don't want this? Turn off Tell me about new modules for my games in Settings > Modules.",
+      "The rail's button holds new modules and updates together. Mark as seen clears the new ones, Update all updates.",
+      "For this game in the module library ends with Ask for a module, so you can ask for one in one click.",
+      "Closed a panel by mistake? Press Undo, or Ctrl+Z, and it comes back where it was, with what it showed.",
+      "A module's settings open in one step.",
       "When you switch workspaces, the panels of the one you left are muted and get none of your hotkeys or clicks until you go back.",
-    ],
-    prs: [
-      { number: 1149, title: "A left workspace's hidden panels: their last click is used up, they're muted, and other workspaces' keys don't reach them" },
-    ],
-    tags: ["modules", "privacy", "website", "workspace"],
-  },
-  {
-    version: "1.0.42",
-    date: "2026-12-04",
-    title: "Emails not sent: taken off the catalog",
-    notes: [
-      "When Tavora couldn't email you that one of your versions was taken off the catalog, it now shows in Settings > Developer under Emails not sent.",
-    ],
-    prs: [
-      { number: 1147, title: "Settings > Developer lists a version taken off the catalog under Emails not sent" },
-    ],
-    tags: ["accounts", "publishing"],
-  },
-  {
-    version: "1.0.41",
-    date: "2026-12-04",
-    title: "Faster switching",
-    notes: [
-      "Going back to the workspace you just left is now almost instant.",
-    ],
-    prs: [
-      { number: 1148, title: "Going back to the workspace just left is instant: its panels wait, hidden and paused" },
-    ],
-    tags: ["workspace"],
-  },
-  {
-    version: "1.0.40",
-    date: "2026-12-04",
-    title: "Leave it stopped stays answered",
-    notes: [
-      "When a module's storage is full and you pick Leave it stopped, Tavora doesn't ask again a few seconds later. It asks again only when you reload the panel.",
-    ],
-    prs: [
-      { number: 1144, title: "Leave it stopped stays answered: a page Tavora stopped isn't asked about again until it's reloaded" },
-    ],
-  },
-  {
-    version: "1.0.39",
-    date: "2026-12-04",
-    title: "Less work in the tray",
-    notes: [
-      "Tavora looks for your installed games only while its window is in front, not every minute while it's in the tray or you play.",
-    ],
-    prs: [
-      { number: 1145, title: "Start game looks for installed games once a minute only while Tavora's window has the focus" },
-    ],
-  },
-  {
-    version: "1.0.38",
-    date: "2026-12-04",
-    title: "Less work while idle",
-    notes: [
-      "Tavora uses less of your PC while it just sits there.",
-    ],
-    prs: [
-      { number: 1141, title: "The running game's dot rests while its layer is hidden, so the host UI doesn't repaint every frame while idle" },
-    ],
-    tags: ["games"],
-  },
-  {
-    version: "1.0.37",
-    date: "2026-12-04",
-    title: "Faster start",
-    notes: [
-      "Tavora starts opening your workspace a little sooner.",
-    ],
-    prs: [
-      { number: 1140, title: "Faster start: module folders are read at once" },
-    ],
-  },
-  {
-    version: "1.0.36",
-    date: "2026-12-04",
-    title: "Faster start",
-    notes: [
-      "Your workspace appears sooner when Tavora starts.",
-    ],
-    prs: [
-      { number: 1139, title: "At Tavora's start the loading fire waits 800 ms" },
-    ],
-    tags: ["workspace"],
-  },
-  {
-    version: "1.0.35",
-    date: "2026-12-04",
-    title: "Panels show sooner",
-    notes: [
-      "Built-in panels show as soon as they've filled in, so workspaces open faster.",
+      "Right after an update, Tavora stays in the workspace you were in, and its taskbar button shows Tavora's icon after you open it from the tray.",
+      "If Tavora can't save your changes, it tells you once and keeps trying by itself. Try again tries right away, and when your disk is full, Free up space opens Windows' storage settings.",
+      "The daily backup now also runs when Tavora stays open for days, after your PC wakes up, and when you quit after a long time without one. Backups also keep your hotkeys, your overlays and what each panel remembers.",
+      "On a module's page, Install this version takes you back to an older version; your data and permissions stay. Keep this version, in the module's ⋯ menu in Settings > Modules, stops automatic updates for it.",
+      "When a developer takes a version back, you get the version before it as an update, with what it fixes.",
+      "A module or update that needs a newer Tavora now says \"Needs Tavora X\" instead of hiding, and the update count only counts updates you can install now.",
+      "When a module keeps too much in its own storage, Tavora stops it and asks first: Clear storage, or Leave it stopped. Nothing is deleted unless you say so, and it asks again only when you reload the panel.",
+      "A module that loads many pictures, like map tiles, no longer loses what it saved. Only what it keeps counts toward its limit, and many small files no longer count as over the limit on their own.",
+      "In a bug report, tell the developer if the module stops working or loses your data. Tavora adds how often its panels stopped with an error.",
+      "The New mark in the Settings menu stays while you are on that page, and a page only says New when you can see its new row.",
+      "Module makers: Settings > Developer shows how often each of your published modules was installed and how players rate it. Press the stars to see the breakdown or read the reviews.",
+      "\"Stops working\" reports show in Messages, with how many players say so in Settings > Your modules and Take back right there. Still usable tells Tavora the module works after all.",
+      "Developers can take a version back in Settings > Developer > Your modules. If Tavora couldn't email you about a version taken off the catalog, it shows under Emails not sent.",
       "Modules can tell Tavora when they're ready to show.",
     ],
     prs: [
+      { number: 1151, title: "Running dot breathes without repaints: its ring scales and fades on the compositor" },
+      { number: 1149, title: "A left workspace's hidden panels: their last click is used up, they're muted, and other workspaces' keys don't reach them" },
+      { number: 1148, title: "Going back to the workspace just left is instant: its panels wait, hidden and paused" },
+      { number: 1147, title: "Settings > Developer lists a version taken off the catalog under Emails not sent" },
+      { number: 1145, title: "Start game looks for installed games once a minute only while Tavora's window has the focus" },
+      { number: 1144, title: "Leave it stopped stays answered: a page Tavora stopped isn't asked about again until it's reloaded" },
+      { number: 1141, title: "The running game's dot rests while its layer is hidden, so the host UI doesn't repaint every frame while idle" },
+      { number: 1140, title: "Faster start: module folders are read at once" },
+      { number: 1139, title: "At Tavora's start the loading fire waits 800 ms" },
       { number: 1137, title: "Panels show as soon as they're ready (panel.ready), without the 150 ms wait" },
-    ],
-    tags: ["calculator", "clock-counter", "modules", "notes", "pdf-viewer", "publishing", "sdk", "system-monitor", "todos", "ui-kit", "website", "whiteboard"],
-  },
-  {
-    version: "1.0.34",
-    date: "2026-12-04",
-    title: "Say when a module stops working",
-    notes: [
-      "In a bug report, tell the developer if the module stops working or loses your data. Tavora adds how often its panels stopped with an error.",
-      "Module makers see \"Stops working\" in Messages, and how many players say so in Settings > Your modules, with Take back right there.",
-      "Still usable in a conversation tells Tavora the module works after all.",
-    ],
-    prs: [
-      { number: 1134, title: "App: \"stops working\" bug reports" },
-    ],
-    tags: ["modules", "publishing", "settings", "website", "workspace"],
-  },
-  {
-    version: "1.0.33",
-    date: "2026-12-04",
-    title: "Faster workspaces",
-    notes: [
-      "Workspaces you opened before show their panels a little sooner.",
-    ],
-    prs: [
       { number: 1136, title: "Keep compiled scripts of module pages and the host UI (V8 code cache)" },
-    ],
-  },
-  {
-    version: "1.0.32",
-    date: "2026-12-04",
-    title: "Settings open without flicker",
-    notes: [
-      "A module's settings open in one step.",
-    ],
-    prs: [
+      { number: 1134, title: "App: \"stops working\" bug reports" },
       { number: 1131, title: "Module settings open in one step, without flicker (#711)" },
-    ],
-    tags: ["workspace"],
-  },
-  {
-    version: "1.0.31",
-    date: "2026-12-04",
-    title: "Installs and ratings of your modules",
-    notes: [
-      "Settings > Developer shows how often each of your published modules was installed and how players rate it.",
-      "Press the stars to see how many gave each rating, or read the reviews.",
-    ],
-    prs: [
       { number: 1128, title: "Installs and ratings under Settings > Developer" },
-    ],
-    tags: ["catalog", "modules", "publishing", "settings", "website"],
-  },
-  {
-    version: "1.0.30",
-    date: "2026-12-04",
-    title: "Tavora icon on the taskbar",
-    notes: [
-      "After you open Tavora from the tray, its taskbar button shows Tavora's icon again.",
-    ],
-    prs: [
       { number: 1127, title: "Taskbar: Tavora's icon again after the tray" },
-    ],
-  },
-  {
-    version: "1.0.29",
-    date: "2026-12-04",
-    title: "Start your game from Tavora",
-    notes: [
-      "Press Start game next to a game's name, or right-click it in the rail, when Tavora knows how to start it.",
-    ],
-    prs: [
       { number: 1126, title: "Start your game from Tavora (Start game)" },
-    ],
-    tags: ["games", "privacy", "rail", "website", "workspace"],
-  },
-  {
-    version: "1.0.28",
-    date: "2026-12-03",
-    title: "New modules for your games",
-    notes: [
-      "A new module for one of your games shows on the rail, with a dot on the game, and as a card at the top of Home.",
-      "The rail's button holds new modules and updates together. Mark as seen clears the new ones, Update all updates.",
-      "Don't want this? Turn off Tell me about new modules for my games in Settings > Modules.",
-      "For this game in the module library ends with Ask for a module, so you can ask for one in one click.",
-    ],
-    prs: [
-      { number: 1124, title: "New modules for your games: rail, Home, dots, setting" },
-    ],
-    tags: ["catalog", "modules", "onboarding", "privacy", "rail", "settings", "website", "workspace"],
-  },
-  {
-    version: "1.0.27",
-    date: "2026-12-03",
-    title: "Show Tavora where a game is",
-    notes: [
-      "Right-click a game, then Game on this PC, to show Tavora where it is.",
-      "Tavora then sees when you play games no launcher knows, like itch or portable ones.",
-    ],
-    prs: [
       { number: 1125, title: "Show Tavora where a game is (Game on this PC)" },
-    ],
-    tags: ["games", "privacy", "rail", "website"],
-  },
-  {
-    version: "1.0.26",
-    date: "2026-12-03",
-    title: "Tavora stays in the tray",
-    notes: [
-      "Closing the window keeps Tavora running in the tray, so it still sees your games and shows your overlays. Right-click its icon to quit.",
-      "Prefer it to quit? Pick Quit under \"When you close the window\" in Settings > General.",
-      "New in Settings > General: Start with Windows, in the tray or with the window.",
-    ],
-    prs: [
+      { number: 1124, title: "New modules for your games: rail, Home, dots, setting" },
       { number: 1123, title: "Tavora stays in the tray, and can start with Windows" },
-    ],
-    tags: ["games", "privacy", "settings", "updates", "website"],
-  },
-  {
-    version: "1.0.25",
-    date: "2026-12-03",
-    title: "Saves that fail try again, and backups run every day",
-    notes: [
-      "If Tavora can't save your changes, it tells you once and keeps trying by itself. Try again tries right away, and when your disk is full, Free up space opens Windows' storage settings.",
-      "The daily backup now also runs when Tavora stays open for days, after your PC wakes up, and when you quit after a long time without one.",
-      "Backups now also keep your hotkeys, your overlays and what each panel remembers. Settings tells you what's in them.",
-    ],
-    prs: [
-      { number: 1121, title: "Retry failed saves with one notice; daily backups keep running" },
-    ],
-    tags: ["backup", "cloud-copy", "privacy", "saved-data", "updates", "website"],
-  },
-  {
-    version: "1.0.24",
-    date: "2026-12-03",
-    title: "Go back to an older version",
-    notes: [
-      "On a module's page, Install this version takes you back to an older version. Your data and permissions stay.",
-      "Keep this version, in the module's ⋯ menu in Settings > Modules, stops automatic updates for that module.",
-      "When a developer takes a version back, you get the version before it as an update, with what it fixes.",
-      "Developers can take a version back in Settings > Developer > Your modules.",
-    ],
-    prs: [
       { number: 1122, title: "Catalog: go back to an older version, take a version back" },
-    ],
-    tags: ["accounts", "catalog", "games", "modules", "onboarding", "privacy", "publishing", "settings", "updates", "website"],
-  },
-  {
-    version: "1.0.23",
-    date: "2026-12-03",
-    title: "Asks before clearing a module's storage",
-    notes: [
-      "When a module keeps too much in its own storage, Tavora stops it and asks you first: Clear storage, or Leave it stopped.",
-      "Nothing is deleted unless you say so.",
-    ],
-    prs: [
+      { number: 1121, title: "Retry failed saves with one notice; daily backups keep running" },
       { number: 1120, title: "Ask before clearing a module's storage" },
-    ],
-    tags: ["privacy", "storage-guard", "website"],
-  },
-  {
-    version: "1.0.22",
-    date: "2026-12-03",
-    title: "See when a module needs a newer Tavora",
-    notes: [
-      "A module or update that needs a newer Tavora now says \"Needs Tavora X\" instead of hiding.",
-      "The update count only counts updates you can install now.",
-    ],
-    prs: [
       { number: 1119, title: "Say when a module needs a newer Tavora" },
-    ],
-    tags: ["catalog", "modules"],
-  },
-  {
-    version: "1.0.21",
-    date: "2026-12-03",
-    title: "Undo for closed panels",
-    notes: [
-      "Closed a panel by mistake? Press Undo, or Ctrl+Z, and it comes back where it was.",
-      "It keeps what it showed, like its open tab or the page in a Browser panel.",
-    ],
-    prs: [
       { number: 1118, title: "Undo for closed panels" },
-    ],
-    tags: ["website", "workspace"],
-  },
-  {
-    version: "1.0.20",
-    date: "2026-12-03",
-    title: "Games already running when Tavora starts",
-    notes: [
-      "A game that's already running when you start Tavora now counts as started: Tavora switches to it, asks, or shows it, as you set in \"When a game starts\".",
-      "Right after an update, Tavora stays in the workspace you were in.",
-    ],
-    prs: [
       { number: 1115, title: "Count a game running at Tavora's start as started" },
-    ],
-    tags: ["game-start"],
-  },
-  {
-    version: "1.0.19",
-    date: "2026-12-03",
-    title: "Modules keep their data when they show lots of pictures",
-    notes: [
-      "A module that loads many pictures, like map tiles, no longer loses what it saved in its own storage. Only what it keeps counts toward its limit, not the pictures Tavora caches for it.",
-      "Many small files no longer count as over the limit on their own.",
-    ],
-    prs: [
       { number: 1114, title: "Storage guard: count only a module's own storage, not Chromium's caches" },
-    ],
-    tags: ["modules", "privacy", "storage-guard", "website"],
-  },
-  {
-    version: "1.0.18",
-    date: "2026-12-03",
-    title: "New marks in Settings",
-    notes: [
-      "The New mark in the Settings menu stays while you are on that page, so you can see which row is new.",
-      "A page only says New when you can see its new row.",
-    ],
-    prs: [
       { number: 1113, title: "Settings: New stays on its page and skips hidden rows" },
     ],
-    tags: ["settings"],
+    tags: ["accounts", "backup", "calculator", "catalog", "clock-counter", "cloud-copy", "game-start", "games", "modules", "notes", "onboarding", "pdf-viewer", "privacy", "publishing", "rail", "saved-data", "sdk", "settings", "storage-guard", "system-monitor", "todos", "ui-kit", "updates", "website", "whiteboard", "workspace"],
   },
   {
     version: "1.0.17",
