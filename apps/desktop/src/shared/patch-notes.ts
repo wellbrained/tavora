@@ -28,6 +28,17 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    version: "1.0.37",
+    date: "2026-12-04",
+    title: "Faster start",
+    notes: [
+      "Tavora starts opening your workspace a little sooner.",
+    ],
+    prs: [
+      { number: 1140, title: "Faster start: module folders are read at once" },
+    ],
+  },
+  {
     version: "1.0.36",
     date: "2026-12-04",
     title: "Faster start",
