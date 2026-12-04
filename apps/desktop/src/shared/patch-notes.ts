@@ -28,6 +28,17 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    version: "1.0.33",
+    date: "2026-12-04",
+    title: "Faster workspaces",
+    notes: [
+      "Workspaces you opened before show their panels a little sooner.",
+    ],
+    prs: [
+      { number: 1136, title: "Keep compiled scripts of module pages and the host UI (V8 code cache)" },
+    ],
+  },
+  {
     version: "1.0.32",
     date: "2026-12-04",
     title: "Settings open without flicker",
