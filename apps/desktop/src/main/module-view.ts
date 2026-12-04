@@ -66,10 +66,11 @@ export interface ModuleViewOptions {
   fontCss(theme: TavoraTheme): string;
   onStatus(status: InstanceStatus): void;
   /**
-   * The page stopped with an error: its process went (not by Tavora's stop), it didn't load, or an error nothing caught
-   * (the first in each page load, so a page that throws in a loop counts once). Only that it happened (panel-errors.ts).
+   * The page stopped with an error: its process went (not by Tavora's stop, not a clean exit), it didn't load, or an error
+   * nothing caught (the first in each page load, so a page that throws in a loop counts once). Only that it happened, for
+   * `module`, the copy the page loaded: after an update the open page may still run the version before (panel-errors.ts).
    */
-  onError?(): void;
+  onError?(module: InstalledModule): void;
   /** The module's own browser storage grew past the limit; the host clears it (see storage-guard.ts). */
   onStorageOver(): void;
   /** What a module may keep in its browser storage, in bytes. */
@@ -600,9 +601,11 @@ export class ModuleView implements PanelViewAdapter {
       // Tavora's own stop (stop()) is no crash of the module's.
       if (!this.stoppedByTavora) {
         recordCrash({ type: "module page", reason: details.reason, exitCode: details.exitCode, moduleId: module.manifest.id });
-        // A crash counts even when the page already threw: it stopped twice.
-        this.errorCounted = false;
-        this.countError();
+        // A crash counts even when the page already threw: it stopped twice. A clean exit is no error.
+        if (details.reason !== "clean-exit") {
+          this.errorCounted = false;
+          this.countError();
+        }
       }
       this.disconnect();
       this.setStatus("crashed");
@@ -1279,7 +1282,7 @@ export class ModuleView implements PanelViewAdapter {
   private countError(): void {
     if (this.disposed || this.errorCounted) return;
     this.errorCounted = true;
-    this.options.onError?.();
+    this.options.onError?.(this.options.module);
   }
 
   /** Loads the page again; with `next`, from the module as installed now (an update may be in another folder). */

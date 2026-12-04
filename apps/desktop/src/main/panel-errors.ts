@@ -68,6 +68,8 @@ export class PanelErrors {
     if (moduleId.length > MAX_ID || version.length > MAX_VERSION) return;
     await this.load();
     const entry = this.entries.get(moduleId);
+    // At the cap there is nothing new to write, however often a page reloads and throws.
+    if (entry && entry.version === version && entry.errors >= MAX_REPORTED_ERRORS) return;
     const errors = entry && entry.version === version ? Math.min(entry.errors + 1, MAX_REPORTED_ERRORS) : 1;
     // Newest last, so the cap below drops the longest quiet ones.
     this.entries.delete(moduleId);

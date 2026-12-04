@@ -49,11 +49,14 @@ describe("PanelErrors", () => {
   });
 
   it("keeps at most 500 modules, dropping the longest quiet ones", async () => {
-    let at = 0;
-    const errors = new PanelErrors(file, () => ++at);
-    for (let i = 0; i < 501; i++) await errors.record(`m.${i}`, "1.0.0");
+    // A full file to start from (one write in the test, not 500, so it stays quick on a busy machine).
+    const full = Object.fromEntries(Array.from({ length: 500 }, (_, i) => [`m.${i}`, { version: "1.0.0", errors: 1, at: i + 1 }]));
+    await writeFile(file, JSON.stringify({ v: 1, modules: full }));
+    const errors = new PanelErrors(file, () => 1000);
+    await errors.record("m.new", "1.0.0");
     expect(await errors.count("m.0", "1.0.0")).toBe(0);
     expect(await errors.count("m.1", "1.0.0")).toBe(1);
+    expect(await errors.count("m.new", "1.0.0")).toBe(1);
     expect(Object.keys(JSON.parse(await readFile(file, "utf8")).modules)).toHaveLength(500);
   });
 

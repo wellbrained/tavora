@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 // Your modules: when players say the version the catalog lists now stops working, the row says how many, with Read
 // them (the inbox, at the first such conversation) and Take back. The host is a fake.
+import type { DevModule } from "./dev-modules";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createApp, defineComponent, h, type App } from "vue";
 
@@ -38,7 +39,7 @@ const settle = async () => {
   for (let i = 0; i < 4; i++) await new Promise<void>((resolve) => setTimeout(resolve, 0));
 };
 const copy = { project: "D:/Code/map", module: { id: "wellbrained.map", name: "Mistlands Map", version: "1.3.0" } };
-const entry = { name: "Mistlands Map", publishes: copy, local: null, release: copy, status: "current" };
+const entry = { key: "map", name: "Mistlands Map", publishes: copy, local: null, release: copy, status: "current" };
 const set = (target: unknown, value: unknown) => ((target as { value: unknown }).value = value);
 
 let app: App | undefined;
@@ -46,7 +47,7 @@ let root: HTMLElement;
 async function mount(fields: object = {}) {
   root = document.createElement("div");
   document.body.append(root);
-  app = createApp(defineComponent({ render: () => h("ul", [h(DevModuleRow, { entry: { ...entry, ...fields }, contact: null, accounts: true, signedIn: true })]) }));
+  app = createApp(defineComponent({ render: () => h("ul", [h(DevModuleRow, { entry: { ...entry, ...fields } as unknown as DevModule, contact: null, accounts: true, signedIn: true })]) }));
   app.mount(root);
   await settle();
 }

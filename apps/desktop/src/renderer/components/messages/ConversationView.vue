@@ -27,8 +27,10 @@ const sending = useTask({ describe: () => t("error.generic") });
 const busy = sending.busy;
 const error = sending.error;
 const closing = ref(false);
-/** Still usable (or its undo) on its way. */
+/** Still usable (or its undo) on its way, and for which conversation: another one's buttons stay usable meanwhile. */
 const marking = useTask({ describe: () => t("error.generic") });
+const markingFor = ref<string | null>(null);
+const markingHere = computed(() => marking.busy.value && markingFor.value === props.id);
 const reporting = ref(false);
 const thread = ref<HTMLElement | null>(null);
 
@@ -160,6 +162,7 @@ function factsLine(fact: NonNullable<ConversationMessage["stopsWorking"]>): stri
 
 async function setStillUsable(stillUsable: boolean) {
   const id = props.id;
+  markingFor.value = id;
   const result = await marking.run(() => act({ type: "inbox-still-usable", id, stillUsable }));
   if (result?.ok && props.id === id) await load();
 }
@@ -189,8 +192,8 @@ async function afterChange() {
           </p>
         </div>
         <div class="flex flex-none flex-wrap gap-1">
-          <Button v-if="item.stopsWorking" size="sm" variant="ghost" :disabled="marking.busy.value" data-testid="conversation-mark-usable" @click="setStillUsable(true)"><CircleCheck /> {{ t("inbox.stillUsable") }}</Button>
-          <Button v-else-if="item.stillUsable" size="sm" variant="ghost" :disabled="marking.busy.value" :aria-label="t('inbox.stillUsableUndoLabel')" data-testid="conversation-unmark-usable" @click="setStillUsable(false)"
+          <Button v-if="item.role === 'developer' && item.stopsWorking" size="sm" variant="ghost" :disabled="markingHere" data-testid="conversation-mark-usable" @click="setStillUsable(true)"><CircleCheck /> {{ t("inbox.stillUsable") }}</Button>
+          <Button v-else-if="item.role === 'developer' && item.stillUsable" size="sm" variant="ghost" :disabled="markingHere" :aria-label="t('inbox.stillUsableUndoLabel')" data-testid="conversation-unmark-usable" @click="setStillUsable(false)"
             ><Undo2 /> {{ t("inbox.stillUsableUndo") }}</Button
           >
           <Button v-if="open && item.kind === 'developer'" size="sm" variant="ghost" data-testid="conversation-close" @click="closeOwn"><X /> {{ t("inbox.close") }}</Button>

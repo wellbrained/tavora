@@ -3518,10 +3518,9 @@ export class Host {
       appSettings: this.data.appSettings(module.owner, module.manifest.id),
       appBlobs: this.data.appBlobs(module.owner, module.manifest.id),
       connectors: this.panelConnectors(record, module, workspace),
-      // Counted for the version installed now: an update may have reloaded the page from another one.
-      onError: () => {
-        const installed = this.modules.get(record.moduleId);
-        if (installed) void this.panelErrors.record(installed.manifest.id, installed.manifest.version);
+      // Counted for the copy the page loaded. Development copies are left out: nobody reports them, and they reload all day.
+      onError: (loaded) => {
+        if (loaded.developmentFolder === undefined && !loaded.manifest.id.startsWith("local.")) void this.panelErrors.record(loaded.manifest.id, loaded.manifest.version);
       },
       onStatus: (status) => {
         if (!measured && status === "ready") {
