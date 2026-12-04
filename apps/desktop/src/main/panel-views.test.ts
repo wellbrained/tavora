@@ -1309,6 +1309,14 @@ describe("panel dialog", () => {
     expect(outOfSight({ x: 100, y: 50, width: 600, height: 400 }, { width: 1000 })).toEqual({ x: 999, y: -399, width: 600, height: 400 });
   });
 
+  it("keeps that pixel in the window's top-right corner, where Windows gives the page no input", () => {
+    for (const size of [{ width: 1, height: 1 }, { width: 600, height: 400 }, { width: 3000, height: 2000 }]) {
+      const spot = outOfSight({ x: 100, y: 50, ...size }, { width: 1000 });
+      // All that reaches into the window: its first column and its last row.
+      expect([spot.x, spot.y + spot.height]).toEqual([999, 1]);
+    }
+  });
+
   it("takes the picture again until it has the frame's shape", async () => {
     const rig = panelViewsRig();
     const a = rig.add(A);

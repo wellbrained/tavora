@@ -70,7 +70,11 @@ export const SHOW_DIALOG_CAP_MS = 1500;
 /** How many of its frames a page in its dialog gets to take the frame's size before its frame shows without a picture. */
 export const DIALOG_PICTURE_FRAMES = 10;
 
-/** Where a page in its dialog waits, out of sight, for its frame: one pixel inside the window's top-right corner. */
+/**
+ * Where a page in its dialog waits, out of sight, for its frame: one pixel inside the window's top-right corner. Windows
+ * counts that pixel as the window's frame (the close button when maximized, a resize corner otherwise), so the page gets
+ * no input there. Don't move it into the page area: there it would take the click, as a view can't ignore the mouse.
+ */
 export function outOfSight(rect: PanelRect, window: { width: number }): PanelRect {
   return { ...rect, x: window.width - 1, y: 1 - rect.height };
 }
