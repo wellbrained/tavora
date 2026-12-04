@@ -5,7 +5,7 @@ import net from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 // @ts-expect-error - plain JavaScript run by node on the server, no types
 import { startFilter, streamLimit } from "../deploy/tavora-clamd-filter.mjs";
 
@@ -119,6 +119,14 @@ cp "$1" "$target"`);
     utimesSync(recent, now - 2 * day, now - 2 * day);
     return { t, state, backups, script: t.script("apps/api/deploy/tavora-api-backup.sh") };
   }
+
+  // The first run on a Windows runner loads every Git Bash program the script uses (bash, env, tar, gzip, find, df, ...)
+  // from disk and through the virus scanner: about 5 s, and past 30 s on a busy runner (unit (windows), 2026-12-04). That is
+  // the runner warming up, not the backup, so one run here pays it and the tests below time the script itself.
+  beforeAll(() => {
+    const { t, script } = setup();
+    t.run(script);
+  }, 120_000);
 
   it("reads the service's folder only as tavora-api, follows no link there, and keeps 7 days", () => {
     const { t, state, backups, script } = setup();
