@@ -28,6 +28,18 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    version: "1.0.45",
+    date: "2026-12-05",
+    title: "Panels stay still under hints and menus",
+    notes: [
+      "With display scaling, a panel no longer moves a pixel when you point at its tab or a menu opens over it.",
+    ],
+    prs: [
+      { number: 1156, title: "Panels don't jump a pixel when a tab's hint opens over them" },
+    ],
+    tags: ["workspace"],
+  },
+  {
     version: "1.0.44",
     date: "2026-12-04",
     title: "Tray, Start game and faster workspaces",
