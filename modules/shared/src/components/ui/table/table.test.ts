@@ -146,6 +146,24 @@ describe("Table sort", () => {
     expect(nextSort({ column: "time", direction: "ascending" }, "score", "descending")).toEqual({ column: "score", direction: "descending" })
   })
 
+  it("puts the sort icon before the text in an end-aligned or numeric heading, after it in a start-aligned one", () => {
+    const root = mount(() =>
+      h(Table, null, () =>
+        h(TableHeader, null, () =>
+          h(TableRow, null, () => [
+            h(TableHead, { sortKey: "name" }, () => "Name"),
+            h(TableHead, { sortKey: "time", align: "end" }, () => "Time"),
+            h(TableHead, { sortKey: "wins", numeric: true }, () => "Wins"),
+          ]),
+        ),
+      ),
+    )
+    const [start, end, numeric] = [...root.querySelectorAll("[data-slot=table-sort]")].map((button) => [...button.childNodes].filter((node) => node instanceof SVGElement || (node.nodeType === Node.TEXT_NODE && node.textContent)).map((node) => (node instanceof SVGElement ? "icon" : node.textContent)))
+    expect(start).toEqual(["Name", "icon"])
+    expect(end).toEqual(["icon", "Time"])
+    expect(numeric).toEqual(["icon", "Wins"])
+  })
+
   it("reports a press and shows aria-sort only on the sorted column", async () => {
     const sort = ref<TableSort | null>(null)
     const root = mount(() =>
