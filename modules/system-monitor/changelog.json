@@ -631,12 +631,5 @@
     "notes": [
       "Uses the font you pick in Tavora's settings."
     ]
-  },
-  {
-    "version": "0.1.20",
-    "date": "2026-11-05",
-    "notes": [
-      "Switches and drive boxes that are off now say why when you hover them."
-    ]
   }
 ]

@@ -28,6 +28,19 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    version: "1.0.35",
+    date: "2026-12-04",
+    title: "Panels show sooner",
+    notes: [
+      "Built-in panels show as soon as they've filled in, so workspaces open faster.",
+      "Modules can tell Tavora when they're ready to show.",
+    ],
+    prs: [
+      { number: 1137, title: "Panels show as soon as they're ready (panel.ready), without the 150 ms wait" },
+    ],
+    tags: ["calculator", "clock-counter", "modules", "notes", "pdf-viewer", "publishing", "sdk", "system-monitor", "todos", "ui-kit", "website", "whiteboard"],
+  },
+  {
     version: "1.0.34",
     date: "2026-12-04",
     title: "Say when a module stops working",
