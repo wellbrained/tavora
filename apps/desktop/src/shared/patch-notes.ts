@@ -28,6 +28,18 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    version: "1.0.42",
+    date: "2026-12-04",
+    title: "Emails not sent: taken off the catalog",
+    notes: [
+      "When Tavora couldn't email you that one of your versions was taken off the catalog, it now shows in Settings > Developer under Emails not sent.",
+    ],
+    prs: [
+      { number: 1147, title: "Settings > Developer lists a version taken off the catalog under Emails not sent" },
+    ],
+    tags: ["accounts", "publishing"],
+  },
+  {
     version: "1.0.41",
     date: "2026-12-04",
     title: "Faster switching",
