@@ -165,7 +165,16 @@ export async function discoverModules(
         : project === "missing"
           ? []
           : project;
-    for (const candidate of found) {
+    // Every candidate's files are read at once; what each found is reported and kept in folder order, as one by one.
+    const loads = found.map((candidate) => {
+      const reports: Parameters<LoadReport>[] = [];
+      const loading = loadModule(candidate, provenance, tavoraVersion, (...args) => void reports.push(args)).then(
+        (installed) => ({ installed }),
+        (error: unknown) => ({ error }),
+      );
+      return { candidate, reports, loading };
+    });
+    for (const { candidate, reports, loading } of loads) {
       const report = (message: string, kind?: ModuleProblem["kind"], about?: ModuleProblem["about"], values?: ModuleProblemValues) =>
         problems.push({
           folder: path.basename(candidate),
@@ -177,11 +186,12 @@ export async function discoverModules(
           ...(about ? { about } : {}),
           ...(provenance === "official" ? { official: true as const } : {}),
         });
-      const installed = await loadModule(candidate, provenance, tavoraVersion, (message, kind, about, values) => {
-        // Tavora's own modules show no problems in Settings, but one that can't load keeps its panels waiting.
-        // A manifest that can't be read right now is kept too: without it every panel waits, instead of being dropped.
-        if (provenance === "local" || about?.id || kind === "unreadable") report(message, kind, about, values);
-      });
+      const loaded = await loading;
+      // Tavora's own modules show no problems in Settings, but one that can't load keeps its panels waiting.
+      // A manifest that can't be read right now is kept too: without it every panel waits, instead of being dropped.
+      for (const [message, kind, about, values] of reports) if (provenance === "local" || about?.id || kind === "unreadable") report(message, kind, about, values);
+      if ("error" in loaded) throw loaded.error;
+      const { installed } = loaded;
       if (!installed) continue;
       if (fromProject) {
         installed.developmentFolder = dir;
@@ -322,12 +332,10 @@ async function readManifest(file: string, waits: readonly number[] = [20, 50, 10
   return readFile(file, "utf8");
 }
 
-async function loadModule(
-  dir: string,
-  provenance: Provenance,
-  tavoraVersion: string | undefined,
-  report: (message: string, kind?: ModuleProblem["kind"], about?: ModuleProblem["about"], values?: ModuleProblemValues) => void,
-): Promise<InstalledModule | undefined> {
+/** How loadModule tells what keeps a module from loading. */
+type LoadReport = (message: string, kind?: ModuleProblem["kind"], about?: ModuleProblem["about"], values?: ModuleProblemValues) => void;
+
+async function loadModule(dir: string, provenance: Provenance, tavoraVersion: string | undefined, report: LoadReport): Promise<InstalledModule | undefined> {
   let raw: unknown;
   try {
     raw = JSON.parse(await readManifest(path.join(dir, MANIFEST)));
@@ -401,8 +409,8 @@ export interface ModuleInfo {
 /** Where each module was found, and whether Settings may remove it. */
 export async function describeModules(userModules: string, modules: Map<string, InstalledModule>): Promise<Map<string, ModuleInfo>> {
   const userRoot = await realpath(userModules).catch(() => path.resolve(userModules));
-  const info = new Map<string, ModuleInfo>();
-  for (const [id, module] of modules) {
+  // Each module's icons and patch notes are read at once; the map keeps the modules' order.
+  const described = await Promise.all([...modules].map(async ([id, module]): Promise<[string, ModuleInfo]> => {
     const own = module.provenance === "local" && path.dirname(module.root) === userRoot;
     const kind = module.provenance === "official" ? "official" : isExampleModule(id) ? "example" : own ? "own" : "dev";
     // A development folder is shown by its full path, so the developer can tell projects apart.
@@ -411,9 +419,9 @@ export async function describeModules(userModules: string, modules: Map<string, 
     const panelIcons: Record<string, string | null> = {};
     for (const type of module.manifest.panels ?? []) panelIcons[type.id] = type.icon === undefined ? icon : await moduleIconUrl(module.root, type.icon);
     const changelog = await readModuleChangelog(module.root, module.manifest.changelog, id);
-    info.set(id, { origin, removable: own, icon, panelIcons, changelog });
-  }
-  return info;
+    return [id, { origin, removable: own, icon, panelIcons, changelog }];
+  }));
+  return new Map(described);
 }
 
 /**
