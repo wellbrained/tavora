@@ -4,7 +4,7 @@
 //
 // Node-only, no dependencies.
 import { createHash } from "node:crypto";
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, realpathSync } from "node:fs";
 import path from "node:path";
 
 /** Licences that may ship (SPDX ids). Permissive; MPL-2.0 is file-level copyleft and fine to bundle unchanged. */
@@ -462,8 +462,29 @@ export function readThirdParty(dir: string): ExtraItem[] {
     group: item.group,
     source: "extra" as const,
     // An entry without files has no text, which the notices report as a problem.
-    texts: item.files.map((name) => readFileSync(path.join(dir, name), "utf8")),
+    texts: item.files.map((name) => readFileSync(insideFolder(dir, name, item.name), "utf8")),
   }));
+}
+
+/**
+ * A file a third-party.json names, which must be in its folder, also through links: a package in node_modules could
+ * otherwise copy any file of the PC (an .npmrc, say) into the notices of a module that is then published.
+ */
+function insideFolder(dir: string, name: string, entry: string): string {
+  const fail = () => new Error(`third-party.json: the files of ${entry} must be inside its folder (${name})`);
+  if (path.isAbsolute(name) || path.win32.isAbsolute(name)) throw fail();
+  const folder = realpathSync(dir);
+  const file = (() => {
+    try {
+      return realpathSync(path.resolve(dir, name));
+    } catch {
+      // A file that isn't there says so when it is read.
+      return path.resolve(folder, name);
+    }
+  })();
+  const relative = path.relative(folder, file);
+  if (relative === "" || relative.startsWith("..") || path.isAbsolute(relative)) throw fail();
+  return file;
 }
 
 /**
