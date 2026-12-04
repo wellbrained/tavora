@@ -2193,7 +2193,12 @@ export class Host {
   showWindow(): void {
     if (this.window.isDestroyed()) return;
     if (this.window.isMinimized()) this.window.restore();
-    if (!this.window.isVisible()) this.window.show();
+    if (!this.window.isVisible()) {
+      this.window.show();
+      // Back from the tray, Windows can give the taskbar button the program's own icon (in a run from source,
+      // electron.exe's); setting Tavora's again keeps it.
+      this.window.setIcon(this.options.icon);
+    }
     this.window.focus();
   }
 
