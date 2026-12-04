@@ -34,7 +34,7 @@ vi.mock("electron", () => {
   return { WebContentsView, session: { fromPartition: () => ses } };
 });
 
-const { coverPage, fireDelay, FIRE_AFTER_MS, FIRE_MIN_MS, holdFor, layoutKey, OpenTimes, PanelCover } = await import("./panel-cover");
+const { coverPage, fireDelay, FIRE_AFTER_MS, FIRE_AFTER_START_MS, FIRE_MIN_MS, holdFor, openingPlan, layoutKey, OpenTimes, PanelCover } = await import("./panel-cover");
 
 const theme = (mode: "dark" | "light", background: string) =>
   ({ mode, tokens: { background, border: "#333", "muted-foreground": "#999" } }) as never;
@@ -46,6 +46,23 @@ describe("when the fire shows", () => {
     expect(fireDelay(200)).toBe(FIRE_AFTER_MS);
     // Never opened here: plain, and the fire fades in if it runs long.
     expect(fireDelay(undefined)).toBe(FIRE_AFTER_MS);
+  });
+
+  it("keeps the first workspace after a start apart, with the longer wait", () => {
+    const panels = [{ moduleId: "tavora.notes" }];
+    const start = openingPlan("poe2", panels, true);
+    const switched = openingPlan("poe2", panels, false);
+    expect(start.fireAfterMs).toBe(FIRE_AFTER_START_MS);
+    expect(switched.fireAfterMs).toBe(FIRE_AFTER_MS);
+    expect(start.key).not.toBe(switched.key);
+    expect(switched.key).toBe(layoutKey("poe2", panels));
+    expect(start.key).toMatch(/^[0-9a-f]{24}$/);
+  });
+
+  it("waits longer for the first workspace after Tavora starts", () => {
+    expect(fireDelay(undefined, FIRE_AFTER_START_MS)).toBe(FIRE_AFTER_START_MS);
+    expect(fireDelay(600, FIRE_AFTER_START_MS)).toBe(FIRE_AFTER_START_MS);
+    expect(fireDelay(900, FIRE_AFTER_START_MS)).toBe(0);
   });
 
   it("keeps the fire its minimum once it showed, and nothing before", () => {
@@ -173,6 +190,16 @@ describe("the cover", () => {
     expect(state().visible).toBe(false);
     cover.setBounds({ x: 0, y: 0, width: 100, height: 100 });
     expect(state().visible).toBe(true);
+  });
+
+  it("shows a start that is done before FIRE_AFTER_START_MS without the fire, and holds nothing", () => {
+    const { cover, advance, state } = setup();
+    cover.setBounds({ x: 0, y: 0, width: 100, height: 100 });
+    cover.start(theme("dark", "#000"), "Loading", 400, FIRE_AFTER_START_MS);
+    advance(FIRE_AFTER_MS + 100);
+    expect(cover.fireShown).toBe(false);
+    expect(cover.finish()).toBe(0);
+    expect(state().visible).toBe(false);
   });
 
   it("keeps the fire its minimum when it had just faded in", () => {
