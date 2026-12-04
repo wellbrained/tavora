@@ -77,6 +77,17 @@ jobs:
       matrix:
         shard: [1, 2, 3, 4, 5, 6, 7, 8]
     steps:
+      # Windows' Storage Service (StorSvc) runs hard for about a minute, some 3 to 10 minutes into a
+      # runner's life. Tests running then stall for seconds, and Tavora can take more than 5 s to show its window
+      # (Release build runs 47428868577 and 47433197023, both in shard 1, the only shard still running by then).
+      # Stopped and disabled before anything else runs, it can't (checked in run 47439934021).
+      - name: Stop the Storage Service
+        shell: pwsh
+        continue-on-error: true
+        run: |
+          Set-Service StorSvc -StartupType Disabled
+          Stop-Service StorSvc -Force
+          Get-Service StorSvc | Select-Object Name, Status, StartType
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
