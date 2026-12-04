@@ -26,7 +26,7 @@ import GrantDialog from "../GrantDialog.vue";
 import LeaderboardQuestion from "../LeaderboardQuestion.vue";
 import BrowserToolbar from "./BrowserToolbar.vue";
 import CampfireLoader from "./CampfireLoader.vue";
-import { inwardStart } from "../../../shared/panel-edges";
+import { inwardStart, onScreen } from "../../../shared/panel-edges";
 import { DOCK } from "./dock-context";
 
 const props = defineProps<{ params: IDockviewPanelProps }>();
@@ -85,8 +85,8 @@ function onImageLoad(event: Event) {
   const img = event.target as HTMLImageElement;
   const slot = element.value?.getBoundingClientRect();
   imageBox.value = {
-    left: slot ? inwardStart(slot.left) - slot.left : 0,
-    top: slot ? inwardStart(slot.top) - slot.top : 0,
+    left: slot ? onScreen(inwardStart(slot.left), devicePixelRatio) - slot.left : 0,
+    top: slot ? onScreen(inwardStart(slot.top), devicePixelRatio) - slot.top : 0,
     width: img.naturalWidth / devicePixelRatio,
     height: img.naturalHeight / devicePixelRatio,
   };

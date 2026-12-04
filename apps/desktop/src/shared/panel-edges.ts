@@ -8,3 +8,9 @@ export const inwardStart = (n: number): number => Math.ceil(n - 0.01);
 
 /** A right or bottom edge, rounded inwards, with the same slack. */
 export const inwardEnd = (n: number): number => Math.floor(n + 0.01);
+
+/**
+ * Where a view's whole-pixel edge lands on the screen, in CSS pixels: the screen pixel Chromium rounds it to. At 150 % an
+ * edge at 87 is 130.5 screen pixels in; the view lands on 131, while a picture drawn at 87 lands on 130.
+ */
+export const onScreen = (n: number, pixelRatio: number): number => Math.round(n * pixelRatio) / pixelRatio;
