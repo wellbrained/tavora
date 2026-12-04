@@ -31,7 +31,8 @@ export const PATCH_NOTES: readonly PatchNote[] = [
     version: "1.0.45",
     date: "2026-12-05",
     title: "Tray, Start game and faster workspaces",
-    notes: [      "Workspaces open faster, and going back to the one you just left is almost instant.",
+    notes: [
+      "Workspaces open faster, and going back to the one you just left is almost instant.",
       "Tavora uses less of your PC while you play and while it just sits there. It looks for your installed games only while its window is in front.",
       "Closing the window keeps Tavora running in the tray, so it still sees your games and shows your overlays. Right-click its icon to quit, or pick Quit under \"When you close the window\" in Settings > General.",
       "New in Settings > General: Start with Windows, in the tray or with the window.",
@@ -43,7 +44,6 @@ export const PATCH_NOTES: readonly PatchNote[] = [
       "For this game in the module library ends with Ask for a module, so you can ask for one in one click.",
       "Closed a panel by mistake? Press Undo, or Ctrl+Z, and it comes back where it was, with what it showed.",
       "A module's settings open in one step.",
-
       "With display scaling, a panel no longer moves a pixel when you point at its tab or a menu opens over it.",
       "When you switch workspaces, the panels of the one you left are muted and get none of your hotkeys or clicks until you go back.",
       "Right after an update, Tavora stays in the workspace you were in, and its taskbar button shows Tavora's icon after you open it from the tray.",
