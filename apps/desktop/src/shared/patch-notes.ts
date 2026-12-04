@@ -28,6 +28,18 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    version: "1.0.38",
+    date: "2026-12-04",
+    title: "Less work while idle",
+    notes: [
+      "Tavora uses less of your PC while it just sits there.",
+    ],
+    prs: [
+      { number: 1141, title: "The running game's dot rests while its layer is hidden, so the host UI doesn't repaint every frame while idle" },
+    ],
+    tags: ["games"],
+  },
+  {
     version: "1.0.37",
     date: "2026-12-04",
     title: "Faster start",
