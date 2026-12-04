@@ -2,6 +2,11 @@
 
 What changed in `@tavora/official-ui`, newest first.
 
+## 0.1.2
+
+- The package no longer ships a file that only the kit's tests use.
+- Its sources use the ES2023 library; `tsconfig.module.json` of `@tavora/pack` 0.4.2 includes it.
+
 ## 0.1.1
 
 - The kit ships its fonts (Inter and JetBrains Mono, latin and latin-extended) itself, next to its stylesheet, with their SIL Open Font License texts in `third-party/`. Any Vite build finds them now; before, only `moduleConfig` from `@tavora/pack` 0.4.0 or newer did, and other builds asked for the fonts at a path that wasn't there.

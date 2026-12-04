@@ -4,6 +4,7 @@ What changed in `@tavora/create-module`, newest first.
 
 ## 0.1.67
 
+- New modules use `@tavora/official-ui` 0.1.2.
 - New modules use `@tavora/sdk` 0.4.23, with `panel.ready()`.
 
 ## 0.1.66
