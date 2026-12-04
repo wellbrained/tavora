@@ -135,25 +135,41 @@ watch(
     box-shadow var(--duration-press);
 }
 .running-dot {
+  position: relative;
   width: 7px;
   height: 7px;
   flex: none;
   border-radius: 9999px;
   background: var(--success);
+}
+/* A slow breath: a soft ring grows out of the dot and fades. The ring is its own circle, drawn once at its full 19 px
+   (the dot and 6 px around it) and scaled up from the dot's size, so only transform and opacity move: the compositor
+   plays it while a game runs, with no repaint. It covers the dot in the same colour, so the dot looks unchanged. */
+.running-dot::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 19px;
+  height: 19px;
+  margin: -9.5px 0 0 -9.5px;
+  border-radius: 9999px;
+  background: var(--success);
   animation: running-dot 2.4s ease-in-out infinite;
 }
-/* Hidden, the layer is still there (it fades and slides): its dot rests, or it would repaint every frame for nothing. */
-.running-peek[inert] .running-dot {
+/* Hidden, the layer is still there (it fades and slides): its dot rests, or it would go on for nothing. */
+.running-peek[inert] .running-dot::after {
   animation-play-state: paused;
 }
-/* A slow breath: a soft ring grows out of the dot and fades. */
 @keyframes running-dot {
   0% {
-    box-shadow: 0 0 0 0 color-mix(in oklab, var(--success) 55%, transparent);
+    transform: scale(calc(7 / 19));
+    opacity: 0.55;
   }
   70%,
   100% {
-    box-shadow: 0 0 0 6px color-mix(in oklab, var(--success) 0%, transparent);
+    transform: scale(1);
+    opacity: 0;
   }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -162,8 +178,10 @@ watch(
     transition: opacity 100ms linear !important;
   }
   .running-dot {
-    animation: none;
     box-shadow: 0 0 0 3px color-mix(in oklab, var(--success) 25%, transparent);
+  }
+  .running-dot::after {
+    content: none;
   }
 }
 </style>
