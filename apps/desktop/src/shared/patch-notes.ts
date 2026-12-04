@@ -28,6 +28,17 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    version: "1.0.40",
+    date: "2026-12-04",
+    title: "Leave it stopped stays answered",
+    notes: [
+      "When a module's storage is full and you pick Leave it stopped, Tavora doesn't ask again a few seconds later. It asks again only when you reload the panel.",
+    ],
+    prs: [
+      { number: 1144, title: "Leave it stopped stays answered: a page Tavora stopped isn't asked about again until it's reloaded" },
+    ],
+  },
+  {
     version: "1.0.39",
     date: "2026-12-04",
     title: "Less work in the tray",
