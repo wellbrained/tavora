@@ -391,6 +391,7 @@ export const de: Record<keyof typeof en, string> = {
   "account.developer.unsentPublished": "{name} {version} veröffentlicht · {date}",
   "account.developer.unsentWaiting": "{name} {version} zur Prüfung geschickt · {date}",
   "account.developer.unsentWithdrawn": "{name} {version} zurückgezogen · {date}",
+  "account.developer.unsentPulled": "{name} {version} aus dem Katalog genommen · {date}",
   "account.developer.export": "Exportieren",
   "account.developer.exportMine": "Meinen Schlüssel exportieren",
   "account.developer.fileOnly": "Schlüsseldatei",

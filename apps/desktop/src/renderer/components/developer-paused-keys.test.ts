@@ -130,11 +130,12 @@ describe("paused publisher keys", () => {
   });
 
   it("lists the emails the service couldn't send", async () => {
-    await mount({ unsentNotices: [{ kind: "published", id: "example.timer", name: "Timer", version: "1.0.3", at: LINKED_AT }, { kind: "withdrawn", id: "example.timer", name: "Timer", version: "1.0.2", at: LINKED_AT }] });
+    await mount({ unsentNotices: [{ kind: "published", id: "example.timer", name: "Timer", version: "1.0.3", at: LINKED_AT }, { kind: "withdrawn", id: "example.timer", name: "Timer", version: "1.0.2", at: LINKED_AT }, { kind: "pulled", id: "example.timer", name: "Timer", version: "1.0.1", at: LINKED_AT }] });
     const items = $$("developer-unsent-item").map((item) => item.textContent?.trim());
-    expect(items).toHaveLength(2);
+    expect(items).toHaveLength(3);
     expect(items[0]).toMatch(/^Timer 1\.0\.3 published · /);
     expect(items[1]).toMatch(/^Timer 1\.0\.2 taken back · /);
+    expect(items[2]).toMatch(/^Timer 1\.0\.1 taken off the catalog · /);
   });
 
   it("shows neither without them", async () => {

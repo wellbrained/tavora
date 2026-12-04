@@ -261,7 +261,7 @@ function developerSide(value: unknown): {
   const pausedKeys = keyList(raw.pausedKeys);
   const unsentNotices = (Array.isArray(raw.unsentNotices) ? raw.unsentNotices : [])
     .map((item) => (typeof item === "object" && item !== null ? (item as Record<string, unknown>) : {}))
-    .filter((item) => (item.kind === "published" || item.kind === "waiting" || item.kind === "withdrawn") && isText(item.id, 100) && isText(item.name, 100) && isText(item.version, 40) && isText(item.at, 40))
+    .filter((item) => (item.kind === "published" || item.kind === "waiting" || item.kind === "withdrawn" || item.kind === "pulled") && isText(item.id, 100) && isText(item.name, 100) && isText(item.version, 40) && isText(item.at, 40))
     .slice(0, 50)
     .map((item) => ({ kind: item.kind as AccountUnsentNotice["kind"], id: item.id as string, name: item.name as string, version: item.version as string, at: item.at as string }));
   // Older services send no requests: there are none then.

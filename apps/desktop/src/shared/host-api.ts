@@ -348,7 +348,7 @@ export type PrefixState = "held" | "free" | "taken" | "reserved" | "too-many" | 
 
 /** An email about the account's publishing that couldn't go out: a version published, sent for review, or taken back. */
 export interface AccountUnsentNotice {
-  kind: "published" | "waiting" | "withdrawn";
+  kind: "published" | "waiting" | "withdrawn" | "pulled";
   id: string;
   name: string;
   version: string;

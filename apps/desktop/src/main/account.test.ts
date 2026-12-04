@@ -1047,13 +1047,14 @@ describe("the developer side", () => {
           developer: null,
           keys: [],
           pausedKeys: [paused, { fingerprint: "not-a-key", linkedAt: "x" }],
-          unsentNotices: [notice, { ...notice, kind: "deleted" }],
+          unsentNotices: [notice, { ...notice, kind: "pulled" }, { ...notice, kind: "deleted" }],
         }),
     });
     const { account } = client(fetchImpl, { saved: SAVED });
     await account.init();
     await expect.poll(() => account.view().pausedKeys).toEqual([{ ...paused, note: null }]);
-    expect(account.view().unsentNotices).toEqual([notice]);
+    // A pulled version too, so a token or session that takes one off the catalog can't do it unseen.
+    expect(account.view().unsentNotices).toEqual([notice, { ...notice, kind: "pulled" }]);
     // An older service sends neither.
     const older = client(service({}).fetchImpl, { saved: SAVED }).account;
     await older.init();
