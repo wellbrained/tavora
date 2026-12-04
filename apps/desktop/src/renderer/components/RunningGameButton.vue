@@ -142,6 +142,10 @@ watch(
   background: var(--success);
   animation: running-dot 2.4s ease-in-out infinite;
 }
+/* Hidden, the layer is still there (it fades and slides): its dot rests, or it would repaint every frame for nothing. */
+.running-peek[inert] .running-dot {
+  animation-play-state: paused;
+}
 /* A slow breath: a soft ring grows out of the dot and fades. */
 @keyframes running-dot {
   0% {
