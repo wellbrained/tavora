@@ -30,18 +30,6 @@ export const PATCH_NOTES: readonly PatchNote[] = [
   {
     version: "1.0.45",
     date: "2026-12-05",
-    title: "Panels stay still under hints and menus",
-    notes: [
-      "With display scaling, a panel no longer moves a pixel when you point at its tab or a menu opens over it.",
-    ],
-    prs: [
-      { number: 1156, title: "Panels don't jump a pixel when a tab's hint opens over them" },
-    ],
-    tags: ["workspace"],
-  },
-  {
-    version: "1.0.44",
-    date: "2026-12-04",
     title: "Tray, Start game and faster workspaces",
     notes: [
       "Workspaces open faster, and going back to the one you just left is almost instant.",
@@ -56,6 +44,7 @@ export const PATCH_NOTES: readonly PatchNote[] = [
       "For this game in the module library ends with Ask for a module, so you can ask for one in one click.",
       "Closed a panel by mistake? Press Undo, or Ctrl+Z, and it comes back where it was, with what it showed.",
       "A module's settings open in one step.",
+      "With display scaling, a panel no longer moves a pixel when you point at its tab or a menu opens over it.",
       "When you switch workspaces, the panels of the one you left are muted and get none of your hotkeys or clicks until you go back.",
       "Right after an update, Tavora stays in the workspace you were in, and its taskbar button shows Tavora's icon after you open it from the tray.",
       "If Tavora can't save your changes, it tells you once and keeps trying by itself. Try again tries right away, and when your disk is full, Free up space opens Windows' storage settings.",
@@ -73,6 +62,7 @@ export const PATCH_NOTES: readonly PatchNote[] = [
       "Modules can tell Tavora when they're ready to show.",
     ],
     prs: [
+      { number: 1156, title: "Panels don't jump a pixel when a tab's hint opens over them" },
       { number: 1151, title: "Running dot breathes without repaints: its ring scales and fades on the compositor" },
       { number: 1149, title: "A left workspace's hidden panels: their last click is used up, they're muted, and other workspaces' keys don't reach them" },
       { number: 1148, title: "Going back to the workspace just left is instant: its panels wait, hidden and paused" },
