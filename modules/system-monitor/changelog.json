@@ -631,12 +631,5 @@
     "notes": [
       "Switches and drive boxes that are off now say why when you hover them."
     ]
-  },
-  {
-    "version": "0.1.19",
-    "date": "2026-11-03",
-    "notes": [
-      "Small fixes."
-    ]
   }
 ]

@@ -639,12 +639,5 @@
     "notes": [
       "Copy as image and Save as image always take the whole board, so your pictures are never left out."
     ]
-  },
-  {
-    "version": "0.3.27",
-    "date": "2026-11-18",
-    "notes": [
-      "Lists and menus show your choice with a soft highlight instead of a tick."
-    ]
   }
 ]
