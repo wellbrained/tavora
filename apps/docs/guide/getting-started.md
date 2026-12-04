@@ -156,10 +156,15 @@ tavora.documents.onChange(({ id }) => console.log(`${id} changed in another pane
 // State for this one panel (open tab, scroll position). Removed when the panel closes.
 await tavora.panel.setState({ tab: "gear" });
 
+// What the panel shows first is in the page: Tavora shows it now instead of waiting a moment.
+await tavora.panel.ready();
+
 tavora.workspace.onResize(({ width, height }) => {});
 tavora.lifecycle.onSuspend(() => {}); // hidden: pause timers and animations
 tavora.lifecycle.onResume(() => {});
 ```
+
+Tavora keeps a new page hidden until it has filled in, so nobody watches it build itself. Call `panel.ready()` once what the panel shows first is in the page, and it shows as soon as the calls you made are answered. Without it, Tavora waits until your calls have been quiet for a moment, which takes a little longer.
 
 `bootstrapModule` calls `connect()` for you. `connect()` can be called any number of times and always returns the same connection. It rejects with a `TavoraError` when the page runs outside Tavora (`HOST_UNAVAILABLE`) or the host speaks another protocol version (`INCOMPATIBLE`).
 

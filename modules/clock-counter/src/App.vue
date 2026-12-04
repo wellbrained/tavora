@@ -533,6 +533,9 @@ onMounted(async () => {
     await sweepHotkeys(connected.hotkeys, items.list.value);
     await refreshHotkeys();
     await refreshOverGame();
+    await nextTick();
+    // What shows first is in the page: Tavora shows the panel now instead of waiting a moment.
+    void connected.panel.ready();
     // What is over the game after a restart shows nothing until its state is published again.
     for (const key of overGame.value) items.publishKey(key, items.list.value);
     sendSources();

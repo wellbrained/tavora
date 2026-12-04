@@ -1154,6 +1154,12 @@ export interface Methods {
    * name again). Needs no click and no permission. Tavora 0.23.71 and newer.
    */
   "panel.setDialogTitle": { params: { title: string | null }; result: null };
+  /**
+   * The page has drawn what it shows first: Tavora shows the panel as soon as the calls it made are answered, instead
+   * of waiting for them to stay quiet a moment. Only the first one after the page loads counts. Needs no click and no
+   * permission. `PANEL_READY_TAVORA` and newer.
+   */
+  "panel.ready": { params: undefined; result: null };
   /** What this panel's live view (the overlay page shown in its spot over the game) shows; null shows nothing. At most LIMITS.maxOverlayStateBytes. Tavora 0.21.11 and newer. */
   "panel.setLive": { params: { state: JsonValue | null }; result: null };
   /**
@@ -2618,6 +2624,12 @@ export const FOLDER_SAVE_TAVORA = "1.0.13";
  * a module asks an older Tavora, which answers UNKNOWN_METHOD.
  */
 export const GAME_RUNNING_TAVORA = "1.0.15";
+/**
+ * The first Tavora that shows a panel once its page says it is ready (panel.ready): the one place that number is
+ * written. Set it to the version the pull request merges as, right before merging. Too low, and the SDK asks an older
+ * Tavora, which answers UNKNOWN_METHOD (the SDK's `panel.ready()` skips the call there).
+ */
+export const PANEL_READY_TAVORA = "1.0.35";
 /** A game the manifest names started (`running: true`) or stopped, by its id in Tavora as in the manifest's `games`. */
 export interface GameChange { game: string; running: boolean }
 /**
@@ -2673,6 +2685,7 @@ export const METHOD_INFO: Readonly<Record<CallName, MethodInfo>> = {
   "game.running": later(GAME_RUNNING_TAVORA),
   "panel.setDialog": later("0.21.95", null, flag("open", "opening")),
   "panel.setDialogTitle": later("0.23.71"),
+  "panel.ready": later(PANEL_READY_TAVORA),
   "panel.setLive": call("0.21.11"),
   "panels.open": call("0.17.18", null, true),
   "panels.openMany": later("0.23.29", null, true),

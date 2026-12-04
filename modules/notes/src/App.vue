@@ -141,6 +141,9 @@ onMounted(async () => {
     cleanup.push(connected.lifecycle.onSuspend(flushNow), connected.lifecycle.onDispose(flushNow));
     sdk.value = connected;
     store.value = notes;
+    await nextTick();
+    // What shows first is in the page: Tavora shows the panel now instead of waiting a moment.
+    void connected.panel.ready();
     // Pictures no note uses any more (a deleted note's, or one removed from the text) are cleared out when a panel opens.
     void notes.removeUnusedImages().catch(() => undefined);
   } catch (reason) {

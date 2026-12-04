@@ -20,7 +20,7 @@ import { Toggle } from "@tavora/official-ui/components/ui/toggle";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@tavora/official-ui/components/ui/dropdown-menu";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@tavora/official-ui/components/ui/tabs";
 import type { JsonValue, TavoraSDK } from "@tavora/sdk";
-import { computed, onBeforeUnmount, onMounted, ref, shallowRef, type ComponentPublicInstance } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, type ComponentPublicInstance } from "vue";
 import { copyText, decimalComma, EMPTY, evaluate, format, insert, press, pretty, reference, rounded, segments, type Entry } from "./calc";
 import { remember, restoreHistory, type Calculation } from "./history";
 import { BASIC, keyAction, meantElsewhere, pasteKeys, PLUS, type Key } from "./keys";
@@ -352,6 +352,9 @@ onMounted(async () => {
       if (otherState.tab === "values") tab.value = "values";
     }
     sdk.value = connected;
+    await nextTick();
+    // What shows first is in the page: Tavora shows the panel now instead of waiting a moment.
+    void connected.panel.ready();
   } catch (reason) {
     error.value = errorMessage(reason);
   }

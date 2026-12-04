@@ -181,6 +181,8 @@ export interface BridgeContext {
   setDialogTitle(title: string | null): void;
   /** panel.setLive: what the panel's live view shows over the game (already size-checked); null shows nothing. Needs no click. */
   setLive(state: JsonValue | null): void;
+  /** panel.ready: the page has drawn what it shows first, so it is shown once its calls are answered. Needs no click. */
+  ready(): void;
   /** The workspace the panel is in. */
   workspace: TavoraWorkspace;
   data: ModuleData;
@@ -737,6 +739,14 @@ const handlers = new Map<string, Handler>([
       const state = required(object(params), "state");
       if (Buffer.byteLength(serializeJson(state, "params.state"), "utf8") > LIMITS.maxOverlayStateBytes) throw new HostError("QUOTA_EXCEEDED", `a live view's state may be at most ${LIMITS.maxOverlayStateBytes} bytes`);
       s.context.setLive(state as JsonValue | null);
+      return null;
+    },
+  ],
+
+  [
+    "panel.ready",
+    (s) => {
+      s.context.ready();
       return null;
     },
   ],
