@@ -20,6 +20,8 @@ export interface LeftWorkspaceDeps {
   memoryOf(instanceIds: readonly string[]): number | null;
   /** Windows runs low on memory now. */
   lowOnMemory(): boolean;
+  /** Keeping is turned off (a test of what pages do as they close). */
+  off?: () => boolean;
   /** The timing log (TAVORA_TIMINGS): what was kept and why not. */
   log?: (line: string) => void;
 }
@@ -67,7 +69,7 @@ export class LeftWorkspace {
     // A panel lent to the in-game layer or kept for another reason stays anyway. Only module pages are kept: a hidden
     // Browser tab can't be paused and would go on playing.
     const instanceIds = from.instanceIds.filter((id) => panels.get(id)?.kind === "module" && !panels.isLent(id) && !panels.isKept(id));
-    const why = instanceIds.length === 0 ? "no module panel" : this.games.size > 0 ? "a game runs" : this.deps.lowOnMemory() ? "Windows is low on memory" : null;
+    const why = this.deps.off?.() ? "turned off" : instanceIds.length === 0 ? "no module panel" : this.games.size > 0 ? "a game runs" : this.deps.lowOnMemory() ? "Windows is low on memory" : null;
     const bytes = why ? null : this.deps.memoryOf(instanceIds);
     const megabytes = bytes === null ? "?" : Math.round(bytes / 1048576);
     if (why || bytes === null || bytes > LEFT_CAP_BYTES) {

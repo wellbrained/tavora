@@ -249,6 +249,14 @@ import { withGameInstanceId, WithGamePanels, type WithGameModule } from "./with-
  */
 const OPENING_CAP_MS = REVEAL_CAP_MS * 4;
 /** A development run with TAVORA_TIMINGS set logs how long workspaces and panels take to draw. */
+/** What test runs (hidden) set or read on the main process's globalThis. */
+interface TestHooks {
+  /** The pages kept only for the workspace just left (left-workspace.ts), by webContents id. */
+  tavoraTestLeftContents?: () => number[];
+  /** False: the workspace left is never kept, so its pages close as they did before. */
+  tavoraTestKeepLeft?: boolean;
+}
+
 const timingLog = !app.isPackaged && process.env.TAVORA_TIMINGS ? (line: string) => console.log(`[tavora] ${line}`) : null;
 /** How long to wait for the host UI to show the panels' still images before hiding the panels anyway. */
 const FROZEN_SHOWN_CAP_MS = 300;
@@ -458,6 +466,8 @@ export class Host {
     panels: this.panels,
     memoryOf: (instanceIds) => this.memoryOf(instanceIds),
     lowOnMemory: () => lowOnMemory(os.freemem(), os.totalmem()),
+    // A test of what a page does as it closes turns keeping off.
+    off: () => this.options.hidden === true && (globalThis as TestHooks).tavoraTestKeepLeft === false,
     ...(timingLog ? { log: timingLog } : {}),
   });
   /** Every open question to the user: link, navigation, game switch, connector, leaderboard, organize, folder save, storage over the limit, waiting panel dialog and module menu (pending-questions.ts). */
@@ -731,6 +741,12 @@ export class Host {
     private readonly savedData: SavedData,
   ) {
     this.installed = prepared.installed;
+    // Test runs find a panel's page among all pages: while a workspace is shown, the hidden pages kept only for the one
+    // just left are not the ones they mean (the Overlay page uses them).
+    if (options.hidden) {
+      (globalThis as TestHooks).tavoraTestLeftContents = () =>
+        this.screen !== "workspace" ? [] : this.panels.keptIds("left").flatMap((id) => (["overlay", "game", "resting"] as const).some((why) => this.panels.isKept(id, why)) ? [] : (this.panels.get(id)?.webContentsId ?? []));
+    }
     // A data file that can't be saved is tried again by itself (saved-data.ts); the host UI says so while it fails.
     savedData.onTrouble = (failing, error) => {
       this.saveFailing = failing ? ((error as NodeJS.ErrnoException | undefined)?.code === "ENOSPC" ? "disk-full" : "failing") : null;

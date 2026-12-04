@@ -120,6 +120,28 @@ test("modules receive resize events matching their panel size", async () => {
   await app.close();
 });
 
+test("going back to the workspace just left shows the same pages, which waited hidden and paused", async () => {
+  const { app, page } = await launch();
+  await openModule(page, VANILLA);
+  await expectModuleText(app, VANILLA, "status", "Connected");
+  await inModule(app, VANILLA, "void (window.sameTavoraPage = true)");
+  const pages = () => app.evaluate(({ webContents }, id) => webContents.getAllWebContents().filter((contents) => contents.getURL().startsWith(`tavora-module://${id}/`)).length, VANILLA);
+  await openWorkspace(page, "satisfactory");
+  await expect(page.getByTestId("empty-workspace")).toBeVisible();
+  // Kept, hidden: the page is still there.
+  await expect.poll(pages).toBe(1);
+  await openWorkspace(page, "poe2");
+  await expectModuleText(app, VANILLA, "count", "0");
+  expect(await inModule(app, VANILLA, "window.sameTavoraPage === true")).toBe(true);
+  // Now Satisfactory's page is the one that waits.
+  await openWorkspace(page, "satisfactory");
+  await openModule(page, VANILLA);
+  await expectModuleText(app, VANILLA, "workspace", "Satisfactory");
+  await openWorkspace(page, "poe2");
+  await expect.poll(pages).toBe(2);
+  await app.close();
+});
+
 test("a workspace opens with all its panels at once, behind one loader until the slowest has loaded", async () => {
   // Two modules for any game: one page loads at once, the other keeps its page busy for most of the time a page
   // may be held back (REVEAL_CAP_MS), well after the workspace has placed its panels.

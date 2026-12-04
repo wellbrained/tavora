@@ -195,6 +195,8 @@ const notesPages = (app: ElectronApplication) =>
 
 test("notes: what you typed just before the panel closed is still there", async () => {
   const { app, page, userData } = await launch();
+  // Leaving the workspace has to close the page here; else it would stay, paused, as the workspace just left.
+  await app.evaluate(() => void ((globalThis as { tavoraTestKeepLeft?: boolean }).tavoraTestKeepLeft = false));
   await openModule(page, NOTES);
   await ready(app, NOTES, "editor");
   await inModule(app, NOTES, `${q("editor")}.focus()`);

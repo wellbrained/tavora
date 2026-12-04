@@ -199,14 +199,15 @@ async function hostWindow(app: ElectronApplication): Promise<Page> {
   return app.windows().find(isHost)!;
 }
 
-/** Runs JavaScript inside the nth panel of a module and returns the result. */
+/** Runs JavaScript inside the nth panel of a module and returns the result; pages kept for the workspace just left don't count. */
 
 export async function inModule<T>(app: ElectronApplication, moduleId: string, script: string, index = 0): Promise<T> {
   return app.evaluate(
     async ({ webContents }, { moduleId, script, index }) => {
+      const left = new Set((globalThis as { tavoraTestLeftContents?: () => number[] }).tavoraTestLeftContents?.() ?? []);
       const views = webContents
         .getAllWebContents()
-        .filter((contents) => contents.getURL().startsWith(`tavora-module://${moduleId}/`))
+        .filter((contents) => contents.getURL().startsWith(`tavora-module://${moduleId}/`) && !left.has(contents.id))
         .sort((a, b) => a.id - b.id);
       const target = views[index];
       if (!target) throw new Error(`no panel ${index} for ${moduleId}`);
@@ -353,7 +354,7 @@ export async function realClick(app: ElectronApplication, moduleId: string, sele
   const at = JSON.parse(box) as { x: number; y: number };
   await app.evaluate(
     ({ webContents }, { moduleId, x, y }) => {
-      const target = webContents.getAllWebContents().find((contents) => contents.getURL().startsWith(`tavora-module://${moduleId}/`));
+      const target = webContents.getAllWebContents().find((contents) => contents.getURL().startsWith(`tavora-module://${moduleId}/`) && !((globalThis as { tavoraTestLeftContents?: () => number[] }).tavoraTestLeftContents?.() ?? []).includes(contents.id));
       if (!target) throw new Error("no panel");
       const point = { x, y, button: "left" as const, clickCount: 1 };
       target.sendInputEvent({ type: "mouseMove", ...point });
@@ -367,7 +368,7 @@ export async function realClick(app: ElectronApplication, moduleId: string, sele
 /** A real key press in a module's page, so what follows counts as the user's own click. Not a modifier: one alone is no press. A key no page uses, so nothing else happens. */
 export async function gesture(app: ElectronApplication, moduleId: string): Promise<void> {
   await app.evaluate(({ webContents }, moduleId) => {
-    const target = webContents.getAllWebContents().find((contents) => contents.getURL().startsWith(`tavora-module://${moduleId}/`));
+    const target = webContents.getAllWebContents().find((contents) => contents.getURL().startsWith(`tavora-module://${moduleId}/`) && !((globalThis as { tavoraTestLeftContents?: () => number[] }).tavoraTestLeftContents?.() ?? []).includes(contents.id));
     if (!target) throw new Error("no panel");
     target.sendInputEvent({ type: "keyDown", keyCode: "F24" });
     target.sendInputEvent({ type: "keyUp", keyCode: "F24" });
@@ -461,7 +462,7 @@ export async function typeInModule(app: ElectronApplication, moduleId: string, t
     async ({ webContents }, { moduleId, text, index }) => {
       const target = webContents
         .getAllWebContents()
-        .filter((contents) => contents.getURL().startsWith(`tavora-module://${moduleId}/`))
+        .filter((contents) => contents.getURL().startsWith(`tavora-module://${moduleId}/`) && !((globalThis as { tavoraTestLeftContents?: () => number[] }).tavoraTestLeftContents?.() ?? []).includes(contents.id))
         .sort((a, b) => a.id - b.id)[index];
       if (!target) throw new Error(`no panel ${index} for ${moduleId}`);
       target.focus();
@@ -523,7 +524,7 @@ export async function shootPanels(app: ElectronApplication, moduleId: string, fi
         return Promise.all(
           webContents
             .getAllWebContents()
-            .filter((contents) => contents.getURL().startsWith(`tavora-module://${id}/`))
+            .filter((contents) => contents.getURL().startsWith(`tavora-module://${id}/`) && !((globalThis as { tavoraTestLeftContents?: () => number[] }).tavoraTestLeftContents?.() ?? []).includes(contents.id))
             .sort((a, b) => a.id - b.id)
             .map(async (contents) => ({
               png: (await contents.capturePage()).toPNG().toString("base64"),
