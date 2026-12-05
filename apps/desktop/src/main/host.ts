@@ -8,7 +8,7 @@ import os from "node:os";
 import { mkdir, readdir, readFile, realpath, rm, stat } from "node:fs/promises";
 import path from "node:path";
 import { Worker } from "node:worker_threads";
-import { allowsPersonalWorkspaces, continuingPanelType, folderKey, isGameInstall, isModuleId, OFFICIAL_PINS, officialOn, organizeKey, panelTypes, splitFolderPath, translateManifest, withGamePanelType, type ModuleManifest } from "@tavora/module-schema";
+import { allowsPersonalWorkspaces, continuingPanelType, folderKey, isApiKeyAccount, isGameInstall, isModuleId, OFFICIAL_PINS, officialOn, organizeKey, panelTypes, splitFolderPath, translateManifest, withGamePanelType, type ModuleManifest } from "@tavora/module-schema";
 import {
   app,
   BrowserWindow,
@@ -183,6 +183,9 @@ import { DataRegistry, PanelStateStore } from "./storage";
 import {TooltipWindow} from "./tooltip-window";
 import { ToastView } from "./toast-view";
 import { AiUsageConnector } from "./ai-usage";
+import { Accounts } from "./accounts";
+import { AccountsFile } from "./accounts-store";
+import { accountName, ConnectedAccounts } from "./connected-accounts";
 import { onUnreadableFileKept, unreadableFilesKept } from "./json";
 import { onSealedFileHeld, sealedFilesHeld } from "./sealed-file";
 import { ConnectionFile, ConnectionWatcher, SYSTEM_MONITOR_ID } from "./connection";
@@ -512,6 +515,8 @@ export class Host {
   private readonly discord: DiscordConnector;
   /** The AI Usage connector: the AI accounts, read for modules granted it. */
   private readonly aiUsage: AiUsageConnector;
+  /** Modules' connected accounts (docs/features/connected-accounts.md): Settings > Connections and the sign-in dialog. */
+  private readonly connectedAccounts: ConnectedAccounts;
   /** The System info connector: this PC's hardware and usage, read in a worker thread only while a shown panel of a granted module watches. */
   private readonly systemInfo: SystemMonitorThread;
   /** The connection watcher (connection.ts): pings the router and one internet address while System Monitor is in a workspace, and keeps the log of drops. */
@@ -927,6 +932,8 @@ export class Host {
         if (!this.window.isDestroyed()) this.window.webContents.send("host:install-progress", { moduleId, percent });
       },
       removed: (owner, moduleId) => {
+        // Its accounts sign out (Q18); the revokes don't hold up the rest of the removal.
+        void this.connectedAccounts.removeModule({ owner, moduleId }).catch((error: unknown) => console.error("[tavora] signing out a removed module's accounts failed", error));
         this.gameOverlays.forgetModule(moduleId, owner);
         this.previews.closeModule(moduleId, owner);
         this.tooltips?.forgetModule(moduleId);
@@ -1043,6 +1050,7 @@ export class Host {
       if (!this.window.isDestroyed()) this.window.webContents.send("host:ai-usage", view);
       for (const panel of this.moduleViews()) panel.notifyAiUsageAccounts();
     });
+    this.connectedAccounts = this.connectedAccountsService(options, prepared.encryptor);
     this.account = Host.accountClient(options, prepared.signIn, prepared.encryptor, () => this.language, { get: () => this.userProfile.data(), apply: (remote) => this.userProfile.apply(remote) }, (view) => {
       if (!this.window.isDestroyed()) this.window.webContents.send("host:account", view);
       // Made once the messages and publisher keys are: the account says nothing before init().
@@ -1869,6 +1877,7 @@ export class Host {
     });
     ipcMain.handle("host:get-discord", (event) => (fromHost(event) ? this.discord.view() : null));
     ipcMain.handle("host:get-ai-usage", (event) => (fromHost(event) ? this.aiUsage.view() : null));
+    ipcMain.handle("host:get-connected-accounts", (event) => (fromHost(event) ? this.connectedAccounts.view() : null));
     ipcMain.handle("host:get-account", (event) => (fromHost(event) ? this.account.view() : null));
     ipcMain.handle("host:profile-ranks", (event) => (fromHost(event) ? this.moduleBoards.ranks() : null));
     ipcMain.handle("host:get-cloud-copy", (event) => (fromHost(event) ? this.copySync.view() : null));
@@ -2666,6 +2675,16 @@ export class Host {
       "ai-usage-update": (action) => this.aiUsage.update(action.accountId, action.label, action.directory),
       "ai-usage-remove": (action) => this.aiUsage.remove(action.accountId),
 
+      // Modules' connected accounts
+      "connected-account-sign-in": (action) => this.connectedAccounts.signInAgain({ owner: action.owner, moduleId: action.moduleId }, action.account),
+      "connected-account-sign-out": (action) => this.connectedAccounts.signOut({ owner: action.owner, moduleId: action.moduleId }, action.account),
+      "connected-account-continue": (action) => this.connectedAccounts.continue(action.signInId),
+      "connected-account-cancel": (action) => this.connectedAccounts.cancel(action.signInId),
+      "connected-account-copy-code": (action) => this.connectedAccounts.copyCode(action.signInId),
+      "connected-account-open-service": (action) => this.connectedAccounts.openService(action.signInId),
+      "connected-account-save-key": (action) => this.connectedAccounts.saveKey(action.signInId, action.key),
+      "connected-account-open-get-key": (action) => this.connectedAccounts.openGetKey(action.signInId),
+
       // Account
       "account-send-code": (action) => this.account.sendCode(action.email),
       "account-verify": (action) => this.account.verify(action.code),
@@ -3401,6 +3420,31 @@ export class Host {
   }
 
   // ── Discord ──────────────────────────────────────────────────────────
+
+  /** Modules' connected accounts: sealed in accounts.json, read now so the revokes still waiting are tried at the start (Q17). */
+  private connectedAccountsService(options: HostOptions, encryptor: Encryptor): ConnectedAccounts {
+    const file = new AccountsFile(path.join(options.userData, "accounts.json"), encryptor);
+    const accounts = new Accounts({
+      load: () => file.load(),
+      save: (data) => file.save(data),
+      fetch: (input, init) => fetch(input, init),
+      onChange: () => this.connectedAccounts.changed(),
+    });
+    void accounts.ready();
+    return new ConnectedAccounts({
+      accounts,
+      modules: () => [...this.modules.values()].map((module) => ({ owner: module.owner, manifest: this.shown(module.manifest) })),
+      language: () => this.language,
+      running: (subject) => this.moduleViews().some((view) => view.owner === subject.owner && view.moduleId === subject.moduleId),
+      openExternal: (url) => {
+        if (!options.hidden) void shell.openExternal(url).catch((error: unknown) => console.error("[tavora]", error));
+      },
+      copy: (text) => clipboard.writeText(text),
+      send: (view) => {
+        if (!this.window.isDestroyed()) this.window.webContents.send("host:connected-accounts", view);
+      },
+    });
+  }
 
   private static discordConnector(options: HostOptions, encryptor: Encryptor, onChange: (view: ReturnType<DiscordConnector["view"]>) => void): DiscordConnector {
     const file = new DiscordSecretsFile(path.join(options.userData, "discord.json"), encryptor);
@@ -4523,6 +4567,7 @@ export class Host {
           missing: this.missingWithRules(module),
         },
         ...((name) => (name ? { gameName: name } : {}))(this.withGameName(module)),
+        ...(module.manifest.accounts?.length ? { accounts: module.manifest.accounts.map((item) => ({ service: accountName(item), kind: isApiKeyAccount(item) ? ("api-key" as const) : ("oauth" as const) })) } : {}),
         organize: this.organize.view(module),
         usedIn: this.workspacesUsing(module.manifest.id),
         notes: this.notesSeen.view(module),
@@ -4658,6 +4703,9 @@ export class Host {
     // Optional: the state may be pushed while Tavora is still being set up.
     void this.organize?.settle().catch((error: unknown) => console.error("[tavora] turning off organizing automatically failed", error));
     if (!this.window.isDestroyed()) this.window.webContents.send("host:state", this.viewState());
+    // Modules came or went, the language changed or a panel opened: Settings' accounts follow (sent only when changed).
+    // Optional: the state may be pushed while Tavora is still being set up.
+    this.connectedAccounts?.changed();
     if (this.canvas) {
       this.canvas.sendHostState(this.viewState());
       this.layout.refresh();
@@ -4744,6 +4792,7 @@ export class Host {
     await Promise.all([this.pageSaved(), this.closePanelPages(), this.savedData.flush(), this.connection.flush(), settleSerial()]);
     await this.gameOverlays?.shutdown();
     await this.streaming?.shutdown();
+    await this.connectedAccounts.flush();
     return this.savedData.flush();
   }
 

@@ -1,4 +1,4 @@
-import { isConnector, isFolderPath, isGameId, isModuleId, isNetworkEntry, isOwnerId, isPanelTypeId, MAX_FOLDERS, MAX_NETWORK_HOSTS, parseFolderKey, parseOrganizeKey } from "@tavora/module-schema";
+import { ACCOUNT_ID, isConnector, isFolderPath, isGameId, isModuleId, isNetworkEntry, isOwnerId, isPanelTypeId, MAX_FOLDERS, MAX_NETWORK_HOSTS, parseFolderKey, parseOrganizeKey } from "@tavora/module-schema";
 import type { ActionResult, HostAction, HostActionType } from "../shared/host-api";
 import { check, hostActionTable, parseHostAction, parsed, type HostChecks } from "../shared/host-actions";
 import { isSite, MAX_ADDRESS } from "./browser-url";
@@ -25,6 +25,7 @@ const CHECKS: HostChecks = {
   ownerId: check(isOwnerId),
   panelType: check(isPanelTypeId),
   uuid: check((value) => typeof value === "string" && INSTANCE_ID.test(value)),
+  accountId: check((value) => typeof value === "string" && ACCOUNT_ID.test(value)),
   site: check(isSite),
   address: check((value) => typeof value === "string" && value.length <= MAX_ADDRESS && value.trim() !== ""),
   steamAppId: check(isSteamAppId),

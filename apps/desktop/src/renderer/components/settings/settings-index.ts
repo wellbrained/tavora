@@ -125,6 +125,7 @@ export const SETTING_SECTIONS: readonly (readonly [id: string, section: Settings
   ["folder-grants", "connections"],
   ["organize-files", "connections"],
   ["saved-files", "connections"],
+  ["connected-accounts", "connections"],
   ["with-game", "connections"],
   ["discord-connection", "connections"],
   ["ai-usage-accounts", "connections"],
@@ -168,6 +169,7 @@ export const NEW_SETTINGS: readonly (readonly [id: string, since: string])[] = [
   ["saved-files", "1.0.13"],
   ["close-action", "1.0.26"],
   ["start-with-windows", "1.0.26"],
+  ["connected-accounts", "1.0.46"],
 ];
 
 export interface SettingEntry {

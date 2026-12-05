@@ -5,7 +5,7 @@ import { handleUndoKey, setWindowBehind, toast, undoable } from "@tavora/officia
 import { layers, openDialogLayers } from "@tavora/official-ui/lib/layers";
 import { EMPTY_INBOX, type InboxView } from "../shared/conversations";
 import { folderView } from "../shared/folder-keys";
-import type { AccountView, ActionResult, ReleaseCopy, ReleaseStats, ReleaseStatus, ModuleConnector, AiUsageView, CloudCopyView, DeveloperKeysView, DiscordView, HostAction, PairingView, HostShortcut, HostViewState, ModuleMenu, PanelBounds, PanelDialog, OrganizeQuestionView, FolderSaveQuestionView, PanelPicture, PublishView, StartGameLabel } from "../shared/host-api";
+import type { AccountView, ActionResult, ReleaseCopy, ReleaseStats, ReleaseStatus, ModuleConnector, AiUsageView, CloudCopyView, ConnectedAccountsView, DeveloperKeysView, DiscordView, HostAction, PairingView, HostShortcut, HostViewState, ModuleMenu, PanelBounds, PanelDialog, OrganizeQuestionView, FolderSaveQuestionView, PanelPicture, PublishView, StartGameLabel } from "../shared/host-api";
 import { keyInput, shortcutForKey } from "../shared/shortcuts";
 import { asksMore } from "../shared/module-updates";
 import { noteShortcut } from "./shortcut-origin";
@@ -89,6 +89,16 @@ void api.getDiscord().then((initial) => {
 export function asksFor(connector: ModuleConnector): boolean {
   return (state.value?.modules ?? []).some((module) => module.permissions.asks.connectors.includes(connector));
 }
+
+/**
+ * Modules' connected accounts (docs/features/connected-accounts.md): Settings > Connections > Accounts and Tavora's
+ * sign-in dialog, which opens when the view has one (a module asked, or Sign in again in Settings).
+ */
+export const connectedAccounts = shallowRef<ConnectedAccountsView | null>(null);
+api.onConnectedAccounts((next) => (connectedAccounts.value = next));
+void api.getConnectedAccounts().then((initial) => {
+  if (initial && !connectedAccounts.value) connectedAccounts.value = initial;
+});
 
 /**
  * The AI usage accounts, for Settings > Connections and the consent dialog. Asked for only once a
@@ -232,6 +242,8 @@ export const hiddenSettingIds = computed<ReadonlySet<string>>(
     new Set([
       ...(asksFor("discord") && !DISCORD_VOICE_PAUSED ? [] : ["discord-connection"]),
       ...(asksFor("ai-usage") ? [] : ["ai-usage-accounts"]),
+      // Until an installed module names an account.
+      ...(connectedAccounts.value?.declared ? [] : ["connected-accounts"]),
       ...(asksFor("leaderboards") ? [] : ["leaderboards"]),
       // Until an installed module asks to run while its game runs.
       ...(state.value?.modules.some((module) => module.permissions.asks.withGame) ? [] : ["with-game"]),
@@ -327,6 +339,8 @@ export interface ConfirmRequest {
   message: string;
   confirm: string;
   danger: boolean;
+  /** A second paragraph under the message. */
+  note?: string;
   run(): Promise<string | null>;
 }
 
@@ -440,7 +454,9 @@ export type DialogRequest =
   /** Make a copy of an example that ships with Tavora (Settings > Development). */
   | { kind: "copy-example"; moduleId: string }
   /** Report a catalog module to Tavora (Settings > Modules). */
-  | { kind: "report-module"; moduleId: string; name: string };
+  | { kind: "report-module"; moduleId: string; name: string }
+  /** Tavora's sign-in dialog for a module's account, by the id of the sign-in in `connectedAccounts`. */
+  | { kind: "account-sign-in"; id: string };
 
 // Dialogs open on the page, from the kit's layer registry (lib/layers.ts): every dialog is built on the kit's Dialog, so a
 // new one is covered without being listed anywhere, and told apart by its `data-testid`. Counted from the moment it opens
@@ -564,6 +580,16 @@ watch(
     const pending = state.value?.pendingNavigation;
     if (pending) dialogQueue.request({ kind: "navigation-choice", ...pending });
     else dropRequest("navigation-choice");
+  },
+);
+
+// Tavora's sign-in dialog for a module's account. By its id: a new sign-in is a dialog of its own. Not ranked, so no
+// question replaces it while the user types a key or a code; it closes itself once the sign-in ends (the view drops it).
+watch(
+  () => connectedAccounts.value?.signIn?.id ?? null,
+  (id) => {
+    dialogQueue.cancel((request) => request.kind === "account-sign-in" && request.id !== id);
+    if (id) dialogQueue.request({ kind: "account-sign-in", id });
   },
 );
 

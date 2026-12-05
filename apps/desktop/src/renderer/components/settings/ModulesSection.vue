@@ -20,7 +20,7 @@ import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMe
 import { Switch } from "@tavora/official-ui/components/ui/switch";
 import { ListRow } from "@tavora/official-ui/components/ui/list-row";
 import { cn } from "@tavora/official-ui/lib/utils";
-import { act, confirmAction, dialog, workspacesUsing, listOf, settingsOpen, showToast, state, submitAction } from "../../host";
+import { act, confirmAction, connectedAccounts, dialog, workspacesUsing, listOf, settingsOpen, showToast, state, submitAction } from "../../host";
 import { problemText } from "../../../shared/module-problem";
 import { asksMore } from "../../../shared/module-updates";
 import { t } from "../../i18n";
@@ -161,9 +161,12 @@ function report(module: ModuleView) {
 
 function remove(module: ModuleView) {
   const workspaces = workspacesUsing(module);
+  // Removing it signs out of its accounts too (connected accounts, Q18).
+  const services = [...new Set((connectedAccounts.value?.accounts ?? []).filter((line) => line.owner === module.owner && line.moduleId === module.id).map((line) => line.service))];
   confirmAction({
     title: t("settings.modules.removeTitle", { name: module.name }),
     message: workspaces.length ? t("settings.modules.removeMessageUsed", { workspaces: listOf(workspaces) }) : t("settings.modules.removeMessage"),
+    ...(services.length ? { note: t("settings.modules.removeAccounts", { services: listOf(services) }) } : {}),
     confirm: t("common.remove"),
     danger: true,
     run: () => submitAction({ type: "remove-module", moduleId: module.id }),

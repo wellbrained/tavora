@@ -635,6 +635,77 @@ export interface AiUsageView {
   accounts: AiUsageAccount[];
 }
 
+/** Which module's account, by its id in the manifest (`accounts[].id`). */
+export interface ConnectedAccountRef {
+  owner: string;
+  moduleId: string;
+  account: string;
+}
+
+/**
+ * One account a module signed in to (docs/features/connected-accounts.md, Q7), as Settings > Connections shows it.
+ * Never a token, a key or a device code.
+ */
+export interface ConnectedAccountLine extends ConnectedAccountRef {
+  moduleName: string;
+  kind: "oauth" | "api-key";
+  /** The service's name: Twitch, or the name an API key's manifest gives. */
+  service: string;
+  status: "signed-in" | "sign-in-again";
+  /** Who it is at the service; null for an API key. */
+  name: string | null;
+  /** What the module may do with it, in Tavora's words (in a sentence: "read chat messages"). */
+  can: string[];
+  /** Where an API key goes; empty for a service Tavora knows. */
+  hosts: string[];
+  /** What the module keeps for it (`accounts[].keeps`), its own words; null when it says nothing. */
+  keeps: string | null;
+  /** A panel of the module is open, so it deletes what it kept right after a sign-out. */
+  running: boolean;
+}
+
+/** A sign-out the module hasn't confirmed yet: it deletes what it kept the next time it opens (Q16). */
+export interface ConnectedAccountForget {
+  id: string;
+  owner: string;
+  moduleId: string;
+  moduleName: string;
+  account: string;
+  service: string;
+}
+
+/**
+ * Tavora's sign-in dialog, one at a time (Q8, picture 2). `consent` shows what the module may do (or, for an API key,
+ * the field); `code` shows the code to type at the service while Tavora waits; the rest say why it stopped.
+ */
+export type AccountSignInStep =
+  | { status: "consent" }
+  | { status: "starting" }
+  | { status: "code"; userCode: string; expiresAt: number }
+  | { status: "expired" | "denied" | "failed" | "offline" };
+
+export type AccountSignInView = ConnectedAccountRef & {
+  id: string;
+  moduleName: string;
+  kind: "oauth" | "api-key";
+  service: string;
+  /** What the module may do once signed in, in Tavora's words (in a sentence; the dialog lists them). */
+  can: string[];
+  hosts: string[];
+  /** The manifest gives a page where the user gets a key. */
+  getKey: boolean;
+  step: AccountSignInStep;
+};
+
+/** Settings > Connections > Accounts and the sign-in dialog. */
+export interface ConnectedAccountsView {
+  /** A module that names an account is installed: only then does Settings show the row. */
+  declared: boolean;
+  accounts: ConnectedAccountLine[];
+  forgets: ConnectedAccountForget[];
+  signIn: AccountSignInView | null;
+}
+
 /** Toolbar buttons of a Browser panel. */
 /** `open-asked` and `stay` answer the panel's question about a page's move to the other session (error `otherSession`). */
 export type BrowserCommand = "back" | "forward" | "reload" | "stop" | "open-external" | "mute" | "unmute" | "exit-fullscreen" | "open-asked" | "stay";
@@ -935,6 +1006,8 @@ export interface HostViewState {
     permissions: { asks: ModulePermissions; granted: ModulePermissions; missing: ModulePermissions };
     /** For a module that runs with its game (`permissions.asks.withGame`) made for one game: that game's name in the library, for the consent dialog. */
     gameName?: string;
+    /** The outside accounts its manifest names (`accounts`): the service's name, for the consent and remove questions. */
+    accounts?: { service: string; kind: "oauth" | "api-key" }[];
     /** For a module that asks to organize files: what Settings shows; null until it was read. */
     organize: OrganizeView | null;
     /** Workspaces (ids in the library) with a panel of this module, for the dialogs that remove them. */
@@ -1673,6 +1746,9 @@ export interface TavoraHostApi {
   onDiscord(listener: (view: DiscordView) => void): void;
   getAiUsage(): Promise<AiUsageView | null>;
   onAiUsage(listener: (view: AiUsageView) => void): void;
+  /** Modules' connected accounts; null from anything but the host UI. */
+  getConnectedAccounts(): Promise<ConnectedAccountsView | null>;
+  onConnectedAccounts(listener: (view: ConnectedAccountsView) => void): void;
   getAccount(): Promise<AccountView | null>;
   /** The user's ranks for the profile card; null from anything but the host UI. Never rejects. */
   profileRanks(): Promise<ProfileRanksView | null>;

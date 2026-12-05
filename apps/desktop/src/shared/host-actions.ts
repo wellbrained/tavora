@@ -43,6 +43,8 @@ export interface HostChecks {
   panelType: Field<string>;
   /** A panel, folder, snapshot or AI usage account id. */
   uuid: Field<string>;
+  /** An account's id in a module's manifest (`accounts[].id`). */
+  accountId: Field<string>;
   site: Field<string>;
   address: Field<string>;
   steamAppId: Field<number>;
@@ -601,6 +603,22 @@ export function hostActionTable(c: HostChecks) {
     /** Renames an account or points it at another profile folder. */
     "ai-usage-update": { accountId: c.uuid, label: text(60), directory: text(500) },
     "ai-usage-remove": { accountId: c.uuid },
+
+    // Modules' connected accounts (docs/features/connected-accounts.md). `signInId` names Tavora's sign-in dialog.
+    /** Opens Tavora's sign-in dialog for an account the service ended (Sign in again in Settings). */
+    "connected-account-sign-in": { owner: c.ownerId, moduleId: c.moduleId, account: c.accountId },
+    /** Signs out after Tavora's question; the module gets a forget request. */
+    "connected-account-sign-out": { owner: c.ownerId, moduleId: c.moduleId, account: c.accountId },
+    /** The dialog's Continue: asks the service for a code (again, after one ran out). */
+    "connected-account-continue": { signInId: c.uuid },
+    "connected-account-cancel": { signInId: c.uuid },
+    /** Copies the code shown, and opens the service's page for it; the address comes from the service, checked in main. */
+    "connected-account-copy-code": { signInId: c.uuid },
+    "connected-account-open-service": { signInId: c.uuid },
+    /** Keeps the API key typed in the dialog. */
+    "connected-account-save-key": { signInId: c.uuid, key: filled(4096) },
+    /** Opens the manifest's page where the user gets a key. */
+    "connected-account-open-get-key": { signInId: c.uuid },
 
     // Account
     /** Mails a sign-in code to an address. */

@@ -18,7 +18,7 @@
 // A game's install folder (`Game/<game>`) always shows the folder step: the folder Tavora found, with its place on this
 // PC, which Done takes, and Change to choose another; Choose when none was found, which doesn't hold up Done (decision
 // of 2026-12-01, Nik: picture A).
-import { Check, Cpu, Folder, FolderPen, FolderSearch, Gamepad2, Gauge, Globe, Headphones, Monitor, Music, Radio, Save, ShieldCheck, Trophy } from "@lucide/vue";
+import { Check, Cpu, Folder, FolderPen, FolderSearch, Gamepad2, Gauge, Globe, Headphones, KeyRound, Monitor, Music, Radio, Save, ShieldCheck, Trophy } from "@lucide/vue";
 import { computed, ref, watch } from "vue";
 import { TextLink } from "@tavora/official-ui/components/ui/text-link";
 import { Button } from "@tavora/official-ui/components/ui/button";
@@ -32,6 +32,7 @@ import { organizeEntries, organizeExtensions, organizeText } from "../../shared/
 import { allowedOrganizeTypes, allowedSaves } from "../../shared/file-rules";
 import ModalDialog from "./ModalDialog.vue";
 import ModuleIcon from "./ModuleIcon.vue";
+import { moduleFrom } from "./module-from";
 import ModuleNotes from "./settings/ModuleNotes.vue";
 
 const props = defineProps<{ request: GrantRequest; inPanel?: boolean }>();
@@ -107,6 +108,11 @@ const organizes = computed(() => organize.value.length > 0 || (module.value?.per
 const knowsGames = computed(() => (update.value || props.request.onRequest ? [] : (module.value?.games ?? [])));
 /** Running a panel out of sight while the module's game runs. */
 const withGame = computed(() => asks.value?.withGame === true);
+/**
+ * The accounts it names, when it is added (Q6, picture 5): a note that it asks to sign in later. The real yes is
+ * Tavora's sign-in dialog, which shows what it may do.
+ */
+const accounts = computed(() => (props.request.update || props.request.review || props.request.onRequest ? [] : (module.value?.accounts ?? [])));
 const aiAccounts = computed(() => aiUsage.value?.accounts ?? []);
 const discordUser = computed(() => discord.value?.user ?? null);
 
@@ -143,13 +149,7 @@ watch(
   { immediate: true },
 );
 
-const from = computed(() => {
-  const current = module.value;
-  if (!current) return "";
-  if (current.publisher && current.publisherName) return t("grant.from.publisherName", { name: current.publisherName, key: current.publisher.slice(0, 8) });
-  if (current.publisher) return t("grant.from.publisher", { key: current.publisher.slice(0, 8) });
-  return current.provenance === "official" ? t("grant.from.official") : t("grant.from.local");
-});
+const from = computed(() => (module.value ? moduleFrom(module.value) : ""));
 
 /** Each connector's question, so a prompt that asks for one thing leads with what it is for. */
 const ASK = {
@@ -361,6 +361,10 @@ async function answer() {
     </section>
     <template v-else>
     <p v-if="update" class="text-sm" data-testid="grant-update-intro">{{ t("grant.updateIntro", { name: module.name, installed: module.version, version: update.version }) }}</p>
+    <section v-for="item in accounts" :key="item.service" class="flex flex-col gap-2" :aria-label="t(item.kind === 'api-key' ? 'grant.accountKey' : 'grant.account', { service: item.service })" data-testid="grant-account">
+      <h3 class="flex items-center gap-2 font-medium"><KeyRound class="size-4" /> {{ t(item.kind === "api-key" ? "grant.accountKey" : "grant.account", { service: item.service }) }}</h3>
+      <p class="text-muted-foreground text-sm">{{ t(item.kind === "api-key" ? "grant.accountKeyNote" : "grant.accountNote") }}</p>
+    </section>
     <section v-if="connectors.includes('ai-usage')" class="flex flex-col gap-2" :aria-label="t('grant.aiUsage')" data-testid="grant-ai-usage">
       <h3 class="flex items-center gap-2 font-medium"><Gauge class="size-4" /> {{ t("grant.aiUsage") }}</h3>
       <ul v-if="aiAccounts.length" class="bg-muted flex flex-col gap-1 rounded-md px-3 py-2 text-sm" data-testid="grant-ai-accounts">
