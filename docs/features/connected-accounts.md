@@ -177,7 +177,8 @@ works in the module and in Settings > Connections, and the module must learn of 
   id, when) to `accounts.json`.
 - a) The module hears `accounts.onForget` at once if a panel is open, or right after it starts next time (the SDK
   replays open requests). It deletes and calls `accounts.forgotten(id)`. Until then Settings > Connections shows
-  "Stream Suite deletes what it kept the next time it opens" (picture 1). Removing the module drops its requests.
+  "Stream Suite deletes what it kept the next time it opens" (picture 1). Removing the module keeps its requests
+  (Nik, 2026-12-05: Tavora keeps a removed module's data), so a module added again deletes at its next start.
 - b) Also give modules an account storage that Tavora empties itself on sign-out, so deleting doesn't depend on the
   module.
 
@@ -188,9 +189,10 @@ which Tavora can't sort by account.
 a "revoke later" list and tries at each start for 30 days. The account is gone from every list at once either way.
 Recommendation: yes.
 
-**Q18. Removing the module** signs out its accounts too (revoke, delete, no forget request since its data goes with
-it). The remove question says so in one line.
-Recommendation: yes.
+**Q18. Removing the module** signs out its accounts too (revoke, delete). The remove question says so in one line.
+Recommendation: yes. Changed by Nik on 2026-12-05, while PR 4 was built: Tavora keeps a removed module's data, so each
+account signed out this way leaves a forget request, as a sign-out does, and the requests still open stay. Added again,
+the module deletes what it kept at its next start.
 
 **Q19. Record of use.** Settings > Connections shows each account's state and what it may do, but keeps no log of
 requests.

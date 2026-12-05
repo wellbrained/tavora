@@ -4,7 +4,8 @@ import { gzipSync } from "node:zlib";
 import { LIMITS } from "@tavora/sdk/protocol";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { HostError } from "./errors";
-import { checkTarget, isPublicAddress, moduleFetch, parseNetworkRequest, parseTestHosts, type FetchPolicy } from "./network";
+import type { Authorization } from "./accounts";
+import { checkTarget, hideIn, isPublicAddress, moduleFetch, parseNetworkRequest, parseTestHosts, type AccountSigner, type FetchPolicy } from "./network";
 import { holdOwnPort, isOwnPort, releaseOwnPort, trackOwnServer } from "./own-ports";
 
 /** What the test server saw of the last request. */
@@ -71,6 +72,20 @@ beforeAll(async () => {
           return response.end(gzipSync(Buffer.from("packed")));
         case "/slow":
           return; // never answers
+        // For requests with an account: the sign-in comes back, as a service that echoes it might.
+        case "/leaky":
+          response.writeHead(200, { "content-type": "application/json", "x-token": String(request.headers.authorization ?? ""), "x-key": url.searchParams.get("key") ?? "" });
+          return response.end(JSON.stringify({ auth: request.headers.authorization ?? null, clientId: request.headers["client-id"] ?? null, key: url.searchParams.get("key"), url: request.url }));
+        case "/fresh-only":
+          if (request.headers.authorization !== "Bearer fresh") {
+            response.writeHead(401, { "www-authenticate": `Bearer error="invalid_token" token="${String(request.headers.authorization ?? "")}"` });
+            return response.end();
+          }
+          response.writeHead(200);
+          return response.end("ok");
+        case "/always-401":
+          response.writeHead(401);
+          return response.end();
         default:
           response.writeHead(500);
           response.end();
@@ -219,6 +234,137 @@ describe("moduleFetch", () => {
       expect(error, address).toMatchObject({ code: "PERMISSION_DENIED", extra: { capability: "network" } });
       expect(error.message).toContain("local network");
     }
+  });
+});
+
+describe("network.fetch with an account (CA1, CA2)", () => {
+  /** A Twitch-like account on api.tavora.test: tokens `stale` then `fresh` after a refusal. */
+  function twitchLike(options: { hosts?: string[]; tokens?: string[] } = {}) {
+    const tokens = [...(options.tokens ?? ["stale", "fresh"])];
+    const asked: boolean[] = [];
+    const signer: AccountSigner = {
+      hosts: new Set(options.hosts ?? ["api.tavora.test"]),
+      headers: ["authorization", "client-id"],
+      query: null,
+      refreshes: true,
+      authorize: async (afterRefused): Promise<Authorization> => {
+        asked.push(afterRefused);
+        if (afterRefused) tokens.shift();
+        const token = tokens[0]!;
+        return { headers: { authorization: `Bearer ${token}`, "client-id": "client123" }, hide: [token, "refresh-secret"] };
+      },
+    };
+    return { signer, asked };
+  }
+  const withAccount = (signer: AccountSigner, hosts?: string[]) => policy(hosts, { account: (id) => (id === "twitch" ? signer : (() => { throw new HostError("INVALID_PARAMS", "no such account"); })()) });
+
+  it("adds the sign-in and the service's headers, and hides the sign-in wherever it comes back", async () => {
+    const { signer } = twitchLike({ tokens: ["tok/en+1"] });
+    const response = await moduleFetch({ url: at("/leaky"), account: "twitch" }, withAccount(signer));
+    expect(seen.headers).toMatchObject({ authorization: "Bearer tok/en+1", "client-id": "client123" });
+    expect(response.status).toBe(200);
+    expect(response.headers["x-token"]).toBe("Bearer [hidden]");
+    expect(JSON.parse(response.body)).toMatchObject({ auth: "Bearer [hidden]", clientId: "client123" });
+    expect(JSON.stringify(response)).not.toContain("tok/en+1");
+  });
+
+  it("goes only to an API host of the account's service (CA1)", async () => {
+    const { signer, asked } = twitchLike();
+    // Granted in permissions.network, but not one of the service's hosts.
+    const wrong = await failure(moduleFetch({ url: at("/echo", "cdn.tavora.test"), account: "twitch" }, withAccount(signer)));
+    expect(wrong.code).toBe("PERMISSION_DENIED");
+    // One of the service's hosts, but not granted to the module.
+    const ungranted = await failure(moduleFetch({ url: at("/echo"), account: "twitch" }, withAccount(twitchLike().signer, ["cdn.tavora.test"])));
+    expect(ungranted.code).toBe("PERMISSION_DENIED");
+    // Never a program on this PC.
+    const local = await failure(moduleFetch({ url: `http://localhost:${port}/echo`, account: "twitch" }, withAccount(twitchLike({ hosts: ["localhost"] }).signer, [`localhost:${port}`, "api.tavora.test"])));
+    expect(local.code).toBe("PERMISSION_DENIED");
+    // The sign-in was never asked for, let alone sent.
+    expect(asked).toEqual([]);
+  });
+
+  it("refuses an Authorization or Client-Id the module sets itself, in any case (CA1)", async () => {
+    for (const header of ["Authorization", "authorization", "Client-Id", "CLIENT-ID"]) {
+      const { signer, asked } = twitchLike();
+      const refused = await failure(moduleFetch({ url: at("/echo"), account: "twitch", headers: { [header]: "Bearer mine" } }, withAccount(signer)));
+      expect(refused.code, header).toBe("INVALID_PARAMS");
+      expect(asked).toEqual([]);
+    }
+  });
+
+  it("returns a redirect as it is, without following it (CA1)", async () => {
+    const { signer } = twitchLike();
+    seen = { headers: {}, body: "" };
+    const response = await moduleFetch({ url: at("/to-ungranted"), account: "twitch" }, withAccount(signer, ["api.tavora.test", "evil.tavora.test"]));
+    expect(response.status).toBe(302);
+    expect(response.headers.location).toBe(`http://evil.tavora.test:${port}/echo`);
+    expect(response.url).toBe(at("/to-ungranted"));
+    // The server saw only the first request.
+    expect(seen.url).toBe("/to-ungranted");
+  });
+
+  it("refreshes once after a 401 and sends it again, and hides both sign-ins (Q10)", async () => {
+    const { signer, asked } = twitchLike();
+    const response = await moduleFetch({ url: at("/fresh-only"), account: "twitch" }, withAccount(signer));
+    expect(response).toMatchObject({ status: 200, body: "ok" });
+    expect(asked).toEqual([false, true]);
+
+    const again = twitchLike({ tokens: ["one", "two", "three"] });
+    const refused = await moduleFetch({ url: at("/always-401"), account: "twitch" }, withAccount(again.signer));
+    expect(refused.status).toBe(401);
+    // Once, not again and again.
+    expect(again.asked).toEqual([false, true]);
+  });
+
+  it("never refreshes an API key, and puts one that goes in the address there, hidden in the url it reports (Q14)", async () => {
+    const asked: boolean[] = [];
+    const key: AccountSigner = {
+      hosts: new Set(["api.tavora.test"]),
+      headers: [],
+      query: "key",
+      refreshes: false,
+      authorize: async (afterRefused) => {
+        asked.push(afterRefused);
+        return { headers: {}, query: ["key", "s3cr3t/k=y"], hide: ["s3cr3t/k=y", encodeURIComponent("s3cr3t/k=y")] };
+      },
+    };
+    const keyed = policy(undefined, { account: () => key });
+    const response = await moduleFetch({ url: at("/leaky?page=2"), account: "steam" }, keyed);
+    expect(JSON.parse(response.body)).toMatchObject({ key: "[hidden]" });
+    expect(response.headers["x-key"]).toBe("[hidden]");
+    expect(response.url).toBe(at("/leaky?page=2&key=[hidden]"));
+    expect(JSON.stringify(response)).not.toMatch(/s3cr3t/);
+    // The module may not put the key's parameter in itself.
+    expect((await failure(moduleFetch({ url: at("/leaky?key=mine"), account: "steam" }, keyed))).code).toBe("INVALID_PARAMS");
+    await moduleFetch({ url: at("/always-401"), account: "steam" }, keyed);
+    expect(asked).toEqual([false, false]);
+  });
+
+  it("hides the sign-in in an answer asked for as base64 too", async () => {
+    const { signer } = twitchLike({ tokens: ["abc123"] });
+    const response = await moduleFetch({ url: at("/leaky"), account: "twitch", responseType: "base64" }, withAccount(signer));
+    expect(Buffer.from(response.body, "base64").toString("utf8")).not.toContain("abc123");
+  });
+
+  it("refuses an account the module doesn't declare, and a module without accounts", async () => {
+    expect((await failure(moduleFetch({ url: at("/echo"), account: "faceit" }, withAccount(twitchLike().signer)))).code).toBe("INVALID_PARAMS");
+    expect((await failure(moduleFetch({ url: at("/echo"), account: "twitch" }, policy()))).code).toBe("INVALID_PARAMS");
+    expect(() => parseNetworkRequest({ url: at("/echo"), account: "Twitch!" })).toThrow(HostError);
+  });
+
+  it("passes on why the sign-in can't be used, and sends nothing then", async () => {
+    seen = { headers: {}, body: "" };
+    const signedOut: AccountSigner = { ...twitchLike().signer, authorize: async () => Promise.reject(new HostError("PERMISSION_DENIED", "signed out")) };
+    expect((await failure(moduleFetch({ url: at("/echo"), account: "twitch" }, withAccount(signedOut)))).code).toBe("PERMISSION_DENIED");
+    expect(seen.url).toBeUndefined();
+  });
+});
+
+describe("hideIn", () => {
+  it("replaces every form, the longest first, and leaves the rest alone", () => {
+    const forms = [Buffer.from("secret-long"), Buffer.from("secret")];
+    expect(hideIn(Buffer.from("a secret-long b secret c secretsecret"), forms).toString()).toBe("a [hidden] b [hidden] c [hidden][hidden]");
+    expect(hideIn(Buffer.from("nothing here"), forms).toString()).toBe("nothing here");
   });
 });
 

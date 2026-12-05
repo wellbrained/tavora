@@ -186,6 +186,7 @@ import { AiUsageConnector } from "./ai-usage";
 import { Accounts } from "./accounts";
 import { AccountsFile } from "./accounts-store";
 import { accountName, ConnectedAccounts } from "./connected-accounts";
+import { ModuleAccounts } from "./module-accounts";
 import { onUnreadableFileKept, unreadableFilesKept } from "./json";
 import { onSealedFileHeld, sealedFilesHeld } from "./sealed-file";
 import { ConnectionFile, ConnectionWatcher, SYSTEM_MONITOR_ID } from "./connection";
@@ -517,6 +518,8 @@ export class Host {
   private readonly aiUsage: AiUsageConnector;
   /** Modules' connected accounts (docs/features/connected-accounts.md): Settings > Connections and the sign-in dialog. */
   private readonly connectedAccounts: ConnectedAccounts;
+  /** The same accounts as modules reach them (sdk.accounts, network.fetch with `account`), and what their panels hear. */
+  private readonly moduleAccounts: ModuleAccounts;
   /** The System info connector: this PC's hardware and usage, read in a worker thread only while a shown panel of a granted module watches. */
   private readonly systemInfo: SystemMonitorThread;
   /** The connection watcher (connection.ts): pings the router and one internet address while System Monitor is in a workspace, and keeps the log of drops. */
@@ -1050,7 +1053,9 @@ export class Host {
       if (!this.window.isDestroyed()) this.window.webContents.send("host:ai-usage", view);
       for (const panel of this.moduleViews()) panel.notifyAiUsageAccounts();
     });
-    this.connectedAccounts = this.connectedAccountsService(options, prepared.encryptor);
+    const accounts = this.connectedAccountsService(options, prepared.encryptor);
+    this.connectedAccounts = accounts.connected;
+    this.moduleAccounts = accounts.modules;
     this.account = Host.accountClient(options, prepared.signIn, prepared.encryptor, () => this.language, { get: () => this.userProfile.data(), apply: (remote) => this.userProfile.apply(remote) }, (view) => {
       if (!this.window.isDestroyed()) this.window.webContents.send("host:account", view);
       // Made once the messages and publisher keys are: the account says nothing before init().
@@ -2678,6 +2683,7 @@ export class Host {
       // Modules' connected accounts
       "connected-account-sign-in": (action) => this.connectedAccounts.signInAgain({ owner: action.owner, moduleId: action.moduleId }, action.account),
       "connected-account-sign-out": (action) => this.connectedAccounts.signOut({ owner: action.owner, moduleId: action.moduleId }, action.account),
+      "connected-account-sign-out-answer": (action) => this.connectedAccounts.answerSignOut(action.signOutId, action.yes),
       "connected-account-continue": (action) => this.connectedAccounts.continue(action.signInId),
       "connected-account-cancel": (action) => this.connectedAccounts.cancel(action.signInId),
       "connected-account-copy-code": (action) => this.connectedAccounts.copyCode(action.signInId),
@@ -3421,17 +3427,25 @@ export class Host {
 
   // ── Discord ──────────────────────────────────────────────────────────
 
-  /** Modules' connected accounts: sealed in accounts.json, read now so the revokes still waiting are tried at the start (Q17). */
-  private connectedAccountsService(options: HostOptions, encryptor: Encryptor): ConnectedAccounts {
+  /**
+   * Modules' connected accounts: sealed in accounts.json, read now so the revokes still waiting are tried at the start
+   * (Q17). Settings and Tavora's dialogs see them through ConnectedAccounts, modules through ModuleAccounts; a change
+   * reaches both, and a forget request the module's open panels.
+   */
+  private connectedAccountsService(options: HostOptions, encryptor: Encryptor): { connected: ConnectedAccounts; modules: ModuleAccounts } {
     const file = new AccountsFile(path.join(options.userData, "accounts.json"), encryptor);
     const accounts = new Accounts({
       load: () => file.load(),
       save: (data) => file.save(data),
       fetch: (input, init) => fetch(input, init),
-      onChange: () => this.connectedAccounts.changed(),
+      onChange: (subject) => {
+        this.connectedAccounts.changed();
+        this.moduleAccounts.changed(subject);
+      },
+      onForget: (request) => this.moduleAccounts.forget(request),
     });
     void accounts.ready();
-    return new ConnectedAccounts({
+    const connected = new ConnectedAccounts({
       accounts,
       modules: () => [...this.modules.values()].map((module) => ({ owner: module.owner, manifest: this.shown(module.manifest) })),
       language: () => this.language,
@@ -3444,6 +3458,15 @@ export class Host {
         if (!this.window.isDestroyed()) this.window.webContents.send("host:connected-accounts", view);
       },
     });
+    const modules = new ModuleAccounts({
+      accounts,
+      // The manifest of the copy installed now, only while it is still the same owner's (CA10).
+      manifest: (subject) => connected.manifestOf(subject),
+      language: () => this.language,
+      signIn: (subject, accountId, scopes) => connected.signIn(subject, accountId, scopes),
+      askSignOut: (subject, accountId) => connected.askSignOut(subject, accountId),
+    });
+    return { connected, modules };
   }
 
   private static discordConnector(options: HostOptions, encryptor: Encryptor, onChange: (view: ReturnType<DiscordConnector["view"]>) => void): DiscordConnector {
@@ -3659,6 +3682,8 @@ export class Host {
       organize: this.organize.of(module, { panel: record.instanceId }),
       folderSaves: this.folderSaves.of(module, { panel: record.instanceId }, workspace.id),
       games: this.gameStates.of(() => sameOwner(module, this.modules)?.manifest.games ?? []),
+      // Kept for the owner this page runs as (CA10): another owner's copy under the same id reaches none of them.
+      accounts: this.moduleAccounts.of({ owner: module.owner, moduleId: module.manifest.id }),
       leaderboards: this.moduleBoards.of(module, (question) => this.panelQuestions.askLeaderboard(record.instanceId, record.moduleId, question)),
       aiUsage: { accounts: () => this.aiUsage.accountInfos(), read: (accountId) => this.aiUsage.read(accountId) },
       discord: this.discord,

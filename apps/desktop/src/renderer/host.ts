@@ -456,7 +456,9 @@ export type DialogRequest =
   /** Report a catalog module to Tavora (Settings > Modules). */
   | { kind: "report-module"; moduleId: string; name: string }
   /** Tavora's sign-in dialog for a module's account, by the id of the sign-in in `connectedAccounts`. */
-  | { kind: "account-sign-in"; id: string };
+  | { kind: "account-sign-in"; id: string }
+  /** Tavora's question before a module's accounts.signOut, by its id in `connectedAccounts`. */
+  | { kind: "account-sign-out"; id: string };
 
 // Dialogs open on the page, from the kit's layer registry (lib/layers.ts): every dialog is built on the kit's Dialog, so a
 // new one is covered without being listed anywhere, and told apart by its `data-testid`. Counted from the moment it opens
@@ -590,6 +592,16 @@ watch(
   (id) => {
     dialogQueue.cancel((request) => request.kind === "account-sign-in" && request.id !== id);
     if (id) dialogQueue.request({ kind: "account-sign-in", id });
+  },
+);
+
+// Tavora's question before a module signs out of an account (accounts.signOut). By its id, like the sign-in; it goes
+// once answered, or when its module is removed.
+watch(
+  () => connectedAccounts.value?.signOut?.id ?? null,
+  (id) => {
+    dialogQueue.cancel((request) => request.kind === "account-sign-out" && request.id !== id);
+    if (id) dialogQueue.request({ kind: "account-sign-out", id });
   },
 );
 

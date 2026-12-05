@@ -332,6 +332,40 @@ describe("panel content", () => {
     expect(await call(old, "game.running", { game: "starcraft2" })).toMatchObject({ error: { code: "UNKNOWN_METHOD" } });
   });
 
+  it("serves the module's accounts with their params checked, and is unknown to a host without them", async () => {
+    const asked: unknown[] = [];
+    const accounts: NonNullable<BridgeContext["accounts"]> = {
+      list: async () => (asked.push("list"), []),
+      signIn: async (account, scopes) => (asked.push(["signIn", account, scopes]), null),
+      signOut: async (account) => (asked.push(["signOut", account]), false),
+      forgets: async () => (asked.push("forgets"), [{ id: "f1", account: "twitch", userId: "1", at: "2026-12-05T10:00:00.000Z" }]),
+      forgotten: async (id) => void asked.push(["forgotten", id]),
+    };
+    const p = await connected({ ...makeContext(), accounts });
+    expect(await call(p, "accounts.list")).toMatchObject({ ok: true, result: [] });
+    expect(await call(p, "accounts.signIn", { account: "twitch", scopes: ["user:read:chat", "user:read:chat"] })).toMatchObject({ ok: true, result: null });
+    expect(await call(p, "accounts.signIn", { account: "twitch" })).toMatchObject({ ok: true, result: null });
+    expect(await call(p, "accounts.signOut", { account: "twitch" })).toMatchObject({ ok: true, result: false });
+    expect(await call(p, "accounts.forgets")).toMatchObject({ ok: true, result: [{ id: "f1" }] });
+    expect(await call(p, "accounts.forgotten", { id: "f1" })).toMatchObject({ ok: true, result: null });
+    for (const [method, params] of [
+      ["accounts.list", {}],
+      ["accounts.signIn", undefined],
+      ["accounts.signIn", { account: "Twitch" }],
+      ["accounts.signIn", { account: "twitch", scopes: "user:read:chat" }],
+      ["accounts.signIn", { account: "twitch", scopes: [7] }],
+      ["accounts.signIn", { account: "twitch", scopes: Array.from({ length: 33 }, (_, i) => `s${i}`) }],
+      ["accounts.signOut", { account: "__proto__" }],
+      ["accounts.forgets", { all: true }],
+      ["accounts.forgotten", { id: "" }],
+    ] as const) {
+      expect(await call(p, method, params), `${method} ${JSON.stringify(params)}`).toMatchObject({ error: { code: "INVALID_PARAMS" } });
+    }
+    expect(asked).toEqual(["list", ["signIn", "twitch", ["user:read:chat"]], ["signIn", "twitch", []], ["signOut", "twitch"], "forgets", ["forgotten", "f1"]]);
+    const old = await connected(makeContext());
+    expect(await call(old, "accounts.list")).toMatchObject({ error: { code: "UNKNOWN_METHOD" } });
+  });
+
   it("passes on a checked title for the dialog's frame, trimmed, and null for the module's name", async () => {
     const titles: (string | null)[] = [];
     const p = await connected({ ...makeContext(), setDialogTitle: (title) => titles.push(title) });

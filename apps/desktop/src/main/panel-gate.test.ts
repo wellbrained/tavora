@@ -14,6 +14,9 @@ import { checkGrant, GATED_CALLS, GESTURE_MS, grantAfterParams, grantedCapabilit
  * its game. window: refused over the game. press: "some" is for some params only (the method says which).
  */
 const BEFORE = {
+  // New with connected accounts (PR 4): no grant, as the manifest names the accounts; Tavora's dialog opens on a click.
+  "accounts.signIn": { grant: null, grantFirst: null, systemMonitor: false, inSight: true, window: "always", press: "always" },
+  "accounts.signOut": { grant: null, grantFirst: null, systemMonitor: false, inSight: true, window: "always", press: "always" },
   "aiUsage.accounts": { grant: "aiUsage", grantFirst: true, systemMonitor: false, inSight: false, window: "never", press: "never" },
   "aiUsage.read": { grant: "aiUsage", grantFirst: true, systemMonitor: false, inSight: false, window: "never", press: "never" },
   "clipboard.writeText": { grant: null, grantFirst: null, systemMonitor: false, inSight: true, window: "never", press: "always" },
@@ -70,6 +73,9 @@ const BEFORE = {
 
 /** What the connectors told a page before the gate, from the same script: the grant each event needed when sent, and whether a refused one ended the watch. */
 const EVENTS_BEFORE = {
+  // New with connected accounts: for the module's own accounts, so no grant, only to the live page.
+  "accounts.changed": { grant: "none", livePageOnly: true, stopsWatch: false },
+  "accounts.forget": { grant: "none", livePageOnly: true, stopsWatch: false },
   "game.changed": { grant: "none", livePageOnly: true, stopsWatch: false },
   "aiUsage.accountsChanged": { grant: "aiUsage", livePageOnly: false, stopsWatch: false },
   "discord.event": { grant: "discord", livePageOnly: true, stopsWatch: false },

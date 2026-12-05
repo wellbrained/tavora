@@ -42,6 +42,9 @@
 # The workspace packages' package files: their exports decide which file a bare import loads there (audit run 3).
 /packages/*/package.json @wellbrained
 
+# What decides which module reaches which connected account, and with which permissions (connected accounts, CA5, CA10).
+/apps/desktop/src/main/module-accounts.ts @wellbrained
+
 # The check that every file above is owned, and what picks the tests CI runs.
 /scripts/codeowners.test.ts @wellbrained
 /vitest.config.ts @wellbrained

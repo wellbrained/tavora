@@ -395,14 +395,19 @@ describe("signing out", () => {
     expect(old.last()?.revokeLater ?? []).toEqual([]);
   });
 
-  it("removing the module signs out its accounts without a forget request, and drops its waiting ones", async () => {
+  it("removing the module signs out its accounts with a forget request each, and keeps its waiting ones (Nik, 2026-12-05)", async () => {
     const { accounts, signIn, twitch, forgets } = setup();
     await signIn();
     await accounts.saveKey(SUITE, FACEIT, "k1");
     await accounts.signOut(SUITE, "faceit");
     await accounts.removeModule(SUITE);
-    expect(forgets).toHaveLength(1); // only the earlier sign-out's
-    expect(await accounts.forgets(SUITE)).toEqual([]);
+    // The earlier sign-out's request stays, and the Twitch account signed out now leaves one: added again, the module deletes.
+    expect(forgets.map((request) => request.account)).toEqual(["faceit", "twitch"]);
+    expect((await accounts.forgets(SUITE)).map((request) => [request.account, request.userId])).toEqual([
+      ["faceit", ""],
+      ["twitch", "141981764"],
+    ]);
+    expect(await accounts.list(SUITE, [TWITCH, FACEIT])).toMatchObject([{ status: "signed-out" }, { status: "signed-out" }]);
     expect(twitch.access.has("at1")).toBe(false);
   });
 

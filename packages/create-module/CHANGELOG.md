@@ -2,6 +2,10 @@
 
 What changed in `@tavora/create-module`, newest first.
 
+## 0.1.69
+
+- New modules use `@tavora/sdk` 0.5.0, with connected accounts (`sdk.accounts`), and `@tavora/official-ui` 0.2.0.
+
 ## 0.1.68
 
 - New modules use `@tavora/official-ui` 0.1.3.

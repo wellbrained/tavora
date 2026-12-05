@@ -203,13 +203,51 @@ describe("connected accounts in the host", () => {
     expect(await signedIn).toMatchObject({ id: "faceit", status: "signed-in" });
   });
 
-  it("closes the dialog of a module that is removed, and signs out its accounts", async () => {
+  it("closes the dialog of a module that is removed, and signs out its accounts (each with a forget request, in Accounts)", async () => {
     const { host, accounts, settled } = setup();
     const signedIn = host.signIn(subject, "twitch");
     await settled();
     await host.removeModule(subject);
     expect(await signedIn).toBeNull();
     expect(accounts.removeModule).toHaveBeenCalledWith(subject);
+  });
+
+  it("asks before a module signs out (accounts.signOut), with the module's keeps, and signs out only on a yes", async () => {
+    const signedIn: AccountView = { id: "twitch", service: "twitch", kind: "oauth", status: "signed-in", name: "nik_streams", userId: "1", scopes: ["user:read:chat"] };
+    const { host, accounts, sent, settled } = setup({ views: [signedIn], running: true });
+    const no = host.askSignOut(subject, "twitch");
+    await settled();
+    const question = sent.at(-1)!.signOut!;
+    expect(question).toEqual({ id: expect.any(String), owner: "official", moduleId: suite.id, account: "twitch", moduleName: "Stream Suite", kind: "oauth", service: "Twitch", name: "nik_streams", keeps: "Your chat history", running: true });
+    // One question at a time.
+    expect(await host.askSignOut(subject, "twitch")).toBe(false);
+    host.answerSignOut("not-this-one", true);
+    host.answerSignOut(question.id, false);
+    expect(await no).toBe(false);
+    expect(accounts.signOut).not.toHaveBeenCalled();
+    await settled();
+    expect(sent.at(-1)!.signOut).toBeNull();
+
+    const yes = host.askSignOut(subject, "twitch");
+    await settled();
+    host.answerSignOut(sent.at(-1)!.signOut!.id, true);
+    expect(await yes).toBe(true);
+    expect(accounts.signOut).toHaveBeenCalledWith(subject, "twitch", { forget: true });
+  });
+
+  it("asks nothing for an account that isn't signed in, and closes the question of a module that is removed", async () => {
+    const { host, sent, settled } = setup();
+    expect(await host.askSignOut(subject, "twitch")).toBe(false);
+    await expect(host.askSignOut(subject, "youtube")).rejects.toThrow();
+    const ended = setup({ views: [{ id: "twitch", service: "twitch", kind: "oauth", status: "sign-in-again", name: "nik_streams", userId: "1", scopes: [] }] });
+    const asked = ended.host.askSignOut(subject, "twitch");
+    await ended.settled();
+    expect(ended.sent.at(-1)!.signOut).not.toBeNull();
+    await ended.host.removeModule(subject);
+    expect(await asked).toBe(false);
+    expect(ended.accounts.signOut).not.toHaveBeenCalled();
+    await settled();
+    expect(sent.every((view) => view.signOut === null)).toBe(true);
   });
 
   it("signs out with a forget request, and sends the view only when it changed", async () => {

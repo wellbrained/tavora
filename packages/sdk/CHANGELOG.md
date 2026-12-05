@@ -1,3 +1,14 @@
+## 0.5.0
+
+Connected accounts: a module can use an account of the user's at an outside service, such as Twitch, or an API key, named in the manifest's `accounts` (module-schema). The user signs in in Tavora's own dialog and Tavora keeps the sign-in; the module never gets a token or a key. It comes with the next Tavora (`ACCOUNTS_TAVORA` in `protocol.ts`, 1.0.46; the number is given when it merges), so `MIN_TAVORA` stays (Tavora 0.21.43).
+
+- `accounts.list()` gives the module's accounts in the manifest's order (`Account`: `id`, `service`, `kind`, `status`, `name` and `userId` once signed in, `scopes`, and `can`, what it may do in Tavora's words and the user's language). Needs no click.
+- `accounts.signIn(id, { scopes? })` opens Tavora's sign-in dialog, asking for `scopes` (each one the manifest lists, INVALID_PARAMS otherwise; none asks for all). It answers with the account once signed in, or `null` when the user cancelled. `accounts.signOut(id)` signs out after Tavora asked the user, saying what the module deletes (the manifest's `keeps`), and answers whether it did. Both only right after a click or key press in the panel.
+- `accounts.onChange(fn)` hears the whole list when an account changed (`accounts.changed`). `accounts.onForget(fn)` hears forget requests (`AccountForgetRequest`: `id`, `account`, `userId`, `at`): the user signed out, so the module deletes what it kept for `userId` and calls `accounts.forgotten(id)`. The requests still open when it starts listening come first, also those from while no panel was open or the module was removed; each comes once per listener.
+- `network.fetch(url, { account })` sends a request with the account's sign-in, only to an API host of its service that is also in `permissions.network`. Tavora sets `Authorization` (and Twitch's `Client-Id`, or where an API key goes), so a request that sets them is refused. No redirect is followed, a token is refreshed 5 minutes before it runs out and once after a 401, and the sign-in shows up as `[hidden]` wherever it would be in the answer. PERMISSION_DENIED while the user isn't signed in.
+- On an older Tavora every `accounts` call fails with UNKNOWN_METHOD, `onForget` replays nothing, and `network.fetch` with `account` fails with UNKNOWN_METHOD without sending anything; check `sdk.supports("accounts.list")`.
+- `@tavora/sdk/testing`: the `accounts` option sets up accounts (`TestAccount`), `host.accounts` changes them (`set`, `signOut`), pushes forget requests (`forget`) and answers `network.fetch` with an account (`answerFetch`). Calls check the manifest and the click as Tavora does.
+
 ## 0.4.23
 
 A panel can say it has drawn what it shows first, so Tavora shows it sooner. It comes with the next Tavora (`PANEL_READY_TAVORA` in `protocol.ts`, 1.0.35; the number is given when it merges), so `MIN_TAVORA` stays (Tavora 0.21.43).

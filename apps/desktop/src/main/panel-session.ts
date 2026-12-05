@@ -26,6 +26,7 @@ import { HostError } from "./errors";
 import type { LinkFileRequest } from "./file-dialogs";
 import type { FolderHost, FolderWatch } from "./folder-access";
 import type { MediaConnector, MediaSubscription } from "./media";
+import type { PanelAccounts } from "./module-accounts";
 import { moduleFetch, type TestHosts } from "./network";
 import { moduleReadPage } from "./page-import";
 import { grantedCapabilities, PanelGate, type GatePage, type PanelGateOptions } from "./panel-gate";
@@ -36,7 +37,7 @@ import { saveDialogDirectory } from "./save-dialog-folder";
 import type { SystemMonitor, SystemSubscription } from "./system-info";
 
 /** What the bridge reaches of the connectors and pickers; the session makes it for each port (`connect`). */
-export type SessionContext = Pick<BridgeContext, "capabilities" | "fetch" | "readPage" | "aiUsage" | "leaderboards" | "systemInfo" | "media" | "discord" | "folders" | "organize" | "gameRunning" | "readOnlyFiles" | "overlay" | "clipboard" | "hotkeys">;
+export type SessionContext = Pick<BridgeContext, "capabilities" | "fetch" | "readPage" | "aiUsage" | "leaderboards" | "systemInfo" | "media" | "discord" | "folders" | "organize" | "gameRunning" | "accounts" | "readOnlyFiles" | "overlay" | "clipboard" | "hotkeys">;
 
 /** The connectors of the module as this panel uses them, from the host (host.ts createView). The session gates them. */
 export interface PanelConnectors {
@@ -51,6 +52,8 @@ export interface PanelConnectors {
    * yes or no. None for a host without it.
    */
   games?: { running(game: string): boolean; onChange(listener: (change: GameChange) => void): () => void };
+  /** The module's connected accounts (module-accounts.ts), for the owner the page runs as. None for a host without them. */
+  accounts?: PanelAccounts;
   /** Saving files into the module's folders (folder-save-host.ts); a question ends with this panel. */
   folderSaves?: { start(folder: unknown, files: unknown, title: unknown): Promise<{ upload: string }> };
   /**
@@ -124,6 +127,8 @@ export class PanelSession {
   private stopOrganize: (() => void) | undefined;
   /** Ends what tells this panel's page that one of its games started or stopped. */
   private stopGames: (() => void) | undefined;
+  /** Ends what tells this panel's page that its accounts changed or one is to be forgotten. */
+  private stopAccounts: (() => void) | undefined;
   /** What this panel's page may call now: the grant, the press, where the panel is, and its live page. */
   readonly gate: PanelGate;
   /** This panel's watch of the PC (system-info.ts), once it asked to watch something. */
@@ -164,6 +169,7 @@ export class PanelSession {
           allowedHosts: connectors.networkHosts,
           userAgent,
           ...(connectors.testHosts ? { testHosts: connectors.testHosts } : {}),
+          ...(connectors.accounts ? { account: (id: string) => connectors.accounts!.signer(id) } : {}),
           // A port that closes (a new one asked for, a reload, the panel closed) ends its requests.
           signal,
         }),
@@ -190,6 +196,7 @@ export class PanelSession {
       ...(connectors.folders ? { folders: this.foldersFor(page, connectors.folders, connectors.folderSaves) } : {}),
       ...(connectors.organize ? { organize: this.organizeFor(page, connectors.organize) } : {}),
       ...(connectors.games ? { gameRunning: this.gamesFor(page, connectors.games) } : {}),
+      ...(connectors.accounts ? { accounts: this.accountsFor(page, connectors.accounts) } : {}),
       readOnlyFiles: this.readOnlyFilesFor(page),
       overlay: this.overlayFor(),
       clipboard: {
@@ -227,6 +234,8 @@ export class PanelSession {
     this.stopOrganize = undefined;
     this.stopGames?.();
     this.stopGames = undefined;
+    this.stopAccounts?.();
+    this.stopAccounts = undefined;
     this.options.connectors.discord.release(this.options.instanceId);
   }
 
@@ -318,6 +327,35 @@ export class PanelSession {
     this.stopGames?.();
     this.stopGames = games.onChange((change) => void this.gate.send(page(), null, "game.changed", change));
     return (game) => games.running(game);
+  }
+
+  /**
+   * The module's accounts as this panel's page reaches them. It hears every change and forget request while it is the
+   * panel's page, also while hidden: a forget request is for deleting, which shouldn't wait for the panel to show.
+   * Signing in and out take a click, and not over the game (Tavora's dialog opens in its window, CA7); the account and
+   * its permissions are checked against the manifest first (CA5), so a refused call leaves the click unused.
+   */
+  private accountsFor(page: () => GatePage, accounts: PanelAccounts): NonNullable<BridgeContext["accounts"]> {
+    this.stopAccounts?.();
+    this.stopAccounts = accounts.listen({
+      changed: (list) => void this.gate.send(page(), null, "accounts.changed", { accounts: list }),
+      forget: (request) => void this.gate.send(page(), null, "accounts.forget", request),
+    });
+    return {
+      list: () => accounts.list(),
+      signIn: async (id, scopes) => {
+        accounts.check(id, scopes);
+        await this.gate.enter("accounts.signIn");
+        return accounts.signIn(id, scopes);
+      },
+      signOut: async (id) => {
+        accounts.check(id);
+        await this.gate.enter("accounts.signOut");
+        return accounts.signOut(id);
+      },
+      forgets: () => accounts.forgets(),
+      forgotten: (id) => accounts.forgotten(id),
+    };
   }
 
   private stopFolderWatches(): void {

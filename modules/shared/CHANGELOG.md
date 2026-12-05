@@ -2,6 +2,10 @@
 
 What changed in `@tavora/official-ui`, newest first.
 
+## 0.2.0
+
+- Works with `@tavora/sdk` 0.5.0 (connected accounts). The kit itself didn't change.
+
 ## 0.1.3
 
 - In a sortable table heading that is end-aligned or numeric, the sort arrow now sits before the text, so the text ends at the column's edge like the numbers below it. Start-aligned headings keep the arrow after the text.

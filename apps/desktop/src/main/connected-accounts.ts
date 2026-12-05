@@ -1,15 +1,15 @@
 import { randomUUID } from "node:crypto";
 import { accountService, isApiKeyAccount, type ModuleAccount, type ModuleManifest } from "@tavora/module-schema";
 import { presetOf } from "./account-presets";
-import { AccountError, type Accounts, type AccountSubject, type AccountView, type DeviceSignIn } from "./accounts";
+import { AccountError, isKept, type Accounts, type AccountSubject, type AccountView, type DeviceSignIn } from "./accounts";
 import { UserError } from "./messages";
-import type { AccountSignInStep, AccountSignInView, ConnectedAccountForget, ConnectedAccountLine, ConnectedAccountsView } from "../shared/host-api";
+import type { AccountSignInStep, AccountSignInView, AccountSignOutView, ConnectedAccountForget, ConnectedAccountLine, ConnectedAccountsView } from "../shared/host-api";
 
 // The host side of connected accounts (docs/features/connected-accounts.md, PR 3): what Settings > Connections shows of
 // the accounts modules signed in to, and Tavora's sign-in dialog, one at a time. The dialog's steps live here, in the
 // main process, so the code to type at the service and the typed key never pass through a module; the host UI only
-// draws the step it is sent. `signIn` is what a module's `accounts.signIn` will call (the SDK comes in PR 4); Settings
-// calls it for Sign in again.
+// draws the step it is sent. `signIn` is what a module's `accounts.signIn` calls (module-accounts.ts); Settings calls it
+// for Sign in again. A module's `accounts.signOut` asks first (`askSignOut`), with the same question Settings shows.
 
 export interface ConnectedAccountsOptions {
   accounts: Accounts;
@@ -22,6 +22,19 @@ export interface ConnectedAccountsOptions {
   openExternal(url: string): void;
   copy(text: string): void;
   send(view: ConnectedAccountsView): void;
+}
+
+/**
+ * Tavora's words for what a module may do with an account, in the user's language, never the module's (CA4): one per
+ * permission, written to go on in a sentence; with `name`, "see your Twitch name" first. None for an API key.
+ */
+export function accountWords(declaration: ModuleAccount, scopes: readonly string[], language: string, options: { name: boolean }): string[] {
+  if (isApiKeyAccount(declaration)) return [];
+  const preset = presetOf(declaration.service);
+  if (!preset) return [];
+  const lang = language.toLowerCase().startsWith("de") ? "de" : "en";
+  const scopeWords = scopes.flatMap((scope) => (Object.hasOwn(preset.scopes, scope) ? [preset.scopes[scope]![lang]] : []));
+  return options.name ? [preset.nameWords[lang], ...scopeWords] : scopeWords;
 }
 
 /** The service's name the user reads: Twitch, or the name an API key's manifest gives. */
@@ -40,8 +53,16 @@ interface Flow {
   settle(account: AccountView | null): void;
 }
 
+/** Tavora's sign-out question a module asked for (accounts.signOut), and whoever waits for its answer. */
+interface SignOutQuestion {
+  view: AccountSignOutView;
+  subject: AccountSubject;
+  settle(yes: boolean): void;
+}
+
 export class ConnectedAccounts {
   private flow: Flow | null = null;
+  private question: SignOutQuestion | null = null;
   /** The view last sent, so a state push that changed nothing here sends nothing. */
   private sent = "";
   /** Each listed account's state, kept while a sign-in for it runs, so Settings doesn't change under the dialog. */
@@ -89,7 +110,7 @@ export class ConnectedAccounts {
         forgets.push({ id: request.id, owner, moduleId: manifest.id, moduleName: manifest.name, account: request.account, service: declaration ? accountName(declaration) : (accountService(request.service)?.name ?? request.service) });
       }
     }
-    return { declared, accounts, forgets, signIn: this.flow ? { ...this.flow.view } : null };
+    return { declared, accounts, forgets, signIn: this.flow ? { ...this.flow.view } : null, signOut: this.question ? { ...this.question.view } : null };
   }
 
   /** Sends the view again (an account, a module or the language changed). */
@@ -235,9 +256,60 @@ export class ConnectedAccounts {
     await this.options.accounts.signOut(subject, accountId, { forget: true });
   }
 
-  /** The module was removed (Q18): its dialog closes and its accounts sign out, with nothing for it to forget. */
+  /**
+   * A module's accounts.signOut (Q16, picture 3): Tavora asks first, with the question Settings shows, and signs out on
+   * a yes. True once signed out; false when the user said no, the account wasn't signed in, or a question is open
+   * already (one at a time).
+   */
+  async askSignOut(subject: AccountSubject, accountId: string): Promise<boolean> {
+    if (this.question) return false;
+    const manifest = this.manifestOf(subject);
+    const declaration = manifest?.accounts?.find((item) => item.id === accountId);
+    if (!manifest || !declaration) throw new UserError("connectedAccounts.error.gone");
+    const [current] = await this.options.accounts.list(subject, [declaration]);
+    // Nothing kept to sign out of (a sign-in still waiting for the user has nothing stored yet).
+    const kept = current !== undefined && isKept(current);
+    if (!kept || this.question) return false;
+    const yes = await new Promise<boolean>((settle) => {
+      this.question = {
+        view: {
+          id: randomUUID(),
+          owner: subject.owner,
+          moduleId: subject.moduleId,
+          account: accountId,
+          moduleName: manifest.name,
+          kind: isApiKeyAccount(declaration) ? "api-key" : "oauth",
+          service: accountName(declaration),
+          name: current.name ?? null,
+          keeps: declaration.keeps ?? null,
+          running: this.options.running(subject),
+        },
+        subject,
+        settle,
+      };
+      this.changed();
+    });
+    if (!yes) return false;
+    await this.signOut(subject, accountId);
+    return true;
+  }
+
+  /** The user answered the sign-out question; an answer to one no longer shown does nothing. */
+  answerSignOut(signOutId: string, yes: boolean): void {
+    const question = this.question;
+    if (question?.view.id !== signOutId) return;
+    this.question = null;
+    question.settle(yes);
+    this.changed();
+  }
+
+  /**
+   * The module was removed (Q18, changed by Nik on 2026-12-05): its dialog and question close, and its accounts sign
+   * out, each with a forget request, since Tavora keeps a removed module's data.
+   */
   async removeModule(subject: AccountSubject): Promise<void> {
     if (this.flow && this.flow.subject.owner === subject.owner && this.flow.subject.moduleId === subject.moduleId) this.cancel(this.flow.view.id);
+    if (this.question && this.question.subject.owner === subject.owner && this.question.subject.moduleId === subject.moduleId) this.answerSignOut(this.question.view.id, false);
     await this.options.accounts.removeModule(subject);
     this.changed();
   }
@@ -264,18 +336,14 @@ export class ConnectedAccounts {
     return this.flow;
   }
 
-  private manifestOf(subject: AccountSubject): ModuleManifest | null {
+  /** The module's manifest as installed now, translated, when it is still the same owner's (CA10); else null. */
+  manifestOf(subject: AccountSubject): ModuleManifest | null {
     for (const { owner, manifest } of this.options.modules()) if (owner === subject.owner && manifest.id === subject.moduleId) return manifest;
     return null;
   }
 
-  /** Tavora's words for what a module may do with an account, in the user's language, never the module's (CA4). */
-  private words(declaration: ModuleAccount, scopes: readonly string[], options: { name: boolean }): string[] {
-    if (isApiKeyAccount(declaration)) return [];
-    const preset = presetOf(declaration.service);
-    if (!preset) return [];
-    const language = this.options.language().toLowerCase().startsWith("de") ? "de" : "en";
-    const scopeWords = scopes.flatMap((scope) => (Object.hasOwn(preset.scopes, scope) ? [preset.scopes[scope]![language]] : []));
-    return options.name ? [preset.nameWords[language], ...scopeWords] : scopeWords;
+  /** Tavora's words for what a module may do with an account, in the user's language (accountWords). */
+  words(declaration: ModuleAccount, scopes: readonly string[], options: { name: boolean }): string[] {
+    return accountWords(declaration, scopes, this.options.language(), options);
   }
 }

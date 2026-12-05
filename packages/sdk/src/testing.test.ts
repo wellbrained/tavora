@@ -1211,3 +1211,66 @@ describe("params, checked as Tavora's bridge checks them", () => {
     expect(await failure(sdk.panel.setDialogTitle("   "))).toMatchObject({ code: "INVALID_PARAMS" });
   });
 });
+
+describe("connected accounts", () => {
+  const accounts = [
+    { id: "twitch", service: "twitch", declared: ["user:read:chat", "bits:read"] },
+    { id: "faceit", kind: "api-key" as const, status: "signed-in" as const },
+  ];
+
+  it("lists the accounts the test sets up, signs in with the scopes asked for and out with a forget request", async () => {
+    const { sdk, host } = createMemoryHost({ accounts, gestures: "enforce" });
+    expect(await sdk.accounts.list()).toEqual([
+      { id: "twitch", service: "twitch", kind: "oauth", status: "signed-out", scopes: [], can: [] },
+      { id: "faceit", service: "faceit", kind: "api-key", status: "signed-in", scopes: [], can: [] },
+    ]);
+    const changed = vi.fn();
+    const forgotten = vi.fn();
+    sdk.accounts.onChange(changed);
+    sdk.accounts.onForget(forgotten);
+    // A click, as in Tavora.
+    expect(await failure(sdk.accounts.signIn("twitch"))).toMatchObject({ code: "PERMISSION_DENIED" });
+    expect(await host.click(() => sdk.accounts.signIn("twitch", { scopes: ["user:read:chat"] }))).toMatchObject({ status: "signed-in", name: "test_user", scopes: ["user:read:chat"] });
+    expect(changed).toHaveBeenCalledTimes(1);
+    // Only what the manifest lists, refused before the click is taken.
+    expect(await failure(host.click(() => sdk.accounts.signIn("twitch", { scopes: ["user:write:chat"] })))).toMatchObject({ code: "INVALID_PARAMS" });
+    expect(await failure(sdk.accounts.signIn("youtube"))).toMatchObject({ code: "INVALID_PARAMS" });
+    expect(await host.click(() => sdk.accounts.signOut("twitch"))).toBe(true);
+    expect(forgotten).toHaveBeenCalledWith(expect.objectContaining({ account: "twitch", userId: "12345" }));
+    expect(host.accounts.forgets).toHaveLength(1);
+    await sdk.accounts.forgotten(host.accounts.forgets[0]!.id);
+    expect(host.accounts.forgets).toEqual([]);
+    expect(await host.click(() => sdk.accounts.signOut("twitch"))).toBe(false);
+  });
+
+  it("replays forget requests left while no panel was open, and pushes new ones", async () => {
+    const { sdk, host } = createMemoryHost({ accounts });
+    const left = host.accounts.forget("twitch", "999");
+    const heard = vi.fn();
+    sdk.accounts.onForget(heard);
+    await sdk.accounts.list();
+    expect(heard.mock.calls).toEqual([[left]]);
+    host.accounts.forget("twitch", "1000");
+    expect(heard).toHaveBeenCalledTimes(2);
+  });
+
+  it("answers network.fetch with an account only once it is checked, as Tavora does", async () => {
+    const { sdk, host } = createMemoryHost({ accounts });
+    host.accounts.answerFetch("twitch", (request) => ({ status: 200, url: request.url, headers: {}, body: JSON.stringify({ account: request.account }) }));
+    expect(await failure(sdk.network.fetch("https://api.twitch.tv/helix/users", { account: "twitch" }))).toMatchObject({ code: "PERMISSION_DENIED" });
+    host.accounts.set("twitch", { status: "signed-in", name: "nik_streams" });
+    expect(await sdk.network.fetch("https://api.twitch.tv/helix/users", { account: "twitch" })).toMatchObject({ status: 200, body: '{"account":"twitch"}' });
+    expect(await failure(sdk.network.fetch("https://api.twitch.tv/helix/users", { account: "twitch", headers: { Authorization: "Bearer mine" } }))).toMatchObject({ code: "INVALID_PARAMS" });
+    expect(await failure(sdk.network.fetch("https://api.twitch.tv/helix/users", { account: "youtube" }))).toMatchObject({ code: "INVALID_PARAMS" });
+    // Settings signs out: every panel hears it, with a forget request.
+    expect(host.accounts.signOut("twitch")).toMatchObject({ account: "twitch" });
+    expect((await sdk.accounts.list())[0]!.status).toBe("signed-out");
+  });
+
+  it("is unknown to a Tavora older than ACCOUNTS_TAVORA", async () => {
+    const { sdk } = createMemoryHost({ accounts, version: "1.0.45" });
+    expect(sdk.supports("accounts.list")).toBe(false);
+    expect(await failure(sdk.accounts.list())).toMatchObject({ code: "UNKNOWN_METHOD" });
+    expect(await failure(sdk.network.fetch("https://api.twitch.tv/helix/users", { account: "twitch" }))).toMatchObject({ code: "UNKNOWN_METHOD" });
+  });
+});

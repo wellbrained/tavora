@@ -47,6 +47,8 @@ import {
   PROTOCOL_VERSION,
   THEME_TOKENS,
   versionAtLeast,
+  type Account,
+  type AccountForgetRequest,
   type BlobInfo,
   type BlobUsage,
   type CallName,
@@ -65,6 +67,8 @@ import {
   type LeaderboardStatus,
   type LeaderboardSubmitResult,
   type Methods,
+  type NetworkRequest,
+  type NetworkResponse,
   type OverlaySource,
   type PanelContent,
   type PanelLaunch,
@@ -106,6 +110,16 @@ type Params<M extends CallName> = Table[M]["params"];
 type Result<M extends CallName> = Table[M]["result"];
 
 type Limits = { [K in keyof typeof LIMITS]: number };
+
+/**
+ * One of the manifest's `accounts` as a test sets it up (`accounts` option): signed out unless it gives `status`, with
+ * the rest of an Account. `can` is the scopes themselves unless given. @since 0.5.0
+ */
+export interface TestAccount extends Partial<Omit<Account, "id">> {
+  id: string;
+  /** The permissions the manifest lists for it: `accounts.signIn` refuses any other (INVALID_PARAMS). Default: any. */
+  declared?: string[];
+}
 
 export interface MemoryHostOptions {
   /**
@@ -155,6 +169,14 @@ export interface MemoryHostOptions {
    * no standing where the user has none (signed out too). Default: any board id, and `mine` lists none. @since 0.4.13
    */
   leaderboards?: ({ id: string; name: string } & Partial<LeaderboardDeclared>)[];
+  /**
+   * The manifest's `accounts`. As in Tavora, `accounts.*` and `network.fetch` with `account` refuse another id with
+   * INVALID_PARAMS. Unscripted, `accounts.signIn` signs in (as `test_user`, with the scopes asked for, or all declared
+   * ones) and `accounts.signOut` signs out after the user's yes, leaving a forget request every panel hears. Script
+   * `host.answer("accounts.signIn", () => null)` for a user who cancels, `"accounts.signOut"` with `false` for a no.
+   * Default: none. @since 0.5.0
+   */
+  accounts?: TestAccount[];
   /** Why the page loads. Default: `{ reason: "add" }`. */
   launch?: PanelLaunch;
   /**
@@ -278,6 +300,24 @@ export interface MemoryHost {
     readonly status: LeaderboardStatus;
     /** Changes what `leaderboards.status` answers (signed out, offline, not shown). */
     setStatus(status: Partial<LeaderboardStatus>): void;
+  };
+  /** The module's accounts (`accounts` option), and what Tavora does with them outside the module. @since 0.5.0 */
+  readonly accounts: {
+    /** The accounts now, as `accounts.list` answers. */
+    list(): Account[];
+    /** Changes an account as Tavora would (the service ended it, its name changed): every panel hears `accounts.onChange`. */
+    set(id: string, change: Partial<Omit<Account, "id">>): void;
+    /** The user signed out in Settings: the account is signed out and every panel hears it and gets a forget request. */
+    signOut(id: string): AccountForgetRequest | null;
+    /** A forget request for an account, as Tavora leaves one (the user signed out while no panel was open): every panel hears it. */
+    forget(id: string, userId: string): AccountForgetRequest;
+    /** The forget requests the module hasn't confirmed with `accounts.forgotten` yet, oldest first. */
+    readonly forgets: AccountForgetRequest[];
+    /**
+     * Answers `network.fetch` with `account: id` (once the account is checked: declared, signed in, no `Authorization` or
+     * `Client-Id` of the module's own). `host.answer("network.fetch", …)` still goes first.
+     */
+    answerFetch(id: string, fn: (request: NetworkRequest) => NetworkResponse | Promise<NetworkResponse>): void;
   };
   setWorkspace(workspace: TavoraWorkspace): void;
 }
@@ -437,6 +477,11 @@ interface Shared {
   theme: TavoraTheme;
   language: string;
   leaderboard: LeaderboardStatus;
+  /** The manifest's accounts (`accounts` option), by id, with what each declares. */
+  accounts: Map<string, { account: Account; declared: string[] | null }>;
+  forgets: AccountForgetRequest[];
+  /** Answers for network.fetch with an account (`host.accounts.answerFetch`), by account. */
+  accountFetch: Map<string, (request: NetworkRequest) => NetworkResponse | Promise<NetworkResponse>>;
   panels: Set<Panel>;
 }
 
@@ -634,6 +679,39 @@ function blobUsage(shared: Shared, blobs: Map<string, BlobInfo>): BlobUsage {
     maxBytes: shared.limits.maxBlobsBytes,
     maxFileBytes: shared.limits.maxBlobBytes,
   };
+}
+
+/** An account as the module sees it: a copy. */
+const accountCopy = (account: Account): Account => ({ ...account, scopes: [...account.scopes], can: [...account.can] });
+const accountList = (shared: Shared): Account[] => [...shared.accounts.values()].map(({ account }) => accountCopy(account));
+
+/** The account a call names: one of the manifest's (INVALID_PARAMS otherwise), as in Tavora. */
+function declaredAccount(shared: Shared, id: unknown): { account: Account; declared: string[] | null } {
+  if (typeof id !== "string" || !shared.accounts.has(id)) fail("INVALID_PARAMS", `this module has no account "${String(id)}" in its manifest`);
+  return shared.accounts.get(id)!;
+}
+
+/** Every panel hears the accounts now. */
+function accountsChanged(shared: Shared): void {
+  for (const panel of shared.panels) deliver(panel, "accounts.changed", { accounts: accountList(shared) });
+}
+
+/** A new forget request, which every panel hears. */
+function addForget(shared: Shared, account: string, userId: string): AccountForgetRequest {
+  const request: AccountForgetRequest = { id: randomId(), account, userId, at: new Date(shared.now()).toISOString() };
+  shared.forgets.push(request);
+  for (const panel of shared.panels) deliver(panel, "accounts.forget", { ...request });
+  return { ...request };
+}
+
+/** Signs an account out, as Tavora does after the user's yes: a forget request for who it was. Null when it wasn't signed in. */
+function signOutAccount(shared: Shared, id: string): AccountForgetRequest | null {
+  const entry = declaredAccount(shared, id);
+  const before = entry.account;
+  if (before.status === "signed-out") return null;
+  entry.account = { id: before.id, service: before.service, kind: before.kind, status: "signed-out", scopes: [], can: [] };
+  accountsChanged(shared);
+  return addForget(shared, id, before.userId ?? "");
 }
 
 const handlers: Handlers = {
@@ -847,6 +925,39 @@ const handlers: Handlers = {
   "hotkeys.remove": ({ shared }, { target, action }) => {
     shared.hotkeys = shared.hotkeys.filter((binding) => binding.target !== target || (action !== undefined && binding.action !== action));
     return null;
+  },
+
+  "accounts.list": ({ shared }) => accountList(shared),
+  // The account and its scopes were checked first (CHECKS_BEFORE_PRESS), as Tavora does.
+  "accounts.signIn": ({ shared }, { account: id, scopes }) => {
+    const entry = declaredAccount(shared, id);
+    const { account, declared } = entry;
+    const have = account.status === "signed-in" ? account.scopes : [];
+    const asked = scopes && scopes.length > 0 ? scopes : have.length > 0 ? [] : (declared ?? []);
+    if (account.status === "signed-in" && asked.every((scope) => have.includes(scope))) return accountCopy(account);
+    const granted = account.kind === "api-key" ? [] : [...new Set([...have, ...asked])];
+    entry.account = {
+      ...account,
+      status: "signed-in",
+      ...(account.kind === "api-key" ? {} : { name: account.name ?? "test_user", userId: account.userId ?? "12345" }),
+      scopes: granted,
+      can: granted,
+    };
+    accountsChanged(shared);
+    return accountCopy(entry.account);
+  },
+  "accounts.signOut": ({ shared }, { account }) => signOutAccount(shared, account) !== null,
+  "accounts.forgets": ({ shared }) => shared.forgets.map((request) => ({ ...request })),
+  "accounts.forgotten": ({ shared }, params) => {
+    const id = record(params).id;
+    if (typeof id !== "string" || id.length === 0 || id.length > 100) fail("INVALID_PARAMS", "params.id must be the id of a forget request");
+    shared.forgets = shared.forgets.filter((request) => request.id !== id);
+    return null;
+  },
+  "network.fetch": async ({ shared }, params) => {
+    const answer = params.account !== undefined ? shared.accountFetch.get(params.account) : undefined;
+    if (!answer) return fail("INTERNAL", `network.fetch: nothing is scripted for it; call host.answer("network.fetch", …)${params.account !== undefined ? ` or host.accounts.answerFetch("${params.account}", …)` : ""}`);
+    return answer(structuredClone(params));
   },
 
   "leaderboards.status": ({ shared }) => ({ ...shared.leaderboard }),
@@ -1072,6 +1183,22 @@ const CHECKS_BEFORE_PRESS: Partial<Record<CallName, (panel: Panel, params: unkno
   },
   "leaderboards.top": ({ shared }, params) => void checked(checkLeaderboardTop(params, boardIds(shared, record(params).board), shared.limits.maxLeaderboardRows)),
   "leaderboards.mine": (_, params) => void checked(checkLeaderboardMine(params)),
+  "accounts.signIn": ({ shared }, params) => {
+    const { declared } = declaredAccount(shared, record(params).account);
+    const scopes = record(params).scopes;
+    if (scopes !== undefined && (!Array.isArray(scopes) || !scopes.every((scope) => typeof scope === "string"))) fail("INVALID_PARAMS", "params.scopes must be a list of permissions");
+    const refused = ((scopes ?? []) as string[]).filter((scope) => declared !== null && !declared.includes(scope));
+    if (refused.length > 0) fail("INVALID_PARAMS", `the manifest doesn't list ${refused.join(", ")} for this account`);
+  },
+  "accounts.signOut": ({ shared }, params) => void declaredAccount(shared, record(params).account),
+  "network.fetch": ({ shared }, params) => {
+    const { account: id, headers } = record(params);
+    if (id === undefined) return;
+    const { account } = declaredAccount(shared, id);
+    const own = Object.keys(record(headers)).find((name) => ["authorization", "client-id"].includes(name.toLowerCase()));
+    if (own) fail("INVALID_PARAMS", `header ${own} is set by Tavora for the account`);
+    if (account.status !== "signed-in") fail("PERMISSION_DENIED", `the user isn't signed in to ${account.id}`);
+  },
 };
 
 /** A board id as a manifest may declare one (as in @tavora/module-schema). */
@@ -1164,6 +1291,15 @@ export function createMemoryHost(options: MemoryHostOptions = {}): { sdk: Tavora
     theme: { ...defaultTheme(), ...options.theme },
     language: options.language ?? "en",
     leaderboard: { online: true, signedIn: true, available: true, shown: false, name: null },
+    accounts: new Map(
+      (options.accounts ?? []).map(({ id, declared, ...rest }) => {
+        const scopes = rest.scopes ?? [];
+        const account: Account = { service: id, kind: "oauth", status: "signed-out", ...rest, id, scopes: [...scopes], can: [...(rest.can ?? scopes)] };
+        return [id, { account, declared: declared ? [...declared] : null }];
+      }),
+    ),
+    forgets: [],
+    accountFetch: new Map(),
     panels: new Set(),
   };
 
@@ -1377,8 +1513,45 @@ export function createMemoryHost(options: MemoryHostOptions = {}): { sdk: Tavora
     },
     pictures: { save: (png, name = "") => call("pictures.save", { png, ...(name ? { name } : {}) }) },
     links: { open: async (url) => void (await call("links.open", { url })) },
+    accounts: {
+      list: () => call("accounts.list"),
+      signIn: (id, opts = {}) => call("accounts.signIn", { account: id, ...(opts.scopes ? { scopes: opts.scopes } : {}) }),
+      signOut: (id) => call("accounts.signOut", { account: id }),
+      onChange: (fn) => on("accounts.changed", ({ accounts }) => fn(accounts)),
+      onForget: (fn) => {
+        // As the SDK does: the open requests first, then each new one, once per listener.
+        const seen = new Set<string>();
+        let active = true;
+        const deliverOnce = (request: AccountForgetRequest) => {
+          if (!active || seen.has(request.id)) return;
+          seen.add(request.id);
+          fn(request);
+        };
+        const off = on("accounts.forget", deliverOnce);
+        if (supportsCall(shared.version, "accounts.forgets")) {
+          void call("accounts.forgets").then(
+            (requests) => requests.forEach((request) => {
+              try {
+                deliverOnce(request);
+              } catch (error) {
+                console.error("[tavora] accounts.forget listener failed", error);
+              }
+            }),
+            (error: unknown) => console.error("[tavora] accounts.forgets failed", error),
+          );
+        }
+        return () => {
+          active = false;
+          off();
+        };
+      },
+      forgotten: async (requestId) => void (await call("accounts.forgotten", { id: requestId })),
+    },
     network: {
-      fetch: (url, init = {}) => call("network.fetch", { ...init, url }),
+      fetch: (url, init = {}) => {
+        if (init.account !== undefined && !supportsCall(shared.version, "network.fetch.account")) return Promise.reject(new TavoraError({ code: "UNKNOWN_METHOD", message: "Update Tavora to use accounts." }));
+        return call("network.fetch", { ...init, url });
+      },
       readPage: (url) => call("network.readPage", { url }),
     },
     connectors: {
@@ -1561,6 +1734,23 @@ export function createMemoryHost(options: MemoryHostOptions = {}): { sdk: Tavora
         return { ...shared.leaderboard };
       },
       setStatus: (status) => void (shared.leaderboard = { ...shared.leaderboard, ...status }),
+    },
+    accounts: {
+      list: () => accountList(shared),
+      set: (id, change) => {
+        const entry = declaredAccount(shared, id);
+        entry.account = { ...entry.account, ...change, id };
+        accountsChanged(shared);
+      },
+      signOut: (id) => signOutAccount(shared, id),
+      forget: (id, userId) => addForget(shared, declaredAccount(shared, id).account.id, userId),
+      get forgets() {
+        return shared.forgets.map((request) => ({ ...request }));
+      },
+      answerFetch: (id, fn) => {
+        declaredAccount(shared, id);
+        shared.accountFetch.set(id, fn);
+      },
     },
     setWorkspace: (workspace) => void (shared.workspace = { ...workspace }),
   };

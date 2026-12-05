@@ -36,6 +36,9 @@ export interface AccountView {
   scopes: string[];
 }
 
+/** Whether a sign-in is kept for the account: signed in, ended by the service, or signing in again over one (its name shows). */
+export const isKept = (view: AccountView): boolean => view.status === "signed-in" || view.status === "sign-in-again" || (view.status === "signing-in" && view.name !== undefined);
+
 /** What to add to a request for an account, and the texts to hide wherever they show up in its answer (CA2). */
 export interface Authorization {
   headers: Record<string, string>;
@@ -244,8 +247,8 @@ export class Accounts {
 
   /**
    * Signs out (Q16, Q17): the sign-in goes from this PC at once and is revoked at the service; one that can't be
-   * revoked now (offline) waits, sealed, on the revoke-later list. With `forget` the module gets a forget request;
-   * removing the module passes false, as its data goes with it (Q18).
+   * revoked now (offline) waits, sealed, on the revoke-later list. With `forget` (the default) the module gets a forget
+   * request; false only for a sign-in nobody asked to keep (a key saved after its dialog was cancelled).
    */
   async signOut(subject: AccountSubject, accountId: string, options: { forget?: boolean } = {}): Promise<void> {
     await this.ready();
@@ -261,15 +264,17 @@ export class Accounts {
     if (forget) this.deps.onForget?.(forget);
   }
 
-  /** The module is removed: every account of it signs out, and its forget requests go (Q18). */
+  /**
+   * The module is removed (Q18, changed by Nik on 2026-12-05): every account of it signs out. Tavora keeps a removed
+   * module's data, so it keeps its forget requests too and leaves one for each account signed out now, as a sign-out
+   * does: added again, the module deletes what it kept at its next start.
+   */
   async removeModule(subject: AccountSubject): Promise<void> {
     await this.ready();
     // Sign-ins still running for accounts with nothing stored yet stop too, so none lands for a removed module.
     const prefix = keyOf(subject, "");
     for (const [key, running] of [...this.signingIn]) if (key.startsWith(prefix)) running.cancel();
-    for (const accountId of Object.keys(own(own(this.data.accounts, subject.owner), subject.moduleId) ?? {})) await this.signOut(subject, accountId, { forget: false });
-    const forgets = this.data.forgets.filter((request) => !(request.owner === subject.owner && request.moduleId === subject.moduleId));
-    if (forgets.length !== this.data.forgets.length) await this.update({ ...this.data, forgets });
+    for (const accountId of Object.keys(own(own(this.data.accounts, subject.owner), subject.moduleId) ?? {})) await this.signOut(subject, accountId, { forget: true });
   }
 
   /** Tries the revokes that are waiting; drops those done, refused as already invalid, or older than REVOKE_LATER_MS. */

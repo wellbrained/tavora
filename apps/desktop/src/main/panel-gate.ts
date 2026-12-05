@@ -125,6 +125,9 @@ export const GATED_CALLS = {
   "clipboard.writeText": clicked,
 
   "hotkeys.set": windowed,
+  // Connected accounts: no grant (the manifest names them), but Tavora's dialog or question opens, one per click (CA7).
+  "accounts.signIn": windowed,
+  "accounts.signOut": windowed,
   "links.open": windowed,
   "panels.open": windowed,
   "panels.openMany": windowed,
