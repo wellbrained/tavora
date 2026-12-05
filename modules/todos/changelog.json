@@ -639,12 +639,5 @@
       "Enter no longer ends a name while you're still composing it (Japanese, Chinese, Korean).",
       "The delete button is red."
     ]
-  },
-  {
-    "version": "0.2.35",
-    "date": "2026-11-21",
-    "notes": [
-      "Hardware and Liquid Glass look cleaner: clearer fields, softer edges in Liquid Glass dark, calmer badges and disabled buttons in Hardware."
-    ]
   }
 ]

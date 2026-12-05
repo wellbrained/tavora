@@ -638,12 +638,5 @@
       "Lots of long texts no longer make the view over the game stop updating.",
       "Enter no longer ends a text while you're still composing it (Japanese, Chinese, Korean)."
     ]
-  },
-  {
-    "version": "0.1.41",
-    "date": "2026-11-21",
-    "notes": [
-      "Hardware and Liquid Glass look cleaner: clearer fields, softer edges in Liquid Glass dark, calmer badges and disabled buttons in Hardware."
-    ]
   }
 ]

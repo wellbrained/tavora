@@ -643,12 +643,5 @@
       "Yesterday is right on the days the clocks change.",
       "Clear and Remove picture are red, like the other actions that remove things."
     ]
-  },
-  {
-    "version": "0.6.26",
-    "date": "2026-11-21",
-    "notes": [
-      "Hardware and Liquid Glass look cleaner: clearer fields, softer edges in Liquid Glass dark, calmer badges and disabled buttons in Hardware."
-    ]
   }
 ]
