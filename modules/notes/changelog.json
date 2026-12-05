@@ -1,5 +1,12 @@
 [
   {
+    "version": "0.6.117",
+    "date": "2026-12-05",
+    "notes": [
+      "Small changes behind the scenes."
+    ]
+  },
+  {
     "version": "0.6.116",
     "date": "2026-12-05",
     "notes": [

@@ -1,5 +1,7 @@
 // @tavora/sdk: thin typed client for modules running inside Tavora Desktop.
 // The host enforces every check; this package only marshals typed calls.
+import { liveApi, type LiveApi } from "./live.js";
+export type { LiveApi, LiveConnection, LiveInfo } from "./live.js";
 import { menuParams, pickReadOnlyParams, skinParams, tooltipParams, tooltipShowParams, type MenuOptions, type TooltipMoveOptions, type TooltipShowOptions } from "./anchor.js";
 import { takeTestSdk } from "./test-slot.js";
 import type { TooltipSkin } from "./tooltip-types.js";
@@ -123,6 +125,8 @@ export type {
   Account,
   AccountForgetRequest,
   AccountStatus,
+  LiveCloseReason,
+  LiveMessage,
   FolderChange,
   FolderEntry,
   FolderSaved,
@@ -226,7 +230,7 @@ export { AUDIO_TYPES, BLOB_ID, BLOB_TYPES, DEFAULT_THEME_FONT, OVERLAY_FONT_PATH
 const MENU_TIMEOUT_MS = 60 * 60_000;
 
 /** Version of this SDK package, sent to the host during the handshake. */
-export const SDK_VERSION = "0.5.0";
+export const SDK_VERSION = "0.5.1";
 
 /**
  * The oldest Tavora that has everything this SDK version offers, worked out from the table of calls
@@ -716,6 +720,14 @@ export interface TavoraSDK {
     /** The module deleted what it kept for a forget request: Tavora drops the request and stops showing it as waiting. */
     forgotten(requestId: string): Promise<void>;
   };
+  /**
+   * Live connections Tavora holds for the module's accounts, such as Twitch EventSub
+   * (`sdk.live.open("twitch", "wss://eventsub.wss.twitch.tv/ws", { key: "events" })`): text messages in and out, the
+   * sign-in never on them. Panels of the module that open the same account and key share one connection. Needs Tavora
+   * `LIVE_TAVORA` (in `@tavora/sdk/protocol`) or newer: set `minTavora`, or check `sdk.supports("live.open")`; an older
+   * one throws UNKNOWN_METHOD.
+   */
+  live: LiveApi;
   network: {
     /**
      * Makes a web request through Tavora, to a host listed in `permissions.network` that the user
@@ -1624,6 +1636,14 @@ async function createClient(port: MessagePort, requestTimeoutMs: number): Promis
         await call("accounts.forgotten", { id: requestId });
       },
     },
+    live: liveApi({
+      call: (method, params, timeoutMs) => call(method, params, timeoutMs),
+      on: (event, fn) => on(event, fn),
+      supported: () => supportsCall(host.host.version, "live.open"),
+      unsupported: () => new TavoraError({ code: "UNKNOWN_METHOD", message: "Update Tavora to use live connections." }),
+      // Tavora checks the address and connects first, with the network's time limit.
+      timeoutMs: LIMITS.networkTimeoutMs + 5000,
+    }),
     network: {
       // The host gives up after its own limit; this waits a little longer so its answer arrives first. With an account,
       // Tavora may refresh and check the sign-in first and send it twice (after a 401), each step with that limit.

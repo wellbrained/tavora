@@ -366,6 +366,41 @@ describe("panel content", () => {
     expect(await call(old, "accounts.list")).toMatchObject({ error: { code: "UNKNOWN_METHOD" } });
   });
 
+  it("serves live connections with their params checked, a message at most 1 MB, and is unknown to a host without them", async () => {
+    const asked: unknown[] = [];
+    const live: NonNullable<BridgeContext["live"]> = {
+      open: async (account, url, key) => (asked.push(["open", account, url, key]), { id: "l1" }),
+      send: (id, text) => void asked.push(["send", id, text.length]),
+      reconnect: async (id, url) => void asked.push(["reconnect", id, url]),
+      close: (id) => void asked.push(["close", id]),
+    };
+    const p = await connected({ ...makeContext(), live });
+    const url = "wss://eventsub.wss.twitch.tv/ws";
+    expect(await call(p, "live.open", { account: "twitch", url, key: "events" })).toMatchObject({ ok: true, result: { id: "l1" } });
+    expect(await call(p, "live.send", { id: "l1", text: "x".repeat(LIMITS.maxLiveMessageBytes) })).toMatchObject({ ok: true, result: null });
+    expect(await call(p, "live.send", { id: "l1", text: "x".repeat(LIMITS.maxLiveMessageBytes + 1) })).toMatchObject({ error: { code: "QUOTA_EXCEEDED" } });
+    expect(await call(p, "live.reconnect", { id: "l1", url: `${url}?id=2` })).toMatchObject({ ok: true, result: null });
+    expect(await call(p, "live.close", { id: "l1" })).toMatchObject({ ok: true, result: null });
+    for (const [method, params] of [
+      ["live.open", undefined],
+      ["live.open", { account: "Twitch", url, key: "events" }],
+      ["live.open", { account: "twitch", url: 7, key: "events" }],
+      ["live.open", { account: "twitch", url: "", key: "events" }],
+      ["live.open", { account: "twitch", url, key: "" }],
+      ["live.open", { account: "twitch", url, key: "has space" }],
+      ["live.open", { account: "twitch", url, key: "k".repeat(65) }],
+      ["live.send", { id: "l1", text: 7 }],
+      ["live.send", { id: "", text: "hi" }],
+      ["live.reconnect", { id: "l1" }],
+      ["live.close", {}],
+    ] as const) {
+      expect(await call(p, method, params), `${method} ${JSON.stringify(params)}`).toMatchObject({ error: { code: "INVALID_PARAMS" } });
+    }
+    expect(asked).toEqual([["open", "twitch", url, "events"], ["send", "l1", LIMITS.maxLiveMessageBytes], ["reconnect", "l1", `${url}?id=2`], ["close", "l1"]]);
+    const old = await connected(makeContext());
+    expect(await call(old, "live.open", { account: "twitch", url, key: "events" })).toMatchObject({ error: { code: "UNKNOWN_METHOD" } });
+  });
+
   it("passes on a checked title for the dialog's frame, trimmed, and null for the module's name", async () => {
     const titles: (string | null)[] = [];
     const p = await connected({ ...makeContext(), setDialogTitle: (title) => titles.push(title) });

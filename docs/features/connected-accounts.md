@@ -163,7 +163,12 @@ Recommendation: both.
   `closed` with a reason (`offline`, `server`, `limit`, `signed-out`) and opens it again. Twitch's reconnect address
   must be on the same host.
 
-Recommendation: yes.
+Recommendation: yes. What the plan left open, as PR 6 builds it (not yet confirmed by Nik): `live.open` needs no click
+and works over the game (nothing opens on screen, and the user signed in already); the dropped count comes with the next
+message (`info.dropped`), or with the close; an incoming message over 1 MB closes the connection with `limit`, and a
+binary one with `server`; Twitch's reconnect is `connection.reconnect(url)`, which moves the connection under its key for
+every panel, counted once against the limit; a key whose connection nobody listens to makes room for a new one at the
+limit.
 
 ### Signing out
 
@@ -292,7 +297,7 @@ sdk.accounts.onChange(listener)
 sdk.accounts.onForget(listener: (request: { id: string; account: string; userId: string; at: string }) => void)
 sdk.accounts.forgotten(requestId): Promise<void>
 sdk.network.fetch(url, { account: "twitch", ... })              // existing call, new option
-sdk.live.open(account, url, { key }): Promise<LiveConnection>   // send(text), close(), onMessage, onClose(reason)
+sdk.live.open(account, url, { key }): Promise<LiveConnection>   // send(text), close(), onMessage, onClose(reason), reconnect(url)
 ```
 
 `signIn` and `signOut` need a click in the panel (like `links.open`); only one Tavora dialog at a time per module.

@@ -215,8 +215,11 @@ export function checkTarget(raw: string, policy: FetchPolicy, options: { local?:
   return url;
 }
 
-/** Resolves a name and refuses one that points at this PC or the local network (DNS rebinding included). */
-function guardedLookup(testHosts: TestHosts | undefined, resolve: typeof dnsLookup = dnsLookup): LookupFunction {
+/**
+ * Resolves a name and refuses one that points at this PC or the local network (DNS rebinding included). Given to the
+ * connection as its `lookup`, so it connects to the very addresses checked here (live connections use it too, live.ts).
+ */
+export function guardedLookup(testHosts: TestHosts | undefined, resolve: typeof dnsLookup = dnsLookup): LookupFunction {
   return (hostname, options, callback) => {
     const mapped = testHosts?.get(hostname.toLowerCase());
     const finish = (addresses: LookupAddress[]) => {

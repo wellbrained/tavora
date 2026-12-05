@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ACCOUNTS_TAVORA, HELLO_MESSAGE, ITEM_CARD_TAVORA, PORT_MESSAGE, PROTOCOL_VERSION } from "./protocol.js";
+import { ACCOUNTS_TAVORA, LIVE_TAVORA, HELLO_MESSAGE, ITEM_CARD_TAVORA, PORT_MESSAGE, PROTOCOL_VERSION } from "./protocol.js";
 
 type Request = { v: number; id: number; method: string; params?: unknown };
 type Responder = (request: Request) => { result: unknown } | { error: Record<string, unknown> } | undefined;
@@ -285,6 +285,79 @@ describe("requests", () => {
     tavora.accounts.onForget(() => undefined);
     await tavora.storage.get("count");
     expect(host.requests.some((request) => request.method === "accounts.forgets")).toBe(false);
+  });
+
+  it("opens a live connection: what comes before the answer and before onMessage is kept, and the close says why", async () => {
+    let host!: ReturnType<typeof fakeHost>;
+    host = fakeHost(({ method }) => {
+      if (method === "bridge.handshake") return { result: { ...handshake, host: { ...handshake.host, version: LIVE_TAVORA } } };
+      if (method === "live.open") {
+        // Twitch's welcome can reach the page before the answer to live.open does.
+        host.emit("live.message", { id: "l1", text: "welcome", dropped: 0 });
+        return { result: { id: "l1" } };
+      }
+      if (method === "live.send" || method === "live.reconnect" || method === "live.close") return { result: null };
+      return { error: { code: "UNKNOWN_METHOD", message: method } };
+    });
+    hosts.push(host);
+    const tavora = await sdk.connect();
+    expect(tavora.supports("live.open")).toBe(true);
+    const connection = await tavora.live.open("twitch", "wss://eventsub.wss.twitch.tv/ws", { key: "events" });
+    expect(host.requests.at(-1)).toMatchObject({ method: "live.open", params: { account: "twitch", url: "wss://eventsub.wss.twitch.tv/ws", key: "events" } });
+    expect(connection).toMatchObject({ account: "twitch", key: "events", closed: null });
+    host.emit("live.message", { id: "l1", text: "keepalive", dropped: 4 });
+    // Another panel's id is none of this one's.
+    host.emit("live.message", { id: "l2", text: "not mine", dropped: 0 });
+    await connection.send("first");
+    const heard: [string, number][] = [];
+    connection.onMessage((text, { dropped }) => void heard.push([text, dropped]));
+    expect(heard).toEqual([["welcome", 0], ["keepalive", 4]]);
+    await connection.send("hello");
+    expect(host.requests.at(-1)).toMatchObject({ method: "live.send", params: { id: "l1", text: "hello" } });
+    await connection.reconnect("wss://eventsub.wss.twitch.tv/ws?id=2");
+    expect(host.requests.at(-1)).toMatchObject({ method: "live.reconnect", params: { id: "l1", url: "wss://eventsub.wss.twitch.tv/ws?id=2" } });
+    const closed = vi.fn();
+    connection.onClose(closed);
+    host.emit("live.closed", { id: "l1", reason: "signed-out", dropped: 1 });
+    await connection.send("ping").catch(() => undefined);
+    expect(closed).toHaveBeenCalledWith("signed-out", { dropped: 1 });
+    expect(connection.closed).toBe("signed-out");
+    // A listener that comes later hears it too, and nothing more is passed on.
+    const late = vi.fn();
+    connection.onClose(late);
+    expect(late).toHaveBeenCalledWith("signed-out", { dropped: 1 });
+    host.emit("live.message", { id: "l1", text: "after", dropped: 0 });
+    await connection.send("ping").catch(() => undefined);
+    expect(heard.map(([text]) => text)).not.toContain("after");
+  });
+
+  it("closes a live connection when the panel says so, hearing nothing after", async () => {
+    const host = fakeHost(({ method }) => {
+      if (method === "bridge.handshake") return { result: { ...handshake, host: { ...handshake.host, version: LIVE_TAVORA } } };
+      if (method === "live.open") return { result: { id: "l1" } };
+      return { result: null };
+    });
+    hosts.push(host);
+    const tavora = await sdk.connect();
+    const connection = await tavora.live.open("twitch", "wss://eventsub.wss.twitch.tv/ws", { key: "events" });
+    const closed = vi.fn();
+    connection.onClose(closed);
+    await connection.close();
+    expect(host.requests.at(-1)).toMatchObject({ method: "live.close", params: { id: "l1" } });
+    expect(connection.closed).toBe("closed");
+    host.emit("live.closed", { id: "l1", reason: "server", dropped: 0 });
+    await connection.close();
+    expect(closed).not.toHaveBeenCalled();
+    expect(host.requests.filter((request) => request.method === "live.close")).toHaveLength(1);
+  });
+
+  it("refuses live.open on a Tavora without live connections, sending nothing", async () => {
+    const old = fakeHost(standard);
+    hosts.push(old);
+    const older = await sdk.connect();
+    expect(older.supports("live.open")).toBe(false);
+    await expect(older.live.open("twitch", "wss://eventsub.wss.twitch.tv/ws", { key: "events" })).rejects.toMatchObject({ code: "UNKNOWN_METHOD" });
+    expect(old.requests.some((request) => request.method === "live.open")).toBe(false);
   });
 
   it("sends a page URL without scripts or browser options", async () => {

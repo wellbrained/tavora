@@ -27,6 +27,7 @@ import type { LinkFileRequest } from "./file-dialogs";
 import type { FolderHost, FolderWatch } from "./folder-access";
 import type { MediaConnector, MediaSubscription } from "./media";
 import type { PanelAccounts } from "./module-accounts";
+import type { PanelLive } from "./live";
 import { moduleFetch, type TestHosts } from "./network";
 import { moduleReadPage } from "./page-import";
 import { grantedCapabilities, PanelGate, type GatePage, type PanelGateOptions } from "./panel-gate";
@@ -37,7 +38,7 @@ import { saveDialogDirectory } from "./save-dialog-folder";
 import type { SystemMonitor, SystemSubscription } from "./system-info";
 
 /** What the bridge reaches of the connectors and pickers; the session makes it for each port (`connect`). */
-export type SessionContext = Pick<BridgeContext, "capabilities" | "fetch" | "readPage" | "aiUsage" | "leaderboards" | "systemInfo" | "media" | "discord" | "folders" | "organize" | "gameRunning" | "accounts" | "readOnlyFiles" | "overlay" | "clipboard" | "hotkeys">;
+export type SessionContext = Pick<BridgeContext, "capabilities" | "fetch" | "readPage" | "aiUsage" | "leaderboards" | "systemInfo" | "media" | "discord" | "folders" | "organize" | "gameRunning" | "accounts" | "live" | "readOnlyFiles" | "overlay" | "clipboard" | "hotkeys">;
 
 /** The connectors of the module as this panel uses them, from the host (host.ts createView). The session gates them. */
 export interface PanelConnectors {
@@ -54,6 +55,8 @@ export interface PanelConnectors {
   games?: { running(game: string): boolean; onChange(listener: (change: GameChange) => void): () => void };
   /** The module's connected accounts (module-accounts.ts), for the owner the page runs as. None for a host without them. */
   accounts?: PanelAccounts;
+  /** The module's live connections (live.ts), for the owner the page runs as. None for a host without them. */
+  live?: PanelLive;
   /** Saving files into the module's folders (folder-save-host.ts); a question ends with this panel. */
   folderSaves?: { start(folder: unknown, files: unknown, title: unknown): Promise<{ upload: string }> };
   /**
@@ -129,6 +132,8 @@ export class PanelSession {
   private stopGames: (() => void) | undefined;
   /** Ends what tells this panel's page that its accounts changed or one is to be forgotten. */
   private stopAccounts: (() => void) | undefined;
+  /** Stops every live connection this panel's page listens to. */
+  private stopLive: (() => void) | undefined;
   /** What this panel's page may call now: the grant, the press, where the panel is, and its live page. */
   readonly gate: PanelGate;
   /** This panel's watch of the PC (system-info.ts), once it asked to watch something. */
@@ -197,6 +202,7 @@ export class PanelSession {
       ...(connectors.organize ? { organize: this.organizeFor(page, connectors.organize) } : {}),
       ...(connectors.games ? { gameRunning: this.gamesFor(page, connectors.games) } : {}),
       ...(connectors.accounts ? { accounts: this.accountsFor(page, connectors.accounts) } : {}),
+      ...(connectors.live ? { live: this.liveFor(page, connectors.live, signal) } : {}),
       readOnlyFiles: this.readOnlyFilesFor(page),
       overlay: this.overlayFor(),
       clipboard: {
@@ -236,6 +242,8 @@ export class PanelSession {
     this.stopGames = undefined;
     this.stopAccounts?.();
     this.stopAccounts = undefined;
+    this.stopLive?.();
+    this.stopLive = undefined;
     this.options.connectors.discord.release(this.options.instanceId);
   }
 
@@ -355,6 +363,50 @@ export class PanelSession {
       },
       forgets: () => accounts.forgets(),
       forgotten: (id) => accounts.forgotten(id),
+    };
+  }
+
+  /**
+   * The module's live connections as this panel's page reaches them: only the ids it opened, and their messages only to
+   * it, also while hidden or over the game (chat and alerts go on). No click: the user signed in already, and opening
+   * shows nothing. When the page goes (closed, reloaded, a new port) it stops listening to all of them, and each closes
+   * once no panel listened for a while (live.ts).
+   */
+  private liveFor(page: () => GatePage, live: PanelLive, signal: AbortSignal): NonNullable<BridgeContext["live"]> {
+    const ids = new Set<string>();
+    const stop = () => {
+      for (const id of ids) live.close(id);
+      ids.clear();
+    };
+    this.stopLive?.();
+    this.stopLive = stop;
+    const mine = (id: string) => {
+      if (!ids.has(id)) throw new HostError("INVALID_PARAMS", "params.id must be a live connection this panel opened");
+      return id;
+    };
+    return {
+      open: async (account, url, key) => {
+        const id = await live.open(account, url, key, {
+          message: (id, text, dropped) => void this.gate.send(page(), null, "live.message", { id, text, dropped }),
+          closed: (id, reason, dropped) => {
+            ids.delete(id);
+            void this.gate.send(page(), null, "live.closed", { id, reason, dropped });
+          },
+        });
+        // The page went while it opened: nobody listens.
+        if (signal.aborted || this.stopLive !== stop) {
+          live.close(id);
+          throw new HostError("BAD_REQUEST", "the page that asked went away");
+        }
+        ids.add(id);
+        return { id };
+      },
+      send: (id, text) => live.send(mine(id), text),
+      reconnect: async (id, url) => live.reconnect(mine(id), url),
+      close: (id) => {
+        if (!ids.delete(id)) return;
+        live.close(id);
+      },
     };
   }
 

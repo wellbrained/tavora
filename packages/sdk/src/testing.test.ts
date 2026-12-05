@@ -1274,3 +1274,71 @@ describe("connected accounts", () => {
     expect(await failure(sdk.network.fetch("https://api.twitch.tv/helix/users", { account: "twitch" }))).toMatchObject({ code: "UNKNOWN_METHOD" });
   });
 });
+
+describe("memory host: live connections", () => {
+  const twitch = [{ id: "twitch", status: "signed-in" as const, name: "nik_streams", userId: "1", liveHosts: ["eventsub.wss.twitch.tv"] }, { id: "faceit", kind: "api-key" as const, status: "signed-in" as const }];
+  const URL_WS = "wss://eventsub.wss.twitch.tv/ws";
+
+  it("shares one connection per account and key between panels; the test pushes messages and closes it with a reason", async () => {
+    const { sdk, host } = createMemoryHost({ accounts: twitch });
+    const other = createMemoryHost({ share: host });
+    const mine = await sdk.live.open("twitch", URL_WS, { key: "events" });
+    const theirs = await other.sdk.live.open("twitch", URL_WS, { key: "events" });
+    expect(host.liveConnections.list()).toEqual([{ account: "twitch", key: "events", url: URL_WS, sent: [], listeners: 2 }]);
+    // Pushed before onMessage: kept for it.
+    host.liveConnections.push("twitch", "events", "welcome");
+    const heard: [string, number][] = [];
+    mine.onMessage((text, { dropped }) => void heard.push([text, dropped]));
+    const theirsHeard = vi.fn();
+    theirs.onMessage(theirsHeard);
+    host.liveConnections.push("twitch", "events", "follow", { dropped: 7 });
+    expect(heard).toEqual([["welcome", 0], ["follow", 7]]);
+    expect(theirsHeard).toHaveBeenCalledTimes(2);
+    await mine.send("hi");
+    await mine.reconnect(`${URL_WS}?id=2`);
+    expect(host.liveConnections.list()[0]).toMatchObject({ url: `${URL_WS}?id=2`, sent: ["hi"] });
+    const closed = vi.fn();
+    theirs.onClose(closed);
+    host.liveConnections.close("twitch", "events", "server");
+    expect(closed).toHaveBeenCalledWith("server", { dropped: 0 });
+    expect(mine.closed).toBe("server");
+    expect(host.liveConnections.list()).toEqual([]);
+  });
+
+  it("refuses what Tavora refuses: the address, the account, and more than the limit", async () => {
+    const { sdk, host } = createMemoryHost({ accounts: [...twitch, { id: "alt", liveLimit: 1 }] });
+    for (const url of ["ws://eventsub.wss.twitch.tv/ws", "wss://evil.example.com/ws", "wss://eventsub.wss.twitch.tv:8443/ws", "wss://u:p@eventsub.wss.twitch.tv/ws", `${URL_WS}#x`]) {
+      expect(await failure(sdk.live.open("twitch", url, { key: "events" })), url).toMatchObject({ code: "PERMISSION_DENIED" });
+    }
+    expect(await failure(sdk.live.open("youtube", URL_WS, { key: "events" }))).toMatchObject({ code: "INVALID_PARAMS" });
+    expect(await failure(sdk.live.open("faceit", URL_WS, { key: "events" }))).toMatchObject({ code: "INVALID_PARAMS" });
+    expect(await failure(sdk.live.open("twitch", URL_WS, { key: "not a key" }))).toMatchObject({ code: "INVALID_PARAMS" });
+    expect(await failure(sdk.live.open("alt", URL_WS, { key: "events" }))).toMatchObject({ code: "PERMISSION_DENIED" });
+    for (const key of ["a", "b", "c"]) await sdk.live.open("twitch", URL_WS, { key });
+    expect(await failure(sdk.live.open("twitch", URL_WS, { key: "d" }))).toMatchObject({ code: "QUOTA_EXCEEDED" });
+    const connection = await sdk.live.open("twitch", URL_WS, { key: "a" });
+    expect(await failure(connection.send("x".repeat(LIMITS.maxLiveMessageBytes + 1)))).toMatchObject({ code: "QUOTA_EXCEEDED" });
+    host.accounts.set("alt", { status: "signed-in" });
+    await sdk.live.open("alt", URL_WS, { key: "a" });
+    expect(await failure(sdk.live.open("alt", URL_WS, { key: "b" }))).toMatchObject({ code: "QUOTA_EXCEEDED" });
+  });
+
+  it("closes the account's connections with signed-out when the user signs out, and one the last panel closes", async () => {
+    const { sdk, host } = createMemoryHost({ accounts: twitch });
+    const events = await sdk.live.open("twitch", URL_WS, { key: "events" });
+    const chat = await sdk.live.open("twitch", URL_WS, { key: "chat" });
+    await chat.close();
+    expect(host.liveConnections.list().map((item) => item.key)).toEqual(["events"]);
+    const closed = vi.fn();
+    events.onClose(closed);
+    host.accounts.signOut("twitch");
+    expect(closed).toHaveBeenCalledWith("signed-out", { dropped: 0 });
+    expect(host.liveConnections.list()).toEqual([]);
+  });
+
+  it("is unknown to a Tavora older than LIVE_TAVORA", async () => {
+    const { sdk } = createMemoryHost({ accounts: twitch, version: "1.0.46" });
+    expect(sdk.supports("live.open")).toBe(false);
+    expect(await failure(sdk.live.open("twitch", URL_WS, { key: "events" }))).toMatchObject({ code: "UNKNOWN_METHOD" });
+  });
+});

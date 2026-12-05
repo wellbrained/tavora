@@ -3,6 +3,7 @@ import {
   checkBlobId,
   checkClipboardText,
   checkDialogTitle,
+  checkLiveText,
   checkDiscordImage,
   checkFileReference,
   checkHotkeyLabel,
@@ -310,6 +311,16 @@ export interface BridgeContext {
     forgets(): Promise<AccountForgetRequest[]>;
     forgotten(id: string): Promise<void>;
   };
+  /**
+   * Live connections for the module's accounts (live.ts, by its publisher and id), with params already checked here:
+   * the ids are this page's (panel-session.ts). Need no grant and no click. Absent from a host without them.
+   */
+  live?: {
+    open(account: string, url: string, key: string): Promise<{ id: string }>;
+    send(id: string, text: string): void;
+    reconnect(id: string, url: string): Promise<void>;
+    close(id: string): void;
+  };
   /** network.fetch: checks the grant on every hop and makes the request (network.ts). Throws HostErrors. */
   fetch(params: unknown): Promise<NetworkResponse>;
   readPage(params: unknown): Promise<PageResponse>;
@@ -389,6 +400,26 @@ function scopesParam(params: Record<string, unknown>): string[] {
     throw new HostError("INVALID_PARAMS", `params.scopes must be up to ${MAX_SIGN_IN_SCOPES} permissions of the manifest`);
   }
   return [...new Set(scopes as string[])];
+}
+
+/** The host's live connections, or UNKNOWN_METHOD from a host that has none. */
+function liveContext(s: BridgeSession): NonNullable<BridgeContext["live"]> {
+  if (!s.context.live) throw new HostError("UNKNOWN_METHOD", "Update Tavora to use live connections.");
+  return s.context.live;
+}
+
+/** A live connection's address: text the host checks against the service's live hosts (live.ts). */
+function liveUrlParam(params: Record<string, unknown>): string {
+  const url = required(params, "url");
+  if (typeof url !== "string" || url.length === 0 || url.length > 2048) throw new HostError("INVALID_PARAMS", "params.url must be a wss address");
+  return url;
+}
+
+/** The id live.open gave this page. */
+function liveIdParam(params: Record<string, unknown>): string {
+  const id = required(params, "id");
+  if (typeof id !== "string" || id.length === 0 || id.length > 100) throw new HostError("INVALID_PARAMS", "params.id must be a live connection this panel opened");
+  return id;
 }
 
 /** The host's organizing of files, or UNKNOWN_METHOD from a host that has none. */
@@ -742,6 +773,37 @@ const handlers = new Map<string, Handler>([
       const id = required(object(params), "id");
       if (typeof id !== "string" || id.length === 0 || id.length > 100) throw new HostError("INVALID_PARAMS", "params.id must be the id of a forget request");
       await accountsContext(s).forgotten(id);
+      return null;
+    },
+  ],
+  // Live connections: no capability and no click (the account is the manifest's, and the user signed in already).
+  [
+    "live.open",
+    (s, params) => {
+      const p = object(params);
+      return liveContext(s).open(accountParam(p), liveUrlParam(p), moduleKey(p, "key"));
+    },
+  ],
+  [
+    "live.send",
+    (s, params) => {
+      const p = object(params);
+      liveContext(s).send(liveIdParam(p), checked(checkLiveText(required(p, "text"))));
+      return null;
+    },
+  ],
+  [
+    "live.reconnect",
+    async (s, params) => {
+      const p = object(params);
+      await liveContext(s).reconnect(liveIdParam(p), liveUrlParam(p));
+      return null;
+    },
+  ],
+  [
+    "live.close",
+    (s, params) => {
+      liveContext(s).close(liveIdParam(object(params)));
       return null;
     },
   ],

@@ -77,6 +77,9 @@ const EVENTS_BEFORE = {
   "accounts.changed": { grant: "none", livePageOnly: true, stopsWatch: false },
   "accounts.forget": { grant: "none", livePageOnly: true, stopsWatch: false },
   "game.changed": { grant: "none", livePageOnly: true, stopsWatch: false },
+  // New with live connections: for the module's own accounts, so no grant, only to the live page that opened them.
+  "live.closed": { grant: "none", livePageOnly: true, stopsWatch: false },
+  "live.message": { grant: "none", livePageOnly: true, stopsWatch: false },
   "aiUsage.accountsChanged": { grant: "aiUsage", livePageOnly: false, stopsWatch: false },
   "discord.event": { grant: "discord", livePageOnly: true, stopsWatch: false },
   "discord.state": { grant: "discord", livePageOnly: true, stopsWatch: false },

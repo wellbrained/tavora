@@ -5,6 +5,7 @@
 // module's shipped code. Nothing here needs vitest, Playwright or a framework.
 import { menuParams, pickReadOnlyParams, skinParams, tooltipParams, tooltipShowParams } from "./anchor.js";
 import { SDK_VERSION, TavoraError, type KeyValueStore, type TavoraSDK } from "./index.js";
+import { liveApi } from "./live.js";
 import {
   APP_BLOB_PATH,
   BLOB_PATH,
@@ -13,6 +14,7 @@ import {
   checkBlobId,
   checkClipboardText,
   checkDialogTitle,
+  checkLiveText,
   checkDiscordImage,
   checkFileReference,
   checkHotkeyLabel,
@@ -49,6 +51,7 @@ import {
   versionAtLeast,
   type Account,
   type AccountForgetRequest,
+  type LiveCloseReason,
   type BlobInfo,
   type BlobUsage,
   type CallName,
@@ -119,6 +122,22 @@ export interface TestAccount extends Partial<Omit<Account, "id">> {
   id: string;
   /** The permissions the manifest lists for it: `accounts.signIn` refuses any other (INVALID_PARAMS). Default: any. */
   declared?: string[];
+  /** The hosts `live.open` may reach for it, as its service's live hosts in Tavora. Default: any. @since 0.5.1 */
+  liveHosts?: string[];
+  /** How many live connections it may have at once, as its service allows in Tavora. Default: 3. @since 0.5.1 */
+  liveLimit?: number;
+}
+
+/** A live connection the memory host holds (`host.liveConnections`). @since 0.5.1 */
+export interface TestLiveConnection {
+  account: string;
+  key: string;
+  /** The address it was opened with, or moved to by `reconnect`. */
+  url: string;
+  /** What the panels sent on it, oldest first. */
+  sent: string[];
+  /** How many `LiveConnection`s of the panels listen to it. */
+  listeners: number;
 }
 
 export interface MemoryHostOptions {
@@ -319,6 +338,22 @@ export interface MemoryHost {
      */
     answerFetch(id: string, fn: (request: NetworkRequest) => NetworkResponse | Promise<NetworkResponse>): void;
   };
+  /**
+   * The live connections (`sdk.live`), shared by every panel of the shared state as in Tavora: one per account and key,
+   * at most the account's `liveLimit`. `live.open` checks as Tavora does that the account is declared and signed in,
+   * and that the address is `wss`, on the standard port, with no user name, password or `#` (and on one of `liveHosts`
+   * when the test gives them). Unlike Tavora, a connection the last panel closes goes at once, not 30 seconds later.
+   * Signing out (`accounts.signOut`, or `accounts.set` to another status) closes the account's connections with
+   * `signed-out`. @since 0.5.1
+   */
+  readonly liveConnections: {
+    /** The connections open now. */
+    list(): TestLiveConnection[];
+    /** A message from the service: every panel listening to it hears it, with `dropped` as Tavora would count them. */
+    push(account: string, key: string, text: string, options?: { dropped?: number }): void;
+    /** Tavora closed it, with why: every panel listening hears `onClose`. */
+    close(account: string, key: string, reason: LiveCloseReason): void;
+  };
   setWorkspace(workspace: TavoraWorkspace): void;
 }
 
@@ -482,7 +517,20 @@ interface Shared {
   forgets: AccountForgetRequest[];
   /** Answers for network.fetch with an account (`host.accounts.answerFetch`), by account. */
   accountFetch: Map<string, (request: NetworkRequest) => NetworkResponse | Promise<NetworkResponse>>;
+  /** What each account declares for live connections, by account. */
+  liveRules: Map<string, { hosts: string[] | null; limit: number }>;
+  /** The live connections, by account and key. */
+  live: Map<string, FakeLive>;
   panels: Set<Panel>;
+}
+
+/** A live connection of the memory host, and who listens: the id each panel's `live.open` got. */
+interface FakeLive {
+  account: string;
+  key: string;
+  url: string;
+  sent: string[];
+  listeners: Map<string, Panel>;
 }
 
 interface Panel {
@@ -710,8 +758,46 @@ function signOutAccount(shared: Shared, id: string): AccountForgetRequest | null
   const before = entry.account;
   if (before.status === "signed-out") return null;
   entry.account = { id: before.id, service: before.service, kind: before.kind, status: "signed-out", scopes: [], can: [] };
+  closeLiveOf(shared, id);
   accountsChanged(shared);
   return addForget(shared, id, before.userId ?? "");
+}
+
+const liveKey = (account: string, key: string) => `${account}\n${key}`;
+
+/** Tavora closed a live connection: every panel listening hears why. */
+function closeLive(shared: Shared, live: FakeLive, reason: LiveCloseReason): void {
+  shared.live.delete(liveKey(live.account, live.key));
+  for (const [id, panel] of live.listeners) if (shared.panels.has(panel)) deliver(panel, "live.closed", { id, reason, dropped: 0 });
+  live.listeners.clear();
+}
+
+/** The account isn't signed in any more: its live connections close (`signed-out`), as in Tavora. */
+function closeLiveOf(shared: Shared, account: string): void {
+  for (const live of [...shared.live.values()]) if (live.account === account) closeLive(shared, live, "signed-out");
+}
+
+/** A live address as Tavora takes it: `wss`, the standard port, no user name, password or `#`, on one of the account's live hosts. */
+function liveUrl(shared: Shared, account: string, url: unknown): string {
+  if (typeof url !== "string" || url.length > 2048) fail("INVALID_PARAMS", "params.url must be a wss address");
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    return fail("INVALID_PARAMS", "params.url must be a wss address");
+  }
+  if (parsed.protocol !== "wss:") fail("PERMISSION_DENIED", "a live connection only uses wss addresses");
+  if (parsed.username || parsed.password) fail("PERMISSION_DENIED", "a live address cannot carry a user name or password");
+  if (parsed.port || parsed.hash || url.includes("#")) fail("PERMISSION_DENIED", "a live address uses the standard port and has no #");
+  const hosts = shared.liveRules.get(account)?.hosts;
+  if (hosts && !hosts.includes(parsed.hostname)) fail("PERMISSION_DENIED", `the ${account} account's live connections only go to ${hosts.join(", ")}`);
+  return parsed.href;
+}
+
+/** The live connection a panel's id is for (INVALID_PARAMS for another). */
+function liveOf(panel: Panel, id: unknown): FakeLive {
+  for (const live of panel.shared.live.values()) if (typeof id === "string" && live.listeners.get(id) === panel) return live;
+  return fail("INVALID_PARAMS", "params.id must be a live connection this panel opened");
 }
 
 const handlers: Handlers = {
@@ -958,6 +1044,43 @@ const handlers: Handlers = {
     const answer = params.account !== undefined ? shared.accountFetch.get(params.account) : undefined;
     if (!answer) return fail("INTERNAL", `network.fetch: nothing is scripted for it; call host.answer("network.fetch", …)${params.account !== undefined ? ` or host.accounts.answerFetch("${params.account}", …)` : ""}`);
     return answer(structuredClone(params));
+  },
+
+  "live.open": (panel, params) => {
+    const { shared } = panel;
+    const { account: id, url, key } = record(params);
+    const { account } = declaredAccount(shared, id);
+    const checkedKey = checked(checkModuleKey(key, "key"));
+    const address = liveUrl(shared, account.id, url);
+    if (account.kind !== "oauth") fail("INVALID_PARAMS", `the ${account.id} account has no live connections`);
+    if (account.status !== "signed-in") fail("PERMISSION_DENIED", `the user isn't signed in to the ${account.id} account`);
+    let live = shared.live.get(liveKey(account.id, checkedKey));
+    if (!live) {
+      const limit = shared.liveRules.get(account.id)?.limit ?? 3;
+      if ([...shared.live.values()].filter((item) => item.account === account.id).length >= limit) fail("QUOTA_EXCEEDED", `at most ${limit} live connections per ${account.id} account`);
+      live = { account: account.id, key: checkedKey, url: address, sent: [], listeners: new Map() };
+      shared.live.set(liveKey(account.id, checkedKey), live);
+    }
+    const handle = randomId();
+    live.listeners.set(handle, panel);
+    return { id: handle };
+  },
+  "live.send": (panel, params) => {
+    const live = liveOf(panel, record(params).id);
+    live.sent.push(checked(checkLiveText(record(params).text, panel.shared.limits.maxLiveMessageBytes)));
+    return null;
+  },
+  "live.reconnect": (panel, params) => {
+    const live = liveOf(panel, record(params).id);
+    live.url = liveUrl(panel.shared, live.account, record(params).url);
+    return null;
+  },
+  "live.close": (panel, params) => {
+    const { id } = record(params);
+    const live = liveOf(panel, id);
+    live.listeners.delete(id as string);
+    if (live.listeners.size === 0) panel.shared.live.delete(liveKey(live.account, live.key));
+    return null;
   },
 
   "leaderboards.status": ({ shared }) => ({ ...shared.leaderboard }),
@@ -1292,7 +1415,7 @@ export function createMemoryHost(options: MemoryHostOptions = {}): { sdk: Tavora
     language: options.language ?? "en",
     leaderboard: { online: true, signedIn: true, available: true, shown: false, name: null },
     accounts: new Map(
-      (options.accounts ?? []).map(({ id, declared, ...rest }) => {
+      (options.accounts ?? []).map(({ id, declared, liveHosts: _hosts, liveLimit: _limit, ...rest }) => {
         const scopes = rest.scopes ?? [];
         const account: Account = { service: id, kind: "oauth", status: "signed-out", ...rest, id, scopes: [...scopes], can: [...(rest.can ?? scopes)] };
         return [id, { account, declared: declared ? [...declared] : null }];
@@ -1300,6 +1423,8 @@ export function createMemoryHost(options: MemoryHostOptions = {}): { sdk: Tavora
     ),
     forgets: [],
     accountFetch: new Map(),
+    liveRules: new Map((options.accounts ?? []).map(({ id, liveHosts, liveLimit }) => [id, { hosts: liveHosts ? liveHosts.map((host) => host.toLowerCase()) : null, limit: liveLimit ?? 3 }])),
+    live: new Map(),
     panels: new Set(),
   };
 
@@ -1547,6 +1672,12 @@ export function createMemoryHost(options: MemoryHostOptions = {}): { sdk: Tavora
       },
       forgotten: async (requestId) => void (await call("accounts.forgotten", { id: requestId })),
     },
+    live: liveApi({
+      call: (method, params) => call(method, params),
+      on,
+      supported: () => supportsCall(shared.version, "live.open"),
+      unsupported: () => new TavoraError({ code: "UNKNOWN_METHOD", message: "Update Tavora to use live connections." }),
+    }),
     network: {
       fetch: (url, init = {}) => {
         if (init.account !== undefined && !supportsCall(shared.version, "network.fetch.account")) return Promise.reject(new TavoraError({ code: "UNKNOWN_METHOD", message: "Update Tavora to use accounts." }));
@@ -1656,6 +1787,11 @@ export function createMemoryHost(options: MemoryHostOptions = {}): { sdk: Tavora
     dispose: () => {
       deliver(panel, "lifecycle.dispose", null);
       shared.panels.delete(panel);
+      // Its page is gone, and with it what it listened to, as in Tavora.
+      for (const live of [...shared.live.values()]) {
+        for (const [id, listener] of [...live.listeners]) if (listener === panel) live.listeners.delete(id);
+        if (live.listeners.size === 0) shared.live.delete(liveKey(live.account, live.key));
+      }
     },
     gesture: () => void (panel.press = { at: shared.now(), used: false }),
     click: async (fn) => {
@@ -1740,6 +1876,7 @@ export function createMemoryHost(options: MemoryHostOptions = {}): { sdk: Tavora
       set: (id, change) => {
         const entry = declaredAccount(shared, id);
         entry.account = { ...entry.account, ...change, id };
+        if (entry.account.status !== "signed-in") closeLiveOf(shared, id);
         accountsChanged(shared);
       },
       signOut: (id) => signOutAccount(shared, id),
@@ -1750,6 +1887,19 @@ export function createMemoryHost(options: MemoryHostOptions = {}): { sdk: Tavora
       answerFetch: (id, fn) => {
         declaredAccount(shared, id);
         shared.accountFetch.set(id, fn);
+      },
+    },
+    liveConnections: {
+      list: () => [...shared.live.values()].map((live) => ({ account: live.account, key: live.key, url: live.url, sent: [...live.sent], listeners: live.listeners.size })),
+      push: (account, key, text, options = {}) => {
+        const live = shared.live.get(liveKey(account, key));
+        if (!live) throw new TypeError(`no live connection of ${account} with the key ${key} is open`);
+        for (const [id, listener] of live.listeners) if (shared.panels.has(listener)) deliver(listener, "live.message", { id, text, dropped: options.dropped ?? 0 });
+      },
+      close: (account, key, reason) => {
+        const live = shared.live.get(liveKey(account, key));
+        if (!live) throw new TypeError(`no live connection of ${account} with the key ${key} is open`);
+        closeLive(shared, live, reason);
       },
     },
     setWorkspace: (workspace) => void (shared.workspace = { ...workspace }),
