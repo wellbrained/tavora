@@ -28,6 +28,21 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    version: "1.0.46",
+    date: "2026-12-05",
+    title: "Sign in to Twitch from a module",
+    notes: [
+      "Modules can now use your Twitch account, or an API key you got from a service. You sign in in Tavora's own window, and the module never sees your password, sign-in or key.",
+      "Before you sign in, Tavora shows what the module may do with your account, in plain words.",
+      "See your accounts and sign out in Settings > Connections > Accounts. When a module signs you out, Tavora asks you first.",
+      "Removing a module signs you out of its accounts too.",
+    ],
+    prs: [
+      { number: 1163, title: "Connected accounts: SDK and bridge" },
+    ],
+    tags: ["accounts", "calculator", "clock-counter", "modules", "notes", "pdf-viewer", "privacy", "publishing", "sdk", "settings", "system-monitor", "todos", "ui-kit", "website", "whiteboard", "workspace"],
+  },
+  {
     version: "1.0.45",
     date: "2026-12-05",
     title: "Tray, Start game and faster workspaces",
