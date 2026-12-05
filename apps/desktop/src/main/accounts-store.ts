@@ -3,12 +3,13 @@ import { isRecord } from "../shared/is-record";
 import type { Encryptor } from "./discord-store";
 import { SerialQueue } from "./fsutil";
 import { SealedFile } from "./sealed-file";
+import { isWorkspaceId } from "./workspace-id";
 
 // accounts.json (docs/features/connected-accounts.md, Q9): the sign-ins modules' accounts use, sealed with the
 // system's key store like discord.json and account.json. Where that isn't available nothing is saved, and the sign-ins
 // last until Tavora quits. Never in backups, the cloud copy or diagnostic info (both list the files they take).
-// It also holds the forget requests a module still has to confirm (Q16) and the sign-ins Tavora still has to revoke at
-// their service (Q17), so both survive a restart.
+// It also holds the forget requests a module still has to confirm (Q16, in each workspace that held its data) and the
+// sign-ins Tavora still has to revoke at their service (Q17), so both survive a restart.
 
 /** A sign-in made with OAuth: the tokens, and who it is at the service. */
 export interface StoredOAuth {
@@ -51,6 +52,13 @@ export interface ForgetRequest {
   name?: string;
   /** ISO time. */
   at: string;
+  /**
+   * The workspaces still to confirm (Q16, Tavora 1.0.48 on): those that held the module's data when the request was
+   * written, less each one whose panel confirmed, was deleted or holds none any more. The request goes once none is left.
+   * Absent when no workspace held any, or an older Tavora wrote it (or wrote it again, leaving this out): then the first
+   * confirm from any panel closes it. Added, never restructured: 1.0.47 reads the request and leaves this out.
+   */
+  workspaces?: string[];
 }
 
 /** A sign-in that could not be revoked when the user signed out (offline): tried again at each start until `until`. */
@@ -74,6 +82,8 @@ const MAX_SECRET = 4096;
 const MAX_STORED_ACCOUNTS = 200;
 export const MAX_FORGETS = 200;
 export const MAX_REVOKES = 100;
+/** The most workspaces one forget request waits for. */
+export const MAX_FORGET_WORKSPACES = 256;
 
 const text = (value: unknown, max: number): value is string => typeof value === "string" && value.length > 0 && value.length <= max;
 const time = (value: unknown): value is string => typeof value === "string" && value.length <= 40 && !Number.isNaN(Date.parse(value));
@@ -90,9 +100,11 @@ function storedAccount(value: unknown): StoredAccount | null {
 
 function forgetRequest(value: unknown): ForgetRequest | null {
   if (!isRecord(value)) return null;
-  const { id, owner, moduleId, account, service, userId, name, at } = value;
+  const { id, owner, moduleId, account, service, userId, name, at, workspaces } = value;
   if (!text(id, 64) || !isOwnerId(owner) || !isModuleId(moduleId) || typeof account !== "string" || !ACCOUNT_ID.test(account) || !text(service, 32) || typeof userId !== "string" || userId.length > 100 || !time(at)) return null;
-  return { id, owner, moduleId, account, service, userId, ...(text(name, 100) ? { name } : {}), at };
+  // Only real workspace ids; none left reads as the old form, which the first confirm closes.
+  const open = Array.isArray(workspaces) ? [...new Set(workspaces.filter((workspace) => isWorkspaceId(workspace)))].slice(0, MAX_FORGET_WORKSPACES) : [];
+  return { id, owner, moduleId, account, service, userId, ...(text(name, 100) ? { name } : {}), at, ...(open.length > 0 ? { workspaces: open } : {}) };
 }
 
 function revokeLater(value: unknown): RevokeLater | null {

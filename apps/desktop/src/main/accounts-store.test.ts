@@ -1,8 +1,10 @@
 import { mkdtemp, readFile, stat } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { ACCOUNT_ID, isModuleId, isOwnerId } from "@tavora/module-schema";
 import { describe, expect, it } from "vitest";
-import { AccountsFile, EMPTY_ACCOUNTS, readAccountsData, type AccountsData } from "./accounts-store";
+import { isRecord } from "../shared/is-record";
+import { AccountsFile, EMPTY_ACCOUNTS, MAX_FORGET_WORKSPACES, readAccountsData, type AccountsData } from "./accounts-store";
 import type { Encryptor } from "./discord-store";
 
 // Stands in for safeStorage: reversible, and never the plain text.
@@ -101,5 +103,36 @@ describe("accounts.json", () => {
     expect(read).toEqual({ accounts: { official: { "wellbrained.streamsuite": { ok: { kind: "api-key", key: "k", signedInAt: "2026-12-05T10:00:00.000Z" } } } }, forgets: [], revokeLater: [] });
     expect(readAccountsData(null)).toEqual(EMPTY_ACCOUNTS);
     expect(readAccountsData([])).toEqual(EMPTY_ACCOUNTS);
+  });
+
+  it("keeps the workspaces a forget request waits for: real workspace ids only, once each, and none reads as the old form", () => {
+    const request = DATA.forgets[0]!;
+    const read = (workspaces: unknown) => readAccountsData({ ...DATA, forgets: [{ ...request, workspaces }] }).forgets[0];
+    expect(read(["streaming", "local-chat", "streaming"])).toEqual({ ...request, workspaces: ["streaming", "local-chat"] });
+    expect(read(["streaming", "../evil", "Big", 7, null])).toEqual({ ...request, workspaces: ["streaming"] });
+    expect(read(Array.from({ length: MAX_FORGET_WORKSPACES + 5 }, (_, index) => `ws-${index}`))?.workspaces).toHaveLength(MAX_FORGET_WORKSPACES);
+    for (const old of [undefined, [], ["../evil"], "streaming", { streaming: true }]) expect(read(old)).toEqual(request);
+  });
+
+  it("reads a request with a field it doesn't know (a newer Tavora's), leaving the field out", () => {
+    expect(readAccountsData({ ...DATA, forgets: [{ ...DATA.forgets[0], workspaces: ["streaming"], later: { x: 1 } }] }).forgets).toEqual([{ ...DATA.forgets[0], workspaces: ["streaming"] }]);
+  });
+
+  it("a request with the workspaces still loads in Tavora 1.0.47, which handles it as before (downgrade)", async () => {
+    // 1.0.47's reader of one forget request, as it shipped (accounts-store.ts at 1.0.47): it names the fields it takes.
+    const text = (value: unknown, max: number): value is string => typeof value === "string" && value.length > 0 && value.length <= max;
+    const time = (value: unknown): value is string => typeof value === "string" && value.length <= 40 && !Number.isNaN(Date.parse(value));
+    const olderForgetRequest = (value: unknown) => {
+      if (!isRecord(value)) return null;
+      const { id, owner, moduleId, account, service, userId, name, at } = value;
+      if (!text(id, 64) || !isOwnerId(owner) || !isModuleId(moduleId) || typeof account !== "string" || !ACCOUNT_ID.test(account) || !text(service, 32) || typeof userId !== "string" || userId.length > 100 || !time(at)) return null;
+      return { id, owner, moduleId, account, service, userId, ...(text(name, 100) ? { name } : {}), at };
+    };
+    const where = await file();
+    const written: AccountsData = { ...DATA, forgets: [{ ...DATA.forgets[0]!, workspaces: ["streaming", "local-chat"] }] };
+    await new AccountsFile(where, encryptor()).save(written);
+    // What 1.0.47 decrypts from the same file: the JSON this Tavora wrote.
+    const raw = JSON.parse(await encryptor().decrypt(Buffer.from(JSON.parse(await readFile(where, "utf8")).data, "base64"))) as { forgets: unknown[] };
+    expect(raw.forgets.map(olderForgetRequest)).toEqual([DATA.forgets[0]]);
   });
 });

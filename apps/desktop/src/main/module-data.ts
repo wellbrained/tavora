@@ -296,6 +296,26 @@ export async function listModuleData(userData: string, blobRoot?: string): Promi
 }
 
 /**
+ * The workspaces one owner's module keeps data in now (connected accounts, Q16): settings and documents, files, linked
+ * read-only files, each a `<owner>/<module>/<workspace>` folder, and browser storage, its session's partition (which a
+ * panel gets once it opened there, so it stands for the panel state too). What it shares across workspaces (`_app`)
+ * is no workspace's. A few directory listings: no file is opened. Only folders Tavora made count, never a link.
+ */
+export async function workspacesWithModuleData(userData: string, owner: string, moduleId: string, blobRoot = defaultFilesRoot(userData)): Promise<string[]> {
+  if (!isOwnerId(owner) || !isModuleId(moduleId)) return [];
+  const found = new Set<string>();
+  for (const root of [...ownRoots(userData), blobRoot]) {
+    const dir = await ownPath(root, owner, moduleId);
+    if (dir) for (const name of await ownFolders(dir, isWorkspaceId)) found.add(name);
+  }
+  for (const name of await readdir(path.join(userData, "Partitions")).catch(() => [] as string[])) {
+    const match = /^module:([a-z0-9]+):([a-z0-9.-]+)@([a-z0-9-]+)$/.exec(safeDecode(name));
+    if (match && match[1] === owner && match[2] === moduleId && isWorkspaceId(match[3])) found.add(match[3]);
+  }
+  return [...found];
+}
+
+/**
  * Deletes the settings, documents and files one owner's module saved, in every workspace,
  * and answers with the browser sessions it had, for the host to clear (their
  * folders go with the next start's cleanup, see applyPending). As deleteModuleData: only through folders Tavora

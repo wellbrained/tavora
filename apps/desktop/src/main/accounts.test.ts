@@ -79,7 +79,7 @@ function fakeTwitch(options: { pending?: number; user?: { id: string; login: str
   };
 }
 
-function setup(options: { data?: AccountsData; failSave?: boolean; twitch?: Parameters<typeof fakeTwitch>[0] } = {}) {
+function setup(options: { data?: AccountsData; failSave?: boolean; twitch?: Parameters<typeof fakeTwitch>[0]; workspaces?: string[] } = {}) {
   const control = { failSave: options.failSave ?? false };
   const twitch = fakeTwitch(options.twitch);
   const saved: AccountsData[] = [];
@@ -100,6 +100,7 @@ function setup(options: { data?: AccountsData; failSave?: boolean; twitch?: Para
     },
     onChange: (subject) => changes.push(subject.owner),
     onForget: (request) => forgets.push(request),
+    ...(options.workspaces ? { workspacesWithData: async () => options.workspaces! } : {}),
   };
   const accounts = new Accounts(deps);
   const signIn = async (subject = SUITE, scopes = ["user:read:chat"]) => {
@@ -196,6 +197,18 @@ describe("signing in with a device code (Twitch)", () => {
     await signIn();
     expect(forgets).toEqual([expect.objectContaining({ account: "twitch", userId: "141981764", name: "nik_streams", owner: "official", moduleId: "wellbrained.streamsuite" })]);
     expect(await accounts.forgets(SUITE)).toHaveLength(1);
+  });
+
+  it("signing in as someone else waits for each workspace that holds the module's data (Q16)", async () => {
+    const { signIn, twitch, forgets, accounts } = setup({ workspaces: ["streaming", "local-chat"] });
+    await signIn();
+    twitch.setUser({ id: "999", login: "someone_else" });
+    await signIn();
+    expect(forgets).toEqual([expect.objectContaining({ userId: "141981764", workspaces: ["streaming", "local-chat"] })]);
+    expect(await accounts.forgets(SUITE, "streaming")).toHaveLength(1);
+    expect(await accounts.forgets(SUITE, "elsewhere")).toEqual([]);
+    expect(await accounts.forgotten(SUITE, forgets[0]!.id, "streaming")).toBe(true);
+    expect(await accounts.forgets(SUITE)).toEqual([expect.objectContaining({ workspaces: ["local-chat"] })]);
   });
 });
 
@@ -355,8 +368,8 @@ describe("signing out", () => {
     expect(last()?.revokeLater).toEqual([]);
     expect(last()?.accounts).toEqual({});
     // Another module can't confirm it.
-    expect(await accounts.forgotten(OTHER, forgets[0]!.id)).toBe(false);
-    expect(await accounts.forgotten(SUITE, forgets[0]!.id)).toBe(true);
+    expect(await accounts.forgotten(OTHER, forgets[0]!.id, "streaming")).toBe(false);
+    expect(await accounts.forgotten(SUITE, forgets[0]!.id, "streaming")).toBe(true);
     expect(await accounts.forgets(SUITE)).toEqual([]);
   });
 

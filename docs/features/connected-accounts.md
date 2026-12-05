@@ -41,7 +41,7 @@ commands (trade-off Nik accepted on 2026-12-05).
 6. **Signing out** works in the module and in Settings > Connections. Tavora asks first and says what the module
    deletes ("your chat history, alerts and stream numbers", from the manifest). It revokes the sign-in at the service,
    deletes it here and leaves a forget request for the module. The module deletes its data and confirms, now or the
-   next time it opens.
+   next time it opens, in each workspace that held its data.
 
 ## Decisions
 
@@ -184,6 +184,17 @@ works in the module and in Settings > Connections, and the module must learn of 
   replays open requests). It deletes and calls `accounts.forgotten(id)`. Until then Settings > Connections shows
   "Stream Suite deletes what it kept the next time it opens" (picture 1). Removing the module keeps its requests
   (Nik, 2026-12-05: Tavora keeps a removed module's data), so a module added again deletes at its next start.
+- Per workspace (decided 2026-12-06, after Stream Suite's bug check): a module's documents, files, settings and browser
+  storage belong to a workspace, so a request names the workspaces that held the module's data when it was written
+  (`workspaces` in `accounts.json`): its folders under `module-data`, the files folder and `read-only-files`, its
+  browser storage partition, and its panels in the layout, in workspaces the library has (Trash included). The live
+  event and the replay reach only panels in those workspaces, and `accounts.forgotten(id)` confirms for the calling
+  panel's workspace. The request goes, and leaves Settings, once each of them confirmed, was deleted or holds none of
+  the module's data any more (looked at again, with a few directory listings, whenever the module's requests are read or
+  one is confirmed, and when a workspace is deleted). A workspace made later never gets it. With no workspace holding
+  any, or a request an older Tavora wrote (Tavora 1.0.47 reads it and leaves the field out), the first confirm from any
+  panel closes it. What the module shares across workspaces (`storage.app`, `blobs.app`) it deletes on each one, which
+  does no harm. `FORGET_PER_WORKSPACE_TAVORA` in the SDK.
 - b) Also give modules an account storage that Tavora empties itself on sign-out, so deleting doesn't depend on the
   module.
 
@@ -319,7 +330,7 @@ threat model (vault `Github/Tavora/docs/threat-model.md`) gets these entries, ea
 | CA6 | Refresh can't lose or leak the sign-in | one refresh per account at a time; the new refresh token is saved before use; a failed save keeps it in memory and asks again | unit: one-time refresh tokens, crash between steps |
 | CA7 | Nothing starts without the user | `signIn`, `signOut` need a click in the panel; one dialog at a time; the add-time question names the service | e2e: a script click does nothing |
 | CA8 | Live connections stay inside their hosts | `wss` to the preset's live hosts only, public addresses only, no sign-in on the socket, at most the preset's number per account, message size and rate capped, closed when no panel listens or on sign-out | unit: `live.test.ts`; e2e: a host not in the preset is refused |
-| CA9 | Sign out takes it all back | revoke at the service (or a sealed revoke-later list), delete here, close live connections, a forget request kept until the module confirms; removing the module signs out too | unit: offline revoke, forget replay; e2e: Settings > Connections |
+| CA9 | Sign out takes it all back | revoke at the service (or a sealed revoke-later list), delete here, close live connections, a forget request kept until the module confirms in each workspace that held its data; removing the module signs out too | unit: offline revoke, forget replay, per workspace; e2e: Settings > Connections |
 | CA10 | Accounts belong to one module | kept for the module's publisher and id; another publisher's copy with the same id, or a development folder over a catalog copy, gets none | unit: `accounts.test.ts` |
 
 Known limits to write down: a module page can draw a fake sign-in form of its own (Tavora's dialog never asks for a

@@ -230,7 +230,7 @@ export { AUDIO_TYPES, BLOB_ID, BLOB_TYPES, DEFAULT_THEME_FONT, OVERLAY_FONT_PATH
 const MENU_TIMEOUT_MS = 60 * 60_000;
 
 /** Version of this SDK package, sent to the host during the handshake. */
-export const SDK_VERSION = "0.5.1";
+export const SDK_VERSION = "0.5.2";
 
 /**
  * The oldest Tavora that has everything this SDK version offers, worked out from the table of calls
@@ -715,9 +715,17 @@ export interface TavoraSDK {
      * the module kept for that `userId`, then call `forgotten(request.id)`. The requests still open when `fn` starts
      * listening come first (also those from while no panel was open), then each new one, once per listener. Returns a
      * function that stops it.
+     *
+     * Documents, files, settings and browser storage belong to the panel's workspace, and a request is per workspace
+     * (`FORGET_PER_WORKSPACE_TAVORA` on): it comes to the panels in each workspace that held the module's data, and
+     * each deletes that workspace's data. Delete what the module shares across workspaces (`storage.app`,
+     * `blobs.app`) each time too: after the first there is nothing left, so that does no harm.
      */
     onForget(fn: (request: AccountForgetRequest) => void): Unsubscribe;
-    /** The module deleted what it kept for a forget request: Tavora drops the request and stops showing it as waiting. */
+    /**
+     * The module deleted what it kept for a forget request, in this panel's workspace: Tavora stops showing it as
+     * waiting once every workspace that held the module's data has confirmed (or was deleted, or holds none any more).
+     */
     forgotten(requestId: string): Promise<void>;
   };
   /**

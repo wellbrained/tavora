@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { presetOf, type ServicePreset } from "./account-presets";
 import { ACCOUNT_ID, isApiKeyAccount, type ModuleAccount, type OAuthAccount } from "@tavora/module-schema";
 import { isRecord } from "../shared/is-record";
-import { EMPTY_ACCOUNTS, MAX_FORGETS, MAX_REVOKES, type AccountsData, type ForgetRequest, type RevokeLater, type StoredAccount, type StoredOAuth } from "./accounts-store";
+import { EMPTY_ACCOUNTS, MAX_FORGET_WORKSPACES, MAX_FORGETS, MAX_REVOKES, type AccountsData, type ForgetRequest, type RevokeLater, type StoredAccount, type StoredOAuth } from "./accounts-store";
 
 // Connected accounts (docs/features/connected-accounts.md, decided 2026-12-05): the sign-ins modules use for outside
 // services, held in the main process. A module never gets a token or a key: it gets the views below, and later the
@@ -83,6 +83,11 @@ export interface AccountsDeps {
   onChange?(subject: AccountSubject): void;
   /** A module has a new forget request. */
   onForget?(request: ForgetRequest): void;
+  /**
+   * The workspaces, in the library, that hold the module's data now (Q16): its settings, documents, files or browser
+   * storage. A forget request waits for each of them; without this, the first confirm from any panel closes it.
+   */
+  workspacesWithData?(subject: AccountSubject): Promise<string[]>;
 }
 
 /** How long a revoke that failed (offline) is tried again at starts (Q17). */
@@ -152,19 +157,32 @@ export class Accounts {
     return declarations.map((declaration) => this.view(subject, declaration));
   }
 
-  /** The forget requests a module still has to confirm, oldest first. */
-  async forgets(subject: AccountSubject): Promise<ForgetRequest[]> {
+  /**
+   * The forget requests a module still has to confirm, oldest first: all of them (Settings), or with `workspaceId` those
+   * a panel in that workspace is to act on (Q16). Workspaces deleted, or holding none of the module's data any more,
+   * count as done first.
+   */
+  async forgets(subject: AccountSubject, workspaceId?: string): Promise<ForgetRequest[]> {
     await this.ready();
-    return this.data.forgets.filter((request) => request.owner === subject.owner && request.moduleId === subject.moduleId);
+    await this.settle(subject);
+    return this.data.forgets.filter((request) => sameModule(request, subject) && (workspaceId === undefined || waitsFor(request, workspaceId)));
   }
 
-  /** The module deleted what it kept: the request goes. A request of another module is left alone. */
-  async forgotten(subject: AccountSubject, id: string): Promise<boolean> {
+  /**
+   * The module deleted what it kept, in the workspace of the panel that says so (Q16): the request is done there, and
+   * goes once every workspace it waits for is done (one without that list goes at once). A request of another module,
+   * or one this workspace isn't to act on, is left alone.
+   */
+  async forgotten(subject: AccountSubject, id: string, workspaceId: string): Promise<boolean> {
     await this.ready();
-    const forgets = this.data.forgets.filter((request) => !(request.id === id && request.owner === subject.owner && request.moduleId === subject.moduleId));
-    if (forgets.length === this.data.forgets.length) return false;
+    const request = this.data.forgets.find((item) => item.id === id && sameModule(item, subject));
+    if (!request || !waitsFor(request, workspaceId)) return false;
+    const left = request.workspaces?.filter((workspace) => workspace !== workspaceId) ?? [];
+    const forgets = left.length > 0 ? this.data.forgets.map((item) => (item === request ? { ...item, workspaces: left } : item)) : this.data.forgets.filter((item) => item !== request);
     await this.update({ ...this.data, forgets });
-    this.deps.onChange?.(subject);
+    // The others it still waits for may be gone meanwhile.
+    if (left.length > 0) await this.settle(subject);
+    else this.deps.onChange?.(subject);
     return true;
   }
 
@@ -255,9 +273,12 @@ export class Accounts {
     if (!ACCOUNT_ID.test(accountId)) return;
     const key = keyOf(subject, accountId);
     this.signingIn.get(key)?.cancel();
+    if (!this.stored(subject, accountId)) return;
+    const workspaces = options.forget !== false ? await this.dataWorkspaces(subject) : [];
+    // Looked at again after the wait: a sign-out that ran meanwhile has written the request already.
     const stored = this.stored(subject, accountId);
     if (!stored) return;
-    const forget = options.forget !== false ? this.forgetRequest(subject, accountId, stored) : null;
+    const forget = options.forget !== false ? this.forgetRequest(subject, accountId, stored, workspaces) : null;
     await this.replace(subject, accountId, null, forget);
     this.checkedAt.delete(key);
     this.deps.onChange?.(subject);
@@ -334,9 +355,12 @@ export class Accounts {
         expiresAt: tokens.expiresAt,
         signedInAt: new Date(this.now()).toISOString(),
       };
+      const someoneElse = (before: StoredAccount | undefined): before is StoredOAuth => before?.kind === "oauth" && before.userId !== stored.userId;
+      const workspaces = someoneElse(this.stored(subject, declaration.id)) ? await this.dataWorkspaces(subject) : [];
+      if (signal.aborted) return drop("cancelled");
       const before = this.stored(subject, declaration.id);
       // Signed in as someone else: what the module kept for the one before is to be deleted (Q11).
-      const forget = before?.kind === "oauth" && before.userId !== stored.userId ? this.forgetRequest(subject, declaration.id, before) : null;
+      const forget = someoneElse(before) ? this.forgetRequest(subject, declaration.id, before, workspaces) : null;
       await this.replace(subject, declaration.id, stored, forget);
       this.checkedAt.set(keyOf(subject, declaration.id), this.now());
       if (forget) this.deps.onForget?.(forget);
@@ -527,7 +551,44 @@ export class Accounts {
     return { ...base, status: signingIn ? "signing-in" : stored.ended ? "sign-in-again" : "signed-in", name: stored.name, userId: stored.userId, scopes: [...stored.scopes] };
   }
 
-  private forgetRequest(subject: AccountSubject, accountId: string, stored: StoredAccount): ForgetRequest {
+  /** The workspaces that hold the module's data now (none when that can't be told): a forget request waits for each. */
+  private async dataWorkspaces(subject: AccountSubject): Promise<string[]> {
+    const found = await this.deps.workspacesWithData?.(subject).catch((error: unknown) => (console.error("[tavora] workspaces with module data", error), []));
+    return [...new Set(found ?? [])].slice(0, MAX_FORGET_WORKSPACES);
+  }
+
+  /**
+   * Counts the workspaces deleted, or holding none of the module's data any more, as done on the module's requests that
+   * wait for workspaces; a request with none left goes. Only requests written before the look: a newer one's list is
+   * fresher than it. When the look fails, nothing changes.
+   */
+  private async settle(subject: AccountSubject): Promise<void> {
+    const waiting = new Set(this.data.forgets.filter((request) => sameModule(request, subject) && request.workspaces).map((request) => request.id));
+    if (waiting.size === 0 || !this.deps.workspacesWithData) return;
+    let holding: Set<string>;
+    try {
+      holding = new Set(await this.deps.workspacesWithData(subject));
+    } catch (error) {
+      console.error("[tavora] workspaces with module data", error);
+      return;
+    }
+    let changed = false;
+    let closed = false;
+    const forgets = this.data.forgets.flatMap((request) => {
+      if (!waiting.has(request.id) || !sameModule(request, subject) || !request.workspaces) return [request];
+      const left = request.workspaces.filter((workspace) => holding.has(workspace));
+      if (left.length === request.workspaces.length) return [request];
+      changed = true;
+      if (left.length > 0) return [{ ...request, workspaces: left }];
+      closed = true;
+      return [];
+    });
+    if (!changed) return;
+    await this.update({ ...this.data, forgets });
+    if (closed) this.deps.onChange?.(subject);
+  }
+
+  private forgetRequest(subject: AccountSubject, accountId: string, stored: StoredAccount, workspaces: readonly string[]): ForgetRequest {
     return {
       id: randomUUID(),
       owner: subject.owner,
@@ -537,6 +598,8 @@ export class Accounts {
       userId: stored.kind === "oauth" ? stored.userId : "",
       ...(stored.kind === "oauth" ? { name: stored.name } : {}),
       at: new Date(this.now()).toISOString(),
+      // No workspace held its data: the first confirm closes it, as before.
+      ...(workspaces.length > 0 ? { workspaces: [...workspaces] } : {}),
     };
   }
 
@@ -610,4 +673,7 @@ export class Accounts {
   }
 }
 
+const sameModule = (request: ForgetRequest, subject: AccountSubject) => request.owner === subject.owner && request.moduleId === subject.moduleId;
+/** Whether a panel in this workspace is to act on the request: one that waits for workspaces only in those. */
+export const waitsFor = (request: ForgetRequest, workspaceId: string) => !request.workspaces || request.workspaces.includes(workspaceId);
 const keyOf = (subject: AccountSubject, accountId: string) => `${subject.owner}\u0000${subject.moduleId}\u0000${accountId}`;

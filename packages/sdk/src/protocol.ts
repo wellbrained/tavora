@@ -394,7 +394,9 @@ export interface Account {
 
 /**
  * A forget request (sdk.accounts.onForget): the user signed out of an account, or signed in again as someone else, so
- * the module deletes what it kept for `userId`, then confirms with `accounts.forgotten(id)`. It stays until then.
+ * the module deletes what it kept for `userId`, then confirms with `accounts.forgotten(id)`. It stays until then. From
+ * `FORGET_PER_WORKSPACE_TAVORA` on it is per workspace: each workspace that held the module's data gets it and confirms
+ * it for itself.
  */
 export interface AccountForgetRequest {
   /** The request's id, for accounts.forgotten. */
@@ -1288,11 +1290,16 @@ export interface Methods {
    * forget request. Only right after a click or key press in the panel. `ACCOUNTS_TAVORA` and newer.
    */
   "accounts.signOut": { params: { account: string }; result: boolean };
-  /** The forget requests the module hasn't confirmed yet, oldest first. Needs no click. `ACCOUNTS_TAVORA` and newer. */
+  /**
+   * The forget requests the module hasn't confirmed yet, oldest first: from `FORGET_PER_WORKSPACE_TAVORA` on, those this
+   * panel's workspace still has to act on. Needs no click. `ACCOUNTS_TAVORA` and newer.
+   */
   "accounts.forgets": { params: undefined; result: AccountForgetRequest[] };
   /**
-   * The module deleted what it kept for a forget request: the request goes. An id that isn't one of the module's open
-   * requests changes nothing. `ACCOUNTS_TAVORA` and newer.
+   * The module deleted what it kept for a forget request: the request goes. From `FORGET_PER_WORKSPACE_TAVORA` on it is
+   * done for this panel's workspace only, and goes once every workspace that held the module's data confirmed it (or was
+   * deleted, or holds none any more). An id that isn't one of the module's open requests for this workspace changes
+   * nothing. `ACCOUNTS_TAVORA` and newer.
    */
   "accounts.forgotten": { params: { id: string }; result: null };
   /**
@@ -1520,7 +1527,10 @@ export interface Events {
    * list accounts.list would give now. Sent to every panel of the module. `ACCOUNTS_TAVORA` and newer.
    */
   "accounts.changed": { accounts: Account[] };
-  /** A new forget request (AccountForgetRequest). Sent to every panel of the module. `ACCOUNTS_TAVORA` and newer. */
+  /**
+   * A new forget request (AccountForgetRequest). Sent to every panel of the module; from `FORGET_PER_WORKSPACE_TAVORA`
+   * on, only to those in the workspaces that held the module's data. `ACCOUNTS_TAVORA` and newer.
+   */
   "accounts.forget": AccountForgetRequest;
   /** A text message on a live connection this panel opened (LiveMessage). `LIVE_TAVORA` and newer. */
   "live.message": LiveMessage;
@@ -2787,6 +2797,14 @@ export const ACCOUNTS_TAVORA = "1.0.46";
  * `pnpm --filter @tavora/docs protocol`. Too low, and a module asks an older Tavora, which answers UNKNOWN_METHOD.
  */
 export const LIVE_TAVORA = "1.0.47";
+/**
+ * The first Tavora that keeps a forget request per workspace (`accounts.forget`, `accounts.forgets`,
+ * `accounts.forgotten`): a request goes to the panels in the workspaces that held the module's data when the user signed
+ * out, and `accounts.forgotten` confirms it for the calling panel's workspace only. Nothing on the wire changes. Set it to
+ * the version the pull request merges as, right before merging, then run `pnpm --filter @tavora/docs protocol`. Before
+ * it, the first `accounts.forgotten` from any panel closes the request.
+ */
+export const FORGET_PER_WORKSPACE_TAVORA = "1.0.48";
 /** A game the manifest names started (`running: true`) or stopped, by its id in Tavora as in the manifest's `games`. */
 export interface GameChange { game: string; running: boolean }
 /**

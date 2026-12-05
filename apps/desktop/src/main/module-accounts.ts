@@ -4,11 +4,13 @@
 // an AccountView says and Tavora's words for its permissions, never a token, a key or a device code (CA2); its requests
 // carry the sign-in only through network.ts (CA1). Sign-in and sign-out open Tavora's own dialog (connected-accounts.ts)
 // after a click in the panel (CA7, taken by the panel's session), for accounts and permissions the manifest declares
-// (CA5). What changes reaches every panel of the module (`accounts.changed`, `accounts.forget`).
+// (CA5). What changes reaches every panel of the module (`accounts.changed`); a forget request reaches the panels in the
+// workspaces it waits for (`accounts.forget`, Q16), and a panel confirms it for its own workspace only. A module never
+// hears which other workspaces a request waits for.
 import { ACCOUNT_ID, accountService, isApiKeyAccount, type ModuleAccount, type ModuleManifest } from "@tavora/module-schema";
 import type { Account, AccountForgetRequest } from "@tavora/sdk/protocol";
 import { presetOf } from "./account-presets";
-import { AccountError, isKept, type Accounts, type AccountSubject, type AccountView } from "./accounts";
+import { AccountError, isKept, waitsFor, type Accounts, type AccountSubject, type AccountView } from "./accounts";
 import type { ForgetRequest } from "./accounts-store";
 import { accountWords } from "./connected-accounts";
 import { HostError } from "./errors";
@@ -27,7 +29,9 @@ export interface PanelAccounts {
   signIn(id: string, scopes: readonly string[]): Promise<Account | null>;
   /** Tavora's sign-out question (after the click): true once signed out. */
   signOut(id: string): Promise<boolean>;
+  /** The open forget requests this panel's workspace is to act on. */
   forgets(): Promise<AccountForgetRequest[]>;
+  /** Done in this panel's workspace only (Q16). */
   forgotten(requestId: string): Promise<void>;
   /** For network.fetch with `account`. */
   signer(id: string): AccountSigner;
@@ -59,7 +63,7 @@ const forgetOf = (request: ForgetRequest): AccountForgetRequest => ({ id: reques
 
 /** Every module's accounts as their panels reach them, and the events that tell them what changed. One per Tavora. */
 export class ModuleAccounts {
-  private readonly listeners = new Set<{ subject: AccountSubject; listener: AccountsListener }>();
+  private readonly listeners = new Set<{ subject: AccountSubject; workspaceId: string; listener: AccountsListener }>();
 
   constructor(private readonly options: ModuleAccountsOptions) {}
 
@@ -76,14 +80,16 @@ export class ModuleAccounts {
     );
   }
 
-  /** A module has a new forget request (Accounts' onForget): its open panels hear it at once. */
+  /** A module has a new forget request (Accounts' onForget): its open panels in the workspaces it waits for hear it at once. */
   forget(request: ForgetRequest): void {
     const subject = { owner: request.owner, moduleId: request.moduleId };
-    for (const { subject: of, listener } of [...this.listeners]) if (same(of, subject)) listener.forget(forgetOf(request));
+    for (const { subject: of, workspaceId, listener } of [...this.listeners]) {
+      if (same(of, subject) && waitsFor(request, workspaceId)) listener.forget(forgetOf(request));
+    }
   }
 
-  /** The module's accounts as one of its panels reaches them. */
-  of(subject: AccountSubject): PanelAccounts {
+  /** The module's accounts as one of its panels, in `workspaceId`, reaches them. */
+  of(subject: AccountSubject, workspaceId: string): PanelAccounts {
     return {
       list: () => this.list(subject),
       check: (id, scopes) => void this.declared(subject, id, scopes),
@@ -105,11 +111,11 @@ export class ModuleAccounts {
           throw this.refusal(error, id);
         }
       },
-      forgets: async () => (await this.options.accounts.forgets(subject)).map(forgetOf),
-      forgotten: async (requestId) => void (await this.options.accounts.forgotten(subject, requestId)),
+      forgets: async () => (await this.options.accounts.forgets(subject, workspaceId)).map(forgetOf),
+      forgotten: async (requestId) => void (await this.options.accounts.forgotten(subject, requestId, workspaceId)),
       signer: (id) => this.signer(subject, id),
       listen: (listener) => {
-        const entry = { subject, listener };
+        const entry = { subject, workspaceId, listener };
         this.listeners.add(entry);
         return () => void this.listeners.delete(entry);
       },
