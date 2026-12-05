@@ -18,7 +18,7 @@ function fakeTwitch(options: { pending?: number; user?: { id: string; login: str
   const access = new Map<string, { scopes: string[]; user: { id: string; login: string } }>();
   const refresh = new Map<string, string[]>();
   const calls: { url: string; form: Record<string, string>; headers: Record<string, string> }[] = [];
-  const state = { offline: false, deviceAnswer: null as null | Record<string, unknown>, tokenAnswer: null as null | { status: number; body: Record<string, unknown> }, holdRefresh: null as null | Promise<void> };
+  const state = { offline: false, deviceAnswer: null as null | Record<string, unknown>, tokenAnswer: null as null | { status: number; body: Record<string, unknown> }, holdRefresh: null as null | Promise<void>, refreshAnswer: null as null | number, validateOffline: false };
   const issue = (scopes: string[]) => {
     counter++;
     const accessToken = `at${counter}`;
@@ -40,6 +40,7 @@ function fakeTwitch(options: { pending?: number; user?: { id: string; login: str
     if (url === "https://id.twitch.tv/oauth2/token") {
       if (form.grant_type === "refresh_token") {
         if (state.holdRefresh) await state.holdRefresh;
+        if (state.refreshAnswer) return json(state.refreshAnswer, { status: state.refreshAnswer, message: "Service Unavailable" });
         const scopes = refresh.get(form.refresh_token!);
         if (!scopes) return json(400, { status: 400, message: "Invalid refresh token" });
         refresh.delete(form.refresh_token!); // one-time use
@@ -50,12 +51,14 @@ function fakeTwitch(options: { pending?: number; user?: { id: string; login: str
       return json(200, issue(form.scopes!.split(" ")));
     }
     if (url === "https://id.twitch.tv/oauth2/validate") {
+      if (state.validateOffline) throw new TypeError("fetch failed");
       const held = access.get((headers.authorization ?? "").replace(/^OAuth /, ""));
       if (!held) return json(401, { status: 401, message: "invalid access token" });
       return json(200, { client_id: CLIENT, login: held.user.login, user_id: held.user.id, scopes: held.scopes, expires_in: 3600 });
     }
     if (url === "https://id.twitch.tv/oauth2/revoke") {
-      access.delete(form.token!);
+      // Twitch's revoke may end only the token it is given: the fake ends that one alone.
+      if (!access.delete(form.token!) && !refresh.delete(form.token!)) return json(400, { status: 400, message: "Invalid token" });
       return json(200, {});
     }
     return json(404, {});
@@ -75,6 +78,7 @@ function fakeTwitch(options: { pending?: number; user?: { id: string; login: str
 }
 
 function setup(options: { data?: AccountsData; failSave?: boolean; twitch?: Parameters<typeof fakeTwitch>[0] } = {}) {
+  const control = { failSave: options.failSave ?? false };
   const twitch = fakeTwitch(options.twitch);
   const saved: AccountsData[] = [];
   const forgets: ForgetRequest[] = [];
@@ -82,7 +86,7 @@ function setup(options: { data?: AccountsData; failSave?: boolean; twitch?: Para
   const deps: AccountsDeps = {
     load: async () => options.data ?? EMPTY_ACCOUNTS,
     save: async (data) => {
-      if (options.failSave) throw new Error("No secure storage on this PC.");
+      if (control.failSave) throw new Error("No secure storage on this PC.");
       saved.push(structuredClone(data));
     },
     fetch: twitch.fetch,
@@ -100,7 +104,7 @@ function setup(options: { data?: AccountsData; failSave?: boolean; twitch?: Para
     const started = await accounts.startSignIn(subject, TWITCH, scopes);
     return { started, outcome: await started.result };
   };
-  return { accounts, twitch, saved, forgets, changes, signIn, last: () => saved.at(-1) };
+  return { accounts, twitch, saved, forgets, changes, signIn, control, last: () => saved.at(-1) };
 }
 
 describe("signing in with a device code (Twitch)", () => {
@@ -266,6 +270,40 @@ describe("using an account", () => {
     expect((await accounts.list(SUITE, [TWITCH]))[0]?.status).toBe("signed-in");
   });
 
+  it("a server error while refreshing is like being offline: the sign-in stays", async () => {
+    const { accounts, signIn, twitch } = setup();
+    await signIn();
+    twitch.state.refreshAnswer = 503;
+    await expect(accounts.authorize(SUITE, TWITCH, { afterRefused: true })).rejects.toEqual(new AccountError("offline"));
+    expect((await accounts.list(SUITE, [TWITCH]))[0]?.status).toBe("signed-in");
+    twitch.state.refreshAnswer = null;
+    expect((await accounts.authorize(SUITE, TWITCH, { afterRefused: true })).headers.authorization).toBe("Bearer at2");
+  });
+
+  it("a check that renames the account while a refresh waits keeps the new refresh token", async () => {
+    const { accounts, signIn, twitch, last } = setup();
+    await signIn();
+    let release!: () => void;
+    twitch.state.holdRefresh = new Promise((resolve) => (release = resolve));
+    const refreshing = accounts.authorize(SUITE, TWITCH, { afterRefused: true });
+    await vi.waitFor(() => expect(twitch.calls.some((call) => call.form.grant_type === "refresh_token")).toBe(true));
+    twitch.access.set("at1", { scopes: ["user:read:chat"], user: { id: "141981764", login: "nik_renamed" } });
+    twitch.advance(61 * 60_000);
+    await accounts.authorize(SUITE, TWITCH);
+    release();
+    expect((await refreshing).headers.authorization).toBe("Bearer at2");
+    expect(last()?.accounts.official?.["wellbrained.streamsuite"]?.twitch).toMatchObject({ refreshToken: "rt2", name: "nik_renamed" });
+  });
+
+  it("tokens a sign-in got but can't keep are revoked", async () => {
+    const { accounts, twitch } = setup({ twitch: { pending: 0 } });
+    twitch.state.validateOffline = true;
+    const started = await accounts.startSignIn(SUITE, TWITCH, ["user:read:chat"]);
+    expect(await started.result).toEqual({ status: "offline" });
+    expect(twitch.access.has("at1")).toBe(false);
+    expect(twitch.refresh.has("rt1")).toBe(false);
+  });
+
   it("sends a refresh token, a device code or a token to check only to Twitch's sign-in host", async () => {
     const { accounts, signIn, twitch } = setup();
     await signIn();
@@ -282,6 +320,9 @@ describe("API keys", () => {
     expect(await accounts.authorize(SUITE, FACEIT)).toEqual({ headers: { authorization: "Bearer f3c9a1e2-55b0" }, hide: ["f3c9a1e2-55b0"] });
     await accounts.saveKey(SUITE, STEAM, "ABC123");
     expect(await accounts.authorize(SUITE, STEAM)).toEqual({ headers: {}, query: ["key", "ABC123"], hide: ["ABC123"] });
+    // A key in the address is hidden as the url shows it too.
+    await accounts.saveKey(SUITE, STEAM, "a+b/c=");
+    expect((await accounts.authorize(SUITE, STEAM)).hide).toEqual(["a+b/c=", "a%2Bb%2Fc%3D"]);
   });
 
   it("refuses a key with spaces, line breaks or control characters", async () => {
@@ -297,8 +338,9 @@ describe("signing out", () => {
     await accounts.signOut(SUITE, "twitch");
     expect(twitch.calls.some((call) => call.url.endsWith("/revoke") && call.form.token === "at1" && call.form.client_id === CLIENT)).toBe(true);
     expect(twitch.access.has("at1")).toBe(false);
+    expect(twitch.refresh.has("rt1")).toBe(false);
     expect((await accounts.list(SUITE, [TWITCH]))[0]?.status).toBe("signed-out");
-    expect(forgets).toEqual([expect.objectContaining({ account: "twitch", userId: "141981764", name: "nik_streams" })]);
+    expect(forgets).toEqual([expect.objectContaining({ account: "twitch", service: "twitch", userId: "141981764", name: "nik_streams" })]);
     expect(last()?.forgets).toHaveLength(1);
     expect(last()?.revokeLater).toEqual([]);
     expect(last()?.accounts).toEqual({});
@@ -323,14 +365,16 @@ describe("signing out", () => {
     twitch.state.offline = true;
     await accounts.signOut(SUITE, "twitch");
     expect(last()?.accounts).toEqual({});
-    expect(last()?.revokeLater).toEqual([expect.objectContaining({ token: "at1", clientId: CLIENT, service: "twitch" })]);
+    expect(last()?.revokeLater).toEqual([expect.objectContaining({ token: "at1", clientId: CLIENT, service: "twitch" }), expect.objectContaining({ token: "rt1" })]);
 
     // The next start reads it back and tries again.
     const later = setup({ data: last()! });
     later.twitch.access.set("at1", { scopes: [], user: { id: "1", login: "x" } });
+    later.twitch.refresh.set("rt1", []);
     await later.accounts.ready();
     await later.accounts.retryRevokes();
     expect(later.twitch.access.has("at1")).toBe(false);
+    expect(later.twitch.refresh.has("rt1")).toBe(false);
     expect(later.last()?.revokeLater).toEqual([]);
 
     // Older than 30 days: dropped without asking.
@@ -364,6 +408,26 @@ describe("signing out", () => {
     release();
     await expect(using).rejects.toEqual(new AccountError("signed-out"));
     expect(last()?.accounts).toEqual({});
+    // The tokens that refresh got are nobody's: revoked, not just dropped.
+    expect(twitch.access.has("at2")).toBe(false);
+    expect(twitch.refresh.has("rt2")).toBe(false);
+  });
+
+  it("removing the module stops a sign-in that is still waiting for the user", async () => {
+    const { accounts, last } = setup({ twitch: { pending: 1_000_000 } });
+    const started = await accounts.startSignIn(SUITE, TWITCH, ["user:read:chat"]);
+    await accounts.removeModule(SUITE);
+    expect(await started.result).toEqual({ status: "cancelled" });
+    expect(last()?.accounts ?? {}).toEqual({});
+  });
+
+  it("an account id that isn't one (constructor, __proto__) signs nothing out", async () => {
+    const { accounts, forgets, saved } = setup();
+    await accounts.signOut(SUITE, "constructor");
+    await accounts.signOut(SUITE, "__proto__");
+    await expect(accounts.saveKey(SUITE, { ...FACEIT, id: "__proto__" }, "k")).rejects.toEqual(new AccountError("unknown-account"));
+    expect(forgets).toEqual([]);
+    expect(saved).toEqual([]);
   });
 });
 
@@ -374,5 +438,17 @@ describe("without a key store", () => {
     expect(outcome.status).toBe("signed-in");
     expect(accounts.isUnsaved()).toBe(true);
     expect((await accounts.authorize(SUITE, TWITCH)).headers.authorization).toBe("Bearer at1");
+  });
+
+  it("writes at quit what a failed write left in memory only", async () => {
+    const { accounts, signIn, control, last } = setup();
+    await signIn();
+    control.failSave = true;
+    await accounts.signOut(SUITE, "twitch");
+    expect(last()?.accounts).not.toEqual({});
+    control.failSave = false;
+    await accounts.flush();
+    expect(accounts.isUnsaved()).toBe(false);
+    expect(last()?.accounts).toEqual({});
   });
 });

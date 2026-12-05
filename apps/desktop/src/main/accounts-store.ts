@@ -1,4 +1,5 @@
 import { isModuleId, isOwnerId } from "@tavora/module-schema";
+import { isRecord } from "../shared/is-record";
 import type { Encryptor } from "./discord-store";
 import { SerialQueue } from "./fsutil";
 import { SealedFile } from "./sealed-file";
@@ -43,6 +44,8 @@ export interface ForgetRequest {
   moduleId: string;
   /** The account's id in the manifest (`twitch`). */
   account: string;
+  /** The service's preset id, or the account's id for an API key: names it once the manifest no longer does. */
+  service: string;
   /** Who it was at the service; empty for an API key. */
   userId: string;
   name?: string;
@@ -69,17 +72,16 @@ export const EMPTY_ACCOUNTS: AccountsData = { accounts: {}, forgets: [], revokeL
 
 const MAX_SECRET = 4096;
 const MAX_ACCOUNTS = 200;
-const MAX_FORGETS = 200;
-const MAX_REVOKES = 100;
+export const MAX_FORGETS = 200;
+export const MAX_REVOKES = 100;
 /** An account's id in a manifest. */
 export const ACCOUNT_ID = /^[a-z][a-z0-9-]{0,31}$/;
 
-const isObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 const text = (value: unknown, max: number): value is string => typeof value === "string" && value.length > 0 && value.length <= max;
 const time = (value: unknown): value is string => typeof value === "string" && value.length <= 40 && !Number.isNaN(Date.parse(value));
 
 function storedAccount(value: unknown): StoredAccount | null {
-  if (!isObject(value)) return null;
+  if (!isRecord(value)) return null;
   if (value.kind === "api-key") return text(value.key, MAX_SECRET) && time(value.signedInAt) ? { kind: "api-key", key: value.key, signedInAt: value.signedInAt } : null;
   if (value.kind !== "oauth") return null;
   const { service, clientId, userId, name, scopes, accessToken, refreshToken, expiresAt, signedInAt, ended } = value;
@@ -89,27 +91,27 @@ function storedAccount(value: unknown): StoredAccount | null {
 }
 
 function forgetRequest(value: unknown): ForgetRequest | null {
-  if (!isObject(value)) return null;
-  const { id, owner, moduleId, account, userId, name, at } = value;
-  if (!text(id, 64) || !isOwnerId(owner) || !isModuleId(moduleId) || typeof account !== "string" || !ACCOUNT_ID.test(account) || typeof userId !== "string" || userId.length > 100 || !time(at)) return null;
-  return { id, owner, moduleId, account, userId, ...(text(name, 100) ? { name } : {}), at };
+  if (!isRecord(value)) return null;
+  const { id, owner, moduleId, account, service, userId, name, at } = value;
+  if (!text(id, 64) || !isOwnerId(owner) || !isModuleId(moduleId) || typeof account !== "string" || !ACCOUNT_ID.test(account) || !text(service, 32) || typeof userId !== "string" || userId.length > 100 || !time(at)) return null;
+  return { id, owner, moduleId, account, service, userId, ...(text(name, 100) ? { name } : {}), at };
 }
 
 function revokeLater(value: unknown): RevokeLater | null {
-  if (!isObject(value)) return null;
+  if (!isRecord(value)) return null;
   const { service, clientId, token, until } = value;
   return text(service, 32) && text(clientId, 100) && text(token, MAX_SECRET) && typeof until === "number" && Number.isFinite(until) ? { service, clientId, token, until } : null;
 }
 
 /** What a read gave, checked field by field: anything that doesn't fit is left out, never trusted. */
 export function readAccountsData(raw: unknown): AccountsData {
-  if (!isObject(raw)) return EMPTY_ACCOUNTS;
+  if (!isRecord(raw)) return EMPTY_ACCOUNTS;
   const accounts: AccountsData["accounts"] = {};
   let count = 0;
-  for (const [owner, modules] of Object.entries(isObject(raw.accounts) ? raw.accounts : {})) {
-    if (!isOwnerId(owner) || !isObject(modules)) continue;
+  for (const [owner, modules] of Object.entries(isRecord(raw.accounts) ? raw.accounts : {})) {
+    if (!isOwnerId(owner) || !isRecord(modules)) continue;
     for (const [moduleId, entries] of Object.entries(modules)) {
-      if (!isModuleId(moduleId) || !isObject(entries)) continue;
+      if (!isModuleId(moduleId) || !isRecord(entries)) continue;
       for (const [account, value] of Object.entries(entries)) {
         const stored = ACCOUNT_ID.test(account) && count < MAX_ACCOUNTS ? storedAccount(value) : null;
         if (!stored) continue;
@@ -126,18 +128,22 @@ export function readAccountsData(raw: unknown): AccountsData {
 const isEmpty = (data: AccountsData) => Object.keys(data.accounts).length === 0 && data.forgets.length === 0 && data.revokeLater.length === 0;
 
 /**
- * accounts.json, sealed (sealed-file.ts). One that couldn't be read at start reads as empty and is never written over or
- * removed: a save moves it aside (kept) when it still can't be read, as discord.json does.
+ * accounts.json, sealed (sealed-file.ts). It holds the sign-ins of every module, so unlike discord.json it is never moved
+ * aside: one that can't be read right now refuses every write until it can (the user is told). One that was there but
+ * didn't open (another key, a newer Tavora) reads as empty and is written over only with something to keep, never removed,
+ * so its copy aside (`.unopened`, `.from-version-`) stays.
  */
 export class AccountsFile {
   private readonly sealed: SealedFile;
   private readonly order = new SerialQueue({ settleAtQuit: true });
+  /** No load found a file that was there but didn't open: only then may an empty save remove it. */
+  private clean = true;
 
   constructor(
     file: string,
     private readonly encryptor: Encryptor,
   ) {
-    this.sealed = new SealedFile(file, { moveHeldAside: true });
+    this.sealed = new SealedFile(file);
   }
 
   async load(): Promise<AccountsData> {
@@ -147,9 +153,10 @@ export class AccountsFile {
       const note = { stale: false };
       const read = await this.sealed.open(async (data) => {
         const value: unknown = JSON.parse(await encryptor.decrypt(Buffer.from(data, "base64"), note));
-        if (!isObject(value)) throw new Error("not the accounts");
+        if (!isRecord(value)) throw new Error("not the accounts");
         return value;
       });
+      this.clean = read.status === "opened" || read.status === "missing";
       if (read.status !== "opened") return EMPTY_ACCOUNTS;
       const data = readAccountsData(read.value);
       // The system's key moved on: sealed again under the new one.
@@ -164,7 +171,7 @@ export class AccountsFile {
   }
 
   private async write(data: AccountsData): Promise<void> {
-    if (isEmpty(data)) return this.sealed.forget();
+    if (isEmpty(data) && this.clean) return this.sealed.forget();
     if (!(await this.encryptor.ready())) throw new Error("No secure storage on this PC.");
     await this.sealed.write({ data: (await this.encryptor.encrypt(JSON.stringify(data))).toString("base64") });
   }

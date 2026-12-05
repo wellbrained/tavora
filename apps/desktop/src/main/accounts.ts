@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { presetOf, type ServicePreset } from "./account-presets";
-import { ACCOUNT_ID, EMPTY_ACCOUNTS, type AccountsData, type ForgetRequest, type StoredAccount, type StoredOAuth } from "./accounts-store";
+import { isRecord } from "../shared/is-record";
+import { ACCOUNT_ID, EMPTY_ACCOUNTS, MAX_FORGETS, MAX_REVOKES, type AccountsData, type ForgetRequest, type RevokeLater, type StoredAccount, type StoredOAuth } from "./accounts-store";
 
 // Connected accounts (docs/features/connected-accounts.md, decided 2026-12-05): the sign-ins modules use for outside
 // services, held in the main process. A module never gets a token or a key: it gets the views below, and later the
@@ -16,9 +17,9 @@ export interface AccountSubject {
 }
 
 /** How a manifest declares an account. Moves to @tavora/module-schema with the manifest field. */
-export type AccountDeclaration =
-  | { id: string; service: string; clientId: string; scopes: readonly string[]; keeps?: string }
-  | { id: string; kind: "api-key"; name: string; hosts: readonly string[]; key: ApiKeyPlace; getKey?: string; keeps?: string };
+export type AccountDeclaration = OAuthDeclaration | ApiKeyDeclaration;
+export type OAuthDeclaration = { id: string; service: string; clientId: string; scopes: readonly string[]; keeps?: string };
+export type ApiKeyDeclaration = { id: string; kind: "api-key"; name: string; hosts: readonly string[]; key: ApiKeyPlace; getKey?: string; keeps?: string };
 
 /** Where an API key goes in a request (Q14): a header, with an optional prefix, or a query parameter. */
 export type ApiKeyPlace = { header: string; prefix?: string } | { query: string };
@@ -62,7 +63,7 @@ export interface DeviceSignIn {
   cancel(): void;
 }
 
-export type AccountErrorCode = "unknown-account" | "signed-out" | "sign-in-again" | "offline" | "failed" | "bad-scopes" | "bad-key";
+export type AccountErrorCode = "unknown-account" | "signed-out" | "sign-in-again" | "offline" | "failed" | "cancelled" | "bad-scopes" | "bad-key";
 
 export class AccountError extends Error {
   constructor(readonly code: AccountErrorCode) {
@@ -95,7 +96,7 @@ const MAX_KEY = 4096;
 const MAX_TOKEN = 4096;
 const USER_CODE = /^[A-Z0-9-]{4,16}$/;
 
-const isApiKey = (declaration: AccountDeclaration): declaration is Extract<AccountDeclaration, { kind: "api-key" }> => "kind" in declaration && declaration.kind === "api-key";
+const isApiKey = (declaration: AccountDeclaration): declaration is ApiKeyDeclaration => "kind" in declaration && declaration.kind === "api-key";
 
 const defaultSleep = (ms: number, signal: AbortSignal) =>
   new Promise<void>((resolve, reject) => {
@@ -104,10 +105,19 @@ const defaultSleep = (ms: number, signal: AbortSignal) =>
     signal.addEventListener("abort", () => (clearTimeout(timer), reject(signal.reason)), { once: true });
   });
 
-const isObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
+/** A token's life as the service gave it, kept within a day (Twitch gives about four hours). */
+const MAX_EXPIRES_S = 24 * 60 * 60;
 const token = (value: unknown): value is string => typeof value === "string" && value.length > 0 && value.length <= MAX_TOKEN && !/[\s\0]/.test(value);
 
-type Read = { ok: true; status: number; body: Record<string, unknown> } | { ok: false };
+type PostAnswer = { ok: true; status: number; body: Record<string, unknown> } | { ok: false };
+type Tokens = { accessToken: string; refreshToken: string; expiresAt: number; scopes: string[] | null };
+
+/** The request's own signal, if any, with the time limit every call to a service has. */
+const withTimeout = (signal?: AbortSignal) => (signal ? AbortSignal.any([signal, AbortSignal.timeout(REQUEST_TIMEOUT_MS)]) : AbortSignal.timeout(REQUEST_TIMEOUT_MS));
+const own = <T>(record: Record<string, T> | undefined, key: string): T | undefined => (record && Object.hasOwn(record, key) ? record[key] : undefined);
+/** The stored sign-in counts for this declaration: made with its service and client id (a changed manifest doesn't inherit one). */
+const madeFor = (stored: StoredAccount | undefined, declaration: OAuthDeclaration): stored is StoredOAuth =>
+  stored?.kind === "oauth" && stored.clientId === declaration.clientId && stored.service === declaration.service;
 
 export class Accounts {
   private data: AccountsData = EMPTY_ACCOUNTS;
@@ -166,38 +176,41 @@ export class Accounts {
    */
   async startSignIn(subject: AccountSubject, declaration: AccountDeclaration, scopes: readonly string[] = []): Promise<DeviceSignIn> {
     await this.ready();
-    if (isApiKey(declaration)) throw new AccountError("failed");
+    if (isApiKey(declaration)) throw new AccountError("unknown-account");
     const preset = this.presetFor(declaration);
     const asked = this.scopesToAsk(subject, declaration, preset, scopes);
     const key = keyOf(subject, declaration.id);
+    // Registered before the code is asked for, so a sign-out, a removed module or a newer sign-in stops this one too.
+    const stop = new AbortController();
+    const entry = { cancel: () => stop.abort() };
     this.signingIn.get(key)?.cancel();
+    this.signingIn.set(key, entry);
+    const letGo = () => {
+      if (this.signingIn.get(key) === entry) this.signingIn.delete(key);
+    };
 
-    const started = await this.post(preset.signIn.deviceUrl, { client_id: declaration.clientId, scopes: asked.join(" ") });
-    if (!started.ok) throw new AccountError("offline");
-    const { device_code: deviceCode, user_code: userCode, verification_uri: verificationUri, expires_in: expiresIn, interval } = started.body;
-    if (started.status !== 200 || !token(deviceCode) || typeof userCode !== "string" || !USER_CODE.test(userCode) || !this.verifyAddress(verificationUri, preset)) {
-      throw new AccountError("failed");
+    const started = await this.post(preset.signIn.deviceUrl, { client_id: declaration.clientId, scopes: asked.join(" ") }, stop.signal);
+    const { device_code: deviceCode, user_code: userCode, verification_uri: verificationUri, expires_in: expiresIn, interval } = started.ok ? started.body : {};
+    if (stop.signal.aborted || !started.ok || started.status !== 200 || !token(deviceCode) || typeof userCode !== "string" || !USER_CODE.test(userCode) || !this.verifyAddress(verificationUri, preset)) {
+      letGo();
+      throw new AccountError(stop.signal.aborted ? "cancelled" : started.ok ? "failed" : "offline");
     }
     const expiresAt = this.now() + (typeof expiresIn === "number" && expiresIn > 0 ? Math.min(expiresIn, 3600) * 1000 : 30 * 60_000);
-    const stop = new AbortController();
-    const cancel = () => stop.abort(new AccountError("failed"));
-    const entry = { cancel };
-    this.signingIn.set(key, entry);
     this.deps.onChange?.(subject);
 
     const result = this.poll(subject, declaration, preset, asked, deviceCode, typeof interval === "number" && interval > 0 ? Math.min(interval, 30) : 5, expiresAt, stop.signal)
       .catch((): SignInOutcome => ({ status: "failed" }))
       .finally(() => {
-      if (this.signingIn.get(key) === entry) this.signingIn.delete(key);
-      this.deps.onChange?.(subject);
-    });
-    return { code: { userCode, verificationUri: verificationUri as string, expiresAt }, result, cancel };
+        letGo();
+        this.deps.onChange?.(subject);
+      });
+    return { code: { userCode, verificationUri: verificationUri as string, expiresAt }, result, cancel: entry.cancel };
   }
 
   /** Keeps an API key the user typed in Tavora's dialog (Q2, Q14). */
   async saveKey(subject: AccountSubject, declaration: AccountDeclaration, typed: string): Promise<AccountView> {
     await this.ready();
-    if (!isApiKey(declaration)) throw new AccountError("failed");
+    if (!isApiKey(declaration) || !ACCOUNT_ID.test(declaration.id)) throw new AccountError("unknown-account");
     const key = typed.trim();
     if (key.length === 0 || key.length > MAX_KEY || /[\s\0-\x1f\x7f]/.test(key)) throw new AccountError("bad-key");
     await this.put(subject, declaration.id, { kind: "api-key", key, signedInAt: new Date(this.now()).toISOString() });
@@ -217,10 +230,11 @@ export class Accounts {
     if (isApiKey(declaration)) {
       if (stored.kind !== "api-key") throw new AccountError("signed-out");
       const place = declaration.key;
-      if ("query" in place) return { headers: {}, query: [place.query, stored.key], hide: [stored.key] };
+      // A key in the address also shows up encoded, in the url an answer reports (Q14).
+      if ("query" in place) return { headers: {}, query: [place.query, stored.key], hide: [...new Set([stored.key, encodeURIComponent(stored.key), new URLSearchParams({ k: stored.key }).toString().slice(2)])] };
       return { headers: { [place.header.toLowerCase()]: `${place.prefix ?? ""}${stored.key}` }, hide: [stored.key] };
     }
-    if (stored.kind !== "oauth" || stored.clientId !== declaration.clientId || stored.service !== declaration.service) throw new AccountError("signed-out");
+    if (!madeFor(stored, declaration)) throw new AccountError("signed-out");
     if (stored.ended) throw new AccountError("sign-in-again");
     const preset = this.presetFor(declaration);
     let current = stored;
@@ -238,6 +252,7 @@ export class Accounts {
    */
   async signOut(subject: AccountSubject, accountId: string, options: { forget?: boolean } = {}): Promise<void> {
     await this.ready();
+    if (!ACCOUNT_ID.test(accountId)) return;
     const key = keyOf(subject, accountId);
     this.signingIn.get(key)?.cancel();
     const stored = this.stored(subject, accountId);
@@ -252,7 +267,10 @@ export class Accounts {
   /** The module is removed: every account of it signs out, and its forget requests go (Q18). */
   async removeModule(subject: AccountSubject): Promise<void> {
     await this.ready();
-    for (const accountId of Object.keys(this.data.accounts[subject.owner]?.[subject.moduleId] ?? {})) await this.signOut(subject, accountId, { forget: false });
+    // Sign-ins still running for accounts with nothing stored yet stop too, so none lands for a removed module.
+    const prefix = keyOf(subject, "");
+    for (const [key, running] of [...this.signingIn]) if (key.startsWith(prefix)) running.cancel();
+    for (const accountId of Object.keys(own(own(this.data.accounts, subject.owner), subject.moduleId) ?? {})) await this.signOut(subject, accountId, { forget: false });
     const forgets = this.data.forgets.filter((request) => !(request.owner === subject.owner && request.moduleId === subject.moduleId));
     if (forgets.length !== this.data.forgets.length) await this.update({ ...this.data, forgets });
   }
@@ -268,7 +286,7 @@ export class Accounts {
 
   // --- sign-in ---
 
-  private async poll(subject: AccountSubject, declaration: Extract<AccountDeclaration, { service: string }>, preset: ServicePreset, scopes: string[], deviceCode: string, interval: number, expiresAt: number, signal: AbortSignal): Promise<SignInOutcome> {
+  private async poll(subject: AccountSubject, declaration: OAuthDeclaration, preset: ServicePreset, scopes: string[], deviceCode: string, interval: number, expiresAt: number, signal: AbortSignal): Promise<SignInOutcome> {
     let wait = interval;
     for (;;) {
       try {
@@ -294,9 +312,14 @@ export class Accounts {
       const tokens = this.tokensFrom(answer.body);
       if (!tokens) return { status: "failed" };
       const who = await this.validate(preset, tokens.accessToken, signal);
-      if (signal.aborted) return { status: "cancelled" };
-      if (who === "offline") return { status: "offline" };
-      if (who === "refused" || who.clientId !== declaration.clientId) return { status: "failed" };
+      // Tokens the service gave out but this sign-in won't keep are revoked, never just dropped.
+      const drop = async (status: "cancelled" | "offline" | "failed"): Promise<SignInOutcome> => {
+        await this.discard(preset.id, typeof who === "object" ? who.clientId : declaration.clientId, tokens);
+        return { status };
+      };
+      if (signal.aborted) return drop("cancelled");
+      if (who === "offline") return drop("offline");
+      if (who === "refused" || who.clientId !== declaration.clientId) return drop("failed");
       const stored: StoredOAuth = {
         kind: "oauth",
         service: declaration.service,
@@ -320,7 +343,7 @@ export class Accounts {
     }
   }
 
-  private scopesToAsk(subject: AccountSubject, declaration: Extract<AccountDeclaration, { service: string }>, preset: ServicePreset, scopes: readonly string[]): string[] {
+  private scopesToAsk(subject: AccountSubject, declaration: OAuthDeclaration, preset: ServicePreset, scopes: readonly string[]): string[] {
     const declared = new Set(declaration.scopes);
     if (!scopes.every((scope) => declared.has(scope) && Object.hasOwn(preset.scopes, scope))) throw new AccountError("bad-scopes");
     const stored = this.stored(subject, declaration.id);
@@ -342,38 +365,54 @@ export class Accounts {
 
   // --- tokens ---
 
-  private tokensFrom(body: Record<string, unknown>): { accessToken: string; refreshToken: string; expiresAt: number; scopes: string[] | null } | null {
+  private tokensFrom(body: Record<string, unknown>): Tokens | null {
     const { access_token: access, refresh_token: refresh, expires_in: expires, scope } = body;
     if (!token(access) || !token(refresh)) return null;
     const scopes = Array.isArray(scope) && scope.every((item) => typeof item === "string" && item.length <= 100) ? (scope as string[]) : null;
-    return { accessToken: access, refreshToken: refresh, expiresAt: this.now() + (typeof expires === "number" && expires > 0 ? expires * 1000 : 3_600_000), scopes };
+    return { accessToken: access, refreshToken: refresh, expiresAt: this.now() + (typeof expires === "number" && Number.isFinite(expires) && expires > 0 ? Math.min(expires, MAX_EXPIRES_S) * 1000 : 3_600_000), scopes };
   }
 
   /**
    * One refresh per account at a time. The service gives a new refresh token each time and the old one stops working
    * (Twitch), so the new one is written before it is used; if that write fails it stays in memory and the next change
-   * writes it.
+   * (or `flush` at quit) writes it. Only a refusal (400, 401) ends the sign-in: a server error is like being offline.
    */
   private refresh(subject: AccountSubject, accountId: string, stored: StoredOAuth, preset: ServicePreset): Promise<StoredOAuth> {
     const key = keyOf(subject, accountId);
     const running = this.refreshing.get(key);
     if (running) return running;
+    // Another refresh finished while this caller waited: its tokens are the ones to use.
+    const now = this.stored(subject, accountId);
+    if (now?.kind === "oauth" && now !== stored && now.userId === stored.userId && now.refreshToken !== stored.refreshToken && !now.ended) return Promise.resolve(now);
     const work = (async () => {
       const answer = await this.post(preset.signIn.tokenUrl, { client_id: stored.clientId, grant_type: "refresh_token", refresh_token: stored.refreshToken });
       if (!answer.ok) throw new AccountError("offline");
+      const refused = answer.status === 400 || answer.status === 401;
+      if (answer.status !== 200 && !refused) throw new AccountError("offline");
       const tokens = answer.status === 200 ? this.tokensFrom(answer.body) : null;
-      // Signed out (or in again) meanwhile: this answer is not the account's any more.
-      if (this.stored(subject, accountId) !== stored) throw new AccountError("signed-out");
+      // The entry as it is now, if it is still this sign-in: a check may have renamed it meanwhile.
+      const current = this.sameSignIn(subject, accountId, stored);
+      if (!current) {
+        // Signed out (or in again) meanwhile: these tokens are nobody's, so they are revoked.
+        if (tokens) await this.discard(preset.id, stored.clientId, tokens);
+        throw new AccountError("signed-out");
+      }
       if (!tokens) {
-        await this.end(subject, accountId, stored);
+        await this.end(subject, accountId, current);
         throw new AccountError("sign-in-again");
       }
-      const fresh: StoredOAuth = { ...stored, accessToken: tokens.accessToken, refreshToken: tokens.refreshToken, expiresAt: tokens.expiresAt, ...(tokens.scopes ? { scopes: tokens.scopes } : {}) };
+      const fresh: StoredOAuth = { ...current, accessToken: tokens.accessToken, refreshToken: tokens.refreshToken, expiresAt: tokens.expiresAt, ...(tokens.scopes ? { scopes: tokens.scopes } : {}) };
       await this.put(subject, accountId, fresh);
       return fresh;
     })().finally(() => this.refreshing.delete(key));
     this.refreshing.set(key, work);
     return work;
+  }
+
+  /** The stored entry when it is still the sign-in `stored` was (the same refresh token), else null. */
+  private sameSignIn(subject: AccountSubject, accountId: string, stored: StoredOAuth): StoredOAuth | null {
+    const now = this.stored(subject, accountId);
+    return now?.kind === "oauth" && now.refreshToken === stored.refreshToken && now.userId === stored.userId ? now : null;
   }
 
   /** Checks the token at the service when the preset asks for it; a refused one is refreshed once, then ended. */
@@ -399,8 +438,9 @@ export class Accounts {
     }
     this.checkedAt.set(key, this.now());
     if (who.name !== stored.name || (who.scopes && who.scopes.join(" ") !== stored.scopes.join(" "))) {
-      const updated: StoredOAuth = { ...stored, name: who.name, ...(who.scopes ? { scopes: who.scopes } : {}) };
-      if (this.stored(subject, accountId) === stored) {
+      const current = this.sameSignIn(subject, accountId, stored);
+      if (current) {
+        const updated: StoredOAuth = { ...current, name: who.name, ...(who.scopes ? { scopes: who.scopes } : {}) };
         await this.put(subject, accountId, updated);
         this.deps.onChange?.(subject);
         return updated;
@@ -413,36 +453,38 @@ export class Accounts {
     if (preset.signIn.validateUrl === null) return "offline";
     let response: Response;
     try {
-      response = await this.deps.fetch(preset.signIn.validateUrl, { headers: preset.validateHeader(accessToken), redirect: "error", signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(REQUEST_TIMEOUT_MS)]) : AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
+      response = await this.deps.fetch(preset.signIn.validateUrl, { headers: preset.validateHeader(accessToken), redirect: "error", signal: withTimeout(signal) });
     } catch {
       return "offline";
     }
     if (response.status === 401) return "refused";
     const body: unknown = await response.json().catch(() => null);
-    if (!response.ok || !isObject(body)) return "offline";
+    // Only a 401 is a refusal: an answer in another shape never ends a sign-in.
+    if (!response.ok || !isRecord(body)) return "offline";
     const { user_id: userId, login, client_id: clientId, scopes } = body;
-    if (typeof userId !== "string" || !/^[0-9A-Za-z_-]{1,64}$/.test(userId) || typeof login !== "string" || typeof clientId !== "string") return "refused";
+    if (typeof userId !== "string" || !/^[0-9A-Za-z_-]{1,64}$/.test(userId) || typeof login !== "string" || typeof clientId !== "string") return "offline";
     const name = login.replace(/[\p{Cc}\p{Cf}]/gu, "").slice(0, 64);
     return { userId, name: name || userId, clientId, scopes: Array.isArray(scopes) && scopes.every((item) => typeof item === "string" && item.length <= 100) ? (scopes as string[]) : null };
   }
 
   /** The service ended the sign-in (Q11): the account says "Sign in again" and keeps what the module kept. */
   private async end(subject: AccountSubject, accountId: string, stored: StoredOAuth): Promise<void> {
-    if (this.stored(subject, accountId) !== stored) return;
-    await this.put(subject, accountId, { ...stored, ended: true });
+    const current = this.sameSignIn(subject, accountId, stored);
+    if (!current) return;
+    await this.put(subject, accountId, { ...current, ended: true });
     this.checkedAt.delete(keyOf(subject, accountId));
     this.deps.onChange?.(subject);
   }
 
   /** Revokes a token at its service; true when it is gone there (revoked, or refused as not valid any more). */
-  private async revoke(service: string, clientId: string, accessToken: string): Promise<boolean> {
+  private async revoke(service: string, clientId: string, token: string): Promise<boolean> {
     const preset = presetOf(service);
     if (!preset) return true;
-    const answer = await this.post(preset.signIn.revokeUrl, { client_id: clientId, token: accessToken });
+    const answer = await this.post(preset.signIn.revokeUrl, { client_id: clientId, token });
     return answer.ok && (answer.status === 200 || answer.status === 400 || answer.status === 401);
   }
 
-  private async post(url: string, form: Record<string, string>, signal?: AbortSignal): Promise<Read> {
+  private async post(url: string, form: Record<string, string>, signal?: AbortSignal): Promise<PostAnswer> {
     let response: Response;
     try {
       response = await this.deps.fetch(url, {
@@ -450,25 +492,25 @@ export class Accounts {
         headers: { "content-type": "application/x-www-form-urlencoded" },
         body: new URLSearchParams(form),
         redirect: "error",
-        signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(REQUEST_TIMEOUT_MS)]) : AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+        signal: withTimeout(signal),
       });
     } catch {
       return { ok: false };
     }
     const body: unknown = await response.json().catch(() => ({}));
-    return { ok: true, status: response.status, body: isObject(body) ? body : {} };
+    return { ok: true, status: response.status, body: isRecord(body) ? body : {} };
   }
 
   // --- the data ---
 
-  private presetFor(declaration: Extract<AccountDeclaration, { service: string }>): ServicePreset {
+  private presetFor(declaration: OAuthDeclaration): ServicePreset {
     const preset = presetOf(declaration.service);
     if (!preset || !ACCOUNT_ID.test(declaration.id) || !preset.clientId.test(declaration.clientId)) throw new AccountError("unknown-account");
     return preset;
   }
 
   private stored(subject: AccountSubject, accountId: string): StoredAccount | undefined {
-    return this.data.accounts[subject.owner]?.[subject.moduleId]?.[accountId];
+    return own(own(own(this.data.accounts, subject.owner), subject.moduleId), accountId);
   }
 
   private view(subject: AccountSubject, declaration: AccountDeclaration, options: { settled?: boolean } = {}): AccountView {
@@ -479,7 +521,7 @@ export class Accounts {
     }
     const base = { id: declaration.id, service: declaration.service, kind: "oauth" as const };
     // A sign-in made for another client id or service (the manifest changed) doesn't count for this declaration.
-    if (stored?.kind !== "oauth" || stored.clientId !== declaration.clientId || stored.service !== declaration.service) return { ...base, status: signingIn ? "signing-in" : "signed-out", scopes: [] };
+    if (!madeFor(stored, declaration)) return { ...base, status: signingIn ? "signing-in" : "signed-out", scopes: [] };
     return { ...base, status: signingIn ? "signing-in" : stored.ended ? "sign-in-again" : "signed-in", name: stored.name, userId: stored.userId, scopes: [...stored.scopes] };
   }
 
@@ -489,6 +531,7 @@ export class Accounts {
       owner: subject.owner,
       moduleId: subject.moduleId,
       account: accountId,
+      service: stored.kind === "oauth" ? stored.service : accountId,
       userId: stored.kind === "oauth" ? stored.userId : "",
       ...(stored.kind === "oauth" ? { name: stored.name } : {}),
       at: new Date(this.now()).toISOString(),
@@ -511,17 +554,35 @@ export class Accounts {
 
   /**
    * Puts `next` (or nothing) in an account's place, with a forget request for the one before. The sign-in it replaces
-   * is first written to the revoke-later list, so a crash before the revoke still revokes it at the next start; then
-   * it is revoked, and taken off the list once that worked.
+   * (its access and its refresh token: Twitch's revoke may end only the token it is given) is first written to the
+   * revoke-later list, so a crash before the revoke still revokes it at the next start; then it is revoked, and taken
+   * off the list once that worked.
    */
   private async replace(subject: AccountSubject, accountId: string, next: StoredAccount | null, forget: ForgetRequest | null): Promise<void> {
     const before = this.stored(subject, accountId);
-    const pending = before?.kind === "oauth" && (next?.kind !== "oauth" || next.accessToken !== before.accessToken) ? { service: before.service, clientId: before.clientId, token: before.accessToken, until: this.now() + REVOKE_LATER_MS } : null;
-    this.data = { ...this.data, forgets: forget ? [...this.data.forgets, forget] : this.data.forgets, revokeLater: pending ? [...this.data.revokeLater, pending] : this.data.revokeLater };
+    const old = before?.kind === "oauth" && (next?.kind !== "oauth" || next.refreshToken !== before.refreshToken) ? before : null;
+    const pending = old ? this.revokeEntries(old.service, old.clientId, old) : [];
+    this.data = { ...this.data, forgets: forget ? [...this.data.forgets, forget].slice(-MAX_FORGETS) : this.data.forgets, revokeLater: [...this.data.revokeLater, ...pending].slice(-MAX_REVOKES) };
     await this.put(subject, accountId, next);
-    if (pending && (await this.revoke(pending.service, pending.clientId, pending.token))) {
-      await this.update({ ...this.data, revokeLater: this.data.revokeLater.filter((item) => item !== pending) });
-    }
+    await this.revokeNow(pending);
+  }
+
+  /** Revokes tokens the service gave out that no account keeps, by way of the revoke-later list (written first). */
+  private async discard(service: string, clientId: string, tokens: Tokens): Promise<void> {
+    const pending = this.revokeEntries(service, clientId, tokens);
+    await this.update({ ...this.data, revokeLater: [...this.data.revokeLater, ...pending].slice(-MAX_REVOKES) });
+    await this.revokeNow(pending);
+  }
+
+  private revokeEntries(service: string, clientId: string, tokens: { accessToken: string; refreshToken: string }): RevokeLater[] {
+    const until = this.now() + REVOKE_LATER_MS;
+    return [tokens.accessToken, tokens.refreshToken].map((token) => ({ service, clientId, token, until }));
+  }
+
+  private async revokeNow(pending: readonly RevokeLater[]): Promise<void> {
+    const done = new Set<RevokeLater>();
+    for (const entry of pending) if (await this.revoke(entry.service, entry.clientId, entry.token)) done.add(entry);
+    if (done.size > 0) await this.update({ ...this.data, revokeLater: this.data.revokeLater.filter((item) => !done.has(item)) });
   }
 
   private async update(data: AccountsData): Promise<void> {
@@ -538,6 +599,11 @@ export class Accounts {
   /** Whether the last write failed, so the sign-ins live in memory only for now. */
   isUnsaved(): boolean {
     return this.unsaved;
+  }
+
+  /** Writes again what the last write couldn't (Tavora quits): a sign-out or a used refresh token isn't lost to it. */
+  async flush(): Promise<void> {
+    if (this.unsaved) await this.update(this.data);
   }
 }
 

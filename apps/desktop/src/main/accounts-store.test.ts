@@ -24,7 +24,7 @@ const DATA: AccountsData = {
       },
     },
   },
-  forgets: [{ id: "f1", owner: "official", moduleId: "wellbrained.streamsuite", account: "twitch", userId: "1", name: "old", at: "2026-12-05T10:00:00.000Z" }],
+  forgets: [{ id: "f1", owner: "official", moduleId: "wellbrained.streamsuite", account: "twitch", service: "twitch", userId: "1", name: "old", at: "2026-12-05T10:00:00.000Z" }],
   revokeLater: [{ service: "twitch", clientId: "abcdefghij0123456789abcdef", token: "secret-old", until: 9 }],
 };
 
@@ -51,6 +51,17 @@ describe("accounts.json", () => {
     await store.save(DATA);
     await store.save(EMPTY_ACCOUNTS);
     await expect(stat(where)).rejects.toThrow();
+  });
+
+  it("never removes a file that was there but didn't open, so its copy aside stays", async () => {
+    const where = await file();
+    await new AccountsFile(where, encryptor()).save(DATA);
+    const locked: Encryptor = { ...encryptor(), decrypt: async () => Promise.reject(new Error("another key")) };
+    const store = new AccountsFile(where, locked);
+    expect(await store.load()).toEqual(EMPTY_ACCOUNTS);
+    await store.save(EMPTY_ACCOUNTS);
+    await expect(stat(where)).resolves.toBeTruthy();
+    await expect(stat(`${where}.unopened`)).resolves.toBeTruthy();
   });
 
   it("a sign-out asked after a slower save is never undone by it", async () => {
