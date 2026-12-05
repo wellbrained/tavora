@@ -327,6 +327,8 @@ if (!asksHandChecks(version)) {
   for (const { check, coveredBy } of CHECKLIST) console.log(`  ${check} (${coveredBy})`);
 } else {
   const ask = createInterface({ input: process.stdin, output: process.stdout });
+  console.log(`\nFirst install this build: run the installer above and let it start Tavora ${version}.`);
+  console.log("Then try each check in that Tavora and answer it here.\n");
   for (const [index, item] of CHECKLIST.entries()) {
     const answer = (await ask.question(`  ${item.check} [y/N] `)).trim().toLowerCase();
     if (answer !== "y") {
@@ -335,11 +337,16 @@ if (!asksHandChecks(version)) {
       process.exit(1);
     }
     // The checks count only on the new build: 0.17.3 was checked on an older install.
-    const problem = index === 0 ? checkInstalled(readInstalledVersion(), version) : undefined;
-    if (problem) {
-      ask.close();
-      console.error(`Not releasing: ${problem} Nothing was published or tagged.`);
-      process.exit(1);
+    // Not installed yet: wait for it instead of stopping, so the build doesn't have to be made again.
+    let problem = index === 0 ? checkInstalled(readInstalledVersion(), version) : undefined;
+    while (problem) {
+      const retry = (await ask.question(`  ${problem} Install it now, then press Enter to check again (or type n to stop). `)).trim().toLowerCase();
+      if (retry === "n") {
+        ask.close();
+        console.error(`Not releasing: ${problem} Nothing was published or tagged.`);
+        process.exit(1);
+      }
+      problem = checkInstalled(readInstalledVersion(), version);
     }
   }
   ask.close();
