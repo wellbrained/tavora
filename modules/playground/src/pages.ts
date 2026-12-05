@@ -54,7 +54,7 @@ export const PAGES = [
   { id: "zoom", group: "canvas", keywords: "zoom pan drag pinch fit width scroll graph tree map canvas viewport double-click percent 100 whole extras view-only remember persist glide tooltip hide show hidden ausblenden einblenden", examples: ["WideContent", "AutoFitOff", "RememberView", "HideAndShow", "HundredExtras", "PersistView", "ViewOnly", "BoxTooltip", "FitWidth", "Bare"] },
   { id: "map", group: "canvas", keywords: "map tiles pins markers cluster group dots spawns highlight world game zoom fog layer", examples: ["TileMap"] },
   // Tavora features
-  { id: "settings", group: "features", keywords: "align start top auto height module settings dialog overlay preview page reset saved control column row menu divider heading in game on stream dot status danger delete one single narrow description unit size", examples: ["OnePage", "SeveralPages", "ModuleSettings", "PreviewStart", "SettingsMenu"] },
+  { id: "settings", group: "features", keywords: "account accounts sign in out twitch api key align start top auto height module settings dialog overlay preview page reset saved control column row menu divider heading in game on stream dot status danger delete one single narrow description unit size", examples: ["OnePage", "SeveralPages", "ModuleSettings", "PreviewStart", "SettingsMenu", "AccountRows"] },
   { id: "overlay-text", group: "features", keywords: "overlay stream obs game text box scroll marquee ticker loop shrink cut ellipsis fixed grows scale song now playing soft edges fade pause", examples: ["TextBox"] },
 ] as const satisfies readonly PageDef[];
 
