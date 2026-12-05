@@ -7,6 +7,7 @@ import ProfileDialog from "./components/profile/ProfileDialog.vue";
 import RecoveryAskDialog from "./components/settings/RecoveryAskDialog.vue";
 import ConfirmDialog from "./components/ConfirmDialog.vue";
 import GrantDialog from "./components/GrantDialog.vue";
+import AccountSignInDialog from "./components/AccountSignInDialog.vue";
 import HotkeyDialog from "./components/HotkeyDialog.vue";
 import LinkChoiceDialog from "./components/LinkChoiceDialog.vue";
 import NavigationChoiceDialog from "./components/NavigationChoiceDialog.vue";
@@ -167,6 +168,7 @@ watch(
     <GameSwitchDialog v-else-if="dialog?.kind === 'game-switch'" :key="dialog.gameId" :game-id="dialog.gameId" />
     <ConfirmDialog v-else-if="dialog?.kind === 'confirm'" :key="dialog.title" :request="dialog" />
     <GrantDialog v-else-if="dialog?.kind === 'grant'" :key="dialog.moduleId" :request="dialog" />
+    <AccountSignInDialog v-else-if="dialog?.kind === 'account-sign-in'" :key="dialog.id" :request="dialog" />
     <DeveloperStartDialog v-else-if="dialog?.kind === 'developer-start'" :then="dialog.then" />
     <RecoveryAskDialog v-else-if="dialog?.kind === 'recovery-ask'" />
     <CopyExampleDialog v-else-if="dialog?.kind === 'copy-example'" :key="dialog.moduleId" :module-id="dialog.moduleId" />

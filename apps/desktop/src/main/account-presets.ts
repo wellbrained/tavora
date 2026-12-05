@@ -49,7 +49,7 @@ export const TWITCH: ServicePreset = {
   validateEveryMs: HOUR,
   headers: (accessToken, clientId) => ({ authorization: `Bearer ${accessToken}`, "client-id": clientId }),
   validateHeader: (accessToken) => ({ authorization: `OAuth ${accessToken}` }),
-  nameWords: { en: "See your Twitch name", de: "Deinen Twitch-Namen sehen" },
+  nameWords: { en: "see your Twitch name", de: "deinen Twitch-Namen sehen" },
 };
 
 export const SERVICE_PRESETS: Readonly<Record<string, ServicePreset>> = { twitch: TWITCH };

@@ -29,6 +29,7 @@ function cancel() {
 
 <template>
   <ModalDialog :title="request.title" :description="request.message" :icon="request.danger ? TriangleAlert : CircleHelp" testid="confirm" :status="task.state.value.status" @close="cancel">
+    <p v-if="request.note" class="text-muted-foreground text-sm" data-testid="confirm-note">{{ request.note }}</p>
     <p v-if="task.error.value" class="text-destructive text-sm" role="alert">{{ task.error.value }}</p>
     <DialogFooter>
       <DialogButton type="button" close autofocus @click="cancel">{{ t("common.cancel") }}</DialogButton>

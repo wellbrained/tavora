@@ -4,7 +4,7 @@ import { contextBridge, ipcRenderer } from "electron";
 import type { ToastsEvent } from "../shared/host-toasts";
 import type { LayoutStills, LayoutView } from "../shared/layout-view";
 import type { ContactDraft, ConversationDetailResult, InboxView } from "../shared/conversations";
-import type { AccountView, AiUsageView, CloudCopyView, DeveloperKeysView, DiscordView, PairingView, PublishView, HostShortcut, HostViewState, ModuleMenu, PanelDialog, PanelPicture, TavoraHostApi } from "../shared/host-api";
+import type { AccountView, AiUsageView, CloudCopyView, ConnectedAccountsView, DeveloperKeysView, DiscordView, PairingView, PublishView, HostShortcut, HostViewState, ModuleMenu, PanelDialog, PanelPicture, TavoraHostApi } from "../shared/host-api";
 
 const api: TavoraHostApi = {
   getState: () => ipcRenderer.invoke("host:get-state"),
@@ -87,6 +87,10 @@ const api: TavoraHostApi = {
   getAiUsage: () => ipcRenderer.invoke("host:get-ai-usage"),
   onAiUsage: (listener) => {
     ipcRenderer.on("host:ai-usage", (_event, view: AiUsageView) => listener(view));
+  },
+  getConnectedAccounts: () => ipcRenderer.invoke("host:get-connected-accounts"),
+  onConnectedAccounts: (listener) => {
+    ipcRenderer.on("host:connected-accounts", (_event, view: ConnectedAccountsView) => listener(view));
   },
   getAccount: () => ipcRenderer.invoke("host:get-account"),
   profileRanks: () => ipcRenderer.invoke("host:profile-ranks"),

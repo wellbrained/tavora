@@ -6,7 +6,10 @@
  * module (its name, hosts and where the key goes), since the user types the key and sees where it goes.
  */
 
-/** Words in the languages Tavora ships. */
+/**
+ * Words in the languages Tavora ships, written to go on in a sentence ("read chat messages", German nouns keep their
+ * capital): Settings joins them in one line, and a list starts each with a capital.
+ */
 export interface AccountWords {
   en: string;
   de: string;
@@ -38,13 +41,13 @@ const TWITCH: AccountService = {
   liveHosts: ["eventsub.wss.twitch.tv"],
   liveLimit: 3,
   scopes: {
-    "user:read:chat": { en: "Read chat messages", de: "Chatnachrichten lesen" },
-    "moderator:read:followers": { en: "See who follows you", de: "Sehen, wer dir folgt" },
-    "channel:read:subscriptions": { en: "See your subscribers", de: "Deine Abonnenten sehen" },
-    "bits:read": { en: "See Bits cheered in your channel", de: "Bits in deinem Kanal sehen" },
-    "moderator:manage:chat_messages": { en: "Delete chat messages", de: "Chatnachrichten löschen" },
-    "moderator:manage:banned_users": { en: "Time out and ban people", de: "Leute timeouten und bannen" },
-    "user:write:chat": { en: "Send chat messages as you", de: "In deinem Namen im Chat schreiben" },
+    "user:read:chat": { en: "read chat messages", de: "Chatnachrichten lesen" },
+    "moderator:read:followers": { en: "see who follows you", de: "sehen, wer dir folgt" },
+    "channel:read:subscriptions": { en: "see your subscribers", de: "deine Abonnenten sehen" },
+    "bits:read": { en: "see Bits cheered in your channel", de: "Bits in deinem Kanal sehen" },
+    "moderator:manage:chat_messages": { en: "delete chat messages", de: "Chatnachrichten löschen" },
+    "moderator:manage:banned_users": { en: "time out and ban people", de: "Leute timeouten und bannen" },
+    "user:write:chat": { en: "send chat messages as you", de: "in deinem Namen im Chat schreiben" },
   },
 };
 

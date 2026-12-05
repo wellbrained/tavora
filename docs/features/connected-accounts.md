@@ -367,8 +367,10 @@ About 7–9.5 days for Tavora, in line with the first guess of 6–9. Stream Sui
 against the testing fake and needs PR 6 merged before its chat and alerts work in a real Tavora. One series is enough,
 so no Wayfinder map.
 
-Before building: Nik registers the Twitch app (wellbrained, client type Public, OAuth redirect `http://localhost`,
-which the device flow doesn't use but the console asks for) and gives the client id for the manifest.
+Nik registered the Twitch app on 2026-12-05: "Tavora Stream Suite", client type Public (no secret), category
+Application Integration, OAuth redirect `https://localhost` (Twitch refused `http://localhost`; the device flow uses
+none, but the console asks for one). Its client id, `o05hhalgsemb4v41f1jyazh7mu1qef`, is public and goes into Stream
+Suite's manifest.
 
 ## Risks
 

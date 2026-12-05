@@ -5,16 +5,17 @@
 // only once an installed module asks for them (hiddenSettingIds), and so does Organize files. A search result opens its row. Running while its
 // game runs (main/with-game.ts) is a switch per module instead: off is kept as an answer, so the module doesn't ask
 // again, and on starts it at once if its game runs.
-import { Cpu, FileClock, Folder, FolderPen, Gamepad2, Globe, Headphones, Music, Sparkles, Trophy } from "@lucide/vue";
+import { Cpu, FileClock, Folder, FolderPen, Gamepad2, Globe, Headphones, KeyRound, Music, Sparkles, Trophy } from "@lucide/vue";
 import { computed, reactive, watch } from "vue";
 import { AnimatedList } from "@tavora/official-ui/components/ui/animated-list";
 import { Button } from "@tavora/official-ui/components/ui/button";
 import { Switch } from "@tavora/official-ui/components/ui/switch";
 import { ListRow } from "@tavora/official-ui/components/ui/list-row";
-import { account, act, aiUsage, confirmAction, discord, hiddenSettingIds, state, submitAction } from "../../host";
+import { account, act, aiUsage, confirmAction, connectedAccounts, discord, hiddenSettingIds, state, submitAction } from "../../host";
 import { t } from "../../i18n";
 import ModuleIcon from "../ModuleIcon.vue";
 import AiUsageAccounts from "./AiUsageAccounts.vue";
+import ConnectedAccountsList from "./ConnectedAccountsList.vue";
 import GrantedModules from "./GrantedModules.vue";
 import OrganizeModules from "./OrganizeModules.vue";
 import SavedFilesModules from "./SavedFilesModules.vue";
@@ -65,6 +66,8 @@ const discordStatus = computed(() => {
 const discordOn = computed(() => discord.value?.status === "connected" || discord.value?.status === "not-running");
 
 const aiAccounts = computed(() => aiUsage.value?.accounts.length ?? 0);
+/** Modules' accounts signed in now; one the service ended is listed, but not counted. */
+const signedInAccounts = computed(() => connectedAccounts.value?.accounts.filter((line) => line.status === "signed-in").length ?? 0);
 
 /** Installed modules that offer leaderboards, granted or not. */
 const boards = computed(() => modules.value.filter((module) => module.permissions.asks.connectors.includes("leaderboards")));
@@ -156,6 +159,20 @@ function leaveBoards(module: ModuleView) {
     >
       <template #lead><span class="module-tile size-9" aria-hidden="true"><FileClock class="size-4" /></span></template>
       <SavedFilesModules />
+    </SettingExpand>
+
+    <SettingExpand
+      v-if="!hiddenSettingIds.has('connected-accounts')"
+      v-model:open="open['connected-accounts']"
+      :label="t('settings.connected-accounts.label')"
+      :description="signedInAccounts ? t('connectedAccounts.count', { count: signedInAccounts }) : t('connectedAccounts.countNone')"
+      :details="t('settings.connected-accounts.search')"
+      setting="connected-accounts"
+      :highlighted="highlight === 'connected-accounts'"
+      testid="connection-accounts"
+    >
+      <template #lead><span class="module-tile size-9" aria-hidden="true"><KeyRound class="size-4" /></span></template>
+      <ConnectedAccountsList />
     </SettingExpand>
 
     <SettingExpand
