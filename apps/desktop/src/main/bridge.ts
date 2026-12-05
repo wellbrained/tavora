@@ -52,7 +52,8 @@ import {
   type TavoraViewport,
   type TavoraWorkspace,
 } from "@tavora/sdk/protocol";
-import { isFolderPath, MAX_PANEL_TYPES } from "@tavora/module-schema";
+import { ACCOUNT_ID, isFolderPath, MAX_PANEL_TYPES } from "@tavora/module-schema";
+import { MAX_SIGN_IN_SCOPES } from "./module-accounts";
 import { measureWire } from "../shared/wire";
 import { HostError } from "./errors";
 import { LINK_MAX } from "./module-links";
@@ -295,6 +296,18 @@ export interface BridgeContext {
     set(action: string, target: string, label: string): Promise<HotkeySetResult>;
     remove(target: string, action: string | null): void;
   };
+  /**
+   * The module's connected accounts (module-accounts.ts, by its publisher and id); signIn and signOut throw
+   * PERMISSION_DENIED unless the panel just got a click or key press, INVALID_PARAMS for an account or permission the
+   * manifest doesn't declare. Absent from a host without them.
+   */
+  accounts?: {
+    list(): Promise<import("@tavora/sdk/protocol").Account[]>;
+    signIn(account: string, scopes: string[]): Promise<import("@tavora/sdk/protocol").Account | null>;
+    signOut(account: string): Promise<boolean>;
+    forgets(): Promise<import("@tavora/sdk/protocol").AccountForgetRequest[]>;
+    forgotten(id: string): Promise<void>;
+  };
   /** network.fetch: checks the grant on every hop and makes the request (network.ts). Throws HostErrors. */
   fetch(params: unknown): Promise<NetworkResponse>;
   readPage(params: unknown): Promise<PageResponse>;
@@ -351,6 +364,29 @@ function folderParam(params: unknown): string {
   const folder = object(params).folder;
   if (!isFolderPath(folder)) throw new HostError('INVALID_PARAMS','folder must be a path of permissions.folders, such as Documents/My Game.');
   return folder;
+}
+
+/** The host's connected accounts, or UNKNOWN_METHOD from a host that has none. */
+function accountsContext(s: BridgeSession): NonNullable<BridgeContext["accounts"]> {
+  if (!s.context.accounts) throw new HostError("UNKNOWN_METHOD", "Update Tavora to use accounts.");
+  return s.context.accounts;
+}
+
+/** The account a call names: an id of the manifest's `accounts` (the host checks it is one). */
+function accountParam(params: Record<string, unknown>): string {
+  const account = required(params, "account");
+  if (typeof account !== "string" || !ACCOUNT_ID.test(account)) throw new HostError("INVALID_PARAMS", "params.account must be the id of one of the module's accounts");
+  return account;
+}
+
+/** The permissions accounts.signIn asks for: each one the manifest lists (the host checks); none asks for all. */
+function scopesParam(params: Record<string, unknown>): string[] {
+  const scopes = params.scopes;
+  if (scopes === undefined) return [];
+  if (!Array.isArray(scopes) || scopes.length > MAX_SIGN_IN_SCOPES || !scopes.every((scope) => typeof scope === "string" && scope.length > 0 && scope.length <= 100)) {
+    throw new HostError("INVALID_PARAMS", `params.scopes must be up to ${MAX_SIGN_IN_SCOPES} permissions of the manifest`);
+  }
+  return [...new Set(scopes as string[])];
 }
 
 /** The host's organizing of files, or UNKNOWN_METHOD from a host that has none. */
@@ -687,6 +723,26 @@ const handlers = new Map<string, Handler>([
 
   ["panel.isMaximized", (s, params) => (noParams(params), s.context.isMaximized())],
   ["panel.isOverGame", (s, params) => (noParams(params), s.context.isOverGame())],
+  // Connected accounts: no capability (the manifest names them). Signing in and out take a click (the session's gate).
+  ["accounts.list", (s, params) => (noParams(params), accountsContext(s).list())],
+  [
+    "accounts.signIn",
+    (s, params) => {
+      const p = object(params);
+      return accountsContext(s).signIn(accountParam(p), scopesParam(p));
+    },
+  ],
+  ["accounts.signOut", (s, params) => accountsContext(s).signOut(accountParam(object(params)))],
+  ["accounts.forgets", (s, params) => (noParams(params), accountsContext(s).forgets())],
+  [
+    "accounts.forgotten",
+    async (s, params) => {
+      const id = required(object(params), "id");
+      if (typeof id !== "string" || id.length === 0 || id.length > 100) throw new HostError("INVALID_PARAMS", "params.id must be the id of a forget request");
+      await accountsContext(s).forgotten(id);
+      return null;
+    },
+  ],
   [
     "game.running",
     (s, params) => {

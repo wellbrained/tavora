@@ -489,6 +489,11 @@ A Tavora older than **Since** throws `UNKNOWN_METHOD` for the call; `sdk.support
 | `blobs.app.delete` | 0.23.101 |  |  |
 | `network.fetch` | 0.16.8 | `network` |  |
 | `network.readPage` | 0.19.3 | `network` |  |
+| `accounts.list` | 1.0.46 |  |  |
+| `accounts.signIn` | 1.0.46 |  | always |
+| `accounts.signOut` | 1.0.46 |  | always |
+| `accounts.forgets` | 1.0.46 |  |  |
+| `accounts.forgotten` | 1.0.46 |  |  |
 | `aiUsage.accounts` | 0.16.10 | `aiUsage` |  |
 | `aiUsage.read` | 0.16.10 | `aiUsage` |  |
 | `leaderboards.status` | 0.21.92 | `leaderboards` |  |

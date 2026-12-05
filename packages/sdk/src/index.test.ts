@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { HELLO_MESSAGE, ITEM_CARD_TAVORA, PORT_MESSAGE, PROTOCOL_VERSION } from "./protocol.js";
+import { ACCOUNTS_TAVORA, HELLO_MESSAGE, ITEM_CARD_TAVORA, PORT_MESSAGE, PROTOCOL_VERSION } from "./protocol.js";
 
 type Request = { v: number; id: number; method: string; params?: unknown };
 type Responder = (request: Request) => { result: unknown } | { error: Record<string, unknown> } | undefined;
@@ -209,6 +209,82 @@ describe("requests", () => {
     reply!();
     await expect(pending).resolves.toEqual(answer);
     expect(host.requests.at(-1)).toMatchObject({ method: "network.fetch", params: { url: "https://api.example.com/v1", method: "POST", body: "{}", responseType: "text" } });
+  });
+
+  it("sends the accounts calls with their params, and network.fetch with an account", async () => {
+    const twitch = { id: "twitch", service: "twitch", kind: "oauth", status: "signed-in", name: "nik_streams", userId: "1", scopes: ["user:read:chat"], can: ["read chat messages"] };
+    const host = fakeHost(({ method }) => {
+      if (method === "bridge.handshake") return { result: { ...handshake, host: { ...handshake.host, version: ACCOUNTS_TAVORA } } };
+      if (method === "accounts.list") return { result: [twitch] };
+      if (method === "accounts.signIn") return { result: twitch };
+      if (method === "accounts.signOut") return { result: true };
+      if (method === "accounts.forgotten") return { result: null };
+      if (method === "network.fetch") return { result: { status: 200, url: "https://api.twitch.tv/helix/users", headers: {}, body: "{}" } };
+      return { error: { code: "UNKNOWN_METHOD", message: method } };
+    });
+    hosts.push(host);
+    const tavora = await sdk.connect();
+    expect(tavora.supports("accounts.list")).toBe(true);
+    expect(await tavora.accounts.list()).toEqual([twitch]);
+    expect(await tavora.accounts.signIn("twitch", { scopes: ["user:read:chat"] })).toEqual(twitch);
+    expect(host.requests.at(-1)).toMatchObject({ method: "accounts.signIn", params: { account: "twitch", scopes: ["user:read:chat"] } });
+    await tavora.accounts.signIn("twitch");
+    expect(host.requests.at(-1)!.params).toEqual({ account: "twitch" });
+    expect(await tavora.accounts.signOut("twitch")).toBe(true);
+    expect(host.requests.at(-1)).toMatchObject({ method: "accounts.signOut", params: { account: "twitch" } });
+    await tavora.accounts.forgotten("f1");
+    expect(host.requests.at(-1)).toMatchObject({ method: "accounts.forgotten", params: { id: "f1" } });
+    await tavora.network.fetch("https://api.twitch.tv/helix/users", { account: "twitch" });
+    expect(host.requests.at(-1)).toMatchObject({ method: "network.fetch", params: { url: "https://api.twitch.tv/helix/users", account: "twitch" } });
+    const changed = vi.fn();
+    tavora.accounts.onChange(changed);
+    host.emit("accounts.changed", { accounts: [twitch] });
+    await tavora.accounts.list();
+    expect(changed).toHaveBeenCalledWith([twitch]);
+  });
+
+  it("replays the open forget requests to each new listener, then each new one once", async () => {
+    const open = [{ id: "f1", account: "twitch", userId: "1", at: "2026-12-05T10:00:00.000Z" }];
+    const host = fakeHost(({ method }) => {
+      if (method === "bridge.handshake") return { result: { ...handshake, host: { ...handshake.host, version: ACCOUNTS_TAVORA } } };
+      if (method === "accounts.forgets") return { result: open };
+      if (method === "accounts.list") return { result: [] };
+      return { error: { code: "UNKNOWN_METHOD", message: method } };
+    });
+    hosts.push(host);
+    const tavora = await sdk.connect();
+    const first = vi.fn();
+    tavora.accounts.onForget(first);
+    // Arrives before the replay is answered: delivered once all the same.
+    host.emit("accounts.forget", open[0]);
+    await tavora.accounts.list();
+    await tavora.accounts.list();
+    expect(first.mock.calls).toEqual([[open[0]]]);
+    host.emit("accounts.forget", { id: "f2", account: "twitch", userId: "1", at: "2026-12-05T11:00:00.000Z" });
+    await tavora.accounts.list();
+    expect(first.mock.calls.map(([request]) => request.id)).toEqual(["f1", "f2"]);
+    // A listener that starts later hears the open ones too.
+    const second = vi.fn();
+    const stop = tavora.accounts.onForget(second);
+    await tavora.accounts.list();
+    expect(second.mock.calls.map(([request]) => request.id)).toEqual(["f1"]);
+    stop();
+    host.emit("accounts.forget", { id: "f3", account: "twitch", userId: "1", at: "2026-12-05T12:00:00.000Z" });
+    await tavora.accounts.list();
+    expect(second).toHaveBeenCalledTimes(1);
+  });
+
+  it("refuses network.fetch with an account on a Tavora without accounts, sending nothing", async () => {
+    const host = fakeHost(standard);
+    hosts.push(host);
+    const tavora = await sdk.connect();
+    expect(tavora.supports("network.fetch.account")).toBe(false);
+    await expect(tavora.network.fetch("https://api.twitch.tv/helix/users", { account: "twitch" })).rejects.toMatchObject({ code: "UNKNOWN_METHOD" });
+    expect(host.requests.some((request) => request.method === "network.fetch")).toBe(false);
+    // No replay asked of a Tavora that has none.
+    tavora.accounts.onForget(() => undefined);
+    await tavora.storage.get("count");
+    expect(host.requests.some((request) => request.method === "accounts.forgets")).toBe(false);
   });
 
   it("sends a page URL without scripts or browser options", async () => {

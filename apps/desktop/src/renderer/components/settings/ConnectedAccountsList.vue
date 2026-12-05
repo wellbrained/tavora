@@ -12,7 +12,7 @@ import type { ConnectedAccountForget, ConnectedAccountLine } from "../../../shar
 import { act, confirmAction, connectedAccounts, listOf, submitAction } from "../../host";
 import { language, t } from "../../i18n";
 import ModuleIcon from "../ModuleIcon.vue";
-import { afterColon, sentence } from "../account-words";
+import { sentence, signOutQuestion } from "../account-words";
 
 const lines = computed(() => connectedAccounts.value?.accounts ?? []);
 const forgets = computed(() => connectedAccounts.value?.forgets ?? []);
@@ -32,15 +32,8 @@ function detail(line: ConnectedAccountLine): string {
 }
 
 function signOut(line: ConnectedAccountLine) {
-  const name = line.name ?? line.service;
-  const message = line.keeps
-    ? t("connectedAccounts.signOutKeeps", { module: line.moduleName, name, keeps: afterColon(line.keeps, language.value) })
-    : t("connectedAccounts.signOutNoKeeps", { module: line.moduleName });
   confirmAction({
-    title: t("connectedAccounts.signOutTitle", { service: line.service }),
-    message,
-    ...(line.keeps && !line.running ? { note: t("connectedAccounts.signOutLater", { module: line.moduleName }) } : {}),
-    confirm: line.keeps ? t("connectedAccounts.signOutAndDelete") : t("connectedAccounts.signOut"),
+    ...signOutQuestion(line, t, language.value),
     danger: true,
     run: () => submitAction({ type: "connected-account-sign-out", owner: line.owner, moduleId: line.moduleId, account: line.account }),
   });

@@ -247,6 +247,7 @@ const ACCEPTED: [{ type: string; [field: string]: unknown }][] = [
   [{ type: "connected-account-open-service", signInId: FOLDER }],
   [{ type: "connected-account-save-key", signInId: FOLDER, key: "abc123" }],
   [{ type: "connected-account-open-get-key", signInId: FOLDER }],
+  [{ type: "connected-account-sign-out-answer", signOutId: FOLDER, yes: false }],
   [{ type: "discord-sign-out" }],
   [{ type: "save-layout", layout: LAYOUT }],
   [{ type: "save-layout", layout: null }],

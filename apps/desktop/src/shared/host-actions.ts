@@ -609,6 +609,8 @@ export function hostActionTable(c: HostChecks) {
     "connected-account-sign-in": { owner: c.ownerId, moduleId: c.moduleId, account: c.accountId },
     /** Signs out after Tavora's question; the module gets a forget request. */
     "connected-account-sign-out": { owner: c.ownerId, moduleId: c.moduleId, account: c.accountId },
+    /** The answer to the sign-out question a module asked for (accounts.signOut). */
+    "connected-account-sign-out-answer": { signOutId: c.uuid, yes: bool },
     /** The dialog's Continue: asks the service for a code (again, after one ran out). */
     "connected-account-continue": { signInId: c.uuid },
     "connected-account-cancel": { signInId: c.uuid },

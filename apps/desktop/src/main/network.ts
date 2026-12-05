@@ -3,6 +3,9 @@
 // own page still has no network at all (G4); this is the only way out, and every hop is checked.
 // A program on this PC (`localhost:<port>`, such as a game's local API) is read only: GET or HEAD, no redirects,
 // never one of Tavora's own ports or a blocked one (N11).
+// With `account`, a request carries the sign-in of one of the module's connected accounts (docs/features/
+// connected-accounts.md, Q13, Q14): only to an API host of that account's service that the module may reach anyway, never
+// redirected, with the sign-in hidden wherever it shows up in the answer (CA1, CA2).
 import { lookup as dnsLookup, type LookupAddress } from "node:dns";
 import { isLocalPort } from "@tavora/module-schema";
 import http from "node:http";
@@ -11,6 +14,7 @@ import { isIP, type LookupFunction } from "node:net";
 import { createBrotliDecompress, createGunzip, createInflate } from "node:zlib";
 import type { Readable } from "node:stream";
 import { LIMITS, type NetworkRequest, type NetworkResponse } from "@tavora/sdk/protocol";
+import type { Authorization } from "./accounts";
 import { isPrivateHost } from "./browser-url";
 import { HostError } from "./errors";
 import { isOwnPort } from "./own-ports";
@@ -51,12 +55,16 @@ const FORBIDDEN_HEADERS = new Set([
 ]);
 const REDIRECTS = new Set([301, 302, 303, 307, 308]);
 
+/** An account's id in a manifest (ACCOUNT_ID in @tavora/module-schema). */
+const ACCOUNT = /^[a-z][a-z0-9-]{0,31}$/;
+
 /** Checks what the module sent and gives it a fixed shape. Throws INVALID_PARAMS. */
-export function parseNetworkRequest(params: unknown): Required<Omit<NetworkRequest, "body">> & { body: string | undefined } {
+export function parseNetworkRequest(params: unknown): Required<Omit<NetworkRequest, "body" | "account">> & { body: string | undefined; account: string | undefined } {
   if (typeof params !== "object" || params === null || Array.isArray(params)) throw new HostError("INVALID_PARAMS", "params must be an object");
-  const { url, method = "GET", headers = {}, body, responseType = "text", ...rest } = params as Record<string, unknown>;
+  const { url, method = "GET", headers = {}, body, responseType = "text", account, ...rest } = params as Record<string, unknown>;
   const unknown = Object.keys(rest);
   if (unknown.length > 0) throw new HostError("INVALID_PARAMS", `unknown params: ${unknown.join(", ")}`);
+  if (account !== undefined && (typeof account !== "string" || !ACCOUNT.test(account))) throw new HostError("INVALID_PARAMS", "params.account must be the id of one of the module's accounts");
   if (typeof url !== "string" || url.length === 0 || url.length > MAX_URL) throw new HostError("INVALID_PARAMS", "params.url must be a web address");
   if (typeof method !== "string" || !METHODS.has(method)) throw new HostError("INVALID_PARAMS", "params.method must be GET, HEAD, POST, PUT, PATCH or DELETE");
   if (responseType !== "text" && responseType !== "base64") throw new HostError("INVALID_PARAMS", 'params.responseType must be "text" or "base64"');
@@ -76,7 +84,7 @@ export function parseNetworkRequest(params: unknown): Required<Omit<NetworkReque
     clean[lower] = value;
   }
   if (size > MAX_HEADER_BYTES) throw new HostError("INVALID_PARAMS", "the headers are too long");
-  return { url, method: method as NonNullable<NetworkRequest["method"]>, headers: clean, body, responseType };
+  return { url, method: method as NonNullable<NetworkRequest["method"]>, headers: clean, body, responseType, account };
 }
 
 function ipv4Parts(address: string): number[] {
@@ -147,9 +155,28 @@ export function parseTestHosts(value: string | undefined): TestHosts {
   return hosts;
 }
 
+/**
+ * What network.fetch needs of one of the module's accounts (module-accounts.ts): where its sign-in may go, and the
+ * sign-in itself, which never goes anywhere else.
+ */
+export interface AccountSigner {
+  /** The API hosts of the account's service (the preset's, or an API key's declared `hosts`), lowercase. */
+  hosts: ReadonlySet<string>;
+  /** Headers Tavora sets for the account, lowercase: a request that sets one itself is refused. */
+  headers: readonly string[];
+  /** The query parameter an API key goes in, if it goes in the address: a request that sets it itself is refused. */
+  query: string | null;
+  /** A 401 may mean the token ran out: refreshed once and sent again (an OAuth sign-in; an API key can't be refreshed). */
+  refreshes: boolean;
+  /** What to add to the request now, refreshed first after a refusal. Throws a HostError (signed out, offline). */
+  authorize(afterRefused: boolean): Promise<Authorization>;
+}
+
 export interface FetchPolicy {
   /** Hosts the module may reach now; asked again for every redirect. */
   allowedHosts(): ReadonlySet<string>;
+  /** The module's account by its id in the manifest, for a request with `account`; throws INVALID_PARAMS for one it doesn't declare. */
+  account?(id: string): AccountSigner;
   userAgent: string;
   testHosts?: TestHosts;
   /** Tests only: another name resolver. */
@@ -302,9 +329,87 @@ function networkError(error: unknown, host: string, signal: AbortSignal, timeout
   return new HostError("NETWORK_ERROR", `could not reach ${host}`);
 }
 
+/** Every way a sign-in's text can show up in an answer: as it is, in an address, and inside JSON text. */
+function hiddenForms(secrets: readonly string[]): Buffer[] {
+  const forms = new Set<string>();
+  for (const secret of secrets) {
+    if (secret.length === 0) continue;
+    forms.add(secret);
+    forms.add(encodeURIComponent(secret));
+    forms.add(new URLSearchParams({ k: secret }).toString().slice(2));
+    forms.add(JSON.stringify(secret).slice(1, -1));
+    forms.add(JSON.stringify(secret).slice(1, -1).replaceAll("/", "\\/"));
+  }
+  // The longest first, so a longer form is never left half hidden by a shorter one inside it.
+  return [...forms].sort((a, b) => b.length - a.length).map((form) => Buffer.from(form, "utf8"));
+}
+
+const HIDDEN = Buffer.from("[hidden]", "utf8");
+
+/** `data` with every form of a sign-in in it replaced by `[hidden]` (CA2). */
+export function hideIn(data: Buffer, forms: readonly Buffer[]): Buffer {
+  let out = data;
+  for (const form of forms) {
+    if (out.indexOf(form) === -1) continue;
+    const parts: Buffer[] = [];
+    let from = 0;
+    for (let at = out.indexOf(form); at !== -1; at = out.indexOf(form, from)) {
+      parts.push(out.subarray(from, at), HIDDEN);
+      from = at + form.length;
+    }
+    parts.push(out.subarray(from));
+    out = Buffer.concat(parts);
+  }
+  return out;
+}
+
+const hideText = (text: string, forms: readonly Buffer[]): string => hideIn(Buffer.from(text, "utf8"), forms).toString("utf8");
+
+/**
+ * A request with one of the module's accounts (CA1): only to an API host of the account's service that the module may
+ * reach anyway, with headers Tavora sets for it left to Tavora, and no redirect followed (a 3xx comes back as it is). A
+ * 401 is refreshed once and sent again (Q10). The sign-in is hidden in what comes back (CA2).
+ */
+async function accountFetch(request: ReturnType<typeof parseNetworkRequest>, account: string, policy: FetchPolicy): Promise<NetworkResponse> {
+  if (!policy.account) throw new HostError("INVALID_PARAMS", `this module has no account "${account}" in its manifest`);
+  const signer = policy.account(account);
+  const target = checkTarget(request.url, policy);
+  const host = target.hostname.toLowerCase();
+  if (!signer.hosts.has(host)) throw new HostError("PERMISSION_DENIED", `the ${account} account's sign-in only goes to ${[...signer.hosts].join(", ")}, not ${host}`, { capability: "network" });
+  const own = Object.keys(request.headers).find((name) => name === "authorization" || signer.headers.includes(name));
+  if (own) throw new HostError("INVALID_PARAMS", `header ${own} is set by Tavora for the ${account} account`);
+  if (signer.query !== null && target.searchParams.has(signer.query)) throw new HostError("INVALID_PARAMS", `the address's ${signer.query} is set by Tavora for the ${account} account`);
+  const timeoutMs = policy.timeoutMs ?? LIMITS.networkTimeoutMs;
+  const hide: string[] = [];
+  const attempt = async (afterRefused: boolean): Promise<{ hop: Hop; url: URL }> => {
+    const authorization = await signer.authorize(afterRefused);
+    hide.push(...authorization.hide);
+    if (policy.signal?.aborted) throw new HostError("NETWORK_ERROR", "the page that asked went away");
+    const url = new URL(target.href);
+    if (authorization.query) url.searchParams.set(...authorization.query);
+    const timeout = AbortSignal.timeout(timeoutMs);
+    const signal = policy.signal ? AbortSignal.any([timeout, policy.signal]) : timeout;
+    try {
+      return { hop: await send(url, request.method, { ...request.headers, ...authorization.headers }, request.body, policy, signal, false), url };
+    } catch (error) {
+      if (policy.signal?.aborted) throw new HostError("NETWORK_ERROR", "the page that asked went away");
+      throw networkError(error, host, signal, timeoutMs);
+    }
+  };
+  let answer = await attempt(false);
+  if (answer.hop.status === 401 && signer.refreshes) answer = await attempt(true);
+  const { hop, url } = answer;
+  const forms = hiddenForms(hide);
+  const headers: Record<string, string> = {};
+  for (const [name, value] of Object.entries(hop.headers)) headers[name] = hideText(value, forms);
+  const body = hideIn(hop.body, forms);
+  return { status: hop.status, url: hideText(url.href, forms), headers, body: request.responseType === "base64" ? body.toString("base64") : body.toString("utf8") };
+}
+
 /** Makes a module's request, following redirects only to granted hosts. */
 export async function moduleFetch(params: unknown, policy: FetchPolicy): Promise<NetworkResponse> {
   const request = parseNetworkRequest(params);
+  if (request.account !== undefined) return accountFetch(request, request.account, policy);
   let url = checkTarget(request.url, policy, { local: true });
   const local = isLocalTarget(url) && policy.testHosts?.has(url.hostname.toLowerCase()) !== true;
   if (local && !LOCAL_METHODS.has(request.method)) {

@@ -337,6 +337,16 @@ export interface PutDocumentParams {
  */
 export interface NetworkRequest {
   url: string;
+  /**
+   * Sends the request with the sign-in of one of the module's accounts (an id of the manifest's `accounts`), only to an
+   * API host of that account's service that is also in `permissions.network`. Tavora sets `Authorization` (and the
+   * service's own headers, such as Twitch's `Client-Id`, or where an API key goes), so the request may not set them. No
+   * redirect is followed: a 3xx comes back as it is. A token that runs out within 5 minutes is refreshed first, and one
+   * the service refuses (401) is refreshed once and the request sent again. Wherever the sign-in's text shows up in the
+   * answer (`body`, `headers`, `url`), it is `[hidden]`. PERMISSION_DENIED while the user isn't signed in or the service
+   * ended the sign-in (accounts.list says which). `ACCOUNTS_TAVORA` and newer (`sdk.supports("network.fetch.account")`).
+   */
+  account?: string;
   /** Default GET. */
   method?: "GET" | "HEAD" | "POST" | "PUT" | "PATCH" | "DELETE";
   /** Cookie, Host, Origin, Referer, Proxy-*, Sec-* and the transfer headers are set by the host and refused here. */
@@ -355,6 +365,46 @@ export interface NetworkResponse {
   headers: Record<string, string>;
   /** The answer as text, or base64 when the request asked for it. */
   body: string;
+}
+
+/** Where an account stands (sdk.accounts): signed in, signing in now in Tavora's dialog, or ended by the service. */
+export type AccountStatus = "signed-out" | "signing-in" | "signed-in" | "sign-in-again";
+
+/**
+ * One of the module's accounts at an outside service (the manifest's `accounts`), as the module sees it: never a
+ * token or a key. `sign-in-again`: the service ended the sign-in (the user removed the app there, or it ran out); what
+ * the module kept stays until the user signs out or in as someone else.
+ */
+export interface Account {
+  /** Its id in the manifest's `accounts`. */
+  id: string;
+  /** The built-in service (`twitch`), or the account's id for an API key. */
+  service: string;
+  kind: "oauth" | "api-key";
+  status: AccountStatus;
+  /** Who it is at the service, once signed in (`nik_streams`); never for an API key. */
+  name?: string;
+  /** The user's id at the service, once signed in; never for an API key. */
+  userId?: string;
+  /** The permissions it has now; empty when signed out and for an API key. */
+  scopes: string[];
+  /** What the module may do with it, in Tavora's words and the user's language ("read chat messages"), one per permission. */
+  can: string[];
+}
+
+/**
+ * A forget request (sdk.accounts.onForget): the user signed out of an account, or signed in again as someone else, so
+ * the module deletes what it kept for `userId`, then confirms with `accounts.forgotten(id)`. It stays until then.
+ */
+export interface AccountForgetRequest {
+  /** The request's id, for accounts.forgotten. */
+  id: string;
+  /** The account's id in the manifest. */
+  account: string;
+  /** Who it was at the service; empty for an API key. */
+  userId: string;
+  /** When the user signed out (ISO 8601). */
+  at: string;
 }
 
 /** A public page rendered in a new, hidden, isolated browser session. */
@@ -1202,6 +1252,32 @@ export interface Methods {
   /** A web request to a granted host (capability `network`). */
   "network.fetch": { params: NetworkRequest; result: NetworkResponse };
   "network.readPage": { params: { url: string }; result: PageResponse };
+  /**
+   * The module's accounts (the manifest's `accounts`), in its order, as the module may see them. Needs no click and no
+   * permission. `ACCOUNTS_TAVORA` and newer.
+   */
+  "accounts.list": { params: undefined; result: Account[] };
+  /**
+   * Opens Tavora's sign-in dialog for one of the module's accounts: it shows what the module may do, in Tavora's words,
+   * then the code to type at the service or the field for an API key. `scopes`: the permissions to ask for, each one the
+   * manifest lists (INVALID_PARAMS otherwise); none asks for all of them. Signed in already, it asks only for what is
+   * new, and answers at once when nothing is. The account once signed in, or null when the user cancelled or another
+   * sign-in dialog is open. Only right after a click or key press in the panel. `ACCOUNTS_TAVORA` and newer.
+   */
+  "accounts.signIn": { params: { account: string; scopes?: string[] }; result: Account | null };
+  /**
+   * Signs out of one of the module's accounts after Tavora asked the user (with what the manifest's `keeps` says the
+   * module deletes): true once signed out, false when the user said no or it wasn't signed in. The module then gets a
+   * forget request. Only right after a click or key press in the panel. `ACCOUNTS_TAVORA` and newer.
+   */
+  "accounts.signOut": { params: { account: string }; result: boolean };
+  /** The forget requests the module hasn't confirmed yet, oldest first. Needs no click. `ACCOUNTS_TAVORA` and newer. */
+  "accounts.forgets": { params: undefined; result: AccountForgetRequest[] };
+  /**
+   * The module deleted what it kept for a forget request: the request goes. An id that isn't one of the module's open
+   * requests changes nothing. `ACCOUNTS_TAVORA` and newer.
+   */
+  "accounts.forgotten": { params: { id: string }; result: null };
   /** The AI accounts the user set up, in their order (capability `aiUsage`). */
   "aiUsage.accounts": { params: undefined; result: AiUsageAccountInfo[] };
   /** Where the user stands with this module's leaderboards (capability `leaderboards`); `online` is false while Tavora's service can't be reached. Tavora 0.21.92 and newer. */
@@ -1398,6 +1474,13 @@ export interface Events {
   "panel.overGame": { over: boolean };
   /** A game the manifest names in `games` started or stopped (game.running). Sent to every panel of the module. `GAME_RUNNING_TAVORA` and newer. */
   "game.changed": GameChange;
+  /**
+   * One of the module's accounts changed (signed in or out, the service ended it, its name or permissions changed): the
+   * list accounts.list would give now. Sent to every panel of the module. `ACCOUNTS_TAVORA` and newer.
+   */
+  "accounts.changed": { accounts: Account[] };
+  /** A new forget request (AccountForgetRequest). Sent to every panel of the module. `ACCOUNTS_TAVORA` and newer. */
+  "accounts.forget": AccountForgetRequest;
   /** The user pressed a hotkey set for this module (hotkeys.set). Sent to one panel of the module in the workspace shown now, the one used last. */
   "hotkeys.pressed": HotkeyBinding;
   /**
@@ -2630,6 +2713,13 @@ export const GAME_RUNNING_TAVORA = "1.0.15";
  * Tavora, which answers UNKNOWN_METHOD (the SDK's `panel.ready()` skips the call there).
  */
 export const PANEL_READY_TAVORA = "1.0.35";
+/**
+ * The first Tavora with connected accounts for modules (`accounts.*`, the `accounts.changed` and `accounts.forget`
+ * events, and `network.fetch` with `account`): the one place that number is written. Set it to the version the pull
+ * request merges as, right before merging, then run `pnpm --filter @tavora/docs protocol`. Too low, and a module asks
+ * an older Tavora, which answers UNKNOWN_METHOD (and refuses `account` in network.fetch).
+ */
+export const ACCOUNTS_TAVORA = "1.0.46";
 /** A game the manifest names started (`running: true`) or stopped, by its id in Tavora as in the manifest's `games`. */
 export interface GameChange { game: string; running: boolean }
 /**
@@ -2707,6 +2797,11 @@ export const METHOD_INFO: Readonly<Record<CallName, MethodInfo>> = {
   "blobs.app.delete": later("0.23.101"),
   "network.fetch": call("0.16.8", "network"),
   "network.readPage": call("0.19.3", "network"),
+  "accounts.list": later(ACCOUNTS_TAVORA),
+  "accounts.signIn": later(ACCOUNTS_TAVORA, null, true),
+  "accounts.signOut": later(ACCOUNTS_TAVORA, null, true),
+  "accounts.forgets": later(ACCOUNTS_TAVORA),
+  "accounts.forgotten": later(ACCOUNTS_TAVORA),
   "aiUsage.accounts": call("0.16.10", "aiUsage"),
   "aiUsage.read": call("0.16.10", "aiUsage"),
   "leaderboards.status": later("0.21.92", "leaderboards"),
@@ -2817,9 +2912,10 @@ const SDK_CALLS = { "panel.openDialog": "panel.setDialog", "panel.closeDialog": 
  * Params of an existing call that only a newer Tavora knows. An older one rejects the unknown key (INVALID_PARAMS) for the
  * whole call, so the SDK leaves the key out there. They never raise `MIN_TAVORA`. `folders.files`,
  * `folders.appdata`, `folders.steamCloud` and `folders.game` are about the manifest's `permissions.folders` (`files`, and
- * paths in AppData/Local, AppData/Roaming, Steam cloud and Game), which the SDK never sends.
+ * paths in AppData/Local, AppData/Roaming, Steam cloud and Game), which the SDK never sends. `network.fetch.account` is
+ * never left out: a request without its sign-in would go out as another one, so the SDK refuses it there (UNKNOWN_METHOD).
  */
-export const FIELD_SINCE = { "ui.tooltip.pinnable": "0.23.91", "ui.tooltip.skin": ITEM_CARD_TAVORA, "ui.tooltip.per": ITEM_CARD_PER_TAVORA, "ui.tooltip.boxBorder": ITEM_CARD_BOX_BORDER_TAVORA, "ui.tooltip.propertyIcon": ITEM_CARD_ICON_TAVORA, "ui.tooltip.anchorBox": TOOLTIP_ANCHOR_BOX_TAVORA, "ui.tooltip.unit": UNIT_CARD_TAVORA, "ui.tooltip.columns": ITEM_CARD_COLUMNS_TAVORA, "ui.tooltip.artTags": ITEM_CARD_ART_TAGS_TAVORA, "ui.showMenu.disabledReason": MENU_DISABLED_REASON_TAVORA, "ui.tooltip.formatting": TOOLTIP_FORMATTING_TAVORA, "folders.files": FOLDER_FILES_TAVORA, "folders.appdata": FOLDER_APPDATA_TAVORA, "folders.steamCloud": FOLDER_STEAM_CLOUD_TAVORA, "folders.game": FOLDER_GAME_TAVORA, "files.pickInFolder": PICK_IN_FOLDER_TAVORA } as const;
+export const FIELD_SINCE = { "ui.tooltip.pinnable": "0.23.91", "ui.tooltip.skin": ITEM_CARD_TAVORA, "ui.tooltip.per": ITEM_CARD_PER_TAVORA, "ui.tooltip.boxBorder": ITEM_CARD_BOX_BORDER_TAVORA, "ui.tooltip.propertyIcon": ITEM_CARD_ICON_TAVORA, "ui.tooltip.anchorBox": TOOLTIP_ANCHOR_BOX_TAVORA, "ui.tooltip.unit": UNIT_CARD_TAVORA, "ui.tooltip.columns": ITEM_CARD_COLUMNS_TAVORA, "ui.tooltip.artTags": ITEM_CARD_ART_TAGS_TAVORA, "ui.showMenu.disabledReason": MENU_DISABLED_REASON_TAVORA, "ui.tooltip.formatting": TOOLTIP_FORMATTING_TAVORA, "folders.files": FOLDER_FILES_TAVORA, "folders.appdata": FOLDER_APPDATA_TAVORA, "folders.steamCloud": FOLDER_STEAM_CLOUD_TAVORA, "folders.game": FOLDER_GAME_TAVORA, "files.pickInFolder": PICK_IN_FOLDER_TAVORA, "network.fetch.account": ACCOUNTS_TAVORA } as const;
 
 /** A protocol call, a param or manifest field only newer Tavoras know (`ui.tooltip.pinnable`, `folders.files`), or one of the SDK calls named differently on the wire (`panel.openDialog`). */
 export type SupportedCall = CallName | keyof typeof SDK_CALLS | keyof typeof FIELD_SINCE;

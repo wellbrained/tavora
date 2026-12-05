@@ -38,6 +38,8 @@ import {
   type FolderSaveFile,
   type FolderSaveInput,
   type GameChange,
+  type Account,
+  type AccountForgetRequest,
   type FolderChange,
   type FolderListing,
   type FolderState,
@@ -118,6 +120,9 @@ import {
 
 export type {
   GameChange,
+  Account,
+  AccountForgetRequest,
+  AccountStatus,
   FolderChange,
   FolderEntry,
   FolderSaved,
@@ -221,7 +226,7 @@ export { AUDIO_TYPES, BLOB_ID, BLOB_TYPES, DEFAULT_THEME_FONT, OVERLAY_FONT_PATH
 const MENU_TIMEOUT_MS = 60 * 60_000;
 
 /** Version of this SDK package, sent to the host during the handshake. */
-export const SDK_VERSION = "0.4.23";
+export const SDK_VERSION = "0.5.0";
 
 /**
  * The oldest Tavora that has everything this SDK version offers, worked out from the table of calls
@@ -679,6 +684,38 @@ export interface TavoraSDK {
      */
     open(url: string): Promise<void>;
   };
+  /**
+   * The module's accounts at outside services, such as Twitch, named in the manifest's `accounts`. The user signs in in
+   * Tavora's own dialog and Tavora keeps the sign-in: the module never sees a token or a key, only who is signed in, and
+   * uses the account with `network.fetch(url, { account })`. Needs Tavora `ACCOUNTS_TAVORA` (in `@tavora/sdk/protocol`)
+   * or newer: set `minTavora`, or check `sdk.supports("accounts.list")`; an older one throws UNKNOWN_METHOD.
+   */
+  accounts: {
+    /** The module's accounts, in the manifest's order. `can` is what it may do with each, in Tavora's words. */
+    list(): Promise<Account[]>;
+    /**
+     * Opens Tavora's sign-in dialog for the account `id`, asking for `scopes` (each one the manifest lists; none asks
+     * for all of them). Signed in already, it asks only for what is new. The account once signed in, or null when the
+     * user cancelled or another sign-in dialog is open. Call it from the click or key press that asked for it.
+     */
+    signIn(id: string, options?: { scopes?: string[] }): Promise<Account | null>;
+    /**
+     * Signs out of the account `id`: Tavora asks first, saying what the module deletes (the manifest's `keeps`). True
+     * once signed out, then a forget request comes (`onForget`); false when the user said no. Call it from a click.
+     */
+    signOut(id: string): Promise<boolean>;
+    /** Calls `fn` with the whole list when an account changed, in any panel or in Settings; returns a function that stops it. */
+    onChange(fn: (accounts: Account[]) => void): Unsubscribe;
+    /**
+     * Calls `fn` for each forget request: the user signed out (here, in Settings, or as someone else), so delete what
+     * the module kept for that `userId`, then call `forgotten(request.id)`. The requests still open when `fn` starts
+     * listening come first (also those from while no panel was open), then each new one, once per listener. Returns a
+     * function that stops it.
+     */
+    onForget(fn: (request: AccountForgetRequest) => void): Unsubscribe;
+    /** The module deleted what it kept for a forget request: Tavora drops the request and stops showing it as waiting. */
+    forgotten(requestId: string): Promise<void>;
+  };
   network: {
     /**
      * Makes a web request through Tavora, to a host listed in `permissions.network` that the user
@@ -686,6 +723,9 @@ export interface TavoraSDK {
      * Error statuses such as 404 are answers, not errors; NETWORK_ERROR means no answer came.
      * A program on this PC listed as `localhost:<port>` (such as a game's local API) is read only:
      * http or https, GET or HEAD, no redirects. Needs Tavora newer than 0.23.111.
+     * `account` sends it with the sign-in of one of the module's accounts (see `NetworkRequest.account`): only to an
+     * API host of that service, no redirects, the sign-in `[hidden]` in the answer. On a Tavora older than
+     * `ACCOUNTS_TAVORA` it throws UNKNOWN_METHOD without sending anything.
      */
     fetch(url: string, init?: Omit<NetworkRequest, "url">): Promise<NetworkResponse>;
     /** Render a public HTTPS page in a temporary session, with the same granted domains.
@@ -1544,9 +1584,55 @@ async function createClient(port: MessagePort, requestTimeoutMs: number): Promis
         await call("links.open", { url });
       },
     },
+    accounts: {
+      list: () => call("accounts.list"),
+      // The user may take their time in Tavora's dialog: typing a code at the service can take minutes.
+      signIn: (id, options = {}) => call("accounts.signIn", { account: id, ...(options.scopes ? { scopes: options.scopes } : {}) }, MENU_TIMEOUT_MS),
+      signOut: (id) => call("accounts.signOut", { account: id }, MENU_TIMEOUT_MS),
+      onChange: (fn) => on("accounts.changed", ({ accounts }) => fn(accounts)),
+      onForget: (fn) => {
+        // Each request once per listener: the replay below and the event can both bring one that came meanwhile.
+        const seen = new Set<string>();
+        let active = true;
+        const deliver = (request: AccountForgetRequest) => {
+          if (!active || seen.has(request.id)) return;
+          seen.add(request.id);
+          fn(request);
+        };
+        const off = on("accounts.forget", deliver);
+        // The requests still open, also from while no panel was open: the module deletes what it kept now.
+        if (supportsCall(host.host.version, "accounts.forgets")) {
+          void call("accounts.forgets").then(
+            (requests) => {
+              for (const request of requests) {
+                try {
+                  deliver(request);
+                } catch (error) {
+                  console.error("[tavora] accounts.forget listener failed", error);
+                }
+              }
+            },
+            (error: unknown) => console.error("[tavora] accounts.forgets failed", error),
+          );
+        }
+        return () => {
+          active = false;
+          off();
+        };
+      },
+      forgotten: async (requestId) => {
+        await call("accounts.forgotten", { id: requestId });
+      },
+    },
     network: {
-      // The host gives up after its own limit; this waits a little longer so its answer arrives first.
-      fetch: (url, init = {}) => call("network.fetch", { ...init, url }, LIMITS.networkTimeoutMs + 5000),
+      // The host gives up after its own limit; this waits a little longer so its answer arrives first. With an account,
+      // Tavora may refresh and check the sign-in first and send it twice (after a 401), each step with that limit.
+      fetch: (url, init = {}) => {
+        if (init.account !== undefined && !supportsCall(host.host.version, "network.fetch.account")) {
+          return Promise.reject(new TavoraError({ code: "UNKNOWN_METHOD", message: "Update Tavora to use accounts." }));
+        }
+        return call("network.fetch", { ...init, url }, (init.account !== undefined ? LIMITS.networkTimeoutMs * 5 : LIMITS.networkTimeoutMs) + 5000);
+      },
       readPage: (url) => call("network.readPage", { url }, LIMITS.pageTimeoutMs + 5000),
     },
     connectors: {

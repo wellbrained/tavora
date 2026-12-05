@@ -694,13 +694,30 @@ export type AccountSignInView = ConnectedAccountRef & {
   step: AccountSignInStep;
 };
 
-/** Settings > Connections > Accounts and the sign-in dialog. */
+/**
+ * Tavora's question before a module's accounts.signOut (picture 3): the one Settings asks before its Sign out, with what
+ * the module keeps. Answered with `connected-account-sign-out-answer`.
+ */
+export type AccountSignOutView = ConnectedAccountRef & {
+  id: string;
+  moduleName: string;
+  kind: "oauth" | "api-key";
+  service: string;
+  /** Who it is at the service; null for an API key. */
+  name: string | null;
+  /** What the module keeps for it (`accounts[].keeps`), its own words; null when it says nothing. */
+  keeps: string | null;
+  running: boolean;
+};
+
+/** Settings > Connections > Accounts, the sign-in dialog and the sign-out question a module asked for. */
 export interface ConnectedAccountsView {
   /** A module that names an account is installed: only then does Settings show the row. */
   declared: boolean;
   accounts: ConnectedAccountLine[];
   forgets: ConnectedAccountForget[];
   signIn: AccountSignInView | null;
+  signOut: AccountSignOutView | null;
 }
 
 /** Toolbar buttons of a Browser panel. */

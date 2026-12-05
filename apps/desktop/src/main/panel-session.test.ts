@@ -6,6 +6,7 @@ vi.mock("./network", () => ({ moduleFetch: async (_params: unknown, policy: { si
 vi.mock("./page-import", () => ({ moduleReadPage: async (_params: unknown, _policy: unknown, _module: string, cancelled: AbortSignal) => (network.readPage.push(cancelled), { status: 200 }) }));
 import type { PickNearFolder } from "@tavora/sdk/protocol";
 import { HostError } from "./errors";
+import type { AccountsListener, PanelAccounts } from "./module-accounts";
 import type { GatePage } from "./panel-gate";
 import { PanelSession, type PanelConnectors } from "./panel-session";
 import type { ReadOnlyFiles } from "./read-only-files";
@@ -15,7 +16,7 @@ const module = { owner: "official", root: "/nowhere", manifest: { id: "tavora.pl
 const page: GatePage = { emit: () => undefined };
 
 /** A session of a panel that was just clicked in, whose linked files and open dialog note what they were asked. */
-function session(options: { picked?: string[]; near?: string; last?: string; failOn?: string; locate?: Promise<string>; folders?: { pickerStart(near: PickNearFolder): () => Promise<string | undefined> } } = {}) {
+function session(options: { picked?: string[]; near?: string; last?: string; failOn?: string; locate?: Promise<string>; folders?: { pickerStart(near: PickNearFolder): () => Promise<string | undefined> }; accounts?: PanelAccounts } = {}) {
   const notes: string[] = [];
   const port = new AbortController();
   let live: GatePage | undefined = page;
@@ -35,7 +36,7 @@ function session(options: { picked?: string[]; near?: string; last?: string; fai
     module: () => module,
     workspace: { id: "w1", displayName: "Planner", kind: "personal" } as never,
     hostVersion: "0.0.0",
-    connectors: { networkHosts: () => new Set(), connectors: () => new Set(), discord: { release: () => undefined }, clipboard: { writeText: (text: string) => void notes.push(`copy ${text}`) }, ...(options.folders ? { folders: { ...options.folders, granted: () => false } } : {}) } as unknown as PanelConnectors,
+    connectors: { networkHosts: () => new Set(), connectors: () => new Set(), discord: { release: () => undefined }, clipboard: { writeText: (text: string) => void notes.push(`copy ${text}`) }, ...(options.folders ? { folders: { ...options.folders, granted: () => false } } : {}), ...(options.accounts ? { accounts: options.accounts } : {}) } as unknown as PanelConnectors,
     pickReadOnly: async (request) => (notes.push(`dialog ${JSON.stringify(request)}`), options.picked ?? []),
     pickGame: () => "tavora-test-game",
     readOnlyFiles: () => files as unknown as ReadOnlyFiles,
@@ -132,6 +133,82 @@ describe("PanelSession: clipboard.writeText", () => {
     await context.clipboard.writeText("first");
     await expect(context.clipboard.writeText("second")).rejects.toMatchObject({ code: "PERMISSION_DENIED" });
     expect(notes).toEqual(["copy first"]);
+  });
+});
+
+describe("PanelSession: connected accounts", () => {
+  /** The module's accounts, noting what Tavora was asked to open. */
+  function accounts() {
+    const notes: string[] = [];
+    let listener: AccountsListener | undefined;
+    const fake: PanelAccounts = {
+      list: async () => [],
+      check: (id, scopes = []) => {
+        if (id !== "twitch" || scopes.includes("user:write:chat")) throw new HostError("INVALID_PARAMS", "not declared");
+      },
+      signIn: async (id, scopes) => (notes.push(`sign in ${id} ${scopes.join(" ")}`), null),
+      signOut: async (id) => (notes.push(`sign out ${id}`), true),
+      forgets: async () => [],
+      forgotten: async () => undefined,
+      signer: () => {
+        throw new HostError("INVALID_PARAMS", "not declared");
+      },
+      listen: (next) => {
+        listener = next;
+        return () => (listener = undefined);
+      },
+    };
+    return { fake, notes, listener: () => listener };
+  }
+
+  it("opens Tavora's sign-in dialog and sign-out question once per press, and nothing without one (CA7)", async () => {
+    const { fake, notes } = accounts();
+    const { context, panel } = session({ accounts: fake });
+    await context.accounts!.signIn("twitch", ["user:read:chat"]);
+    await expect(context.accounts!.signIn("twitch", [])).rejects.toMatchObject({ code: "PERMISSION_DENIED" });
+    await expect(context.accounts!.signOut("twitch")).rejects.toMatchObject({ code: "PERMISSION_DENIED" });
+    panel.gate.notePress();
+    expect(await context.accounts!.signOut("twitch")).toBe(true);
+    expect(notes).toEqual(["sign in twitch user:read:chat", "sign out twitch"]);
+  });
+
+  it("hands network.fetch the module's accounts, so a request with one gets its sign-in only there", async () => {
+    network.fetch.length = 0;
+    const { fake } = accounts();
+    await session({ accounts: fake }).context.fetch({ url: "https://example.com/" });
+    await session().context.fetch({ url: "https://example.com/" });
+    const [withAccounts, without] = network.fetch as { account?: (id: string) => unknown }[];
+    expect(() => withAccounts!.account!("youtube")).toThrow(expect.objectContaining({ code: "INVALID_PARAMS" }));
+    expect(without!.account).toBeUndefined();
+  });
+
+  it("refuses an undeclared account or permission before taking the press (CA5)", async () => {
+    const { fake, notes } = accounts();
+    const { context } = session({ accounts: fake });
+    await expect(context.accounts!.signIn("twitch", ["user:write:chat"])).rejects.toMatchObject({ code: "INVALID_PARAMS" });
+    await expect(context.accounts!.signOut("youtube")).rejects.toMatchObject({ code: "INVALID_PARAMS" });
+    // The press is still there for a call the manifest allows.
+    await context.accounts!.signIn("twitch", []);
+    expect(notes).toEqual(["sign in twitch "]);
+  });
+
+  it("tells the live page what changed and what to forget, and stops when the page goes", () => {
+    const { fake, listener } = accounts();
+    const heard: unknown[] = [];
+    const emit = vi.spyOn(page, "emit").mockImplementation((event, data) => void heard.push([event, data]));
+    const { panel, leave } = session({ accounts: fake });
+    listener()!.changed([]);
+    listener()!.forget({ id: "f1", account: "twitch", userId: "1", at: "2026-12-05T10:00:00.000Z" });
+    expect(heard).toEqual([
+      ["accounts.changed", { accounts: [] }],
+      ["accounts.forget", { id: "f1", account: "twitch", userId: "1", at: "2026-12-05T10:00:00.000Z" }],
+    ]);
+    leave();
+    listener()!.changed([]);
+    expect(heard).toHaveLength(2);
+    panel.pageGone();
+    expect(listener()).toBeUndefined();
+    emit.mockRestore();
   });
 });
 
