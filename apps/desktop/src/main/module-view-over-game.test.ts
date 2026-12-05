@@ -102,7 +102,7 @@ const { BLOB_PATH, CLIPBOARD_PATH, FILE_OPEN_PATH, FILE_SAVE_PATH, JSON_EXPORT_P
 const over = (takesInput: boolean, look: Partial<OverGame> = {}): OverGame => ({ takesInput, opacity: 100, zoom: 1, ...look });
 
 /** What ModuleViewOptions groups: the connectors the session gates, and Tavora's dialogs. A test names them flat. */
-const CONNECTOR_KEYS = new Set(["networkHosts", "connectors", "folders", "organize", "folderSaves", "aiUsage", "leaderboards", "systemInfo", "connection", "media", "discord", "overlay", "clipboard", "hotkeys", "testHosts"]);
+const CONNECTOR_KEYS = new Set(["networkHosts", "connectors", "folders", "organize", "folderSaves", "aiUsage", "leaderboards", "systemInfo", "connection", "media", "discord", "overlay", "clipboard", "hotkeys", "testHosts", "accounts"]);
 const FILE_KEYS = new Set(["savePicture", "saveJson", "openJson", "saveFile", "openFile", "pickReadOnly"]);
 
 function make(extra: Record<string, unknown> = {}) {
@@ -1032,9 +1032,14 @@ describe("guarded calls", () => {
     organizeRun: vi.fn(async () => []),
     saveStart: vi.fn(async () => ({ upload: "u" })),
     organizeAutomatic: vi.fn(async () => true),
+    accountsSignIn: vi.fn(async () => null),
+    accountsSignOut: vi.fn(async () => false),
   });
   const ROWS: Row[] = [
     { name: "links.open", overGame: true, call: (c) => c.openLink("https://example.com/") },
+    // Tavora's sign-in dialog and sign-out question open in its window, so not over a running game (CA7).
+    { name: "accounts.signIn", overGame: true, call: (c) => c.accounts!.signIn("twitch", []) },
+    { name: "accounts.signOut", overGame: true, call: (c) => c.accounts!.signOut("twitch") },
     { name: "panels.open", overGame: true, call: (c) => c.openPanel("map", null) },
     { name: "panels.openMany", overGame: true, call: (c) => c.openPanels(["map"]) },
     { name: "panel.setMaximized", overGame: true, call: (c) => c.setMaximized(true) },
@@ -1112,6 +1117,18 @@ describe("guarded calls", () => {
         command: spies.discordCommand,
       },
       connection: { outageLog: () => [], clearLog: spies.clearLog, getSettings: () => ({}), setSettings: spies.setSettings },
+      accounts: {
+        list: async () => [],
+        check: () => undefined,
+        signIn: spies.accountsSignIn,
+        signOut: spies.accountsSignOut,
+        forgets: async () => [],
+        forgotten: async () => undefined,
+        signer: () => {
+          throw new Error("not in this test");
+        },
+        listen: () => () => undefined,
+      },
     });
     view.connect();
     const context = (view as unknown as { bridge: { context: Context } }).bridge.context;
