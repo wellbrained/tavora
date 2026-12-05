@@ -640,12 +640,5 @@
       "In Hardware, names keep their case and you can see keyboard focus on switches and number fields.",
       "Enter in tab names and slider boxes waits until you've finished composing a word (Japanese, Chinese, Korean)."
     ]
-  },
-  {
-    "version": "0.1.59",
-    "date": "2026-11-21",
-    "notes": [
-      "Enter in the search waits until you've finished composing a word (Japanese, Chinese, Korean)."
-    ]
   }
 ]

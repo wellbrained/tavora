@@ -641,14 +641,5 @@
     "notes": [
       "In Hardware, names keep their case and you can see keyboard focus on switches and number fields."
     ]
-  },
-  {
-    "version": "0.6.27",
-    "date": "2026-11-21",
-    "notes": [
-      "Pasting from Excel or Word keeps the text instead of only a picture.",
-      "Yesterday is right on the days the clocks change.",
-      "Clear and Remove picture are red, like the other actions that remove things."
-    ]
   }
 ]

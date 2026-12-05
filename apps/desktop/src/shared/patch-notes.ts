@@ -28,6 +28,20 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    version: "1.0.47",
+    date: "2026-12-06",
+    title: "Live Twitch chat and alerts in modules",
+    notes: [
+      "Modules can now show your Twitch chat and alerts as they happen, through a connection Tavora keeps for them.",
+      "Your sign-in never goes over that connection, and it only goes to Twitch.",
+      "Signing out, or removing the module, ends it at once.",
+    ],
+    prs: [
+      { number: 1165, title: "Connected accounts: live connections" },
+    ],
+    tags: ["accounts", "calculator", "clock-counter", "modules", "notes", "pdf-viewer", "privacy", "publishing", "sdk", "system-monitor", "todos", "ui-kit", "website", "whiteboard", "workspace"],
+  },
+  {
     version: "1.0.46",
     date: "2026-12-05",
     title: "Sign in to Twitch from a module",
