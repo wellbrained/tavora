@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { accountService, isApiKeyAccount, type ModuleAccount, type ModuleManifest } from "@tavora/module-schema";
 import { presetOf } from "./account-presets";
-import { AccountError, type Accounts, type AccountSubject, type AccountView, type DeviceSignIn } from "./accounts";
+import { AccountError, isKept, type Accounts, type AccountSubject, type AccountView, type DeviceSignIn } from "./accounts";
 import { UserError } from "./messages";
 import type { AccountSignInStep, AccountSignInView, AccountSignOutView, ConnectedAccountForget, ConnectedAccountLine, ConnectedAccountsView } from "../shared/host-api";
 
@@ -268,7 +268,7 @@ export class ConnectedAccounts {
     if (!manifest || !declaration) throw new UserError("connectedAccounts.error.gone");
     const [current] = await this.options.accounts.list(subject, [declaration]);
     // Nothing kept to sign out of (a sign-in still waiting for the user has nothing stored yet).
-    const kept = current !== undefined && (current.status === "signed-in" || current.status === "sign-in-again" || (current.status === "signing-in" && current.name !== undefined));
+    const kept = current !== undefined && isKept(current);
     if (!kept || this.question) return false;
     const yes = await new Promise<boolean>((settle) => {
       this.question = {

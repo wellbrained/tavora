@@ -7,7 +7,7 @@
 // connected-accounts.md, Q13, Q14): only to an API host of that account's service that the module may reach anyway, never
 // redirected, with the sign-in hidden wherever it shows up in the answer (CA1, CA2).
 import { lookup as dnsLookup, type LookupAddress } from "node:dns";
-import { isLocalPort } from "@tavora/module-schema";
+import { ACCOUNT_ID, isLocalPort } from "@tavora/module-schema";
 import http from "node:http";
 import https from "node:https";
 import { isIP, type LookupFunction } from "node:net";
@@ -55,16 +55,13 @@ const FORBIDDEN_HEADERS = new Set([
 ]);
 const REDIRECTS = new Set([301, 302, 303, 307, 308]);
 
-/** An account's id in a manifest (ACCOUNT_ID in @tavora/module-schema). */
-const ACCOUNT = /^[a-z][a-z0-9-]{0,31}$/;
-
 /** Checks what the module sent and gives it a fixed shape. Throws INVALID_PARAMS. */
 export function parseNetworkRequest(params: unknown): Required<Omit<NetworkRequest, "body" | "account">> & { body: string | undefined; account: string | undefined } {
   if (typeof params !== "object" || params === null || Array.isArray(params)) throw new HostError("INVALID_PARAMS", "params must be an object");
   const { url, method = "GET", headers = {}, body, responseType = "text", account, ...rest } = params as Record<string, unknown>;
   const unknown = Object.keys(rest);
   if (unknown.length > 0) throw new HostError("INVALID_PARAMS", `unknown params: ${unknown.join(", ")}`);
-  if (account !== undefined && (typeof account !== "string" || !ACCOUNT.test(account))) throw new HostError("INVALID_PARAMS", "params.account must be the id of one of the module's accounts");
+  if (account !== undefined && (typeof account !== "string" || !ACCOUNT_ID.test(account))) throw new HostError("INVALID_PARAMS", "params.account must be the id of one of the module's accounts");
   if (typeof url !== "string" || url.length === 0 || url.length > MAX_URL) throw new HostError("INVALID_PARAMS", "params.url must be a web address");
   if (typeof method !== "string" || !METHODS.has(method)) throw new HostError("INVALID_PARAMS", "params.method must be GET, HEAD, POST, PUT, PATCH or DELETE");
   if (responseType !== "text" && responseType !== "base64") throw new HostError("INVALID_PARAMS", 'params.responseType must be "text" or "base64"');

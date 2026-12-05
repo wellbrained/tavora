@@ -8,7 +8,7 @@
 import { ACCOUNT_ID, accountService, isApiKeyAccount, type ModuleAccount, type ModuleManifest } from "@tavora/module-schema";
 import type { Account, AccountForgetRequest } from "@tavora/sdk/protocol";
 import { presetOf } from "./account-presets";
-import { AccountError, type Accounts, type AccountSubject, type AccountView } from "./accounts";
+import { AccountError, isKept, type Accounts, type AccountSubject, type AccountView } from "./accounts";
 import type { ForgetRequest } from "./accounts-store";
 import { accountWords } from "./connected-accounts";
 import { HostError } from "./errors";
@@ -124,7 +124,6 @@ export class ModuleAccounts {
   }
 
   private account(declaration: ModuleAccount, view: AccountView): Account {
-    const signedIn = view.status === "signed-in" || view.status === "sign-in-again" || (view.status === "signing-in" && view.name !== undefined);
     return {
       id: view.id,
       service: view.service,
@@ -133,7 +132,7 @@ export class ModuleAccounts {
       ...(view.name !== undefined ? { name: view.name } : {}),
       ...(view.userId !== undefined ? { userId: view.userId } : {}),
       scopes: [...view.scopes],
-      can: signedIn ? accountWords(declaration, view.scopes, this.options.language(), { name: false }) : [],
+      can: isKept(view) ? accountWords(declaration, view.scopes, this.options.language(), { name: false }) : [],
     };
   }
 

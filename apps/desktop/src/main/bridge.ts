@@ -33,6 +33,8 @@ import {
   type LeaderboardMine,
   type LeaderboardTop,
   type NetworkResponse,
+  type Account,
+  type AccountForgetRequest,
   type GameOverlayResult,
   type OverlayLinkResult,
   type OverlaySource,
@@ -302,10 +304,10 @@ export interface BridgeContext {
    * manifest doesn't declare. Absent from a host without them.
    */
   accounts?: {
-    list(): Promise<import("@tavora/sdk/protocol").Account[]>;
-    signIn(account: string, scopes: string[]): Promise<import("@tavora/sdk/protocol").Account | null>;
+    list(): Promise<Account[]>;
+    signIn(account: string, scopes: string[]): Promise<Account | null>;
     signOut(account: string): Promise<boolean>;
-    forgets(): Promise<import("@tavora/sdk/protocol").AccountForgetRequest[]>;
+    forgets(): Promise<AccountForgetRequest[]>;
     forgotten(id: string): Promise<void>;
   };
   /** network.fetch: checks the grant on every hop and makes the request (network.ts). Throws HostErrors. */

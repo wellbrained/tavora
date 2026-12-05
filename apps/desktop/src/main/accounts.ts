@@ -36,6 +36,9 @@ export interface AccountView {
   scopes: string[];
 }
 
+/** Whether a sign-in is kept for the account: signed in, ended by the service, or signing in again over one (its name shows). */
+export const isKept = (view: AccountView): boolean => view.status === "signed-in" || view.status === "sign-in-again" || (view.status === "signing-in" && view.name !== undefined);
+
 /** What to add to a request for an account, and the texts to hide wherever they show up in its answer (CA2). */
 export interface Authorization {
   headers: Record<string, string>;
