@@ -97,6 +97,8 @@ export class LiveConnections {
   private readonly connections = new Map<string, Connection>();
   /** Every listener id, to its connection. */
   private readonly byId = new Map<string, Connection>();
+  /** How often each module's accounts changed: an open whose sign-in check overlapped a change checks again. */
+  private readonly changes = new Map<string, number>();
   private readonly now: () => number;
 
   constructor(private readonly options: LiveConnectionsOptions) {
@@ -128,6 +130,8 @@ export class LiveConnections {
    * service, signed in as someone else, or no longer in the manifest closes at once (`signed-out`).
    */
   async changed(subject: AccountSubject): Promise<void> {
+    const module = keyOf(subject, "", "");
+    this.changes.set(module, (this.changes.get(module) ?? 0) + 1);
     const open = [...this.connections.values()].filter((connection) => same(connection.subject, subject));
     if (open.length === 0) return;
     const declarations = this.options.manifest(subject)?.accounts ?? [];
@@ -151,7 +155,14 @@ export class LiveConnections {
   private async open(subject: AccountSubject, account: string, url: string, key: string, listener: LiveListener): Promise<string> {
     const declaration = this.declared(subject, account);
     const target = this.checkUrl(declaration, url);
-    const view = await this.signedInView(subject, declaration);
+    // A sign-out while the check ran may have been looked at before this connection existed: then it checks again.
+    const module = keyOf(subject, "", "");
+    let view: AccountView;
+    for (;;) {
+      const seen = this.changes.get(module) ?? 0;
+      view = await this.signedInView(subject, declaration);
+      if ((this.changes.get(module) ?? 0) === seen) break;
+    }
     const name = keyOf(subject, account, key);
     let connection = this.connections.get(name);
     const fresh = !connection;

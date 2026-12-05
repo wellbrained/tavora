@@ -275,6 +275,26 @@ describe("closing", () => {
     await expect(live.of(SUITE).open("twitch", URL_WS, "events", panel().listener)).rejects.toMatchObject({ code: "PERMISSION_DENIED" });
   });
 
+  it("doesn't open on a sign-in check that a sign-out overtook", async () => {
+    const { live, accounts, connect } = setup();
+    const list = accounts.list.bind(accounts);
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    // The first check reads "signed in", but answers only after the sign-out was looked at.
+    vi.spyOn(accounts, "list").mockImplementationOnce(async (...args) => {
+      const stale = await list(...args);
+      await gate;
+      return stale;
+    });
+    const opening = live.of(SUITE).open("twitch", URL_WS, "events", panel().listener);
+    await vi.waitFor(() => expect(accounts.list).toHaveBeenCalled());
+    await accounts.signOut(SUITE, "twitch");
+    release();
+    await expect(opening).rejects.toMatchObject({ code: "PERMISSION_DENIED" });
+    expect(connect).not.toHaveBeenCalled();
+    expect(live.size).toBe(0);
+  });
+
   it("closes at once when the module is removed, with `signed-out`", async () => {
     const { live, sockets } = setup();
     const heard = panel();
