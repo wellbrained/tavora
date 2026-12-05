@@ -106,13 +106,44 @@ export const ACCOUNT_ID = /^[a-z][a-z0-9-]{0,31}$/;
 /** A header an API key may go in: a plain header name. */
 export const ACCOUNT_KEY_HEADER = /^[A-Za-z0-9-]{1,64}$/;
 /** Headers the browser or Tavora sets, which a key never goes in. */
-export const REFUSED_KEY_HEADERS: readonly string[] = ["host", "cookie", "cookie2", "content-length", "content-type", "connection", "transfer-encoding", "te", "upgrade", "keep-alive", "expect", "origin", "referer", "via", "user-agent"];
+export const REFUSED_KEY_HEADERS: readonly string[] = [
+  "accept-charset",
+  "accept-encoding",
+  "access-control-request-headers",
+  "access-control-request-method",
+  "connection",
+  "content-length",
+  "content-type",
+  "cookie",
+  "cookie2",
+  "date",
+  "dnt",
+  "expect",
+  "host",
+  "keep-alive",
+  "origin",
+  "referer",
+  "te",
+  "trailer",
+  "transfer-encoding",
+  "upgrade",
+  "user-agent",
+  "via",
+  "x-http-method",
+  "x-http-method-override",
+  "x-method-override",
+];
 /** What goes before the key in its header (`Bearer `): plain printable characters. */
 export const ACCOUNT_KEY_PREFIX = /^[\x20-\x7e]{1,32}$/;
 /** A query parameter an API key may go in. */
 export const ACCOUNT_KEY_QUERY = /^[A-Za-z0-9_.-]{1,64}$/;
-/** `getKey`: an https address, no user name or password in it. */
-export const ACCOUNT_LINK = /^https:\/\/[^\s/?#@]+(?:[/?#]\S*)?$/;
+/** `getKey`: an https address, no user name or password, backslash or control character in it. */
+export const ACCOUNT_LINK = /^https:\/\/[^\s\u0000-\u001f\u007f/?#@\\]+(?:[/?#][^\s\u0000-\u001f\u007f\\]*)?$/;
+
+/** Hosts a built-in service owns: an API key never goes there, so its permissions always come with Tavora's words. */
+export function serviceHosts(): Set<string> {
+  return new Set(Object.values(ACCOUNT_SERVICES).flatMap((service) => [...service.apiHosts, ...service.liveHosts]));
+}
 
 /** Whether an API key may go in this header (any case): a plain name, not one the browser or Tavora sets. */
 export function isKeyHeader(value: unknown): value is string {

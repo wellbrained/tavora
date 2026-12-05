@@ -603,7 +603,7 @@
       "type": "array",
       "minItems": 1,
       "maxItems": 4,
-      "description": "Outside services the module signs in to (sdk.accounts): a service Tavora knows (service, clientId, scopes), or an API key the user types (kind api-key). Tavora keeps the sign-in and adds it to the module's requests to that service; the module never sees it. A service's API hosts (an API key's hosts) must be in permissions.network. Needs a minTavora newer than 1.0.45 (except Tavora's own modules); the TypeScript validator checks that, the hosts, unique ids, and that a key's header isn't one the browser or Tavora sets.",
+      "description": "Outside services the module signs in to (sdk.accounts): a service Tavora knows (service, clientId, scopes), or an API key the user types (kind api-key). Tavora keeps the sign-in and adds it to the module's requests to that service; the module never sees it. A service's API hosts (an API key's hosts) must be in permissions.network. Needs a minTavora newer than 1.0.45 (except Tavora's own modules); the TypeScript validator checks that, the hosts (an API key never goes to a host of a service Tavora knows), unique ids, and that a key's header isn't one the browser or Tavora sets.",
       "items": {
         "type": "object",
         "required": [
@@ -697,7 +697,7 @@
           "getKey": {
             "type": "string",
             "maxLength": 300,
-            "pattern": "^https://[^\\s/?#@]+(?:[/?#]\\S*)?$",
+            "pattern": "^https://[^\\s\\u0000-\\u001f\\u007f/?#@\\\\]+(?:[/?#][^\\s\\u0000-\\u001f\\u007f\\\\]*)?$",
             "description": "An https page where the user gets a key, linked in Tavora's dialog."
           }
         },

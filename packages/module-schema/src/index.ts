@@ -15,6 +15,7 @@ import {
   MAX_ACCOUNTS,
   accountService,
   isKeyHeader,
+  serviceHosts,
   type ModuleAccount,
 } from "./account-services.ts";
 
@@ -1965,8 +1966,11 @@ function checkAccounts(input: Record<string, unknown>, errors: string[]): void {
         errors.push(`${at}.hosts must list 1 to ${MAX_ACCOUNT_HOSTS} public host names such as api.example.com`);
       } else if (new Set(hosts).size !== hosts.length) errors.push(`${at}.hosts lists a host twice`);
       else {
+        const owned = hosts.filter((host) => serviceHosts().has(host));
         const missing = hosts.filter((host) => !network.has(host));
-        if (missing.length > 0) errors.push(`${at} needs ${missing.join(", ")} in permissions.network`);
+        // A key for a known service would let the module ask for permissions Tavora never words (Q2).
+        if (owned.length > 0) errors.push(`${at}.hosts may not name ${owned.join(", ")}: use the service Tavora knows instead`);
+        else if (missing.length > 0) errors.push(`${at} needs ${missing.join(", ")} in permissions.network`);
       }
       const key = account.key;
       const header = isRecord(key) && key.query === undefined && isKeyHeader(key.header) && (key.prefix === undefined || (typeof key.prefix === "string" && ACCOUNT_KEY_PREFIX.test(key.prefix))) && Object.keys(key).every((field) => field === "header" || field === "prefix");

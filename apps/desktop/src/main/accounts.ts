@@ -93,7 +93,6 @@ const MAX_KEY = 4096;
 const MAX_TOKEN = 4096;
 const USER_CODE = /^[A-Z0-9-]{4,16}$/;
 
-const isApiKey = isApiKeyAccount;
 
 const defaultSleep = (ms: number, signal: AbortSignal) =>
   new Promise<void>((resolve, reject) => {
@@ -173,7 +172,7 @@ export class Accounts {
    */
   async startSignIn(subject: AccountSubject, declaration: AccountDeclaration, scopes: readonly string[] = []): Promise<DeviceSignIn> {
     await this.ready();
-    if (isApiKey(declaration)) throw new AccountError("unknown-account");
+    if (isApiKeyAccount(declaration)) throw new AccountError("unknown-account");
     const preset = this.presetFor(declaration);
     const asked = this.scopesToAsk(subject, declaration, preset, scopes);
     const key = keyOf(subject, declaration.id);
@@ -208,7 +207,7 @@ export class Accounts {
   /** Keeps an API key the user typed in Tavora's dialog (Q2, Q14). */
   async saveKey(subject: AccountSubject, declaration: AccountDeclaration, typed: string): Promise<AccountView> {
     await this.ready();
-    if (!isApiKey(declaration) || !ACCOUNT_ID.test(declaration.id)) throw new AccountError("unknown-account");
+    if (!isApiKeyAccount(declaration) || !ACCOUNT_ID.test(declaration.id)) throw new AccountError("unknown-account");
     const key = typed.trim();
     if (key.length === 0 || key.length > MAX_KEY || /[\s\0-\x1f\x7f]/.test(key)) throw new AccountError("bad-key");
     await this.put(subject, declaration.id, { kind: "api-key", key, signedInAt: new Date(this.now()).toISOString() });
@@ -225,7 +224,7 @@ export class Accounts {
     await this.ready();
     const stored = this.stored(subject, declaration.id);
     if (!stored) throw new AccountError("signed-out");
-    if (isApiKey(declaration)) {
+    if (isApiKeyAccount(declaration)) {
       if (stored.kind !== "api-key") throw new AccountError("signed-out");
       const place = declaration.key;
       // A key in the address also shows up encoded, in the url an answer reports (Q14).
@@ -514,7 +513,7 @@ export class Accounts {
   private view(subject: AccountSubject, declaration: AccountDeclaration, options: { settled?: boolean } = {}): AccountView {
     const stored = this.stored(subject, declaration.id);
     const signingIn = !options.settled && this.signingIn.has(keyOf(subject, declaration.id));
-    if (isApiKey(declaration)) {
+    if (isApiKeyAccount(declaration)) {
       return { id: declaration.id, service: declaration.id, kind: "api-key", status: stored?.kind === "api-key" ? "signed-in" : "signed-out", scopes: [] };
     }
     const base = { id: declaration.id, service: declaration.service, kind: "oauth" as const };

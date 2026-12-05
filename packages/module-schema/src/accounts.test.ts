@@ -46,6 +46,8 @@ const cases: [string, unknown, boolean][] = [
   ["an API key prefix with a line break", withAccount({ ...faceit, key: { header: "Authorization", prefix: "Bearer\n" } }), false],
   ["a getKey over http", withAccount({ ...faceit, getKey: "http://developers.faceit.com/" }), false],
   ["a getKey with a password in it", withAccount({ ...faceit, getKey: "https://user:pass@developers.faceit.com/" }), false],
+  ["a getKey with a backslash", withAccount({ ...faceit, getKey: "https://evil.example\\developers.faceit.com/" }), false],
+  ["a getKey with a control character", withAccount({ ...faceit, getKey: "https://developers.faceit.com/\u0007" }), false],
   ["an API key name on two lines", withAccount({ ...faceit, name: "FACE\nIT" }), false],
   ["an API key with a service", withAccount({ ...faceit, service: "twitch" }), false],
   ["a translation with more than keeps", { ...suite, translations: { de: { accounts: { twitch: { keeps: "x", name: "y" } } } } }, false],
@@ -73,10 +75,15 @@ describe("accounts in a manifest", () => {
 
   it("refuses an id twice, a header the browser or Tavora sets, and a translation for an account it doesn't list", () => {
     expect(validateManifest({ ...suite, accounts: [twitch, { ...faceit, id: "twitch" }] }).ok).toBe(false);
-    for (const header of ["Cookie", "host", "Content-Length", "Proxy-Authorization", "Sec-Fetch-Site", "Origin"]) {
+    for (const header of ["Cookie", "host", "Content-Length", "Proxy-Authorization", "Sec-Fetch-Site", "Origin", "X-HTTP-Method-Override", "Accept-Encoding"]) {
       expect(validateManifest(withAccount({ ...faceit, key: { header } })).ok, header).toBe(false);
     }
     expect(validateManifest({ ...suite, translations: { de: { accounts: { youtube: { keeps: "x" } } } } })).toEqual({ ok: false, errors: ["translations.de.accounts names youtube, which accounts does not list"] });
+  });
+
+  it("never sends an API key to a host of a service Tavora knows, so its permissions always come with Tavora's words", () => {
+    const twitchKey = { ...faceit, hosts: ["api.twitch.tv"], key: { header: "Client-Id" } };
+    expect(validateManifest({ ...withAccount(twitchKey), permissions: { network: ["api.twitch.tv"] } })).toEqual({ ok: false, errors: ["accounts[0].hosts may not name api.twitch.tv: use the service Tavora knows instead"] });
   });
 
   it("never takes Object.prototype members for a service or an account", () => {

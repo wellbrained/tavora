@@ -1,4 +1,6 @@
+import { ACCOUNT_SERVICES } from "@tavora/module-schema";
 import { describe, expect, it, vi } from "vitest";
+import { SERVICE_PRESETS } from "./account-presets";
 import { Accounts, AccountError, REVOKE_LATER_MS, type AccountDeclaration, type AccountsDeps } from "./accounts";
 import { EMPTY_ACCOUNTS, type AccountsData, type ForgetRequest } from "./accounts-store";
 
@@ -106,6 +108,12 @@ function setup(options: { data?: AccountsData; failSave?: boolean; twitch?: Para
   };
   return { accounts, twitch, saved, forgets, changes, signIn, control, last: () => saved.at(-1) };
 }
+
+describe("service presets", () => {
+  it("has a sign-in for every service a manifest may name, and none it may not", () => {
+    expect(Object.keys(SERVICE_PRESETS)).toEqual(Object.keys(ACCOUNT_SERVICES));
+  });
+});
 
 describe("signing in with a device code (Twitch)", () => {
   it("shows the service's code, waits for the user, and keeps who signed in", async () => {

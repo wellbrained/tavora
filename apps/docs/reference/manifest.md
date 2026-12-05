@@ -250,7 +250,9 @@ There are two kinds. A **service Tavora knows** (no `kind`) gets its sign-in add
 | `key` | yes, for an API key | Where the key goes in each request: `{ "header": "Authorization", "prefix": "Bearer " }` (the prefix is optional) or `{ "query": "key" }`. Not a header the browser or Tavora sets itself, such as `Cookie`, `Host` or `Origin`. |
 | `getKey` | no | An `https` page where the user gets a key. Tavora's dialog links to it. |
 
-At most 4 accounts. Each service's API hosts (Twitch: `api.twitch.tv`), or an API key's `hosts`, must also be in `permissions.network`. Older Tavoras refuse a manifest with `accounts`, so set `minTavora` to a version newer than `1.0.45`.
+At most 4 accounts. Each service's API hosts (Twitch: `api.twitch.tv`), or an API key's `hosts`, must also be in `permissions.network`. An API key never goes to a host of a service Tavora knows: use the service instead, so the user reads Tavora's words for what your module may do. Older Tavoras refuse a manifest with `accounts`, so set `minTavora` to a version newer than `1.0.45`.
+
+Signing in and `sdk.accounts` come in a later Tavora. Until then, Tavora checks this field and does nothing else with it.
 
 ## Game ids
 
