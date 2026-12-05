@@ -1,4 +1,4 @@
-import { isModuleId, isOwnerId } from "@tavora/module-schema";
+import { ACCOUNT_ID, isModuleId, isOwnerId } from "@tavora/module-schema";
 import { isRecord } from "../shared/is-record";
 import type { Encryptor } from "./discord-store";
 import { SerialQueue } from "./fsutil";
@@ -71,11 +71,9 @@ export interface AccountsData {
 export const EMPTY_ACCOUNTS: AccountsData = { accounts: {}, forgets: [], revokeLater: [] };
 
 const MAX_SECRET = 4096;
-const MAX_ACCOUNTS = 200;
+const MAX_STORED_ACCOUNTS = 200;
 export const MAX_FORGETS = 200;
 export const MAX_REVOKES = 100;
-/** An account's id in a manifest. */
-export const ACCOUNT_ID = /^[a-z][a-z0-9-]{0,31}$/;
 
 const text = (value: unknown, max: number): value is string => typeof value === "string" && value.length > 0 && value.length <= max;
 const time = (value: unknown): value is string => typeof value === "string" && value.length <= 40 && !Number.isNaN(Date.parse(value));
@@ -113,7 +111,7 @@ export function readAccountsData(raw: unknown): AccountsData {
     for (const [moduleId, entries] of Object.entries(modules)) {
       if (!isModuleId(moduleId) || !isRecord(entries)) continue;
       for (const [account, value] of Object.entries(entries)) {
-        const stored = ACCOUNT_ID.test(account) && count < MAX_ACCOUNTS ? storedAccount(value) : null;
+        const stored = ACCOUNT_ID.test(account) && count < MAX_STORED_ACCOUNTS ? storedAccount(value) : null;
         if (!stored) continue;
         ((accounts[owner] ??= {})[moduleId] ??= {})[account] = stored;
         count++;

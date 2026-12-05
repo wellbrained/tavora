@@ -420,7 +420,7 @@
       "type": "object",
       "minProperties": 1,
       "maxProperties": 32,
-      "description": "The name, description, panel, action and leaderboard names in other languages, keyed by a lowercase language code such as de or pt-br. Tavora takes the exact code, then the base language, then the plain fields. Needs a minTavora newer than 0.20.12 (except Tavora's own modules), and panels, actions and boards may only name ids the manifest lists.",
+      "description": "The name, description, panel, action and leaderboard names, and what accounts keep, in other languages, keyed by a lowercase language code such as de or pt-br. Tavora takes the exact code, then the base language, then the plain fields. Needs a minTavora newer than 0.20.12 (except Tavora's own modules), and panels, actions, boards and accounts may only name ids the manifest lists.",
       "propertyNames": {
         "pattern": "^[a-z]{2,3}(-[a-z0-9]{2,8})?$"
       },
@@ -470,6 +470,22 @@
               "minLength": 1,
               "maxLength": 40,
               "pattern": "^[^\\u0000-\\u001f]*\\S[^\\u0000-\\u001f]*$"
+            }
+          },
+          "accounts": {
+            "type": "object",
+            "description": "Account id to what the module keeps for it, in this language.",
+            "additionalProperties": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "keeps": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 120,
+                  "pattern": "^[^\\u0000-\\u001f]*\\S[^\\u0000-\\u001f]*$"
+                }
+              }
             }
           }
         }
@@ -581,6 +597,223 @@
             { "id": "wins", "name": "Win rate", "kind": "rate" }
           ]
         }
+      ]
+    },
+    "accounts": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 4,
+      "description": "Outside services the module signs in to (sdk.accounts): a service Tavora knows (service, clientId, scopes), or an API key the user types (kind api-key). Tavora keeps the sign-in and adds it to the module's requests to that service; the module never sees it. A service's API hosts (an API key's hosts) must be in permissions.network. Needs a minTavora newer than 1.0.45 (except Tavora's own modules); the TypeScript validator checks that, the hosts (an API key never goes to a host of a service Tavora knows), unique ids, and that a key's header isn't one the browser or Tavora sets.",
+      "items": {
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{0,31}$",
+            "description": "The account's id in the module, such as twitch: what sdk.accounts and network.fetch(url, { account }) name."
+          },
+          "keeps": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120,
+            "pattern": "^[^\\u0000-\\u001f]*\\S[^\\u0000-\\u001f]*$",
+            "description": "What the module keeps for this account, such as Your chat history, alerts and stream numbers. Tavora shows it when the user signs out, and the module deletes it then. translations.accounts gives it in other languages."
+          },
+          "service": {
+            "enum": [
+              "twitch"
+            ],
+            "description": "A service Tavora knows. Its sign-in, hosts and the words for each permission come from Tavora."
+          },
+          "clientId": {
+            "type": "string",
+            "description": "Your app's client id at the service, from its developer console."
+          },
+          "scopes": {
+            "type": "array",
+            "description": "Every permission the module may ever ask for; a sign-in asks for some of them, and asking for more later asks the user again."
+          },
+          "kind": {
+            "const": "api-key",
+            "description": "An API key the user types in Tavora's dialog."
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 40,
+            "pattern": "^[^\\u0000-\\u001f]*\\S[^\\u0000-\\u001f]*$",
+            "description": "The service's name, shown to the user, such as FACEIT."
+          },
+          "hosts": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 8,
+            "uniqueItems": true,
+            "description": "The hosts Tavora sends the key to.",
+            "items": {
+              "type": "string",
+              "maxLength": 253,
+              "pattern": "^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)+(?!(?:[0-9]+|0x[0-9a-f]*|localhost|local|internal|arpa|lan|localdomain|home|corp|intranet|private)$)[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$"
+            }
+          },
+          "key": {
+            "description": "Where the key goes in each request: a header ({ header, prefix }, such as Authorization with prefix Bearer and a space) or a query parameter ({ query }).",
+            "oneOf": [
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "header"
+                ],
+                "properties": {
+                  "header": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9-]{1,64}$"
+                  },
+                  "prefix": {
+                    "type": "string",
+                    "pattern": "^[\\x20-\\x7e]{1,32}$"
+                  }
+                }
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "query"
+                ],
+                "properties": {
+                  "query": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9_.-]{1,64}$"
+                  }
+                }
+              }
+            ]
+          },
+          "getKey": {
+            "type": "string",
+            "maxLength": 300,
+            "pattern": "^https://[^\\s\\u0000-\\u001f\\u007f/?#@\\\\]+(?:[/?#][^\\s\\u0000-\\u001f\\u007f\\\\]*)?$",
+            "description": "An https page where the user gets a key, linked in Tavora's dialog."
+          }
+        },
+        "if": {
+          "type": "object",
+          "required": [
+            "kind"
+          ],
+          "properties": {
+            "kind": {}
+          }
+        },
+        "then": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "name",
+            "hosts",
+            "key"
+          ],
+          "properties": {
+            "id": {},
+            "keeps": {},
+            "kind": {},
+            "name": {},
+            "hosts": {},
+            "key": {},
+            "getKey": {}
+          }
+        },
+        "else": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "service",
+            "clientId",
+            "scopes"
+          ],
+          "properties": {
+            "id": {},
+            "keeps": {},
+            "service": {},
+            "clientId": {},
+            "scopes": {}
+          },
+          "allOf": [
+            {
+              "if": {
+                "type": "object",
+                "required": [
+                  "service"
+                ],
+                "properties": {
+                  "service": {
+                    "const": "twitch"
+                  }
+                }
+              },
+              "then": {
+                "type": "object",
+                "properties": {
+                  "clientId": {
+                    "type": "string",
+                    "pattern": "^[a-z0-9]{20,40}$"
+                  },
+                  "scopes": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 7,
+                    "uniqueItems": true,
+                    "items": {
+                      "enum": [
+                        "user:read:chat",
+                        "moderator:read:followers",
+                        "channel:read:subscriptions",
+                        "bits:read",
+                        "moderator:manage:chat_messages",
+                        "moderator:manage:banned_users",
+                        "user:write:chat"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          ]
+        }
+      },
+      "examples": [
+        [
+          {
+            "id": "twitch",
+            "service": "twitch",
+            "clientId": "abcdefghij0123456789abcdef",
+            "scopes": [
+              "user:read:chat",
+              "bits:read"
+            ],
+            "keeps": "Your chat history, alerts and stream numbers"
+          },
+          {
+            "id": "faceit",
+            "kind": "api-key",
+            "name": "FACEIT",
+            "hosts": [
+              "open.faceit.com"
+            ],
+            "key": {
+              "header": "Authorization",
+              "prefix": "Bearer "
+            },
+            "getKey": "https://developers.faceit.com/",
+            "keeps": "Your match history"
+          }
+        ]
       ]
     },
     "permissions": {

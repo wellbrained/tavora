@@ -1,6 +1,6 @@
 {
   "name": "@tavora/module-schema",
-  "version": "0.2.14",
+  "version": "0.2.15",
   "description": "Validator and JSON Schema for Tavora module manifests (tavora.module.json).",
   "type": "module",
   "keywords": [
