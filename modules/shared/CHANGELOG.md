@@ -2,6 +2,10 @@
 
 What changed in `@tavora/official-ui`, newest first.
 
+## 0.3.0
+
+- New `AccountRow` (`@tavora/official-ui/components/ui/account-row`): one account of the module as a settings row, with the service, the state ("Signed in as nik_streams") and Sign in, Sign out or Sign in again. It lists the account, follows `sdk.accounts.onChange` and calls `signIn` and `signOut` itself; it emits `signed-in` and `signed-out`. Give the service name with `name`. API keys read "Key added" and "No key yet". On a Tavora without accounts it asks the user to update. Needs `@tavora/sdk` 0.5.0.
+
 ## 0.2.0
 
 - Works with `@tavora/sdk` 0.5.0 (connected accounts). The kit itself didn't change.
