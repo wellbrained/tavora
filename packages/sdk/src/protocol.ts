@@ -407,6 +407,23 @@ export interface AccountForgetRequest {
   at: string;
 }
 
+/**
+ * Why Tavora closed a live connection (sdk.live): `offline` (the connection to the service broke), `server` (the service
+ * closed it, or sent what Tavora doesn't pass on, such as a binary message), `limit` (a message was over
+ * `LIMITS.maxLiveMessageBytes`), `signed-out` (the user signed out, the service ended the sign-in, or the module was
+ * removed). Tavora never opens it again by itself.
+ */
+export type LiveCloseReason = "offline" | "server" | "limit" | "signed-out";
+
+/** One message of a live connection (the `live.message` event). */
+export interface LiveMessage {
+  /** The connection, as live.open gave it to this panel. */
+  id: string;
+  text: string;
+  /** How many messages Tavora dropped right before this one, because more than `LIMITS.maxLiveMessagesPerSecond` came. */
+  dropped: number;
+}
+
 /** A public page rendered in a new, hidden, isolated browser session. */
 export interface PageResponse { url: string; status: number; title: string; html: string }
 
@@ -1278,6 +1295,30 @@ export interface Methods {
    * requests changes nothing. `ACCOUNTS_TAVORA` and newer.
    */
   "accounts.forgotten": { params: { id: string }; result: null };
+  /**
+   * Opens a live connection (a WebSocket Tavora holds) for one of the module's accounts: `wss` to one of its service's
+   * live hosts (Twitch: `eventsub.wss.twitch.tv`), on the standard port, with no user name or password in the address,
+   * to public addresses only (PERMISSION_DENIED otherwise). The account must be signed in (PERMISSION_DENIED). The
+   * sign-in is never sent on it: Twitch subscribes through `network.fetch` with the session id. Every panel of the module
+   * that opens the same account and `key` (1 to 64 letters, digits, - and _), in any workspace, shares one connection
+   * and hears every message, whatever address it names; at most the service's number per account (Twitch: 3,
+   * QUOTA_EXCEEDED past it). The id is this panel's: `live.send`, `live.reconnect` and `live.close` take it, and the
+   * `live.message` and `live.closed` events carry it. Needs no click or permission. `LIVE_TAVORA` and newer.
+   */
+  "live.open": { params: { account: string; url: string; key: string }; result: { id: string } };
+  /** Sends a text message on the connection (at most `LIMITS.maxLiveMessageBytes` as UTF-8, QUOTA_EXCEEDED past it). `LIVE_TAVORA` and newer. */
+  "live.send": { params: { id: string; text: string }; result: null };
+  /**
+   * Moves the connection, for every panel that shares it, to another address on the same rules (Twitch's
+   * `session_reconnect`): Tavora opens it, then lets the old one go once the service closes it, at most
+   * `LIMITS.liveLingerMs` later. It still counts once against the limit. `LIVE_TAVORA` and newer.
+   */
+  "live.reconnect": { params: { id: string; url: string }; result: null };
+  /**
+   * This panel stops listening. Tavora closes the connection `LIMITS.liveLingerMs` after the last panel stopped, so a
+   * reload opens it again without a new session. `LIVE_TAVORA` and newer.
+   */
+  "live.close": { params: { id: string }; result: null };
   /** The AI accounts the user set up, in their order (capability `aiUsage`). */
   "aiUsage.accounts": { params: undefined; result: AiUsageAccountInfo[] };
   /** Where the user stands with this module's leaderboards (capability `leaderboards`); `online` is false while Tavora's service can't be reached. Tavora 0.21.92 and newer. */
@@ -1481,6 +1522,13 @@ export interface Events {
   "accounts.changed": { accounts: Account[] };
   /** A new forget request (AccountForgetRequest). Sent to every panel of the module. `ACCOUNTS_TAVORA` and newer. */
   "accounts.forget": AccountForgetRequest;
+  /** A text message on a live connection this panel opened (LiveMessage). `LIVE_TAVORA` and newer. */
+  "live.message": LiveMessage;
+  /**
+   * Tavora closed a live connection this panel opened, with why; `dropped` as on LiveMessage. Not sent for the panel's
+   * own `live.close`. `LIVE_TAVORA` and newer.
+   */
+  "live.closed": { id: string; reason: LiveCloseReason; dropped: number };
   /** The user pressed a hotkey set for this module (hotkeys.set). Sent to one panel of the module in the workspace shown now, the one used last. */
   "hotkeys.pressed": HotkeyBinding;
   /**
@@ -1637,6 +1685,12 @@ export const LIMITS = {
   maxHotkeys: 100,
   /** Characters of the label hotkeys.set shows for its target. */
   maxHotkeyLabel: 60,
+  /** One message on a live connection, in or out, as UTF-8. A larger one coming in closes it (`limit`). */
+  maxLiveMessageBytes: 1024 * 1024,
+  /** Messages a live connection passes on per second; the rest are dropped and counted (LiveMessage `dropped`). */
+  maxLiveMessagesPerSecond: 100,
+  /** How long a live connection stays open after the last panel stopped listening, and an old one after live.reconnect. */
+  liveLingerMs: 30_000,
 } as const;
 
 /** Overlay keys and hotkey targets: the module's own ids, like document ids. */
@@ -1703,6 +1757,13 @@ export function checkOverlaySources(value: unknown, limits: { maxOverlaySources:
     sources.push(source);
   }
   return accept(sources);
+}
+
+/** live.send's text: a string, at most LIMITS.maxLiveMessageBytes as UTF-8 (QUOTA_EXCEEDED past it). */
+export function checkLiveText(value: unknown, max: number = LIMITS.maxLiveMessageBytes): ParamCheck<string> {
+  if (typeof value !== "string") return refuse("params.text must be text");
+  if (value.length * 3 > max && new TextEncoder().encode(value).byteLength > max) return refuse(`a live message can be at most ${max} bytes`, "QUOTA_EXCEEDED");
+  return accept(value);
 }
 
 /** clipboard.writeText's text: a string that isn't empty, at most LIMITS.maxClipboardTextBytes as UTF-8 (QUOTA_EXCEEDED past it). */
@@ -2720,6 +2781,12 @@ export const PANEL_READY_TAVORA = "1.0.35";
  * an older Tavora, which answers UNKNOWN_METHOD (and refuses `account` in network.fetch).
  */
 export const ACCOUNTS_TAVORA = "1.0.46";
+/**
+ * The first Tavora with live connections for modules (`live.*` and the `live.message` and `live.closed` events): the
+ * one place that number is written. Set it to the version the pull request merges as, right before merging, then run
+ * `pnpm --filter @tavora/docs protocol`. Too low, and a module asks an older Tavora, which answers UNKNOWN_METHOD.
+ */
+export const LIVE_TAVORA = "1.0.47";
 /** A game the manifest names started (`running: true`) or stopped, by its id in Tavora as in the manifest's `games`. */
 export interface GameChange { game: string; running: boolean }
 /**
@@ -2802,6 +2869,10 @@ export const METHOD_INFO: Readonly<Record<CallName, MethodInfo>> = {
   "accounts.signOut": later(ACCOUNTS_TAVORA, null, true),
   "accounts.forgets": later(ACCOUNTS_TAVORA),
   "accounts.forgotten": later(ACCOUNTS_TAVORA),
+  "live.open": later(LIVE_TAVORA),
+  "live.send": later(LIVE_TAVORA),
+  "live.reconnect": later(LIVE_TAVORA),
+  "live.close": later(LIVE_TAVORA),
   "aiUsage.accounts": call("0.16.10", "aiUsage"),
   "aiUsage.read": call("0.16.10", "aiUsage"),
   "leaderboards.status": later("0.21.92", "leaderboards"),

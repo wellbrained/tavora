@@ -30,7 +30,7 @@ import {
   type WebContents,
   type WebContentsView,
 } from "electron";
-import type { TavoraWorkspace } from "@tavora/sdk/protocol";
+import { LIMITS, type TavoraWorkspace } from "@tavora/sdk/protocol";
 import type { AccountView, ActionResult, AiUsageView, BrowserCommand, CatalogListResult, CatalogPageResult, CatalogReviewsResult, DeveloperLink, GameProgramView, InstalledGameView, StartGameLabel, LegalPage, LicenceList, ModulePageResult, NewModuleView, WorkspaceView, HostViewState, OnlineSearchResult, PanelPlacement, Releases, SaveFailing, Screen, SteamLibraryResult, SteamShareResult, UnlistedGame } from "../shared/host-api";
 import { MAX_PICKER_COVERS, type StartWithWindows } from "../shared/host-api";
 import type { MessageKey } from "../shared/i18n-core";
@@ -187,6 +187,9 @@ import { Accounts } from "./accounts";
 import { AccountsFile } from "./accounts-store";
 import { accountName, ConnectedAccounts } from "./connected-accounts";
 import { ModuleAccounts } from "./module-accounts";
+import { LiveConnections } from "./live";
+import { openLiveSocket } from "./live-socket";
+import { guardedLookup } from "./network";
 import { onUnreadableFileKept, unreadableFilesKept } from "./json";
 import { onSealedFileHeld, sealedFilesHeld } from "./sealed-file";
 import { ConnectionFile, ConnectionWatcher, SYSTEM_MONITOR_ID } from "./connection";
@@ -520,6 +523,8 @@ export class Host {
   private readonly connectedAccounts: ConnectedAccounts;
   /** The same accounts as modules reach them (sdk.accounts, network.fetch with `account`), and what their panels hear. */
   private readonly moduleAccounts: ModuleAccounts;
+  /** Live connections modules hold for their accounts (sdk.live, live.ts). */
+  private readonly liveConnections: LiveConnections;
   /** The System info connector: this PC's hardware and usage, read in a worker thread only while a shown panel of a granted module watches. */
   private readonly systemInfo: SystemMonitorThread;
   /** The connection watcher (connection.ts): pings the router and one internet address while System Monitor is in a workspace, and keeps the log of drops. */
@@ -935,7 +940,8 @@ export class Host {
         if (!this.window.isDestroyed()) this.window.webContents.send("host:install-progress", { moduleId, percent });
       },
       removed: (owner, moduleId) => {
-        // Its accounts sign out (Q18); the revokes don't hold up the rest of the removal.
+        // Its live connections close at once and its accounts sign out (Q18); the revokes don't hold up the rest of the removal.
+        this.liveConnections.removeModule({ owner, moduleId });
         void this.connectedAccounts.removeModule({ owner, moduleId }).catch((error: unknown) => console.error("[tavora] signing out a removed module's accounts failed", error));
         this.gameOverlays.forgetModule(moduleId, owner);
         this.previews.closeModule(moduleId, owner);
@@ -1056,6 +1062,7 @@ export class Host {
     const accounts = this.connectedAccountsService(options, prepared.encryptor);
     this.connectedAccounts = accounts.connected;
     this.moduleAccounts = accounts.modules;
+    this.liveConnections = accounts.live;
     this.account = Host.accountClient(options, prepared.signIn, prepared.encryptor, () => this.language, { get: () => this.userProfile.data(), apply: (remote) => this.userProfile.apply(remote) }, (view) => {
       if (!this.window.isDestroyed()) this.window.webContents.send("host:account", view);
       // Made once the messages and publisher keys are: the account says nothing before init().
@@ -3432,7 +3439,7 @@ export class Host {
    * (Q17). Settings and Tavora's dialogs see them through ConnectedAccounts, modules through ModuleAccounts; a change
    * reaches both, and a forget request the module's open panels.
    */
-  private connectedAccountsService(options: HostOptions, encryptor: Encryptor): { connected: ConnectedAccounts; modules: ModuleAccounts } {
+  private connectedAccountsService(options: HostOptions, encryptor: Encryptor): { connected: ConnectedAccounts; modules: ModuleAccounts; live: LiveConnections } {
     const file = new AccountsFile(path.join(options.userData, "accounts.json"), encryptor);
     const accounts = new Accounts({
       load: () => file.load(),
@@ -3441,6 +3448,8 @@ export class Host {
       onChange: (subject) => {
         this.connectedAccounts.changed();
         this.moduleAccounts.changed(subject);
+        // Signed out, ended by the service or signed in as someone else: its live connections close at once (CA8).
+        void this.liveConnections.changed(subject).catch((error: unknown) => console.error("[tavora] closing live connections", error));
       },
       onForget: (request) => this.moduleAccounts.forget(request),
     });
@@ -3466,7 +3475,16 @@ export class Host {
       signIn: (subject, accountId, scopes) => connected.signIn(subject, accountId, scopes),
       askSignOut: (subject, accountId) => connected.askSignOut(subject, accountId),
     });
-    return { connected, modules };
+    const testHosts = options.testNetworkHosts;
+    const live = new LiveConnections({
+      manifest: (subject) => connected.manifestOf(subject),
+      accounts,
+      // The name is resolved once, by the network fetch's guarded lookup, and the socket goes to the address it checked (CA8).
+      connect: (url, events) =>
+        openLiveSocket(url, { lookup: guardedLookup(testHosts), userAgent: `Tavora/${app.getVersion()}`, maxMessageBytes: LIMITS.maxLiveMessageBytes, timeoutMs: LIMITS.networkTimeoutMs }, events),
+      ...(testHosts ? { testHosts: new Set(testHosts.keys()) } : {}),
+    });
+    return { connected, modules, live };
   }
 
   private static discordConnector(options: HostOptions, encryptor: Encryptor, onChange: (view: ReturnType<DiscordConnector["view"]>) => void): DiscordConnector {
@@ -3684,6 +3702,7 @@ export class Host {
       games: this.gameStates.of(() => sameOwner(module, this.modules)?.manifest.games ?? []),
       // Kept for the owner this page runs as (CA10): another owner's copy under the same id reaches none of them.
       accounts: this.moduleAccounts.of({ owner: module.owner, moduleId: module.manifest.id }),
+      live: this.liveConnections.of({ owner: module.owner, moduleId: module.manifest.id }),
       leaderboards: this.moduleBoards.of(module, (question) => this.panelQuestions.askLeaderboard(record.instanceId, record.moduleId, question)),
       aiUsage: { accounts: () => this.aiUsage.accountInfos(), read: (accountId) => this.aiUsage.read(accountId) },
       discord: this.discord,

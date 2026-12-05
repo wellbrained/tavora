@@ -7,6 +7,7 @@ vi.mock("./page-import", () => ({ moduleReadPage: async (_params: unknown, _poli
 import type { PickNearFolder } from "@tavora/sdk/protocol";
 import { HostError } from "./errors";
 import type { AccountsListener, PanelAccounts } from "./module-accounts";
+import type { LiveListener, PanelLive } from "./live";
 import type { GatePage } from "./panel-gate";
 import { PanelSession, type PanelConnectors } from "./panel-session";
 import type { ReadOnlyFiles } from "./read-only-files";
@@ -16,7 +17,7 @@ const module = { owner: "official", root: "/nowhere", manifest: { id: "tavora.pl
 const page: GatePage = { emit: () => undefined };
 
 /** A session of a panel that was just clicked in, whose linked files and open dialog note what they were asked. */
-function session(options: { picked?: string[]; near?: string; last?: string; failOn?: string; locate?: Promise<string>; folders?: { pickerStart(near: PickNearFolder): () => Promise<string | undefined> }; accounts?: PanelAccounts } = {}) {
+function session(options: { picked?: string[]; near?: string; last?: string; failOn?: string; locate?: Promise<string>; folders?: { pickerStart(near: PickNearFolder): () => Promise<string | undefined> }; accounts?: PanelAccounts; live?: PanelLive } = {}) {
   const notes: string[] = [];
   const port = new AbortController();
   let live: GatePage | undefined = page;
@@ -36,7 +37,7 @@ function session(options: { picked?: string[]; near?: string; last?: string; fai
     module: () => module,
     workspace: { id: "w1", displayName: "Planner", kind: "personal" } as never,
     hostVersion: "0.0.0",
-    connectors: { networkHosts: () => new Set(), connectors: () => new Set(), discord: { release: () => undefined }, clipboard: { writeText: (text: string) => void notes.push(`copy ${text}`) }, ...(options.folders ? { folders: { ...options.folders, granted: () => false } } : {}), ...(options.accounts ? { accounts: options.accounts } : {}) } as unknown as PanelConnectors,
+    connectors: { networkHosts: () => new Set(), connectors: () => new Set(), discord: { release: () => undefined }, clipboard: { writeText: (text: string) => void notes.push(`copy ${text}`) }, ...(options.folders ? { folders: { ...options.folders, granted: () => false } } : {}), ...(options.accounts ? { accounts: options.accounts } : {}), ...(options.live ? { live: options.live } : {}) } as unknown as PanelConnectors,
     pickReadOnly: async (request) => (notes.push(`dialog ${JSON.stringify(request)}`), options.picked ?? []),
     pickGame: () => "tavora-test-game",
     readOnlyFiles: () => files as unknown as ReadOnlyFiles,
@@ -209,6 +210,73 @@ describe("PanelSession: connected accounts", () => {
     panel.pageGone();
     expect(listener()).toBeUndefined();
     emit.mockRestore();
+  });
+});
+
+describe("PanelSession: live connections", () => {
+  /** The module's live connections, noting what the panel asked. */
+  function live() {
+    const notes: string[] = [];
+    const listeners = new Map<string, LiveListener>();
+    let next = 0;
+    const fake: PanelLive = {
+      open: async (account, url, key, listener) => {
+        const id = `live-${++next}`;
+        listeners.set(id, listener);
+        notes.push(`open ${account} ${url} ${key}`);
+        return id;
+      },
+      send: (id, text) => void notes.push(`send ${id} ${text}`),
+      reconnect: async (id, url) => void notes.push(`reconnect ${id} ${url}`),
+      close: (id) => void notes.push(`close ${id}`),
+    };
+    return { fake, notes, listeners };
+  }
+
+  it("opens without a click and over the game: the user signed in already, and nothing opens on screen", async () => {
+    const { fake, notes } = live();
+    const { context, panel } = session({ live: fake });
+    // The press of the setup is used up first, and the panel goes over the game.
+    await context.clipboard.writeText("used");
+    (panel.gate as unknown as { options: { overGame: () => boolean } }).options.overGame = () => true;
+    await expect(context.live!.open("twitch", "wss://eventsub.wss.twitch.tv/ws", "events")).resolves.toEqual({ id: "live-1" });
+    expect(notes).toEqual(["open twitch wss://eventsub.wss.twitch.tv/ws events"]);
+  });
+
+  it("reaches only the ids this page opened, and tells only the live page what comes", async () => {
+    const { fake, notes, listeners } = live();
+    const heard: unknown[] = [];
+    const emit = vi.spyOn(page, "emit").mockImplementation((event, data) => void heard.push([event, data]));
+    const { context, leave } = session({ live: fake });
+    const { id } = await context.live!.open("twitch", "wss://eventsub.wss.twitch.tv/ws", "events");
+    context.live!.send(id, "hi");
+    await context.live!.reconnect(id, "wss://eventsub.wss.twitch.tv/ws?id=2");
+    expect(() => context.live!.send("live-99", "not mine")).toThrowError(expect.objectContaining({ code: "INVALID_PARAMS" }));
+    await expect(context.live!.reconnect("live-99", "wss://eventsub.wss.twitch.tv/ws")).rejects.toMatchObject({ code: "INVALID_PARAMS" });
+    listeners.get(id)!.message(id, "welcome", 0);
+    listeners.get(id)!.closed(id, "server", 2);
+    expect(heard).toEqual([
+      ["live.message", { id, text: "welcome", dropped: 0 }],
+      ["live.closed", { id, reason: "server", dropped: 2 }],
+    ]);
+    // Closed by Tavora: the id is gone, so closing it again asks nothing.
+    context.live!.close(id);
+    expect(notes).toEqual(["open twitch wss://eventsub.wss.twitch.tv/ws events", `send ${id} hi`, `reconnect ${id} wss://eventsub.wss.twitch.tv/ws?id=2`]);
+    leave();
+    listeners.get(id)!.message(id, "late", 0);
+    expect(heard).toHaveLength(2);
+    emit.mockRestore();
+  });
+
+  it("stops listening to every connection of the page when it goes, and to one that opened after it went", async () => {
+    const { fake, notes } = live();
+    const { context, panel, port } = session({ live: fake });
+    const { id } = await context.live!.open("twitch", "wss://eventsub.wss.twitch.tv/ws", "events");
+    panel.pageGone();
+    expect(notes).toContain(`close ${id}`);
+    port.abort();
+    await expect(context.live!.open("twitch", "wss://eventsub.wss.twitch.tv/ws", "chat")).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    expect(notes.at(-1)).toBe("close live-2");
   });
 });
 

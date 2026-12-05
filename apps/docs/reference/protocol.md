@@ -494,6 +494,10 @@ A Tavora older than **Since** throws `UNKNOWN_METHOD` for the call; `sdk.support
 | `accounts.signOut` | 1.0.46 |  | always |
 | `accounts.forgets` | 1.0.46 |  |  |
 | `accounts.forgotten` | 1.0.46 |  |  |
+| `live.open` | 1.0.47 |  |  |
+| `live.send` | 1.0.47 |  |  |
+| `live.reconnect` | 1.0.47 |  |  |
+| `live.close` | 1.0.47 |  |  |
 | `aiUsage.accounts` | 0.16.10 | `aiUsage` |  |
 | `aiUsage.read` | 0.16.10 | `aiUsage` |  |
 | `leaderboards.status` | 0.21.92 | `leaderboards` |  |

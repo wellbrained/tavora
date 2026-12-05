@@ -2,6 +2,10 @@
 
 What changed in `@tavora/create-module`, newest first.
 
+## 0.1.71
+
+- New modules use `@tavora/sdk` 0.5.1, with live connections (`sdk.live`).
+
 ## 0.1.70
 
 - New modules use `@tavora/official-ui` 0.3.0, with `AccountRow`.

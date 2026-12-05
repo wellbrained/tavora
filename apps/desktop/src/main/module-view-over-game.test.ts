@@ -102,7 +102,7 @@ const { BLOB_PATH, CLIPBOARD_PATH, FILE_OPEN_PATH, FILE_SAVE_PATH, JSON_EXPORT_P
 const over = (takesInput: boolean, look: Partial<OverGame> = {}): OverGame => ({ takesInput, opacity: 100, zoom: 1, ...look });
 
 /** What ModuleViewOptions groups: the connectors the session gates, and Tavora's dialogs. A test names them flat. */
-const CONNECTOR_KEYS = new Set(["networkHosts", "connectors", "folders", "organize", "folderSaves", "aiUsage", "leaderboards", "systemInfo", "connection", "media", "discord", "overlay", "clipboard", "hotkeys", "testHosts", "accounts"]);
+const CONNECTOR_KEYS = new Set(["networkHosts", "connectors", "folders", "organize", "folderSaves", "aiUsage", "leaderboards", "systemInfo", "connection", "media", "discord", "overlay", "clipboard", "hotkeys", "testHosts", "accounts", "live"]);
 const FILE_KEYS = new Set(["savePicture", "saveJson", "openJson", "saveFile", "openFile", "pickReadOnly"]);
 
 function make(extra: Record<string, unknown> = {}) {
@@ -1178,6 +1178,16 @@ describe("guarded calls", () => {
     nothingDone(spies);
     // Nobody is told.
     expect(told).not.toHaveBeenCalled();
+  });
+
+  it("live.open needs no press and goes through over the game and while the panel runs with its game: chat and alerts go on there", async () => {
+    for (const extra of [{}, { runsOnlyWithGame: () => true }]) {
+      const open = vi.fn(async () => "l1");
+      const { view, context } = guarded({ ...extra, live: { open, send: () => undefined, reconnect: async () => undefined, close: () => undefined } });
+      view.setOverGame(over(true));
+      await expect(context.live!.open("twitch", "wss://eventsub.wss.twitch.tv/ws", "events")).resolves.toEqual({ id: "l1" });
+      expect(open).toHaveBeenCalledTimes(1);
+    }
   });
 
   it("the dialog the pass of a panel just added would open is refused too while it runs only with its game", async () => {
