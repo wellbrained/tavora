@@ -7,6 +7,7 @@ import { Loader } from "@lucide/vue";
 import { computed } from "vue";
 import { AnimatedList } from "@tavora/official-ui/components/ui/animated-list";
 import { Button } from "@tavora/official-ui/components/ui/button";
+import { ListRow } from "@tavora/official-ui/components/ui/list-row";
 import type { ConnectedAccountForget, ConnectedAccountLine } from "../../../shared/host-api";
 import { act, confirmAction, connectedAccounts, listOf, submitAction } from "../../host";
 import { language, t } from "../../i18n";
@@ -51,31 +52,35 @@ function signOut(line: ConnectedAccountLine) {
   <p v-if="!lines.length && !alone.length" class="text-muted-foreground py-3 text-sm" data-testid="connected-accounts-none">{{ t("connectedAccounts.none") }}</p>
   <AnimatedList v-else tag="ul" class="flex flex-col pb-2" data-testid="connected-accounts">
     <li v-for="line in lines" :key="keyOf(line)" class="flex flex-col gap-1 border-b border-dashed py-2 last:border-b-0" :data-testid="`connected-account-${line.moduleId}-${line.account}`" :data-status="line.status">
-      <div class="flex items-center gap-3">
-        <span class="module-tile size-8 flex-none" aria-hidden="true"><ModuleIcon :module-id="line.moduleId" size="size-4" /></span>
-        <span class="flex min-w-0 flex-1 flex-col">
-          <span class="truncate text-sm font-medium">{{ line.service }} · {{ line.kind === "api-key" ? t("connectedAccounts.apiKey") : line.name }}</span>
-          <span class="truncate text-xs" :class="line.status === 'sign-in-again' ? 'text-warning' : 'text-muted-foreground'" :title="detail(line)">{{ detail(line) }}</span>
-        </span>
-        <Button
-          v-if="line.status === 'sign-in-again'"
-          variant="ghost"
-          size="sm"
-          :data-testid="`connected-account-sign-in-${line.moduleId}-${line.account}`"
-          @click="act({ type: 'connected-account-sign-in', owner: line.owner, moduleId: line.moduleId, account: line.account })"
-        >
-          {{ t("connectedAccounts.signInAgain") }}
-        </Button>
-        <Button
-          variant="outline"
-          size="sm"
-          :aria-label="t('connectedAccounts.signOutLabel', { service: line.service, module: line.moduleName })"
-          :data-testid="`connected-account-sign-out-${line.moduleId}-${line.account}`"
-          @click="signOut(line)"
-        >
-          {{ t("connectedAccounts.signOut") }}
-        </Button>
-      </div>
+      <ListRow as="div" class="h-auto gap-3 rounded-none px-0 font-medium">
+        <template #leading>
+          <span class="module-tile size-8" aria-hidden="true"><ModuleIcon :module-id="line.moduleId" size="size-4" /></span>
+        </template>
+        {{ line.service }} · {{ line.kind === "api-key" ? t("connectedAccounts.apiKey") : line.name }}
+        <template #description>
+          <span :class="line.status === 'sign-in-again' && 'text-warning'" :title="detail(line)">{{ detail(line) }}</span>
+        </template>
+        <template #trailing>
+          <Button
+            v-if="line.status === 'sign-in-again'"
+            variant="ghost"
+            size="sm"
+            :data-testid="`connected-account-sign-in-${line.moduleId}-${line.account}`"
+            @click="act({ type: 'connected-account-sign-in', owner: line.owner, moduleId: line.moduleId, account: line.account })"
+          >
+            {{ t("connectedAccounts.signInAgain") }}
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            :aria-label="t('connectedAccounts.signOutLabel', { service: line.service, module: line.moduleName })"
+            :data-testid="`connected-account-sign-out-${line.moduleId}-${line.account}`"
+            @click="signOut(line)"
+          >
+            {{ t("connectedAccounts.signOut") }}
+          </Button>
+        </template>
+      </ListRow>
       <p v-for="forget in forgetsOf(line)" :key="forget.id" class="text-muted-foreground flex items-center gap-1.5 pl-11 text-xs" data-testid="connected-account-forget">
         <Loader class="size-3.5 flex-none" aria-hidden="true" />{{ t("connectedAccounts.forgetWaiting", { module: forget.moduleName, service: forget.service }) }}
       </p>

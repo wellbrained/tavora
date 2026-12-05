@@ -665,12 +665,9 @@ export interface ConnectedAccountLine extends ConnectedAccountRef {
 }
 
 /** A sign-out the module hasn't confirmed yet: it deletes what it kept the next time it opens (Q16). */
-export interface ConnectedAccountForget {
+export interface ConnectedAccountForget extends ConnectedAccountRef {
   id: string;
-  owner: string;
-  moduleId: string;
   moduleName: string;
-  account: string;
   service: string;
 }
 

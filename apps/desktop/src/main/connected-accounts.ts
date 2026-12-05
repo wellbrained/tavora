@@ -44,6 +44,8 @@ export class ConnectedAccounts {
   private flow: Flow | null = null;
   /** The view last sent, so a state push that changed nothing here sends nothing. */
   private sent = "";
+  /** Each listed account's state, kept while a sign-in for it runs, so Settings doesn't change under the dialog. */
+  private readonly listed = new Map<string, ConnectedAccountLine["status"]>();
 
   constructor(private readonly options: ConnectedAccountsOptions) {}
 
@@ -59,9 +61,14 @@ export class ConnectedAccounts {
       const running = this.options.running(subject);
       for (const view of await this.options.accounts.list(subject, declarations)) {
         const declaration = declarations.find((item) => item.id === view.id)!;
-        // A sign-in running for an account that had none shows only in the dialog.
-        const status = view.status === "signing-in" ? (view.name !== undefined ? "signed-in" : null) : view.status === "signed-out" ? null : view.status;
-        if (!status) continue;
+        // A sign-in running for an account that had none shows only in the dialog; for one listed, the line stays as it was.
+        const key = JSON.stringify([owner, manifest.id, view.id]);
+        const status = view.status === "signing-in" ? (view.name !== undefined ? (this.listed.get(key) ?? "signed-in") : null) : view.status === "signed-out" ? null : view.status;
+        if (!status) {
+          this.listed.delete(key);
+          continue;
+        }
+        this.listed.set(key, status);
         accounts.push({
           owner,
           moduleId: manifest.id,
@@ -117,6 +124,8 @@ export class ConnectedAccounts {
       if (!scopes.every((scope) => declared.has(scope))) throw new UserError("connectedAccounts.error.gone");
       const have = current?.status === "signed-in" ? current.scopes.filter((scope) => declared.has(scope)) : [];
       asked = [...new Set([...have, ...(scopes.length > 0 || have.length > 0 ? scopes : declaration.scopes)])];
+      // Signed in already with all of it: nothing to ask.
+      if (current?.status === "signed-in" && asked.every((scope) => have.includes(scope))) return current;
       // Signed in already: the dialog names only what is new (Q12).
       can = this.words(declaration, asked.filter((scope) => !have.includes(scope)), { name: have.length === 0 });
     }
@@ -178,7 +187,9 @@ export class ConnectedAccounts {
       if (this.flow !== flow || flow.device !== device) return;
       flow.device = null;
       if (outcome.status === "signed-in") return this.finish(flow, outcome.account);
-      if (outcome.status !== "cancelled") this.step(flow, { status: outcome.status });
+      // Cancelled from elsewhere (a sign-out of this account): the dialog has nothing left to wait for.
+      if (outcome.status === "cancelled") return this.finish(flow, null);
+      this.step(flow, { status: outcome.status });
     });
   }
 
@@ -204,7 +215,9 @@ export class ConnectedAccounts {
     const flow = this.flowOf(signInId);
     try {
       const account = await this.options.accounts.saveKey(flow.subject, flow.declaration, key);
-      if (this.flow === flow) this.finish(flow, account);
+      // Cancelled (or the module removed) while it was saved: no key stays that nobody asked to keep.
+      if (this.flow !== flow) return void (await this.options.accounts.signOut(flow.subject, flow.declaration.id, { forget: false }));
+      this.finish(flow, account);
     } catch (error) {
       if (error instanceof AccountError && error.code === "bad-key") throw new UserError("connectedAccounts.error.badKey");
       throw error;

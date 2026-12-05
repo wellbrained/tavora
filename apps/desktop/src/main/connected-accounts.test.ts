@@ -111,6 +111,45 @@ describe("connected accounts in the host", () => {
     expect(sent.at(-1)!.signIn!.can).toEqual(["see Bits cheered in your channel"]);
   });
 
+  it("answers at once when signed in with every permission asked for", async () => {
+    const view: AccountView = { id: "twitch", service: "twitch", kind: "oauth", status: "signed-in", name: "nik_streams", scopes: ["user:read:chat"] };
+    const { host, sent, settled } = setup({ views: [view] });
+    expect(await host.signIn(subject, "twitch", ["user:read:chat"])).toEqual(view);
+    await settled();
+    expect(sent.every((item) => item.signIn === null)).toBe(true);
+  });
+
+  it("ends the dialog when its sign-in is cancelled from elsewhere (a sign-out of the account)", async () => {
+    const { host, sent, settled, finish } = setup();
+    const signedIn = host.signIn(subject, "twitch");
+    await settled();
+    await host.continue(sent.at(-1)!.signIn!.id);
+    finish({ status: "cancelled" });
+    expect(await signedIn).toBeNull();
+  });
+
+  it("keeps an ended account as it was while it signs in again", async () => {
+    const views: AccountView[] = [{ id: "twitch", service: "twitch", kind: "oauth", status: "sign-in-again", name: "nik_streams", scopes: [] }];
+    const { host } = setup({ views });
+    expect((await host.view()).accounts[0]!.status).toBe("sign-in-again");
+    views[0] = { ...views[0]!, status: "signing-in" };
+    expect((await host.view()).accounts[0]!.status).toBe("sign-in-again");
+  });
+
+  it("drops a key saved after the dialog was cancelled", async () => {
+    const { host, accounts, sent, settled } = setup();
+    void host.signIn(subject, "faceit");
+    await settled();
+    const id = sent.at(-1)!.signIn!.id;
+    let saved: (view: AccountView) => void = () => undefined;
+    accounts.saveKey.mockReturnValueOnce(new Promise((resolve) => (saved = resolve)));
+    const saving = host.saveKey(id, "secret-key");
+    host.cancel(id);
+    saved({ id: "faceit", service: "faceit", kind: "api-key", status: "signed-in", scopes: [] });
+    await saving;
+    expect(accounts.signOut).toHaveBeenCalledWith(subject, "faceit", { forget: false });
+  });
+
   it("refuses a permission the manifest doesn't list, and an account it doesn't name", async () => {
     const { host } = setup();
     await expect(host.signIn(subject, "twitch", ["user:write:chat"])).rejects.toThrow();

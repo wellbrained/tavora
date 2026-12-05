@@ -66,7 +66,7 @@ const discordStatus = computed(() => {
 const discordOn = computed(() => discord.value?.status === "connected" || discord.value?.status === "not-running");
 
 const aiAccounts = computed(() => aiUsage.value?.accounts.length ?? 0);
-/** Modules' accounts signed in now; one the service ended counts too, until the user signs out. */
+/** Modules' accounts signed in now; one the service ended is listed, but not counted. */
 const signedInAccounts = computed(() => connectedAccounts.value?.accounts.filter((line) => line.status === "signed-in").length ?? 0);
 
 /** Installed modules that offer leaderboards, granted or not. */

@@ -112,7 +112,12 @@ const withGame = computed(() => asks.value?.withGame === true);
  * The accounts it names, when it is added (Q6, picture 5): a note that it asks to sign in later. The real yes is
  * Tavora's sign-in dialog, which shows what it may do.
  */
-const accounts = computed(() => (props.request.update || props.request.review || props.request.onRequest ? [] : (module.value?.accounts ?? [])));
+const accounts = computed(() => {
+  if (props.request.update || props.request.review || props.request.onRequest) return [];
+  // Two accounts of one service read as one line.
+  const seen = new Set<string>();
+  return (module.value?.accounts ?? []).filter((item) => !seen.has(`${item.kind}:${item.service}`) && seen.add(`${item.kind}:${item.service}`));
+});
 const aiAccounts = computed(() => aiUsage.value?.accounts ?? []);
 const discordUser = computed(() => discord.value?.user ?? null);
 
@@ -361,7 +366,7 @@ async function answer() {
     </section>
     <template v-else>
     <p v-if="update" class="text-sm" data-testid="grant-update-intro">{{ t("grant.updateIntro", { name: module.name, installed: module.version, version: update.version }) }}</p>
-    <section v-for="item in accounts" :key="item.service" class="flex flex-col gap-2" :aria-label="t(item.kind === 'api-key' ? 'grant.accountKey' : 'grant.account', { service: item.service })" data-testid="grant-account">
+    <section v-for="item in accounts" :key="`${item.kind}:${item.service}`" class="flex flex-col gap-2" :aria-label="t(item.kind === 'api-key' ? 'grant.accountKey' : 'grant.account', { service: item.service })" data-testid="grant-account">
       <h3 class="flex items-center gap-2 font-medium"><KeyRound class="size-4" /> {{ t(item.kind === "api-key" ? "grant.accountKey" : "grant.account", { service: item.service }) }}</h3>
       <p class="text-muted-foreground text-sm">{{ t(item.kind === "api-key" ? "grant.accountKeyNote" : "grant.accountNote") }}</p>
     </section>

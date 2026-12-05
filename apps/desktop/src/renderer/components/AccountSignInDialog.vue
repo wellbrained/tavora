@@ -89,7 +89,7 @@ async function saveKey() {
       </TextLink>
       <p class="text-muted-foreground text-sm">{{ t("connectedAccounts.dialog.keyPromise", { hosts: listOf(view.hosts), module: view.moduleName }) }}</p>
       <DialogFooter>
-        <DialogButton type="button" close @click="cancel">{{ t("common.cancel") }}</DialogButton>
+        <DialogButton type="button" close :disabled="saving.busy.value" @click="cancel">{{ t("common.cancel") }}</DialogButton>
         <DialogButton type="submit" :busy="saving.busy.value" :disabled="!key.trim() || saving.busy.value" data-testid="account-sign-in-save">{{ t("common.save") }}</DialogButton>
       </DialogFooter>
     </form>
