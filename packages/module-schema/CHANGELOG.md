@@ -2,6 +2,12 @@
 
 What changed in `@tavora/module-schema`, newest first.
 
+## 0.2.15
+
+- `accounts`: the outside services a module signs in to (`ModuleAccount`), 1 to `MAX_ACCOUNTS` (4). A service Tavora knows (`OAuthAccount`: `service`, `clientId`, `scopes`) comes from `ACCOUNT_SERVICES` (Twitch so far), which holds its hosts, limits and the words for each permission in English and German; the module never describes a permission itself. An API key the user types (`ApiKeyAccount`: `kind: "api-key"`, `name`, `hosts`, `key` as `{ header, prefix? }` or `{ query }`, `getKey`). Both take `keeps`, what the module keeps for the account (one line, `MAX_ACCOUNT_KEEPS`, 120 characters), translated through `translations.<language>.accounts`.
+- `validateManifest` checks the service, the client id's shape, that each permission has words, that the service's API hosts (an API key's `hosts`) are in `permissions.network`, unique ids, and that a key's header isn't one the browser or Tavora sets (`isKeyHeader`). It needs a `minTavora` newer than `LAST_TAVORA_WITHOUT_ACCOUNTS` (1.0.45), except Tavora's own modules. The JSON Schema checks the shape, the service, the client id and the permissions.
+- `translateManifest` translates `keeps`.
+
 ## 0.2.14
 
 - `API_REASONS` adds the answers of pulling a listed version: `already-pulled`, `bad-reason`, `last-version`, `reason-link`, `reason-unclear`, `reason-words` and `still-waiting`.

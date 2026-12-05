@@ -2,6 +2,21 @@
 // in schema/ describes the same rules for editors; tests keep the two in step.
 
 import { isActionId, isFolderName, isPanelTypeId, isWindowsDeviceName } from "@tavora/sdk/protocol";
+import {
+  ACCOUNT_ID,
+  ACCOUNT_SERVICES,
+  ACCOUNT_KEY_PREFIX,
+  ACCOUNT_KEY_QUERY,
+  ACCOUNT_LINK,
+  MAX_ACCOUNT_HOSTS,
+  MAX_ACCOUNT_KEEPS,
+  MAX_ACCOUNT_LINK,
+  MAX_ACCOUNT_NAME,
+  MAX_ACCOUNTS,
+  accountService,
+  isKeyHeader,
+  type ModuleAccount,
+} from "./account-services.ts";
 
 export interface ModuleViewport {
   /** The smallest size; with `wide`, the smallest while the panel is taller than wide or square. */
@@ -87,6 +102,8 @@ export interface ModuleTranslation {
   actions?: Record<string, string>;
   /** Leaderboard id to the board's name. */
   boards?: Record<string, string>;
+  /** Account id to what the module keeps for it (`accounts[].keeps`). */
+  accounts?: Record<string, { keeps?: string }>;
 }
 
 export interface ModuleManifest {
@@ -160,6 +177,12 @@ export interface ModuleManifest {
    * a `minTavora` newer than LAST_TAVORA_WITHOUT_LEADERBOARDS because older Tavoras refuse the field.
    */
   leaderboards?: { boards: LeaderboardBoard[] };
+  /**
+   * Outside services the module signs in to (sdk.accounts), up to MAX_ACCOUNTS: a built-in service of ACCOUNT_SERVICES,
+   * or an API key the user types. Tavora keeps the sign-in; the module never sees it. Each service's API hosts (an API
+   * key's `hosts`) must be in `permissions.network`. Needs a `minTavora` newer than LAST_TAVORA_WITHOUT_ACCOUNTS.
+   */
+  accounts?: ModuleAccount[];
   permissions: {
     /**
      * Hosts the module asks to reach through network.fetch, such as `api.example.com`, and programs on this PC as
@@ -232,7 +255,7 @@ const GAME_ID = /^[a-z0-9][a-z0-9-]{0,63}$/;
 const SEMVER = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(-[0-9A-Za-z.-]+)?$/;
 const RELEASE_VERSION = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
 const MAX_VIEWPORT = 10_000;
-const FIELDS = ["$schema", "id", "name", "description", "version", "apiVersion", "minTavora", "entry", "icon", "changelog", "homepage", "support", "readme", "screenshots", "games", "personalWorkspaces", "viewport", "panels", "panelLayout", "inGame", "overlay", "overlaySize", "actions", "translations", "leaderboards", "permissions"];
+const FIELDS = ["$schema", "id", "name", "description", "version", "apiVersion", "minTavora", "entry", "icon", "changelog", "homepage", "support", "readme", "screenshots", "games", "personalWorkspaces", "viewport", "panels", "panelLayout", "inGame", "overlay", "overlaySize", "actions", "translations", "leaderboards", "accounts", "permissions"];
 const VIEWPORT_FIELDS = ["minWidth", "minHeight", "preferredWidth", "preferredHeight", "wide"];
 
 /** Most screenshots a manifest may name, and the longest homepage address. */
@@ -1544,6 +1567,8 @@ export const LAST_TAVORA_WITHOUT_OVERLAY_SIZE = "0.21.27";
 export const LAST_TAVORA_WITHOUT_PERSONAL_WORKSPACES = "0.21.42";
 /** The last Tavora that refuses `leaderboards` and its connector; a manifest with them needs a newer `minTavora`. */
 export const LAST_TAVORA_WITHOUT_LEADERBOARDS = "0.21.91";
+/** The last Tavora that refuses `accounts`; a manifest with them needs a newer `minTavora`. */
+export const LAST_TAVORA_WITHOUT_ACCOUNTS = "1.0.45";
 /** The last Tavora that refuses `viewport.wide`; a manifest with it needs a newer `minTavora`. */
 export const LAST_TAVORA_WITHOUT_WIDE_LAYOUT = "0.21.93";
 /** The last Tavora that refuses `panelLayout`; a manifest with it needs a newer `minTavora`. */
@@ -1598,7 +1623,7 @@ const LANGUAGE_CODE = /^[a-z]{2,3}(-[a-z0-9]{2,8})?$/;
 export function isLanguageCode(value: unknown): value is string {
   return typeof value === "string" && LANGUAGE_CODE.test(value);
 }
-const TRANSLATION_FIELDS = ["name", "description", "panels", "actions", "boards"];
+const TRANSLATION_FIELDS = ["name", "description", "panels", "actions", "boards", "accounts"];
 // Tavora's own modules ship with the app, so no older Tavora ever loads them.
 const OFFICIAL_ID_PREFIX = "tavora.";
 
@@ -1637,6 +1662,12 @@ export function translateManifest(manifest: ModuleManifest, language: string): M
   if (manifest.panels) translated.panels = manifest.panels.map((type) => ({ ...type, name: pick((t) => own(t.panels, type.id), type.name) }));
   if (manifest.actions) translated.actions = manifest.actions.map((action) => ({ ...action, name: pick((t) => own(t.actions, action.id), action.name) }));
   if (manifest.leaderboards) translated.leaderboards = { boards: manifest.leaderboards.boards.map((board) => ({ ...board, name: pick((t) => own(t.boards, board.id), board.name) })) };
+  if (manifest.accounts) {
+    translated.accounts = manifest.accounts.map((account) => {
+      const keeps = pick((t) => own(t.accounts, account.id)?.keeps, account.keeps);
+      return keeps === undefined ? account : { ...account, keeps };
+    });
+  }
   return translated;
 }
 
@@ -1889,6 +1920,68 @@ function checkLeaderboards(input: Record<string, unknown>, errors: string[]): vo
   }
 }
 
+/** Text on one line: no line breaks or other control characters. */
+function isLine(value: unknown, maxLength: number): value is string {
+  return isText(value, maxLength) && !/[\u0000-\u001f]/.test(value);
+}
+
+/** The hosts `permissions.network` lists, or none when it isn't a list. */
+function networkOf(input: Record<string, unknown>): unknown[] {
+  return isRecord(input.permissions) && Array.isArray(input.permissions.network) ? input.permissions.network : [];
+}
+
+function checkAccounts(input: Record<string, unknown>, errors: string[]): void {
+  const accounts = input.accounts;
+  if (!Array.isArray(accounts) || accounts.length === 0 || accounts.length > MAX_ACCOUNTS) return void errors.push(`accounts must list 1 to ${MAX_ACCOUNTS} accounts`);
+  const network = new Set(networkOf(input));
+  const ids = new Set<string>();
+  accounts.forEach((account: unknown, index) => {
+    const at = `accounts[${index}]`;
+    if (!isRecord(account)) return void errors.push(`${at} must be an object`);
+    if (typeof account.id !== "string" || !ACCOUNT_ID.test(account.id)) errors.push(`${at}.id must be lowercase letters, digits and -, starting with a letter, at most 32 characters`);
+    else if (ids.has(account.id)) errors.push(`accounts lists the id ${account.id} twice`);
+    else ids.add(account.id);
+    if (account.keeps !== undefined && !isLine(account.keeps, MAX_ACCOUNT_KEEPS)) errors.push(`${at}.keeps must be a non-empty string of at most ${MAX_ACCOUNT_KEEPS} characters on one line`);
+    const fields = ["id", "keeps"];
+    if (account.kind === undefined) {
+      fields.push("service", "clientId", "scopes");
+      const service = accountService(account.service);
+      if (!service) return void errors.push(`${at}.service must be a service Tavora knows: ${Object.keys(ACCOUNT_SERVICES).join(", ")}`);
+      if (typeof account.clientId !== "string" || !service.clientId.test(account.clientId)) errors.push(`${at}.clientId must be your app's client id at ${service.name}`);
+      const scopes = account.scopes;
+      if (!Array.isArray(scopes) || scopes.length === 0 || scopes.length > Object.keys(service.scopes).length) errors.push(`${at}.scopes must list 1 to ${Object.keys(service.scopes).length} permissions`);
+      else if (new Set(scopes).size !== scopes.length) errors.push(`${at}.scopes lists a permission twice`);
+      else {
+        const unknown = scopes.filter((scope) => typeof scope !== "string" || !Object.hasOwn(service.scopes, scope));
+        if (unknown.length > 0) errors.push(`${at}.scopes names permissions Tavora has no words for: ${unknown.slice(0, 3).map(String).join(", ")}`);
+      }
+      const missing = service.apiHosts.filter((host) => !network.has(host));
+      if (missing.length > 0) errors.push(`${at} needs ${missing.join(", ")} in permissions.network`);
+    } else if (account.kind === "api-key") {
+      fields.push("kind", "name", "hosts", "key", "getKey");
+      if (!isLine(account.name, MAX_ACCOUNT_NAME)) errors.push(`${at}.name must be a non-empty string of at most ${MAX_ACCOUNT_NAME} characters on one line`);
+      const hosts = account.hosts;
+      if (!Array.isArray(hosts) || hosts.length === 0 || hosts.length > MAX_ACCOUNT_HOSTS || !hosts.every(isNetworkHost)) {
+        errors.push(`${at}.hosts must list 1 to ${MAX_ACCOUNT_HOSTS} public host names such as api.example.com`);
+      } else if (new Set(hosts).size !== hosts.length) errors.push(`${at}.hosts lists a host twice`);
+      else {
+        const missing = hosts.filter((host) => !network.has(host));
+        if (missing.length > 0) errors.push(`${at} needs ${missing.join(", ")} in permissions.network`);
+      }
+      const key = account.key;
+      const header = isRecord(key) && key.query === undefined && isKeyHeader(key.header) && (key.prefix === undefined || (typeof key.prefix === "string" && ACCOUNT_KEY_PREFIX.test(key.prefix))) && Object.keys(key).every((field) => field === "header" || field === "prefix");
+      const query = isRecord(key) && typeof key.query === "string" && ACCOUNT_KEY_QUERY.test(key.query) && Object.keys(key).length === 1;
+      if (!header && !query) errors.push(`${at}.key must be { header, prefix? } with a plain header name Tavora doesn't set itself, or { query } with a plain parameter name`);
+      if (account.getKey !== undefined && !(isText(account.getKey, MAX_ACCOUNT_LINK) && ACCOUNT_LINK.test(account.getKey))) errors.push(`${at}.getKey must be an https address of at most ${MAX_ACCOUNT_LINK} characters`);
+    } else return void errors.push(`${at}.kind must be "api-key", or left out for a service Tavora knows`);
+    const extra = Object.keys(account).filter((key) => !fields.includes(key));
+    if (extra.length > 0) errors.push(`unknown ${at} fields: ${extra.join(", ")}`);
+  });
+  if (!officialId(input) && !needsNewerTavora({ minTavora: typeof input.minTavora === "string" ? input.minTavora : "" }, LAST_TAVORA_WITHOUT_ACCOUNTS)) {
+    errors.push(`accounts need a minTavora newer than ${LAST_TAVORA_WITHOUT_ACCOUNTS}, because older Tavoras refuse them`);
+  }
+}
+
 function checkTranslations(input: Record<string, unknown>, errors: string[]): void {
   const translations = input.translations;
   if (!isRecord(translations) || Object.keys(translations).length === 0 || Object.keys(translations).length > MAX_TRANSLATIONS) {
@@ -1899,6 +1992,7 @@ function checkTranslations(input: Record<string, unknown>, errors: string[]): vo
   const panelIds = idsOf(input.panels);
   const actionIds = idsOf(input.actions);
   const boardIds = idsOf(isRecord(input.leaderboards) ? input.leaderboards.boards : undefined);
+  const accountIds = idsOf(input.accounts);
   for (const [code, translation] of Object.entries(translations)) {
     const at = `translations.${code}`;
     if (!isLanguageCode(code)) errors.push(`translations must be keyed by lowercase language codes such as de or pt-br, not ${code}`);
@@ -1920,6 +2014,17 @@ function checkTranslations(input: Record<string, unknown>, errors: string[]): vo
     names("panels", panelIds, MAX_PANEL_NAME);
     names("actions", actionIds, MAX_ACTION_NAME);
     names("boards", boardIds, MAX_LEADERBOARD_NAME);
+    if (translation.accounts !== undefined) {
+      const accounts = translation.accounts;
+      if (!isRecord(accounts)) errors.push(`${at}.accounts must be an object of account ids to { keeps }`);
+      else {
+        for (const [id, texts] of Object.entries(accounts)) {
+          if (!accountIds.has(id)) errors.push(`${at}.accounts names ${id}, which accounts does not list`);
+          if (!isRecord(texts) || Object.keys(texts).some((key) => key !== "keeps")) errors.push(`${at}.accounts.${id} must be { keeps }`);
+          else if (texts.keeps !== undefined && !isLine(texts.keeps, MAX_ACCOUNT_KEEPS)) errors.push(`${at}.accounts.${id}.keeps must be a non-empty string of at most ${MAX_ACCOUNT_KEEPS} characters on one line`);
+        }
+      }
+    }
     if (translation.boards !== undefined && !officialId(input) && !needsNewerTavora({ minTavora: typeof input.minTavora === "string" ? input.minTavora : "" }, LAST_TAVORA_WITHOUT_BOARD_NAMES)) {
       errors.push(`${at}.boards needs a minTavora newer than ${LAST_TAVORA_WITHOUT_BOARD_NAMES}, because older Tavoras refuse it`);
     }
@@ -2012,6 +2117,7 @@ export function validateManifest(input: unknown): ManifestResult {
   if (input.actions !== undefined) checkActions(input.actions, errors);
   if (input.translations !== undefined) checkTranslations(input, errors);
   if (input.leaderboards !== undefined) checkLeaderboards(input, errors);
+  if (input.accounts !== undefined) checkAccounts(input, errors);
   if (input.overlay !== undefined) {
     if (!isPackagePath(input.overlay)) errors.push("overlay must be a relative path inside the package");
     else if (!input.overlay.endsWith(".html")) errors.push("overlay must be an .html file");
@@ -2226,3 +2332,4 @@ export function isOfficialSigner(first: { key: string; account: string | null },
 }
 
 export * from "./api-reasons.ts";
+export * from "./account-services.ts";

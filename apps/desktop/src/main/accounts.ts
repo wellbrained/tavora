@@ -1,7 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { presetOf, type ServicePreset } from "./account-presets";
+import { ACCOUNT_ID, isApiKeyAccount, type ModuleAccount, type OAuthAccount } from "@tavora/module-schema";
 import { isRecord } from "../shared/is-record";
-import { ACCOUNT_ID, EMPTY_ACCOUNTS, MAX_FORGETS, MAX_REVOKES, type AccountsData, type ForgetRequest, type RevokeLater, type StoredAccount, type StoredOAuth } from "./accounts-store";
+import { EMPTY_ACCOUNTS, MAX_FORGETS, MAX_REVOKES, type AccountsData, type ForgetRequest, type RevokeLater, type StoredAccount, type StoredOAuth } from "./accounts-store";
 
 // Connected accounts (docs/features/connected-accounts.md, decided 2026-12-05): the sign-ins modules use for outside
 // services, held in the main process. A module never gets a token or a key: it gets the views below, and later the
@@ -16,13 +17,9 @@ export interface AccountSubject {
   moduleId: string;
 }
 
-/** How a manifest declares an account. Moves to @tavora/module-schema with the manifest field. */
-export type AccountDeclaration = OAuthDeclaration | ApiKeyDeclaration;
-export type OAuthDeclaration = { id: string; service: string; clientId: string; scopes: readonly string[]; keeps?: string };
-export type ApiKeyDeclaration = { id: string; kind: "api-key"; name: string; hosts: readonly string[]; key: ApiKeyPlace; getKey?: string; keeps?: string };
-
-/** Where an API key goes in a request (Q14): a header, with an optional prefix, or a query parameter. */
-export type ApiKeyPlace = { header: string; prefix?: string } | { query: string };
+/** How a manifest declares an account (`accounts[]`, checked by validateManifest). */
+export type AccountDeclaration = ModuleAccount;
+export type { ApiKeyPlace, ModuleAccount } from "@tavora/module-schema";
 
 export type AccountStatus = "signed-out" | "signing-in" | "signed-in" | "sign-in-again";
 
@@ -96,7 +93,7 @@ const MAX_KEY = 4096;
 const MAX_TOKEN = 4096;
 const USER_CODE = /^[A-Z0-9-]{4,16}$/;
 
-const isApiKey = (declaration: AccountDeclaration): declaration is ApiKeyDeclaration => "kind" in declaration && declaration.kind === "api-key";
+const isApiKey = isApiKeyAccount;
 
 const defaultSleep = (ms: number, signal: AbortSignal) =>
   new Promise<void>((resolve, reject) => {
@@ -116,7 +113,7 @@ type Tokens = { accessToken: string; refreshToken: string; expiresAt: number; sc
 const withTimeout = (signal?: AbortSignal) => (signal ? AbortSignal.any([signal, AbortSignal.timeout(REQUEST_TIMEOUT_MS)]) : AbortSignal.timeout(REQUEST_TIMEOUT_MS));
 const own = <T>(record: Record<string, T> | undefined, key: string): T | undefined => (record && Object.hasOwn(record, key) ? record[key] : undefined);
 /** The stored sign-in counts for this declaration: made with its service and client id (a changed manifest doesn't inherit one). */
-const madeFor = (stored: StoredAccount | undefined, declaration: OAuthDeclaration): stored is StoredOAuth =>
+const madeFor = (stored: StoredAccount | undefined, declaration: OAuthAccount): stored is StoredOAuth =>
   stored?.kind === "oauth" && stored.clientId === declaration.clientId && stored.service === declaration.service;
 
 export class Accounts {
@@ -287,7 +284,7 @@ export class Accounts {
 
   // --- sign-in ---
 
-  private async poll(subject: AccountSubject, declaration: OAuthDeclaration, preset: ServicePreset, scopes: string[], deviceCode: string, interval: number, expiresAt: number, signal: AbortSignal): Promise<SignInOutcome> {
+  private async poll(subject: AccountSubject, declaration: OAuthAccount, preset: ServicePreset, scopes: string[], deviceCode: string, interval: number, expiresAt: number, signal: AbortSignal): Promise<SignInOutcome> {
     let wait = interval;
     for (;;) {
       try {
@@ -344,7 +341,7 @@ export class Accounts {
     }
   }
 
-  private scopesToAsk(subject: AccountSubject, declaration: OAuthDeclaration, preset: ServicePreset, scopes: readonly string[]): string[] {
+  private scopesToAsk(subject: AccountSubject, declaration: OAuthAccount, preset: ServicePreset, scopes: readonly string[]): string[] {
     const declared = new Set(declaration.scopes);
     if (!scopes.every((scope) => declared.has(scope) && Object.hasOwn(preset.scopes, scope))) throw new AccountError("bad-scopes");
     const stored = this.stored(subject, declaration.id);
@@ -504,7 +501,7 @@ export class Accounts {
 
   // --- the data ---
 
-  private presetFor(declaration: OAuthDeclaration): ServicePreset {
+  private presetFor(declaration: OAuthAccount): ServicePreset {
     const preset = presetOf(declaration.service);
     if (!preset || !ACCOUNT_ID.test(declaration.id) || !preset.clientId.test(declaration.clientId)) throw new AccountError("unknown-account");
     return preset;

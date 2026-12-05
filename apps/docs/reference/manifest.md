@@ -58,6 +58,7 @@ The JSON Schema ([download](/schema/tavora.module.schema.json), [source](https:/
 | `overlaySize` | no | `{ "width": 440, "height": 100 }`: the size in pixels the `overlay` page starts at over the user's game; the user can still resize it. Without it the overlay starts at a fifth of the game window's width. Needs `overlay` and a `minTavora` newer than `0.21.27`, because older Tavoras refuse it. |
 | `actions` | no | What the module can do on a key press, 1 to 16, see [Actions](#actions). Needs Tavora 0.19.26 or newer. |
 | `translations` | no | The name, description, panel, action and leaderboard names in other languages, see [Translations](#translations). Needs a `minTavora` newer than `0.20.12`. |
+| `accounts` | no | Outside services the module signs in to, such as Twitch, or an API key the user types, see [Accounts](#accounts). Needs a `minTavora` newer than `1.0.45`. |
 | `leaderboards` | no | The module's boards, see [Leaderboards](#leaderboards). Needs the `"leaderboards"` connector and a `minTavora` newer than `0.21.91`; board names, the `total`, `average` and `rate` kinds, `unit`, `minGames` and translated board names need one newer than `0.21.96`. |
 
 Paths (`entry`, `icon`, `readme`, `screenshots`, `overlay`, and the same fields of a panel type) are relative to the package root and must stay inside it: no leading `/`, no `.` or `..` segments, no empty segments, no backslashes or `:`, none of `% # ? * < > " |` or control characters, no part ending in a dot or space and no part Windows keeps for a device (`con`, `nul`, `com1`, ...). Tavora also checks that both files exist when it discovers the module.
@@ -172,6 +173,7 @@ With the `media` connector, the actions with the ids `play-pause`, `next` and `p
 | `panels` | no | Panel type `id` to its tab name, 1 to 24 characters on one line. Only ids `panels` lists. |
 | `actions` | no | Action `id` to its name, 1 to 40 characters on one line. Only ids `actions` lists. |
 | `boards` | no | Leaderboard `id` to the board's name, 1 to 40 characters on one line. Only ids `leaderboards.boards` lists. |
+| `accounts` | no | Account `id` to `{ "keeps": "…" }`: what the module keeps for that account, 1 to 120 characters on one line. Only ids `accounts` lists. |
 
 Each text Tavora shows comes from the translation for exactly the user's language, else from its base language (`pt` for `pt-br`), else from the plain field. Leave out what stays the same; the plain fields are what users in every other language see, so write them in English. At most 32 languages; codes Tavora doesn't speak yet are fine. The readme and patch notes have one language for now.
 
@@ -207,6 +209,48 @@ A module uses only the kinds it needs. Every board can be read for a day, a week
 | `boards[].unit` | no | Score, total and average boards. A short text Tavora shows after the number, such as `s` or `pts`, at most 10 characters. |
 
 Tavora's service reads a catalog module's boards from its newest listed version, so a board works once the version that declares it is listed. A development copy uses the boards of its own manifest.
+
+## Accounts
+
+`accounts` names the outside services your module signs in to. Tavora runs the sign-in in its own dialog, keeps the sign-in and adds it to your module's requests to that service (`network.fetch(url, { account: "twitch" })`). Your module never sees it.
+
+```json
+"accounts": [
+  {
+    "id": "twitch",
+    "service": "twitch",
+    "clientId": "<from the Twitch developer console>",
+    "scopes": ["user:read:chat", "moderator:read:followers", "channel:read:subscriptions", "bits:read"],
+    "keeps": "Your chat history, alerts and stream numbers"
+  },
+  {
+    "id": "faceit",
+    "kind": "api-key",
+    "name": "FACEIT",
+    "hosts": ["open.faceit.com"],
+    "key": { "header": "Authorization", "prefix": "Bearer " },
+    "getKey": "https://developers.faceit.com/"
+  }
+],
+"permissions": { "network": ["api.twitch.tv", "open.faceit.com"] }
+```
+
+There are two kinds. A **service Tavora knows** (no `kind`) gets its sign-in address, hosts and the words for each permission from Tavora, so the user always reads Tavora's words for what your module may do. An **API key** (`"kind": "api-key"`) is one the user types in Tavora's dialog; you say where it goes.
+
+| Field | Required | Rules |
+| --- | --- | --- |
+| `id` | yes | What your module calls the account in `sdk.accounts` and `network.fetch`: lowercase letters, digits and `-`, starting with a letter, at most 32 characters, unique in the module. Sign-ins are kept by it, so never change it after release. |
+| `keeps` | no | What your module keeps for this account, such as `Your chat history, alerts and stream numbers`, 1 to 120 characters on one line. Tavora shows it when the user signs out, and your module deletes it then. `translations.<language>.accounts` gives it in other languages. |
+| `service` | yes, for a known service | One Tavora knows: `twitch`. |
+| `clientId` | yes, for a known service | Your app's client id at the service, from its developer console. Twitch's are 20 to 40 lowercase letters and digits. No client secret: Tavora's sign-in needs none. |
+| `scopes` | yes, for a known service | Every permission your module may ever ask for, each once. A sign-in asks for some of them; asking for more later asks the user again for just the new ones. Twitch: `user:read:chat`, `moderator:read:followers`, `channel:read:subscriptions`, `bits:read`, `moderator:manage:chat_messages`, `moderator:manage:banned_users`, `user:write:chat`. |
+| `kind` | yes, for an API key | `"api-key"`. |
+| `name` | yes, for an API key | The service's name the user sees, such as `FACEIT`, 1 to 40 characters on one line. |
+| `hosts` | yes, for an API key | The hosts Tavora sends the key to, 1 to 8 public host names. |
+| `key` | yes, for an API key | Where the key goes in each request: `{ "header": "Authorization", "prefix": "Bearer " }` (the prefix is optional) or `{ "query": "key" }`. Not a header the browser or Tavora sets itself, such as `Cookie`, `Host` or `Origin`. |
+| `getKey` | no | An `https` page where the user gets a key. Tavora's dialog links to it. |
+
+At most 4 accounts. Each service's API hosts (Twitch: `api.twitch.tv`), or an API key's `hosts`, must also be in `permissions.network`. Older Tavoras refuse a manifest with `accounts`, so set `minTavora` to a version newer than `1.0.45`.
 
 ## Game ids
 
