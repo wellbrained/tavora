@@ -148,7 +148,8 @@ export class AccountsFile {
 
   async load(): Promise<AccountsData> {
     const encryptor = this.encryptor;
-    if (!(await encryptor.ready())) return EMPTY_ACCOUNTS;
+    // Not read at all: whatever is there may hold sign-ins, so an empty save won't remove it.
+    if (!(await encryptor.ready())) return (this.clean = false), EMPTY_ACCOUNTS;
     return this.order.run(async () => {
       const note = { stale: false };
       const read = await this.sealed.open(async (data) => {

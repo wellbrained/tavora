@@ -185,6 +185,7 @@ export class Accounts {
     const entry = { cancel: () => stop.abort() };
     this.signingIn.get(key)?.cancel();
     this.signingIn.set(key, entry);
+    this.deps.onChange?.(subject);
     const letGo = () => {
       if (this.signingIn.get(key) === entry) this.signingIn.delete(key);
     };
@@ -193,10 +194,10 @@ export class Accounts {
     const { device_code: deviceCode, user_code: userCode, verification_uri: verificationUri, expires_in: expiresIn, interval } = started.ok ? started.body : {};
     if (stop.signal.aborted || !started.ok || started.status !== 200 || !token(deviceCode) || typeof userCode !== "string" || !USER_CODE.test(userCode) || !this.verifyAddress(verificationUri, preset)) {
       letGo();
+      this.deps.onChange?.(subject);
       throw new AccountError(stop.signal.aborted ? "cancelled" : started.ok ? "failed" : "offline");
     }
     const expiresAt = this.now() + (typeof expiresIn === "number" && expiresIn > 0 ? Math.min(expiresIn, 3600) * 1000 : 30 * 60_000);
-    this.deps.onChange?.(subject);
 
     const result = this.poll(subject, declaration, preset, asked, deviceCode, typeof interval === "number" && interval > 0 ? Math.min(interval, 30) : 5, expiresAt, stop.signal)
       .catch((): SignInOutcome => ({ status: "failed" }))
@@ -383,7 +384,7 @@ export class Accounts {
     if (running) return running;
     // Another refresh finished while this caller waited: its tokens are the ones to use.
     const now = this.stored(subject, accountId);
-    if (now?.kind === "oauth" && now !== stored && now.userId === stored.userId && now.refreshToken !== stored.refreshToken && !now.ended) return Promise.resolve(now);
+    if (now?.kind === "oauth" && now !== stored && now.userId === stored.userId && now.clientId === stored.clientId && now.service === stored.service && now.refreshToken !== stored.refreshToken && !now.ended) return Promise.resolve(now);
     const work = (async () => {
       const answer = await this.post(preset.signIn.tokenUrl, { client_id: stored.clientId, grant_type: "refresh_token", refresh_token: stored.refreshToken });
       if (!answer.ok) throw new AccountError("offline");
@@ -556,11 +557,12 @@ export class Accounts {
    * Puts `next` (or nothing) in an account's place, with a forget request for the one before. The sign-in it replaces
    * (its access and its refresh token: Twitch's revoke may end only the token it is given) is first written to the
    * revoke-later list, so a crash before the revoke still revokes it at the next start; then it is revoked, and taken
-   * off the list once that worked.
+   * off the list once that worked. Signing in again as the same person (to add permissions) revokes nothing: should the
+   * service end the whole grant on a revoke, it would end the new sign-in too. The old tokens are gone from this PC.
    */
   private async replace(subject: AccountSubject, accountId: string, next: StoredAccount | null, forget: ForgetRequest | null): Promise<void> {
     const before = this.stored(subject, accountId);
-    const old = before?.kind === "oauth" && (next?.kind !== "oauth" || next.refreshToken !== before.refreshToken) ? before : null;
+    const old = before?.kind === "oauth" && (next?.kind !== "oauth" || next.userId !== before.userId || next.clientId !== before.clientId) ? before : null;
     const pending = old ? this.revokeEntries(old.service, old.clientId, old) : [];
     this.data = { ...this.data, forgets: forget ? [...this.data.forgets, forget].slice(-MAX_FORGETS) : this.data.forgets, revokeLater: [...this.data.revokeLater, ...pending].slice(-MAX_REVOKES) };
     await this.put(subject, accountId, next);

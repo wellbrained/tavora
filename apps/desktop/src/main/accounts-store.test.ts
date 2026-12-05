@@ -64,6 +64,15 @@ describe("accounts.json", () => {
     await expect(stat(`${where}.unopened`)).resolves.toBeTruthy();
   });
 
+  it("never removes a file it couldn't read for want of the key store", async () => {
+    const where = await file();
+    await new AccountsFile(where, encryptor()).save(DATA);
+    const store = new AccountsFile(where, encryptor(false));
+    await store.load();
+    await store.save(EMPTY_ACCOUNTS).catch(() => undefined);
+    await expect(stat(where)).resolves.toBeTruthy();
+  });
+
   it("a sign-out asked after a slower save is never undone by it", async () => {
     const where = await file();
     const slow: Encryptor = { ...encryptor(), encrypt: async (text) => (await new Promise((resolve) => setTimeout(resolve, 50)), encryptor().encrypt(text)) };

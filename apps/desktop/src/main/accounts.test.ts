@@ -130,6 +130,8 @@ describe("signing in with a device code (Twitch)", () => {
     const { outcome } = await signIn(SUITE, ["bits:read"]);
     expect(outcome.status === "signed-in" && outcome.account.scopes).toEqual(["user:read:chat", "bits:read"]);
     expect(twitch.calls.filter((call) => call.url.endsWith("/device")).at(-1)?.form.scopes).toBe("user:read:chat bits:read");
+    // The same person again: nothing is revoked, so the new sign-in can't be ended with the old one.
+    expect(twitch.calls.some((call) => call.url.endsWith("/revoke"))).toBe(false);
   });
 
   it("refuses an unknown service, a bad client id or an address to type the code on another host", async () => {
