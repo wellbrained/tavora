@@ -1,0 +1,73 @@
+{
+  "empty": {
+    "read": {
+      "accounts": {},
+      "forgets": [],
+      "revokeLater": []
+    },
+    "files": {
+      "accounts.json": "{\"v\":1,\"data\":\"IXg7OTk1LzQuKXhgIXg1PDwzOTM7NnhgIXguOyw1KDt0NDUuPyl4YCF4PDs5PzMueGAheDEzND54YHg7KjN3MT8jeHZ4MT8jeGB4MXh2eCkzPTQ/PhM0Gy54YHhoamhsd2tod2pvDmtqYGpqYGpqdGpqagB4JycnJ3Z4PDUoPT8uKXhgAQd2eCg/LDUxPxY7Lj8oeGABByc=\"}"
+    },
+    "told": 0
+  },
+  "sample": {
+    "read": {
+      "accounts": {
+        "official": {
+          "tavora.notes": {
+            "twitch": {
+              "kind": "oauth",
+              "service": "twitch",
+              "clientId": "abcdefghij0123456789abcdef",
+              "userId": "1",
+              "name": "nik",
+              "scopes": [
+                "user:read:chat"
+              ],
+              "accessToken": "x",
+              "refreshToken": "y",
+              "expiresAt": 2,
+              "signedInAt": "2026-12-05T10:00:00.000Z"
+            }
+          }
+        }
+      },
+      "forgets": [],
+      "revokeLater": []
+    },
+    "files": {
+      "accounts.json": "{\"v\":1,\"data\":\"IXg7OTk1LzQuKXhgIXg1PDwzOTM7NnhgIXguOyw1KDt0NDUuPyl4YCF4PDs5PzMueGAheDEzND54YHg7KjN3MT8jeHZ4MT8jeGB4MXh2eCkzPTQ/PhM0Gy54YHhoamhsd2tod2pvDmtqYGpqYGpqdGpqagB4JycnJ3Z4PDUoPT8uKXhgAQd2eCg/LDUxPxY7Lj8oeGABByc=\"}"
+    },
+    "told": 0
+  },
+  "newer": {
+    "read": {
+      "accounts": {},
+      "forgets": [],
+      "revokeLater": []
+    },
+    "files": {
+      "accounts.json": "{\"v\":1,\"data\":\"IXg7OTk1LzQuKXhgIXg1PDwzOTM7NnhgIXguOyw1KDt0NDUuPyl4YCF4PDs5PzMueGAheDEzND54YHg7KjN3MT8jeHZ4MT8jeGB4MXh2eCkzPTQ/PhM0Gy54YHhoamhsd2tod2pvDmtqYGpqYGpqdGpqagB4JycnJ3Z4PDUoPT8uKXhgAQd2eCg/LDUxPxY7Lj8oeGABByc=\"}",
+      "accounts.json.from-version-2": "{\n  \"v\": 2,\n  \"data\": \"IXg7OTk1LzQuKXhgIXg1PDwzOTM7NnhgIXguOyw1KDt0NDUuPyl4YCF4Li0zLjkyeGAheDEzND54YHg1Oy8uMnh2eCk/KCwzOT94YHguLTMuOTJ4dng5NjM/NC4TPnhgeDs4OT4/PD0yMzBqa2hpbm9sbWJjOzg5Pj88eHZ4Lyk/KBM+eGB4a3h2eDQ7Nz94YHg0MzF4dngpOTUqPyl4YAF4Lyk/KGAoPzs+YDkyOy54B3Z4Ozk5PykpDjUxPzR4YHgieHZ4KD88KD8pMg41MT80eGB4I3h2eD8iKjMoPykbLnhgaHZ4KTM9ND8+EzQbLnhgeGhqaGx3a2h3am8Oa2pgampgamp0ampqAHgnJycndng8NSg9Py4peGABB3Z4KD8sNTE/FjsuPyh4YAEHJw==\",\n  \"somethingNew\": {\n    \"kept\": true\n  }\n}\n"
+    },
+    "told": 0
+  },
+  "damaged": {
+    "read": {
+      "accounts": {},
+      "forgets": [],
+      "revokeLater": []
+    },
+    "files": {
+      "accounts.json": "{\"v\":1,\"data\":\"IXg7OTk1LzQuKXhgIXg1PDwzOTM7NnhgIXguOyw1KDt0NDUuPyl4YCF4PDs5PzMueGAheDEzND54YHg7KjN3MT8jeHZ4MT8jeGB4MXh2eCkzPTQ/PhM0Gy54YHhoamhsd2tod2pvDmtqYGpqYGpqdGpqagB4JycnJ3Z4PDUoPT8uKXhgAQd2eCg/LDUxPxY7Lj8oeGABByc=\"}",
+      "accounts.json.corrupt-<time>": "{ damaged"
+    },
+    "told": 1
+  },
+  "held": {
+    "outcome": "changed",
+    "files": {
+      "accounts.json": "{\"v\":1,\"data\":\"IXg7OTk1LzQuKXhgIXg1PDwzOTM7NnhgIXguOyw1KDt0NDUuPyl4YCF4PDs5PzMueGAheDEzND54YHg7KjN3MT8jeHZ4MT8jeGB4MXh2eCkzPTQ/PhM0Gy54YHhoamhsd2tod2pvDmtqYGpqYGpqdGpqagB4JycnJ3Z4PDUoPT8uKXhgAQd2eCg/LDUxPxY7Lj8oeGABByc=\"}"
+    }
+  }
+}

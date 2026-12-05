@@ -11,6 +11,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AccountFile } from "./account";
 import { AccountKey } from "./account-key";
+import { AccountsFile } from "./accounts-store";
 import { AiUsageConnector } from "./ai-usage";
 import { DiscordSecretsFile, type Encryptor } from "./discord-store";
 import { DocumentStore } from "./documents";
@@ -315,6 +316,23 @@ const STORES: Pinned[] = [
     change: ({ file }) => file.save({ token: { accessToken: "a", refreshToken: "r", expiresAt: 1 } as never, last: null, games: {} }),
   },
   {
+    name: "accounts",
+    file: ["accounts.json"],
+    sample: "",
+    versionKey: "v",
+    open: async () => {
+      const file = new AccountsFile(at("accounts.json"), encryptor);
+      return { file, data: await file.load() };
+    },
+    read: ({ data }) => data,
+    change: ({ file }) =>
+      file.save({
+        accounts: { official: { "tavora.notes": { faceit: { kind: "api-key", key: "k", signedInAt: "2026-12-05T10:00:00.000Z" } } } },
+        forgets: [],
+        revokeLater: [],
+      }),
+  },
+  {
     name: "account-key",
     file: ["account-key.json"],
     sample: "",
@@ -380,6 +398,11 @@ const sealedSample = (data: unknown) => JSON.stringify({ v: 1, data: sealText(JS
 const SEALED: Record<string, string> = {
   account: sealedSample({ token: "s".repeat(24), email: "old@example.com", discord: "nik", createdAt: "2026-10-01T00:00:00.000Z" }),
   discord: sealedSample({ token: { accessToken: "x", refreshToken: "y", expiresAt: 2 }, last: null, games: {} }),
+  accounts: sealedSample({
+    accounts: { official: { "tavora.notes": { twitch: { kind: "oauth", service: "twitch", clientId: "abcdefghij0123456789abcdef", userId: "1", name: "nik", scopes: ["user:read:chat"], accessToken: "x", refreshToken: "y", expiresAt: 2, signedInAt: "2026-12-05T10:00:00.000Z" } } } },
+    forgets: [],
+    revokeLater: [],
+  }),
   "account-key": JSON.stringify({ v: 1, data: sealText(Buffer.alloc(32, 1).toString("base64")).toString("base64"), account: null }),
 };
 
