@@ -57,7 +57,7 @@ onMounted(async () => {
     const accounts = await api.accounts.list()
     if (!gone) step({ type: "listed", account: accounts.find((one) => one.id === props.id) })
   } catch {
-    if (!gone) state.value = { status: "unsupported" }
+    // This Tavora has accounts, so "update Tavora" would be wrong: the row stays empty until the next change.
   }
 })
 onBeforeUnmount(() => {
