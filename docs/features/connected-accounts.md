@@ -1,9 +1,9 @@
-# Connected accounts (plan, not built)
+# Connected accounts (decided, being built)
 
 Planned on 2026-12-05 for the Stream Suite module (`tavora-modules/ideas/stream-suite.md`, commits 4db41db0 and
 d7a0d5c8). Nik chose a general capability over a Twitch-only connector (vault `AI/Decisions.md`, "2026-12-05 Tavora:
-Stream Suite module and connected accounts"). Building starts 2026-12-06, once Nik has answered the questions below.
-Nothing in this file is built yet.
+Stream Suite module and connected accounts"). On 2026-12-05 Nik took every recommendation below and gave the go to
+build, starting with PR 1.
 
 A module names the outside services it works with, such as Twitch. The user signs in to them in Tavora's own dialog.
 Tavora keeps the sign-in encrypted, adds it to the module's requests to that service and holds live connections. The
@@ -11,7 +11,7 @@ module never sees the sign-in.
 
 ## Words
 
-Proposed for the glossary (vault `Github/Tavora/GLOSSARY.md`) once Q1 is answered.
+Also in the glossary (vault `Github/Tavora/GLOSSARY.md`).
 
 | Word | Means | Avoid |
 | --- | --- | --- |
@@ -43,9 +43,10 @@ commands (trade-off Nik accepted on 2026-12-05).
    deletes it here and leaves a forget request for the module. The module deletes its data and confirms, now or the
    next time it opens.
 
-## Questions for Nik
+## Decisions
 
-Answer by number, such as "1 yes, 2 b". Each has a recommendation; "yes" takes it.
+Asked as questions, each with a recommendation. Nik answered "yes" to all of them on 2026-12-05, so each
+recommendation is the decision.
 
 ### Shape
 
