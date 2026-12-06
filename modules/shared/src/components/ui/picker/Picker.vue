@@ -11,6 +11,10 @@
 // the list, under the search: toggles that narrow `options`). Use `filters` with `search` (the field keeps the focus)
 // and with `current` (a filter may hide the picked option, and the button still shows it).
 // `size="auto"` makes the button as tall as its content (a big picture, two lines).
+// `actions` are rows below the options, after a divider: an icon and a label, for what you do from the list instead of
+// picking (add a friend). The arrow keys go on from the last option into them, Enter runs one: `@action` gets its id,
+// the list closes and the value stays. They stay while searching and with no options. Props, not a slot, so the kit keeps
+// the keyboard and the look the same everywhere.
 // `list-width="wide"` lets the list grow to 32rem instead of 20rem, for rows with a picture and two texts.
 // A label the button has to cut short shows whole in its tooltip (not while off: a title would change how an off button
 // behaves, and the reason is what the tooltip then says). `disabled-reason` beside `disabled` says why it is off.
@@ -29,7 +33,7 @@ import { uiText } from "../text"
 import { leaveToolbar } from "../toolbar/context"
 import { choiceHighlighted, choiceRow } from "../choice-row"
 import { filterOptions, sectionsOf } from "./options"
-import type { PickerOption } from "./types"
+import type { PickerAction, PickerOption } from "./types"
 // Its buttons are parts of it, not stops of a Toolbar around it.
 leaveToolbar()
 
@@ -52,6 +56,8 @@ const props = defineProps<{
   size?: ControlSize | "auto"
   /** How wide the list may grow: `default` up to 20rem, `wide` up to 32rem (for rows with a picture and a second line of text). Never past the room there is; what still doesn't fit is cut short. */
   listWidth?: "default" | "wide"
+  /** Rows after the options that run something instead of picking; see `@action`. */
+  actions?: PickerAction[]
   class?: HTMLAttributes["class"]
 }>()
 const model = defineModel<T>({ required: true })
@@ -63,6 +69,9 @@ const slots = defineSlots<{
   filters?: () => unknown
 }>()
 const open = defineModel<boolean>("open", { default: false })
+const emit = defineEmits<{ action: [id: string] }>()
+// An action is a list item too, so the arrow keys reach it; this prefix keeps its value apart from every option's.
+const ACTION_PREFIX = "tavora-picker-action:"
 
 /** One row of the list, the same with a group around it or without. */
 const [DefineRow, Row] = createReusableTemplate<{ option: PickerOption<T> }>()
@@ -103,6 +112,10 @@ watch(open, (isOpen) => {
 function pick(value: unknown) {
   if (typeof value !== "string") return
   open.value = false
+  if (value.startsWith(ACTION_PREFIX)) {
+    emit("action", value.slice(ACTION_PREFIX.length))
+    return
+  }
   if (value !== model.value) model.value = value as T
 }
 </script>
@@ -182,7 +195,7 @@ function pick(value: unknown) {
             </Transition>
           </div>
           <div v-if="slots.filters" class="border-b p-2" :data-testid="part('filters')"><slot name="filters" /></div>
-          <ListboxContent class="max-h-60 overflow-y-auto overscroll-contain p-1 outline-none" :aria-label="label">
+          <ListboxContent :class="cn('max-h-60 overflow-y-auto overscroll-contain p-1 outline-none', actions?.length && 'scroll-pb-12')" :aria-label="label">
             <DefineRow v-slot="{ option }">
               <ListboxItem
                 :value="option.value"
@@ -210,6 +223,13 @@ function pick(value: unknown) {
               </ListboxGroup>
             </template>
             <p v-if="!shown.length && empty" role="status" class="text-muted-foreground px-3 py-3 text-sm" :data-testid="part('none')">{{ empty }}</p>
+            <!-- In the list, so the arrow keys reach them; stuck to its bottom, so they stay in view while it scrolls. -->
+            <div v-if="actions?.length" class="bg-popover sticky bottom-0 z-(--layer-sticky) -mx-1 mt-1 -mb-1 border-t p-1" role="group" :aria-label="label" :data-testid="part('actions')">
+              <ListboxItem v-for="action in actions" :key="action.id" :value="`${ACTION_PREFIX}${action.id}`" :class="cn(rowClass, 'gap-2')" :data-testid="part(`action-${action.id}`)">
+                <component :is="action.icon" v-if="action.icon" class="text-muted-foreground size-4 flex-none" aria-hidden="true" />
+                <span class="flex-1 truncate">{{ action.label }}</span>
+              </ListboxItem>
+            </div>
           </ListboxContent>
         </ListboxRoot>
       </PopoverContent>

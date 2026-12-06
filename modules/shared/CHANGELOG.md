@@ -2,6 +2,10 @@
 
 What changed in `@tavora/official-ui`, newest first.
 
+## 0.5.0
+
+- `Picker` takes `actions` (`{ id, label, icon }`) and emits `action` with the id: rows after the options, below a divider, for what you do from the list instead of picking (add a friend). The arrow keys go on from the last option into them, Enter runs one, the list closes and the value stays. They stay while searching and when no option matches.
+
 ## 0.4.0
 
 - `Picker` takes `list-width="wide"`: its list can grow to 32rem instead of 20rem, for rows with a picture and two texts. It never gets wider than the room there is, and what still doesn't fit is cut short. Without it nothing changes.

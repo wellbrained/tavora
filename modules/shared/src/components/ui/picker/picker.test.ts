@@ -165,4 +165,62 @@ describe("Picker", () => {
     expect(menu().className).toContain("max-w-[min(32rem,var(--reka-popover-content-available-width))]")
     expect(menu().className).not.toContain("20rem")
   })
+
+  describe("actions", () => {
+    const ACTIONS = [{ id: "add", label: "Add a friend's chat" }, { id: "manage", label: "Manage friends" }]
+    const actionIds = () => [...document.querySelectorAll<HTMLElement>("[data-testid^=pick-action-]")].map((row) => row.dataset.testid!.slice("pick-action-".length))
+    const press = async (target: Element, key: string) => {
+      target.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }))
+      for (let tick = 0; tick < 4; tick++) await nextTick()
+    }
+
+    it("lists the actions below the options, after a divider, with the row look", async () => {
+      await mount({ actions: ACTIONS })
+      expect(actionIds()).toEqual(["add", "manage"])
+      expect(document.querySelector("[data-testid=pick-actions]")!.className).toContain("border-t")
+      expect(document.querySelector("[data-testid=pick-action-add]")!.className).toContain("h-[var(--style-control-height,32px)]")
+    })
+
+    it("stays when searching and when nothing matches", async () => {
+      await mount({ actions: ACTIONS, search: "Search builds", empty: "No build found" })
+      const field = document.querySelector<HTMLInputElement>("[data-testid=pick-search]")!
+      field.value = "zzz"
+      field.dispatchEvent(new Event("input"))
+      for (let tick = 0; tick < 4; tick++) await nextTick()
+      expect(rows()).toEqual([])
+      expect(document.querySelector("[data-testid=pick-none]")).not.toBeNull()
+      expect(actionIds()).toEqual(["add", "manage"])
+    })
+
+    it("runs an action on Enter after the arrow keys went on from the last option, closes the list and keeps the value", async () => {
+      const seen: string[] = []
+      const changes: unknown[] = []
+      let opened: boolean | undefined
+      await mount({ actions: ACTIONS, onAction: (id: string) => seen.push(id), "onUpdate:modelValue": (value: unknown) => changes.push(value), "onUpdate:open": (value: boolean) => (opened = value) })
+      const content = document.querySelector("[role=listbox]")!
+      // The last option is "gold" (free, tower, towers, gold); highlight it, then one arrow down reaches the first action.
+      const gold = document.querySelector<HTMLElement>("[data-testid=pick-option-gold]")!
+      gold.dispatchEvent(new PointerEvent("pointermove", { bubbles: true }))
+      for (let tick = 0; tick < 4; tick++) await nextTick()
+      await press(content, "ArrowDown")
+      expect(document.querySelector("[data-testid=pick-action-add]")!.hasAttribute("data-highlighted")).toBe(true)
+      await press(content, "Enter")
+      expect(seen).toEqual(["add"])
+      expect(changes).toEqual([])
+      expect(opened).toBe(false)
+    })
+
+    it("runs an action on a click too", async () => {
+      const seen: string[] = []
+      await mount({ actions: ACTIONS, onAction: (id: string) => seen.push(id) })
+      document.querySelector<HTMLElement>("[data-testid=pick-action-manage]")!.click()
+      for (let tick = 0; tick < 4; tick++) await nextTick()
+      expect(seen).toEqual(["manage"])
+    })
+
+    it("has no divider without actions", async () => {
+      await mount({})
+      expect(document.querySelector("[data-testid=pick-actions]")).toBeNull()
+    })
+  })
 })

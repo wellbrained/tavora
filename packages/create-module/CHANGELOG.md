@@ -2,6 +2,10 @@
 
 What changed in `@tavora/create-module`, newest first.
 
+## 0.1.75
+
+- New modules use `@tavora/official-ui` 0.5.0, with `actions` on `Picker`.
+
 ## 0.1.74
 
 - New modules use `@tavora/official-ui` 0.4.0, with `list-width="wide"` on `Picker` and a `label-end` slot on `SettingsRow`.

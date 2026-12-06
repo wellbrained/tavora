@@ -1,3 +1,5 @@
+import type { Component } from "vue"
+
 export interface PickerOption<V extends string = string> {
   value: V
   label: string
@@ -11,4 +13,11 @@ export interface PickerOption<V extends string = string> {
    * the words a group should be found by in `keywords`.
    */
   group?: string
+}
+
+/** A row after the options that does something (add, manage) instead of picking: an icon and a label. */
+export interface PickerAction {
+  id: string
+  label: string
+  icon?: Component
 }
