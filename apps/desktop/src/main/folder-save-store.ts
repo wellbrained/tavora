@@ -129,6 +129,15 @@ export class FolderSaveStore {
     }
   }
 
+  /** Resolves once every change asked for so far is done, prunes included (tests wait on it before cleaning up). */
+  async idle(): Promise<void> {
+    let seen: Promise<unknown>;
+    do {
+      seen = this.chain;
+      await seen;
+    } while (seen !== this.chain);
+  }
+
   /** Runs `task` after every change asked for before it. */
   private inTurn<T>(task: () => Promise<T>): Promise<T> {
     const run = this.chain.then(task);

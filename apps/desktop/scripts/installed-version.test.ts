@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import asar from "@electron/asar";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 // @ts-expect-error - plain JavaScript module shared with scripts/release.mjs
 import { installedVersion } from "./installed-version.mjs";
 
@@ -10,7 +10,13 @@ async function install(version: string, dir = mkdtempSync(path.join(tmpdir(), "i
   const app = mkdtempSync(path.join(tmpdir(), "installed-app-"));
   writeFileSync(path.join(app, "package.json"), JSON.stringify({ name: "Tavora", version }));
   mkdirSync(path.join(dir, "resources"), { recursive: true });
-  await asar.createPackage(app, path.join(dir, "resources", "app.asar"));
+  const archive = path.join(dir, "resources", "app.asar");
+  await asar.createPackage(app, archive);
+  // createPackage resolves when it has started closing the file, not when the bytes are on disk: wait until the archive reads whole.
+  await vi.waitFor(() => {
+    asar.uncache(archive);
+    expect(JSON.parse(asar.extractFile(archive, "package.json").toString("utf8")).version).toBe(version);
+  }, { timeout: 5000 });
   return dir;
 }
 
