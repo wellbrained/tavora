@@ -606,7 +606,8 @@ export function setWorkspaceService(library: Library, id: string, service: unkno
   const previous = workspace.icon;
   if (service === null) {
     delete workspace.service;
-    return previous;
+    // Nothing replaced a picked image here, so its file must stay.
+    return previous.kind === "image" ? { kind: "monogram", text: "" } : previous;
   }
   if (!isServiceId(service)) throw new LibraryError("error.workspaceGone");
   workspace.service = service;

@@ -270,6 +270,7 @@ function onDialogKey(event: KeyboardEvent) {
         <div v-else-if="pickingLogo" class="flex flex-col gap-3 px-5 py-2" data-testid="add-personal-logo">
           <ServiceLogoGrid v-model="logoSelection" />
           <div class="flex gap-4">
+            <TextLink class="text-primary" data-testid="add-personal-logo-back" @click="pickingLogo = false">{{ t("common.back") }}</TextLink>
             <TextLink class="text-primary" data-testid="add-personal-logo-none" @click="logoSelection = null">{{ t("serviceLogo.none") }}</TextLink>
           </div>
         </div>

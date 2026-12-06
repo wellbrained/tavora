@@ -42,6 +42,14 @@ describe("service logos on a personal workspace", () => {
     expect(workspace().service).toBeUndefined();
   });
 
+  it("takes the logo off without dropping a picked image that stayed", () => {
+    const { library, id } = personal();
+    setWorkspaceImage(library, id, "local-twitch-1a2b3c4d.png");
+    library.workspaces[id]!.service = "twitch";
+    expect(setWorkspaceService(library, id, null).kind).toBe("monogram");
+    expect(library.workspaces[id]!.icon).toEqual({ kind: "image", file: "local-twitch-1a2b3c4d.png" });
+  });
+
   it("replaces a picked image and reports it so its file goes", () => {
     const { library, id, workspace } = personal();
     setWorkspaceImage(library, id, "local-twitch-1a2b3c4d.png");
