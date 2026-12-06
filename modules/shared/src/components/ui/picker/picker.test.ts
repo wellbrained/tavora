@@ -153,4 +153,16 @@ describe("Picker", () => {
     for (let tick = 0; tick < 4; tick++) await nextTick()
     expect(document.querySelector("[data-testid=pick-menu]")).toBeNull()
   })
+
+  it("caps the list at 20rem, or 32rem with list-width wide, and never past the room there is", async () => {
+    await mount({})
+    const menu = () => document.querySelector<HTMLElement>("[data-testid=pick-menu]")!
+    expect(menu().className).toContain("max-w-[min(20rem,var(--reka-popover-content-available-width))]")
+    expect(menu().className).not.toContain("32rem")
+    app?.unmount()
+    document.body.innerHTML = ""
+    await mount({ listWidth: "wide" })
+    expect(menu().className).toContain("max-w-[min(32rem,var(--reka-popover-content-available-width))]")
+    expect(menu().className).not.toContain("20rem")
+  })
 })

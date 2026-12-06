@@ -4,11 +4,14 @@
 // Controls that wrap onto a second line keep the same room above and below as one-line rows.
 // In a dialog too narrow for the column beside the name (160px of it at least), the control goes under the name,
 // and a name that is one long word breaks.
+// The `label-end` slot sits right after the name, on the same line (a small icon button, e.g. a link to the service's
+// website); the row is named by the label text only.
 // `danger` is for a row that deletes something: its name is red; the button in it is a destructive Button.
 import { useId } from "vue";
 import { cn } from "../../../lib/utils";
 
 defineProps<{ label: string; hint?: string; stacked?: boolean; danger?: boolean }>();
+defineSlots<{ default?: () => unknown; "label-end"?: () => unknown }>();
 const id = useId();
 </script>
 
@@ -21,7 +24,11 @@ const id = useId();
     :data-danger="danger || undefined"
   >
     <div :class="cn('flex-1 break-words', stacked ? 'min-w-0' : 'min-w-40')">
-      <p :id="`${id}-label`" :class="cn('text-sm', danger && 'text-destructive')">{{ label }}</p>
+      <div v-if="$slots['label-end']" class="flex items-center gap-1.5">
+        <p :id="`${id}-label`" :class="cn('min-w-0 text-sm', danger && 'text-destructive')">{{ label }}</p>
+        <slot name="label-end" />
+      </div>
+      <p v-else :id="`${id}-label`" :class="cn('text-sm', danger && 'text-destructive')">{{ label }}</p>
       <p v-if="hint" class="text-muted-foreground mt-0.5 text-xs">{{ hint }}</p>
     </div>
     <div :class="cn('flex items-center gap-1.5', stacked ? 'w-full' : 'ml-auto w-56 max-w-full flex-none justify-end')"><slot /></div>

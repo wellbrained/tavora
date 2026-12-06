@@ -69,3 +69,36 @@ describe("Tab order", () => {
     expect(page.contains(reset)).toBe(false);
   });
 });
+
+describe("SettingsRow label-end", () => {
+  function row(withSlot: boolean) {
+    const root = document.createElement("div");
+    document.body.append(root);
+    app = createApp(
+      defineComponent({
+        render: () => h(SettingsRow, { label: "7TV", hint: "Emotes" }, { default: () => "control", ...(withSlot ? { "label-end": () => h("button", { type: "button", "aria-label": "Open site" }, "x") } : {}) }),
+      }),
+    );
+    app.mount(root);
+    return root;
+  }
+
+  it("without the slot keeps the label as a plain line", () => {
+    const root = row(false);
+    const label = root.querySelector("p")!;
+    expect(label.textContent).toBe("7TV");
+    expect(label.parentElement!.className).not.toContain("items-center");
+    expect(root.querySelector("button")).toBeNull();
+  });
+
+  it("with the slot puts it right after the name, and the row is named by the label text only", () => {
+    const root = row(true);
+    const label = root.querySelector("p")!;
+    const button = root.querySelector("button")!;
+    expect(label.nextElementSibling).toBe(button);
+    expect(label.parentElement!.className).toContain("items-center gap-1.5");
+    const group = root.querySelector("[data-slot=settings-row]")!;
+    expect(root.querySelector(`#${CSS.escape(group.getAttribute("aria-labelledby")!)}`)).toBe(label);
+    expect(label.textContent).toBe("7TV");
+  });
+});
