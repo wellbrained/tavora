@@ -23,6 +23,13 @@ describe("module patch notes", () => {
     // Notes for a version not installed yet are not new.
     expect(hasUnseenNotes(entries, "1.0.0", "1.0.0")).toBe(false);
   });
+
+  it("leaves notes not New when they only say Small changes behind the scenes", () => {
+    const quiet = [{ version: "1.3.0", notes: ["Small changes behind the scenes."] }, { version: "1.2.0", notes: ["Small changes behind the scenes"] }, ...entries.slice(1)];
+    expect(hasUnseenNotes(quiet, "1.3.0", "1.1.0")).toBe(false);
+    // A real note among them still counts.
+    expect(hasUnseenNotes(quiet, "1.3.0", "1.0.0")).toBe(true);
+  });
 });
 
 describe("Tavora's own modules", () => {
