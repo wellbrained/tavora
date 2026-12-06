@@ -4,7 +4,6 @@ import { createApp, h, nextTick, type App } from "vue"
 import { Picker, type PickerOption } from "."
 
 let app: App | undefined
-let opened: boolean | undefined
 // jsdom has no layout: the list scrolls its highlighted row into view.
 beforeAll(() => {
   Element.prototype.scrollIntoView ??= () => {}
@@ -196,6 +195,7 @@ describe("Picker", () => {
     it("runs an action on Enter after the arrow keys went on from the last option, closes the list and keeps the value", async () => {
       const seen: string[] = []
       const changes: unknown[] = []
+      let opened: boolean | undefined
       await mount({ actions: ACTIONS, onAction: (id: string) => seen.push(id), "onUpdate:modelValue": (value: unknown) => changes.push(value), "onUpdate:open": (value: boolean) => (opened = value) })
       const content = document.querySelector("[role=listbox]")!
       // The last option is "gold" (free, tower, towers, gold); highlight it, then one arrow down reaches the first action.

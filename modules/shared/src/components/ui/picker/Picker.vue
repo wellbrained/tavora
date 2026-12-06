@@ -195,7 +195,7 @@ function pick(value: unknown) {
             </Transition>
           </div>
           <div v-if="slots.filters" class="border-b p-2" :data-testid="part('filters')"><slot name="filters" /></div>
-          <ListboxContent class="max-h-60 overflow-y-auto overscroll-contain p-1 outline-none" :aria-label="label">
+          <ListboxContent :class="cn('max-h-60 overflow-y-auto overscroll-contain p-1 outline-none', actions?.length && 'scroll-pb-12')" :aria-label="label">
             <DefineRow v-slot="{ option }">
               <ListboxItem
                 :value="option.value"
@@ -223,13 +223,13 @@ function pick(value: unknown) {
               </ListboxGroup>
             </template>
             <p v-if="!shown.length && empty" role="status" class="text-muted-foreground px-3 py-3 text-sm" :data-testid="part('none')">{{ empty }}</p>
-          <!-- In the list, so the arrow keys reach them; stuck to its bottom, so they stay in view while it scrolls. -->
-          <div v-if="actions?.length" class="bg-popover sticky bottom-0 z-10 -mx-1 mt-1 -mb-1 border-t p-1" :data-testid="part('actions')">
-            <ListboxItem v-for="action in actions" :key="action.id" :value="`${ACTION_PREFIX}${action.id}`" :class="cn(rowClass, 'gap-2')" :data-testid="part(`action-${action.id}`)">
-              <component :is="action.icon" v-if="action.icon" class="text-muted-foreground size-4 flex-none" aria-hidden="true" />
-              <span class="flex-1 truncate">{{ action.label }}</span>
-            </ListboxItem>
-          </div>
+            <!-- In the list, so the arrow keys reach them; stuck to its bottom, so they stay in view while it scrolls. -->
+            <div v-if="actions?.length" class="bg-popover sticky bottom-0 z-(--layer-sticky) -mx-1 mt-1 -mb-1 border-t p-1" role="group" :aria-label="label" :data-testid="part('actions')">
+              <ListboxItem v-for="action in actions" :key="action.id" :value="`${ACTION_PREFIX}${action.id}`" :class="cn(rowClass, 'gap-2')" :data-testid="part(`action-${action.id}`)">
+                <component :is="action.icon" v-if="action.icon" class="text-muted-foreground size-4 flex-none" aria-hidden="true" />
+                <span class="flex-1 truncate">{{ action.label }}</span>
+              </ListboxItem>
+            </div>
           </ListboxContent>
         </ListboxRoot>
       </PopoverContent>
