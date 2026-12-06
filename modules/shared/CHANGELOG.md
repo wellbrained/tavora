@@ -2,6 +2,11 @@
 
 What changed in `@tavora/official-ui`, newest first.
 
+## 0.4.0
+
+- `Picker` takes `list-width="wide"`: its list can grow to 32rem instead of 20rem, for rows with a picture and two texts. It never gets wider than the room there is, and what still doesn't fit is cut short. Without it nothing changes.
+- `SettingsRow` has a `label-end` slot: a small button (e.g. a link to a website) right after the row's name. The row is still named by its label text alone.
+
 ## 0.3.0
 
 - New `AccountRow` (`@tavora/official-ui/components/ui/account-row`): one account of the module as a settings row, with the service, the state ("Signed in as nik_streams") and Sign in, Sign out or Sign in again. It lists the account, follows `sdk.accounts.onChange` and calls `signIn` and `signOut` itself; it emits `signed-in` and `signed-out`. Give the service name with `name`. API keys read "Key added" and "No key yet". On a Tavora without accounts it asks the user to update. Needs `@tavora/sdk` 0.5.0.

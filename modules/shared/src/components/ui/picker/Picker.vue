@@ -11,6 +11,7 @@
 // the list, under the search: toggles that narrow `options`). Use `filters` with `search` (the field keeps the focus)
 // and with `current` (a filter may hide the picked option, and the button still shows it).
 // `size="auto"` makes the button as tall as its content (a big picture, two lines).
+// `list-width="wide"` lets the list grow to 32rem instead of 20rem, for rows with a picture and two texts.
 // A label the button has to cut short shows whole in its tooltip (not while off: a title would change how an off button
 // behaves, and the reason is what the tooltip then says). `disabled-reason` beside `disabled` says why it is off.
 // A name with a smaller second text in `current` or `option` goes in one `items-baseline` span, so both share a baseline
@@ -49,6 +50,8 @@ const props = defineProps<{
   disabledReason?: string
   /** The button's size on the kit's scale, or `auto`: as tall as what `value` holds. */
   size?: ControlSize | "auto"
+  /** How wide the list may grow: `default` up to 20rem, `wide` up to 32rem (for rows with a picture and a second line of text). Never past the room there is; what still doesn't fit is cut short. */
+  listWidth?: "default" | "wide"
   class?: HTMLAttributes["class"]
 }>()
 const model = defineModel<T>({ required: true })
@@ -140,7 +143,7 @@ function pick(value: unknown) {
         align="start"
         :side-offset="6"
         :collision-padding="8"
-        :class="cn('bg-popover text-popover-foreground tavora-popup z-(--layer-floating) w-max max-w-[min(20rem,var(--reka-popover-content-available-width))] min-w-[min(var(--reka-popover-trigger-width),var(--reka-popover-content-available-width))] overflow-hidden rounded-lg border shadow-elevation-3', search && 'min-w-[min(max(16rem,var(--reka-popover-trigger-width)),var(--reka-popover-content-available-width))]')"
+        :class="cn('bg-popover text-popover-foreground tavora-popup z-(--layer-floating) w-max min-w-[min(var(--reka-popover-trigger-width),var(--reka-popover-content-available-width))] overflow-hidden rounded-lg border shadow-elevation-3', listWidth === 'wide' ? 'max-w-[min(32rem,var(--reka-popover-content-available-width))]' : 'max-w-[min(20rem,var(--reka-popover-content-available-width))]', search && 'min-w-[min(max(16rem,var(--reka-popover-trigger-width)),var(--reka-popover-content-available-width))]')"
         :data-testid="part('menu')"
       >
         <ListboxRoot :model-value="model" highlight-on-hover @update:model-value="pick">

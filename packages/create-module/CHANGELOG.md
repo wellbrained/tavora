@@ -2,6 +2,10 @@
 
 What changed in `@tavora/create-module`, newest first.
 
+## 0.1.74
+
+- New modules use `@tavora/official-ui` 0.4.0, with `list-width="wide"` on `Picker` and a `label-end` slot on `SettingsRow`.
+
 ## 0.1.73
 
 - New modules use `@tavora/sdk` 0.5.3, where a burst of `network.fetch` calls waits its turn.
