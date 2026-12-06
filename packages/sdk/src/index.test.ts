@@ -211,6 +211,33 @@ describe("requests", () => {
     expect(host.requests.at(-1)).toMatchObject({ method: "network.fetch", params: { url: "https://api.example.com/v1", method: "POST", body: "{}", responseType: "text" } });
   });
 
+  it("holds a burst of network.fetch back to Tavora's limit, so all 20 succeed in order", async () => {
+    let running = 0;
+    let most = 0;
+    const host = fakeHost((request) => {
+      if (request.method === "bridge.handshake") return { result: handshake };
+      if (running >= 6) return { error: { code: "BAD_REQUEST", message: "at most 6 network requests at once" } };
+      running++;
+      most = Math.max(most, running);
+      const { url } = request.params as { url: string };
+      setTimeout(() => {
+        running--;
+        host.raw({ v: PROTOCOL_VERSION, id: request.id, ok: true, result: { status: 200, url, headers: {}, body: url } });
+      }, 5);
+      return undefined;
+    });
+    hosts.push(host);
+    const tavora = await sdk.connect();
+    const urls = Array.from({ length: 20 }, (_, i) => `https://api.example.com/${i}`);
+    const answers = await Promise.all(urls.map((url, i) => tavora.network.fetch(url, i === 3 ? { signal: new AbortController().signal } : {})));
+    expect(answers.map((answer) => answer.body)).toEqual(urls);
+    const sent = host.requests.filter((request) => request.method === "network.fetch");
+    expect(sent.map((request) => (request.params as { url: string }).url)).toEqual(urls);
+    // The signal stays in the page: it can't be sent, and Tavora doesn't take it.
+    expect(sent[3]!.params).toEqual({ url: urls[3] });
+    expect(most).toBe(6);
+  });
+
   it("sends the accounts calls with their params, and network.fetch with an account", async () => {
     const twitch = { id: "twitch", service: "twitch", kind: "oauth", status: "signed-in", name: "nik_streams", userId: "1", scopes: ["user:read:chat"], can: ["read chat messages"] };
     const host = fakeHost(({ method }) => {

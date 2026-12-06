@@ -1,3 +1,12 @@
+## 0.5.3
+
+A burst of `network.fetch` calls waits its turn instead of failing. Tavora runs 6 of a panel's calls at once and refuses a seventh with BAD_REQUEST; the SDK now holds the ones over that back on the module's side, so it works on every Tavora and `MIN_TAVORA` stays (Tavora 0.21.43). Tavora's limit and checks stay as they were.
+
+- Calls over `LIMITS.maxNetworkInFlight` (6) wait in the order made and go as slots free up. At most `LIMITS.maxNetworkWaiting` (64) wait, each at most `LIMITS.networkWaitMs` (30 seconds) from the call; past that it fails with the new SDK code `NETWORK_BUSY` and nothing is sent. Space such bursts out.
+- A call Tavora still refuses for its limit (requests of the page before a reload still run there) is sent again every 250 ms while it may wait.
+- `network.fetch(url, { signal })` takes an `AbortSignal` (`NetworkFetchInit`): a call still waiting leaves the queue unsent, a sent one rejects at once with the signal's reason (its answer is dropped, but it may still reach the server). An aborted signal sends nothing. The signal is never sent to Tavora.
+- `@tavora/sdk/testing`: `network.fetch` goes through the same queue.
+
 ## 0.5.2
 
 Forget requests per workspace. A module's documents, files, settings and browser storage belong to a workspace, so from the next Tavora (`FORGET_PER_WORKSPACE_TAVORA` in `protocol.ts`, 1.0.48; the number is given when it merges) a forget request waits for each workspace that held the module's data when the user signed out. Nothing on the wire changes, so `MIN_TAVORA` stays (Tavora 0.21.43).

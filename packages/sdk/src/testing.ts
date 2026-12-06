@@ -6,6 +6,7 @@
 import { menuParams, pickReadOnlyParams, skinParams, tooltipParams, tooltipShowParams } from "./anchor.js";
 import { SDK_VERSION, TavoraError, type KeyValueStore, type TavoraSDK } from "./index.js";
 import { liveApi } from "./live.js";
+import { networkFetchQueue } from "./fetch-queue.js";
 import {
   APP_BLOB_PATH,
   BLOB_PATH,
@@ -1461,6 +1462,7 @@ export function createMemoryHost(options: MemoryHostOptions = {}): { sdk: Tavora
   shared.panels.add(panel);
 
   const call = <M extends CallName>(method: M, params?: Params<M>) => invoke(panel, method, params);
+  const queueFetch = networkFetchQueue((payload) => new TavoraError(payload));
   const on = <E extends EventName>(event: E, fn: (data: Events[E]) => void): (() => void) => {
     let set = panel.listeners.get(event);
     if (!set) panel.listeners.set(event, (set = new Set()));
@@ -1679,9 +1681,10 @@ export function createMemoryHost(options: MemoryHostOptions = {}): { sdk: Tavora
       unsupported: () => new TavoraError({ code: "UNKNOWN_METHOD", message: "Update Tavora to use live connections." }),
     }),
     network: {
-      fetch: (url, init = {}) => {
+      // Through the same queue as in Tavora, so a burst and a signal behave alike.
+      fetch: (url, { signal, ...init } = {}) => {
         if (init.account !== undefined && !supportsCall(shared.version, "network.fetch.account")) return Promise.reject(new TavoraError({ code: "UNKNOWN_METHOD", message: "Update Tavora to use accounts." }));
-        return call("network.fetch", { ...init, url });
+        return queueFetch(() => call("network.fetch", { ...init, url }), signal);
       },
       readPage: (url) => call("network.readPage", { url }),
     },

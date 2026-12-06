@@ -747,7 +747,8 @@ describe("network.fetch", () => {
     for (let i = 0; i <= LIMITS.maxNetworkInFlight; i++) p.receive({ v: 1, id: nextId++, method: "network.fetch", params: { url: "https://api.example.com/" } });
     await flush();
     const response = (id: number) => p.sent.find((m) => (m as { id?: number }).id === id);
-    expect(response(first + LIMITS.maxNetworkInFlight)).toMatchObject({ ok: false, error: { code: "BAD_REQUEST" } });
+    // The SDK's queue (packages/sdk/src/fetch-queue.ts) knows this refusal by its words: keep them.
+    expect(response(first + LIMITS.maxNetworkInFlight)).toMatchObject({ ok: false, error: { code: "BAD_REQUEST", message: "at most 6 network requests at once" } });
     release();
     await flush();
     expect(response(first)).toMatchObject({ ok: true });
