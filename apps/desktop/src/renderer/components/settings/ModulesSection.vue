@@ -24,6 +24,7 @@ import { act, confirmAction, connectedAccounts, dialog, workspacesUsing, listOf,
 import { problemText } from "../../../shared/module-problem";
 import { asksMore } from "../../../shared/module-updates";
 import { t } from "../../i18n";
+import ModuleCheckButton from "../ModuleCheckButton.vue";
 import ModuleNotesDialog from "./ModuleNotesDialog.vue";
 import ModuleRow from "./ModuleRow.vue";
 import SettingExpand from "./SettingExpand.vue";
@@ -113,29 +114,6 @@ async function updateModule(module: ModuleView) {
   }
 }
 
-/** Asks the catalog for updates of the modules installed from it now. */
-const checking = ref(false);
-async function checkUpdates() {
-  checking.value = true;
-  let result: Awaited<ReturnType<typeof act>>;
-  try {
-    result = await act({ type: "check-module-updates" });
-  } catch {
-    showToast(t("error.generic"));
-    return;
-  } finally {
-    checking.value = false;
-  }
-  if (!result.ok) return;
-  const updated = result.updated ?? 0;
-  const waiting = result.waiting ?? 0;
-  // Without any community module there is nothing to be up to date about.
-  if (updated + waiting === 0) showToast(t(modules.value.some((module) => module.updatable) ? "settings.modules.updatesNone" : "settings.modules.updatesNoCommunity"));
-  // Nothing installed: they were only found, and wait for the user.
-  else if (updated === 0) showToast(t("settings.modules.updatesWaiting", { count: waiting }));
-  else showToast(t("settings.modules.updatesFound", { updated: String(updated), waiting: String(waiting) }));
-}
-
 function moveLocal(module: ModuleView) {
   confirmAction({
     title: t("settings.modules.moveLocalTitle", { name: module.name }),
@@ -201,7 +179,7 @@ function remove(module: ModuleView) {
     </ul>
   </SettingGroup>
 
-  <SettingGroup :title="t('settings.installed-modules.label')">
+  <SettingGroup :title="t('settings.own-modules.label')">
     <SettingRow
       :label="t('settings.own-modules.label')"
       :description="t('settings.own-modules.description')"
@@ -209,9 +187,7 @@ function remove(module: ModuleView) {
       :highlighted="highlight === 'own-modules'"
     >
       <span class="flex max-w-full flex-none flex-wrap items-center justify-end gap-2">
-        <Button v-if="state!.library.onlineSearch" variant="secondary" data-testid="check-module-updates" :disabled="checking" @click="checkUpdates">
-          <CloudDownload /> {{ t("settings.modules.checkUpdates") }}
-        </Button>
+        <ModuleCheckButton v-if="state!.library.onlineSearch" update-all />
         <!-- Browsing and adding live in the module library; the rarer ways in sit behind More. -->
         <DropdownMenu>
           <DropdownMenuTrigger as-child>
@@ -255,9 +231,16 @@ function remove(module: ModuleView) {
     >
       <Switch v-model="newModules" :aria-label="t('settings.new-modules.label')" data-testid="new-modules-setting" />
     </SettingRow>
+  </SettingGroup>
+
+  <SettingGroup :title="t('settings.installed-modules.label')">
     <div :class="cn('-mx-5 px-5 transition-colors duration-500', highlight === 'installed-modules' && 'bg-primary/10')" data-setting="installed-modules">
       <AnimatedList tag="ul" class="flex flex-col" :aria-label="t('settings.installed-modules.label')" data-testid="module-list">
         <ModuleRow v-for="module in sorted" :key="module.id" :module="module">
+          <!-- Shown, never installed: there is nothing to press until Tavora itself is newer. -->
+          <Badge v-if="!module.update && module.updateNeedsNewer" variant="warning" class="font-normal" :title="t('catalog.needsTavoraHint')" :data-testid="`module-needs-tavora-${module.id}`">
+            {{ t("catalog.needsTavora", { version: module.updateNeedsNewer.needs }) }}
+          </Badge>
           <!-- The update leaves the row once it is in, so this button never gets to say it is done. -->
           <ProgressButton
             v-if="module.update"

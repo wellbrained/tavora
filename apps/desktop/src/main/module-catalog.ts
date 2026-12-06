@@ -343,24 +343,25 @@ export class ModuleCatalog {
   /**
    * One update check (catalog-updates.ts), only while online features are on. Updates that ask for nothing new are
    * installed and their panels reload; the others wait for the user, shown in Settings > Modules and on their panels.
-   * Answers with how many modules were updated or are waiting.
+   * Answers with how many modules were updated or are waiting. `quiet` (Check for updates in Settings, which shows the
+   * result on its button) leaves out the toast for what was updated.
    */
-  checkUpdates(): Promise<UpdateCheck> {
-    const run = this.runCheck().finally(() => {
+  checkUpdates({ quiet = false }: { quiet?: boolean } = {}): Promise<UpdateCheck> {
+    const run = this.runCheck(quiet).finally(() => {
       if (this.checking === run) this.checking = null;
     });
     this.checking = run;
     return run;
   }
 
-  private async runCheck(): Promise<UpdateCheck> {
+  private async runCheck(quiet: boolean): Promise<UpdateCheck> {
     if (!this.options.library.onlineSearch) return { updated: 0, waiting: 0 };
     const { updated, waiting, unreachable, failed } = await this.options.updates.check();
     const language = this.options.language();
-    if (updated.length === 1) {
+    if (!quiet && updated.length === 1) {
       const { manifest } = updated[0]!;
       this.options.notify(translate(language, "modules.catalogUpdated", { name: translateManifest(manifest, language).name, version: manifest.version }));
-    } else if (updated.length > 1) {
+    } else if (!quiet && updated.length > 1) {
       this.options.notify(translate(language, "modules.catalogUpdatedMany", { count: String(updated.length) }));
     }
     this.options.changed();
@@ -370,7 +371,7 @@ export class ModuleCatalog {
   /** Settings > Modules' Check for updates: never "up to date" when the catalog could not be asked or an update would not download. */
   async checkUpdatesNow(): Promise<{ ok: true; updated: number; waiting: number }> {
     if (!this.options.library.onlineSearch) throw new UserError("error.catalogOff");
-    const { updated, waiting, unreachable, failed } = await this.checkUpdates();
+    const { updated, waiting, unreachable, failed } = await this.checkUpdates({ quiet: true });
     if (unreachable) throw new UserError("error.updatesUnreachable");
     if (failed && updated + waiting === 0) throw new UserError("error.updatesFailed");
     return { ok: true, updated, waiting };

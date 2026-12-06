@@ -34,3 +34,27 @@ export function updateAllPlan(modules: readonly WaitingUpdate[]): { now: string[
     ask: waiting.filter((module) => asksMore(module.update!)).map((module) => module.id),
   };
 }
+
+/**
+ * What a Check for updates the user pressed found, as its button says it: updates waiting first, then the ones the check
+ * installed itself (`updated`), then the ones that need a newer Tavora, else up to date. Waiting and needing a newer
+ * Tavora are read from the modules now, so the button follows an Update all.
+ */
+export type CheckSummary =
+  | { kind: "found"; count: number }
+  | { kind: "updated"; count: number }
+  /** `needs` is the Tavora version when they all need the same one, else null. */
+  | { kind: "needs-newer"; count: number; needs: string | null }
+  | { kind: "current" };
+
+export function checkSummary(updated: number, modules: readonly WaitingUpdate[]): CheckSummary {
+  const waiting = waitingUpdates(modules).length;
+  if (waiting > 0) return { kind: "found", count: waiting };
+  if (updated > 0) return { kind: "updated", count: updated };
+  const blocked = needsNewerUpdates(modules);
+  if (blocked.length > 0) {
+    const versions = new Set(blocked.map((module) => module.updateNeedsNewer!.needs));
+    return { kind: "needs-newer", count: blocked.length, needs: versions.size === 1 ? [...versions][0]! : null };
+  }
+  return { kind: "current" };
+}
