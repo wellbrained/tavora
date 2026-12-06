@@ -632,12 +632,5 @@
     "notes": [
       "Small fixes."
     ]
-  },
-  {
-    "version": "0.1.37",
-    "date": "2026-11-21",
-    "notes": [
-      "In Hardware, the keys keep their size and you can see keyboard focus on switches and number fields."
-    ]
   }
 ]
