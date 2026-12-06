@@ -106,22 +106,24 @@ const NEEDS = {
 } as const;
 type Spot = keyof typeof NEEDS;
 
-test("small text, off switches and disabled buttons keep their contrast in every official theme", async () => {
-  test.setTimeout(180_000);
-  const { app, page } = await launch();
-  // Satisfactory gets Notes; the layout picker's caption is read from the Layouts menu.
-  await openWorkspace(page, "satisfactory");
-  await openModule(page, NOTES);
-  await expect.poll(() => inModule<number>(app, NOTES, `document.querySelectorAll('[data-testid="note-editor"]').length`).catch(() => 0)).toBeGreaterThan(0);
+// One test per theme, not one for all: the e2e shards are cut by test count, and a single test this long weighed down
+// whichever shard it landed in.
+for (const theme of THEMES) {
+  test(`small text, off switches and disabled buttons keep their contrast in ${theme.name}`, async () => {
+    test.setTimeout(90_000);
+    const { app, page } = await launch();
+    // Satisfactory gets Notes; the layout picker's caption is read from the Layouts menu.
+    await openWorkspace(page, "satisfactory");
+    await openModule(page, NOTES);
+    await expect.poll(() => inModule<number>(app, NOTES, `document.querySelectorAll('[data-testid="note-editor"]').length`).catch(() => 0)).toBeGreaterThan(0);
 
-  const rows: { theme: string; mode: string; spot: Spot; ratio: number; text: string; fill: string }[] = [];
-  const hex = (rgb: number[]) => `#${rgb.map((channel) => channel.toString(16).padStart(2, "0")).join("")}`;
-  const record = (theme: string, mode: string, spot: Spot, sample: Painted) => {
-    expect(sample, `${spot} was not found (${theme} ${mode})`).not.toBeNull();
-    rows.push({ theme, mode, spot, ratio: contrast(sample!.text, sample!.fill), text: hex(sample!.text), fill: hex(sample!.fill) });
-  };
+    const rows: { theme: string; mode: string; spot: Spot; ratio: number; text: string; fill: string }[] = [];
+    const hex = (rgb: number[]) => `#${rgb.map((channel) => channel.toString(16).padStart(2, "0")).join("")}`;
+    const record = (theme: string, mode: string, spot: Spot, sample: Painted) => {
+      expect(sample, `${spot} was not found (${theme} ${mode})`).not.toBeNull();
+      rows.push({ theme, mode, spot, ratio: contrast(sample!.text, sample!.fill), text: hex(sample!.text), fill: hex(sample!.fill) });
+    };
 
-  for (const theme of THEMES) {
     for (const mode of MODES) {
       await page.getByTestId("rail-settings").click();
       await page.getByTestId("settings-nav-appearance").click();
@@ -191,16 +193,16 @@ test("small text, off switches and disabled buttons keep their contrast in every
         .toBe(true);
       record(theme.name, mode, "Notes placeholder", placeholder);
     }
-  }
 
-  const table = ["| Theme | Mode | Spot | Text | Background | Ratio | Needs |", "|---|---|---|---|---|---|---|"];
-  for (const row of rows) table.push(`| ${row.theme} | ${row.mode} | ${row.spot} | ${row.text} | ${row.fill} | ${row.ratio.toFixed(2)}:1 | ${NEEDS[row.spot]}:1 |`);
-  console.log(table.join("\n"));
+    const table = ["| Theme | Mode | Spot | Text | Background | Ratio | Needs |", "|---|---|---|---|---|---|---|"];
+    for (const row of rows) table.push(`| ${row.theme} | ${row.mode} | ${row.spot} | ${row.text} | ${row.fill} | ${row.ratio.toFixed(2)}:1 | ${NEEDS[row.spot]}:1 |`);
+    console.log(table.join("\n"));
 
-  const short = rows.filter((row) => row.ratio < NEEDS[row.spot]).map((row) => `${row.theme} ${row.mode}: ${row.spot} is ${row.ratio.toFixed(2)}:1, needs ${NEEDS[row.spot]}:1`);
-  expect(short).toEqual([]);
-  await app.close();
-});
+    const short = rows.filter((row) => row.ratio < NEEDS[row.spot]).map((row) => `${row.theme} ${row.mode}: ${row.spot} is ${row.ratio.toFixed(2)}:1, needs ${NEEDS[row.spot]}:1`);
+    expect(short).toEqual([]);
+    await app.close();
+  });
+}
 
 /** Every button on the page without an accessible name, as "testid or outerHTML start". */
 async function unnamedButtons(page: Page): Promise<string[]> {
