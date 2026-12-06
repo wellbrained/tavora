@@ -635,13 +635,5 @@
     "notes": [
       "Files that don't fit the tab row show in a list or behind arrows, as you set under Settings > Appearance > Too many tabs."
     ]
-  },
-  {
-    "version": "0.1.31",
-    "date": "2026-11-21",
-    "notes": [
-      "In Hardware, names keep their case and you can see keyboard focus on switches and number fields.",
-      "Enter no longer ends a tab name while you're still composing it (Japanese, Chinese, Korean)."
-    ]
   }
 ]

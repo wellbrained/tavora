@@ -631,12 +631,5 @@
     "notes": [
       "Follows the style you pick in Settings > Appearance."
     ]
-  },
-  {
-    "version": "0.1.27",
-    "date": "2026-11-18",
-    "notes": [
-      "Lists and menus show your choice with a soft highlight instead of a tick."
-    ]
   }
 ]
