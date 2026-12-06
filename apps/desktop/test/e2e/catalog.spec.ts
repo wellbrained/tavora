@@ -10,7 +10,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { fingerprint, packModule } from "@tavora/pack";
-import { expectModuleText, hostToast, launch, newUserData, NOTES, openAddGame, openWorkspace, panels, seedLibrary, TODOS } from "./harness";
+import { expectModuleText, hostToast, launch, newUserData, NOTES, openAddGame, openWorkspace, panels, seedLibrary, TODOS, showAllModules } from "./harness";
 
 interface Listed {
   entry: Record<string, unknown>;
@@ -735,6 +735,7 @@ test("a user reports a module from Browse and from Settings, and only its id, ke
     await page.keyboard.press("Escape");
     await page.getByTestId("rail-settings").click();
     await page.getByTestId("settings-nav-modules").click();
+    await showAllModules(page);
     await page.getByTestId("module-more-wellbrained.tracker").click();
     await expect(page.getByTestId("report-module-wellbrained.tracker")).toHaveText("Report to Tavora");
     await page.getByTestId("report-module-wellbrained.tracker").click();

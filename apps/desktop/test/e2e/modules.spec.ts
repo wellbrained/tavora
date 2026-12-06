@@ -6,7 +6,7 @@ import { access, mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs
 import path from "node:path";
 import { expect, test, type ElectronApplication, type Page } from "@playwright/test";
 import { fingerprint, packModule } from "@tavora/pack";
-import { expectModuleText, inModule, launch, newUserData, openWorkspace, openModule, panels, seedLibrary, VANILLA, addModule, hostToast } from "./harness";
+import { expectModuleText, inModule, launch, newUserData, openWorkspace, openModule, panels, seedLibrary, VANILLA, addModule, hostToast, showAllModules } from "./harness";
 
 /** Picks an entry of the More menu in Settings > Modules, where the rarer ways to add a module sit. */
 async function fromMore(page: Page, item: string) {
@@ -21,6 +21,7 @@ test("the modules page lists where modules came from, reloads, and removes one w
 
   await page.getByTestId("rail-settings").click();
   await page.getByTestId("settings-nav-modules").click();
+  await showAllModules(page);
   await expect(page.getByTestId("module-origin-local.test.mini")).toHaveText("Your modules folder, in mini");
   await page.getByTestId("module-more-local.test.mini").click();
   await expect(page.getByTestId("remove-module-local.test.mini")).toBeVisible();
@@ -107,6 +108,7 @@ test("the modules page lists where modules came from, reloads, and removes one w
   await expect(panels(page, "local.test.mini")).toHaveCount(1);
   await page.getByTestId("rail-settings").click();
   await page.getByTestId("settings-nav-modules").click();
+  await showAllModules(page);
   await page.getByTestId("module-more-local.test.mini").click();
   await page.getByTestId("remove-module-local.test.mini").click();
   await page.getByTestId("confirm-submit").click();
@@ -169,6 +171,7 @@ test("a signed zip installs from Settings, updates only from its publisher, and 
   const { app, page } = await launch(userData);
   await page.getByTestId("rail-settings").click();
   await page.getByTestId("settings-nav-modules").click();
+  await showAllModules(page);
   await pickFile(app, zip);
   await fromMore(page, "install-module");
   await expect(page.getByTestId("module-wellbrained.mini")).toBeVisible();
@@ -209,6 +212,7 @@ test("data left by modules that are gone is listed and deleted, and a local copy
   const { app, page } = await launch(userData);
   await page.getByTestId("rail-settings").click();
   await page.getByTestId("settings-nav-modules").click();
+  await showAllModules(page);
   await openLeftover(page);
   await expect(page.getByTestId("leftover-local-wellbrained.gone")).toBeVisible();
   await page.getByTestId("delete-data-local-wellbrained.gone").click();
@@ -238,6 +242,7 @@ test("data left by modules that are gone is listed and deleted, and a local copy
   expect(JSON.parse(await readFile(moved, "utf8")).entries.count).toBe(7);
   await again.page.getByTestId("rail-settings").click();
   await again.page.getByTestId("settings-nav-modules").click();
+  await showAllModules(again.page);
   await expect(again.page.getByTestId("module-publisher-wellbrained.mini")).toBeVisible();
   await expect(again.page.getByTestId("leftover-local-wellbrained.mini")).toHaveCount(0);
   await expect(again.page.getByTestId("move-local-data-wellbrained.mini")).toHaveCount(0);
@@ -312,6 +317,7 @@ test("a module's patch notes show in Settings, and an update marks the new ones 
   const { app, page } = await launch(userData);
   await page.getByTestId("rail-settings").click();
   await page.getByTestId("settings-nav-modules").click();
+  await showAllModules(page);
   await pickFile(app, first);
   await fromMore(page, "install-module");
   // A fresh install has nothing new to read.

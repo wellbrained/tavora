@@ -3,7 +3,7 @@
 // A module's own icon (the manifest `icon`) wins over the built-in logos, and a
 // module with none gets a puzzle piece.
 import { expect, test } from "@playwright/test";
-import { launch, newUserData, NOTES, openWorkspace, openModule, panels, PLAYGROUND, addModule } from "./harness";
+import { launch, newUserData, NOTES, openWorkspace, openModule, panels, PLAYGROUND, addModule, showAllModules } from "./harness";
 
 const OWN = "local.test.pictured";
 const PLAIN = "local.test.plain";
@@ -34,6 +34,7 @@ test("the icons show on tabs and in the module lists, and the switch only hides 
 
   // The module list in Settings keeps its icons.
   await page.getByTestId("settings-nav-modules").click();
+  await showAllModules(page);
   await expect(page.getByTestId("module-tavora.notes").getByTestId("module-icon")).toBeVisible();
   await page.getByTestId("settings-close").click();
 
@@ -68,6 +69,7 @@ test("a module's own icon is shown, and a module without one gets a puzzle piece
   // Settings > Modules too, and an official module keeps its logo instead of the puzzle piece.
   await page.getByTestId("rail-settings").click();
   await page.getByTestId("settings-nav-modules").click();
+  await showAllModules(page);
   await expect(page.getByTestId(`module-${OWN}`).getByTestId("module-icon")).toHaveAttribute("src", /^data:image\/png;base64,/);
   await expect(page.getByTestId(`module-${PLAYGROUND}`).getByTestId("module-icon")).toHaveJSProperty("tagName", "svg");
   await app.close();

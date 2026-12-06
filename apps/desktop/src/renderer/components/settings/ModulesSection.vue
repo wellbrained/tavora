@@ -6,12 +6,14 @@
 // theirs); dropping a module package into the folder and pressing Reload
 // adds it too. Remove moves it to the recycle bin. A module's data stays, so
 // adding it again finds it. A module installed from the catalog can be
-// reported to Tavora, and its patch notes open in a dialog. Below the list
+// reported to Tavora, and its patch notes open in a dialog. The list shows the
+// modules that want something from the user (an update, new patch notes, a kept
+// version, data to move) until Show all lists every one. Below the list
 // is where module files live, and the data removed modules left behind.
 // What modules may reach is in Settings > Connections; what module
 // developers use is in Settings > Developer.
 import { ArrowRightLeft, ChevronDown, CircleAlert, CloudDownload, Ellipsis, FileArchive, Flag, FolderInput, FolderOpen, NotebookText, RefreshCw, Store, Trash2 } from "@lucide/vue";
-import { computed, ref } from "vue";
+import { computed, ref, shallowRef, watch, watchEffect } from "vue";
 import { AnimatedList } from "@tavora/official-ui/components/ui/animated-list";
 import { Badge } from "@tavora/official-ui/components/ui/badge";
 import { Button } from "@tavora/official-ui/components/ui/button";
@@ -31,7 +33,7 @@ import SettingExpand from "./SettingExpand.vue";
 import SettingGroup from "./SettingGroup.vue";
 import SettingRow from "./SettingRow.vue";
 
-defineProps<{ highlight: string | null }>();
+const props = defineProps<{ highlight: string | null }>();
 
 type ModuleView = NonNullable<typeof state.value>["modules"][number];
 
@@ -44,6 +46,29 @@ const sorted = computed(() => {
   const rank = (module: ModuleView) => (module.provenance === "official" ? 0 : 1);
   return modules.value.filter((module) => !module.development).sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name));
 });
+
+/** Whether a module wants something from the user, so the list shows it before Show all. */
+const wantsYou = (module: ModuleView) => Boolean(module.update || module.updateNeedsNewer || module.notes.unseen || module.keepVersion || module.localDataWaiting);
+/**
+ * The modules the list shows before Show all: those that want something, and those added while this page is open. One
+ * stays once shown, while the page is open, so a row doesn't leave the moment its update is in or its notes are read.
+ */
+const there = new Set(sorted.value.map((module) => module.id));
+const shown = shallowRef(new Set<string>());
+watchEffect(() => {
+  const more = sorted.value.filter((module) => (wantsYou(module) || !there.has(module.id)) && !shown.value.has(module.id));
+  if (more.length) shown.value = new Set([...shown.value, ...more.map((module) => module.id)]);
+});
+const showAll = ref(false);
+// Searching for the installed modules lists every one.
+watch(
+  () => props.highlight,
+  (setting) => {
+    if (setting === "installed-modules") showAll.value = true;
+  },
+  { immediate: true },
+);
+const listed = computed(() => (showAll.value ? sorted.value : sorted.value.filter((module) => shown.value.has(module.id))));
 
 /** The module whose patch notes dialog is open, if any. */
 const notesOpen = ref<string | null>(null);
@@ -236,7 +261,7 @@ function remove(module: ModuleView) {
   <SettingGroup :title="t('settings.installed-modules.label')">
     <div :class="cn('-mx-5 px-5 transition-colors duration-500', highlight === 'installed-modules' && 'bg-primary/10')" data-setting="installed-modules">
       <AnimatedList tag="ul" class="flex flex-col" :aria-label="t('settings.installed-modules.label')" data-testid="module-list">
-        <ModuleRow v-for="module in sorted" :key="module.id" :module="module">
+        <ModuleRow v-for="module in listed" :key="module.id" :module="module">
           <!-- Shown, never installed: there is nothing to press until Tavora itself is newer. -->
           <Badge v-if="!module.update && module.updateNeedsNewer" variant="warning" class="font-normal" :title="t('catalog.needsTavoraHint')" :data-testid="`module-needs-tavora-${module.id}`">
             {{ t("catalog.needsTavora", { version: module.updateNeedsNewer.needs }) }}
@@ -312,6 +337,10 @@ function remove(module: ModuleView) {
           </DropdownMenu>
         </ModuleRow>
       </AnimatedList>
+      <div v-if="listed.length < sorted.length" :class="cn('-mx-5 flex items-center gap-3 px-5 py-2', listed.length && 'border-t')">
+        <span v-if="!listed.length" class="text-muted-foreground flex-1 text-sm" data-testid="modules-nothing-waiting">{{ t("settings.modules.nothingWaiting") }}</span>
+        <Button variant="ghost" size="sm" data-testid="modules-show-all" @click="showAll = true">{{ t("settings.modules.showAll", { count: sorted.length }) }}</Button>
+      </div>
     </div>
   </SettingGroup>
   <ModuleNotesDialog v-if="notesModule" :key="notesModule.id" :module="notesModule" @close="notesOpen = null" />

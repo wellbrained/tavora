@@ -186,6 +186,13 @@ export function hostToast(page: Page, testid: "toast" | "undo-toast" = "toast"):
   return toastsPage(page).getByTestId(testid);
 }
 
+/** Settings > Modules lists only the modules that want something from the user: Show all lists every one. */
+export async function showAllModules(page: Page): Promise<void> {
+  await page.getByTestId("module-list").waitFor({ state: "attached" });
+  const button = page.getByTestId("modules-show-all");
+  if (await button.isVisible()) await button.click();
+}
+
 /** Opens the Add a game picker from the rail's Add game button. */
 export async function openAddGame(page: Page): Promise<void> {
   await page.getByTestId("rail-add-game").click();
