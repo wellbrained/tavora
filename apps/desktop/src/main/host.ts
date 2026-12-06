@@ -2600,7 +2600,7 @@ export class Host {
       "leaderboards-hide": (action) => this.moduleBoards.leave(action.moduleId),
       "install-module": () => this.modulesFolder.installZip(),
       "install-catalog-module": (action) => this.lifecycle.installFromCatalog(action.moduleId),
-      "check-module-updates": () => this.moduleCatalog.checkUpdatesNow(),
+      "check-module-updates": (action) => this.moduleCatalog.checkUpdatesNow({ quiet: action.quiet === true }),
       "ask-module": (action) => this.moduleCatalog.ask({ name: askedName(action.name), steamAppId: action.steamAppId, gameId: action.gameId }),
       "report-catalog-module": (action) => this.moduleCatalog.report(action.moduleId, { reason: action.reason, note: action.note }),
       "inbox-send-request": (action) => this.accountFlows.messages(() => this.inbox.sendRequest(action.moduleId, action.requestType, action.text, action.previousId, action.stopsWorking === true)),

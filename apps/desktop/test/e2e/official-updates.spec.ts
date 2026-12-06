@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { expect, test } from "@playwright/test";
 import { fingerprint, packModule } from "@tavora/pack";
-import { expectModuleText, inModule, launch, newUserData, openModule, openWorkspace, type Running, hostToast } from "./harness";
+import { expectModuleText, inModule, launch, newUserData, openModule, openWorkspace, type Running } from "./harness";
 
 const ID = "tavora.updatable";
 
@@ -150,7 +150,8 @@ test.describe("a built-in module updating from the catalogue", () => {
     await page.getByTestId("rail-settings").click();
     await page.getByTestId("settings-nav-modules").click();
     await page.getByTestId("check-module-updates").click();
-    await expect(hostToast(page)).toHaveText("Found 1 update. It is ready when you are.");
+    await expect(page.getByTestId("check-module-updates")).toHaveText("1 update found");
+    await expect(page.getByTestId("check-update-all")).toBeVisible();
     expect(catalogueServer.asked).toContain("/v1/catalog?include=official");
     await page.getByTestId("settings-close").click();
     await page.getByTestId("module-news-button").click();
@@ -192,7 +193,7 @@ test("with the pins empty, Tavora's own modules are not asked for and nothing do
     await page.getByTestId("rail-settings").click();
     await page.getByTestId("settings-nav-modules").click();
     await page.getByTestId("check-module-updates").click();
-    await expect(hostToast(page)).toBeVisible();
+    await expect(page.getByTestId("check-module-updates")).toHaveAttribute("data-status", "current");
     expect(asked.filter((line) => line.includes("official"))).toEqual([]);
     await app.close();
   } finally {

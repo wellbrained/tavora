@@ -8,15 +8,17 @@ const startedAll = new WeakSet<object>();
 // versions, what is new since the installed one and its own Update button, and Update all above.
 // An update that asks for new access goes through the consent dialog first (GrantDialog.vue).
 // Update all installs the ones that ask for nothing new at once, then asks for each other one in turn.
+// Check for updates asks the catalog now and says what it found on its button (ModuleCheckButton.vue).
 import { CircleAlert, CloudDownload, ShieldQuestion } from "@lucide/vue";
 import { computed, onMounted, reactive, shallowRef, watch } from "vue";
 import { ProgressButton } from "@tavora/official-ui/components/ui/progress-button";
 import { useActionStatus } from "../action-status";
 import { act, askForUpdate, dialog, state, updateQueue } from "../host";
 import { formatDate, t } from "../i18n";
-import { asksMore, needsNewerUpdates, updateAllPlan, waitingUpdates } from "../../shared/module-updates";
+import { asksMore, needsNewerUpdates, updateAllPlan, waitingUpdates, type CheckState } from "../../shared/module-updates";
 import { Badge } from "@tavora/official-ui/components/ui/badge";
 import { matchesModule } from "../lib/module-games";
+import ModuleCheckButton from "./ModuleCheckButton.vue";
 import ModuleIcon from "./ModuleIcon.vue";
 
 const props = defineProps<{ query: string }>();
@@ -43,6 +45,9 @@ watch(
 );
 
 const ALL = "all";
+
+/** What Check for updates found: kept here, as its button moves when the empty text turns into the list. */
+const check = shallowRef<CheckState>({ status: "idle" });
 
 /** Installs one update that asks for nothing new; its panels reload. */
 async function install(id: string): Promise<boolean> {
@@ -97,13 +102,16 @@ onMounted(() => {
   <div class="min-h-0 flex-1 thin-scroll overflow-y-auto px-6 pb-8 [scrollbar-gutter:stable] lg:px-10" data-testid="module-updates">
     <div v-if="!listed.length && !blocked.length" class="text-muted-foreground py-16 text-center" data-testid="module-updates-empty">
       <p>{{ t("addModule.updates.empty") }}</p>
+      <div v-if="state!.library.onlineSearch" class="mt-4 flex justify-center"><ModuleCheckButton v-model:check="check" /></div>
     </div>
     <template v-else>
-      <div v-if="listed.length" class="flex flex-wrap items-center gap-x-4 gap-y-2 pt-6">
-        <ProgressButton :disabled="working && statusOf(ALL) === 'idle'" :status="statusOf(ALL)" :busy-label="t('addModule.updates.working')" :done-label="t('addModule.updates.done')" :failed-label="t('addModule.updates.failed')" data-testid="update-all-modules" @click="updateAll">
+      <div class="flex flex-wrap items-center gap-x-4 gap-y-2 pt-6">
+        <ProgressButton
+          v-if="listed.length" :disabled="working && statusOf(ALL) === 'idle'" :status="statusOf(ALL)" :busy-label="t('addModule.updates.working')" :done-label="t('addModule.updates.done')" :failed-label="t('addModule.updates.failed')" data-testid="update-all-modules" @click="updateAll">
           <CloudDownload /> {{ t("addModule.updates.all") }}
         </ProgressButton>
-        <p class="text-muted-foreground text-sm">{{ t("addModule.updates.reload") }}</p>
+        <p v-if="listed.length" class="text-muted-foreground text-sm">{{ t("addModule.updates.reload") }}</p>
+        <span v-if="state!.library.onlineSearch" class="ml-auto"><ModuleCheckButton v-model:check="check" /></span>
       </div>
       <ul class="flex flex-col gap-3 pt-4" :aria-label="t('addModule.updates.list')">
         <li v-for="module in listed" :key="module.id" class="bg-background/40 flex flex-col gap-3 rounded-xl border p-4" :data-testid="`update-${module.id}`">

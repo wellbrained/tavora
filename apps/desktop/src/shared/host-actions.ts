@@ -461,8 +461,11 @@ export function hostActionTable(c: HostChecks) {
     "install-module": {},
     /** Downloads a module from the catalog, checks it and installs it like a zip. */
     "install-catalog-module": { moduleId: c.moduleId },
-    /** Looks for updates of the modules installed from the catalog now; answers with `updated` and `waiting`. */
-    "check-module-updates": {},
+    /**
+     * Looks for updates of the modules installed from the catalog now; answers with `updated` and `waiting`. `quiet`
+     * (Check for updates, whose button says it) leaves out the toast for what was updated.
+     */
+    "check-module-updates": { quiet: optional(bool) },
     /**
      * Reports a catalog module to Tavora after the user pressed Report: the installed zip when it came
      * from the catalog, otherwise the listed one. Sends only the module id, its key and the zip's hash.

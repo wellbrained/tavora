@@ -251,6 +251,16 @@ describe("ModuleCatalog", () => {
     await expect(setup({ online: false }).catalog.checkUpdatesNow()).rejects.toMatchObject({ key: "error.catalogOff" });
   });
 
+  it("leaves the updated toast to the button when the user checks", async () => {
+    const pressed = setup({ check: { updated: [{ manifest: { id: "wellbrained.map", name: "Map", version: "2.0.0" } }], waiting: [] } as never });
+    expect(await pressed.catalog.checkUpdatesNow({ quiet: true })).toEqual({ ok: true, updated: 1, waiting: 0 });
+    expect(pressed.calls).toEqual(["changed"]);
+    // Asked without a button (Home's card, a module's page): the toast still says it.
+    const asked = setup({ check: { updated: [{ manifest: { id: "wellbrained.map", name: "Map", version: "2.0.0" } }], waiting: [] } as never });
+    await asked.catalog.checkUpdatesNow();
+    expect(asked.calls[0]).toMatch(/^notice .*Map/);
+  });
+
   it("learns the game of a workspace added by name from a listing, and saves only when it did", async () => {
     const library = emptyLibrary();
     const id = addWorkspace(library, { name: "Grounded", steamAppId: 962130 }, NOW);
