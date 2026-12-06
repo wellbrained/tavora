@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-// Stands in for Electron's safeStorage: the bytes are the format the sync calls wrote ("v10" + a scrambled copy), so
-// what an older Tavora saved is read here by the async calls.
+// Stands in for Electron's safeStorage. That the async calls open what the sync ones sealed is proved against the real
+// safeStorage in test/e2e/safe-storage.spec.ts, not here.
 const scramble = (text: string) => Buffer.concat([Buffer.from("v10"), Buffer.from([...Buffer.from(text)].map((byte) => byte ^ 0x5a))]);
 const fake = vi.hoisted(() => ({
   available: true,
@@ -36,15 +36,6 @@ beforeEach(() => {
 });
 
 describe("the system key store, async", () => {
-  it("opens what the sync calls sealed before", async () => {
-    const old = scramble(JSON.stringify({ token: "abc" }));
-    expect(await osEncryptor(false).decrypt(old)).toBe('{"token":"abc"}');
-  });
-
-  it("writes the same bytes the sync calls wrote", async () => {
-    expect((await osEncryptor(false).encrypt("hello")).equals(scramble("hello"))).toBe(true);
-  });
-
   it("reads again when the key has moved, and says the data should be sealed again", async () => {
     fake.reEncrypt = 1;
     const note = { stale: false };
