@@ -123,7 +123,9 @@ export interface WorkspaceView {
   /** How that icon sits in its tile: filling it, or on a light or dark backdrop (see shared/icon-tone.ts). Null without an icon. */
   steamIconTone: IconTone | null;
   /** What the user chose: its game's own icon, their letters, or their own image. */
-  iconChoice: "original" | "letters" | "image";
+  iconChoice: "original" | "letters" | "image" | "service";
+  /** The service logo a personal workspace wears (shared/service-logos.ts), or null; an id this Tavora does not know counts as none. */
+  serviceIcon: string | null;
   /**
    * The game's own icon from this PC or Steam, as an address, when Tavora does not have an icon for the game
    * yet and the user could offer this one; otherwise null. Never the user's own picture.
@@ -968,6 +970,8 @@ export interface HostViewState {
     browser: { sharedSites: string[]; adblockOff: string[] };
     /** Where links from modules open: in a Browser panel, or in the user's own browser. */
     moduleLinks: "tavora" | "browser";
+    /** How service logos are drawn: plain, in brand colours, or in the theme colour. */
+    logoLook: "plain" | "brand" | "theme";
   };
   /** Catalog modules new for the user's games, as the last check found them; none while the setting is off. */
   newModules: NewModuleView[];

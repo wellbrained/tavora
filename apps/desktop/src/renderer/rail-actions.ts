@@ -198,6 +198,18 @@ function ownItems(workspace: WorkspaceView): MenuItem[] {
               submit: (label) => submitAction({ type: "set-workspace-label", workspaceId: workspace.id, label }),
             }),
         },
+        // Popular services have logos ready; a game has its own icon.
+        ...(workspace.kind === "personal"
+          ? [
+              {
+                label: t("menu.icon.service"),
+                testid: "menu-icon-service",
+                checked: workspace.iconChoice === "service",
+                radio: true,
+                run: () => (dialog.value = { kind: "service-logo", workspaceId: workspace.id }),
+              } satisfies MenuItem,
+            ]
+          : []),
         {
           label: t("menu.icon.own"),
           testid: "menu-icon-image",

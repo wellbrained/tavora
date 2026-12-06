@@ -3,6 +3,8 @@ import { computed, ref, watch } from "vue";
 import type { WorkspaceView } from "../../shared/host-api";
 import { badgeLook, LETTER } from "../badge";
 import { backdropOf } from "../icon-tone";
+import { serviceLogo } from "../../shared/service-logos";
+import ServiceLogoTile from "./ServiceLogoTile.vue";
 
 const props = withDefaults(defineProps<{ workspace: WorkspaceView; size?: number }>(), { size: 48 });
 
@@ -10,6 +12,9 @@ const props = withDefaults(defineProps<{ workspace: WorkspaceView; size?: number
 const look = computed(() => badgeLook(props.workspace.id));
 // An image the user picked always wins; then its game's own icon (from the installed game or Steam); then the badge.
 const steamIcon = computed(() => (props.workspace.icon.kind === "monogram" ? props.workspace.steamIcon : null));
+// A personal workspace's service logo, in the look the user chose (Change icon > Service logo). An id this Tavora does not
+// know, or a workspace that has an image, shows its letters.
+const service = computed(() => (props.workspace.icon.kind === "monogram" ? serviceLogo(props.workspace.serviceIcon) : null));
 // An icon that cannot be shown falls back to the badge instead of a broken image.
 const iconFailed = ref(false);
 watch(steamIcon, () => (iconFailed.value = false));
@@ -31,6 +36,7 @@ const fontSize = computed(() => Math.max(12, Math.round(props.size * ([...text.v
     aria-hidden="true"
   >
     <img v-if="workspace.icon.kind === 'image'" class="size-full object-cover" :src="workspace.icon.url" alt="" draggable="false" />
+    <ServiceLogoTile v-else-if="service" :logo="service" />
     <template v-else-if="steamIcon && !iconFailed">
       <!-- The game's own icon, unchanged. A picture with no see-through parts fills the tile, so no tile colour or ring shows around it;
            one with see-through parts sits on a plain light or dark backdrop that contrasts with it. -->

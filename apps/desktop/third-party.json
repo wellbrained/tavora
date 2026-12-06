@@ -1,4 +1,5 @@
 [
   { "name": "EasyList", "version": "", "license": "CC-BY-SA-3.0", "group": "data", "files": ["licences/easylist.txt"] },
-  { "name": "EasyPrivacy", "version": "", "license": "CC-BY-SA-3.0", "group": "data", "files": ["licences/easyprivacy.txt"] }
+  { "name": "EasyPrivacy", "version": "", "license": "CC-BY-SA-3.0", "group": "data", "files": ["licences/easyprivacy.txt"] },
+  { "name": "Simple Icons", "version": "", "license": "CC0-1.0", "group": "data", "files": ["licences/simple-icons.txt"] }
 ]
