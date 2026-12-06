@@ -28,6 +28,20 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    version: "1.0.50",
+    date: "2026-12-06",
+    title: "Settings > Modules shows what needs you",
+    notes: [
+      "The Installed list shows the modules with an update, new patch notes or something else for you. Show all lists every one.",
+      "Patch notes that only say \"Small changes behind the scenes\" no longer mark a module New.",
+      "A run of those versions shows as one line in the patch notes.",
+    ],
+    prs: [
+      { number: 1176, title: "Settings > Modules shows what needs you; behind-the-scenes patch notes fold and don't mark New" },
+    ],
+    tags: ["modules", "settings", "website"],
+  },
+  {
     version: "1.0.49",
     date: "2026-12-06",
     title: "Check for updates says what it found",
