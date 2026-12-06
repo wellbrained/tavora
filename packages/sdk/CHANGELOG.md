@@ -1,3 +1,11 @@
+## 0.5.2
+
+Forget requests per workspace. A module's documents, files, settings and browser storage belong to a workspace, so from the next Tavora (`FORGET_PER_WORKSPACE_TAVORA` in `protocol.ts`, 1.0.48; the number is given when it merges) a forget request waits for each workspace that held the module's data when the user signed out. Nothing on the wire changes, so `MIN_TAVORA` stays (Tavora 0.21.43).
+
+- `accounts.onForget(fn)` hears a request in the panels of those workspaces only, the replay included; a workspace made after the sign-out never gets it.
+- `accounts.forgotten(id)` confirms it for the calling panel's workspace. The request goes, and Settings stops showing it as waiting, once every one of those workspaces confirmed, was deleted or holds none of the module's data any more. With no workspace holding any, the first confirm closes it, as before.
+- Delete what the module shares across workspaces (`storage.app`, `blobs.app`) on every request too: after the first there is nothing left.
+
 ## 0.5.1
 
 Live connections: a module can hold a WebSocket to its account's service, such as Twitch EventSub, through Tavora (`sdk.live`). It comes with the next Tavora (`LIVE_TAVORA` in `protocol.ts`, 1.0.47; the number is given when it merges), so `MIN_TAVORA` stays (Tavora 0.21.43).

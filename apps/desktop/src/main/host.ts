@@ -60,7 +60,7 @@ import { COMMUNITY_LINKS, legalPageUrl, SUPPORT_URL, type CommunityLink } from "
 import { gridTemplate, layoutTemplate } from "../shared/layout-templates";
 import { parseAction, runAction, type ActionHandlers } from "./actions";
 import { contentTypeFor, HOST_CSP, HOST_SCHEME, resolveAsset } from "./assets";
-import { migrateModuleData, holdLeftovers, orphanedPartitions, partitionWorkspace } from "./module-data";
+import { migrateModuleData, holdLeftovers, orphanedPartitions, partitionWorkspace, workspacesWithModuleData } from "./module-data";
 import { AI_USAGE_MODULE_ID, DISCORD_MODULE_ID, movedModule, MOVED_MODULES_OWNER, moveOfficialModules } from "./moved-modules";
 import { checkZipData, recoverInstalls } from "./installer";
 import { Installed, loadInstalledModules, type InstalledModules } from "./installed-modules";
@@ -1137,6 +1137,8 @@ export class Host {
         this.streaming.forgetWorkspace(workspaceId);
         this.gameOverlays.forgetWorkspace(workspaceId);
         this.layout.forgetWorkspace(workspaceId);
+        // A forget request waiting for it counts it as done: Settings > Connections looks again (Q16).
+        this.connectedAccounts.changed();
       },
       clearSession: (partition) => clearSession(session.fromPartition(partition)),
     });
@@ -3452,6 +3454,13 @@ export class Host {
         void this.liveConnections.changed(subject).catch((error: unknown) => console.error("[tavora] closing live connections", error));
       },
       onForget: (request) => this.moduleAccounts.forget(request),
+      // A forget request waits for each workspace that holds the module's data (Q16): its folders and browser storage
+      // on disk, and its panels in the layout, in workspaces the library has (in the Trash too: they can come back).
+      workspacesWithData: async (subject) => {
+        const panels = this.modules.get(subject.moduleId)?.owner === subject.owner ? this.workspaces.workspacesUsing(subject.moduleId) : [];
+        const stored = await workspacesWithModuleData(options.userData, subject.owner, subject.moduleId, this.files.root());
+        return [...new Set([...stored, ...panels])].filter((workspaceId) => Object.hasOwn(this.library.workspaces, workspaceId));
+      },
     });
     void accounts.ready();
     const connected = new ConnectedAccounts({
@@ -3701,7 +3710,7 @@ export class Host {
       folderSaves: this.folderSaves.of(module, { panel: record.instanceId }, workspace.id),
       games: this.gameStates.of(() => sameOwner(module, this.modules)?.manifest.games ?? []),
       // Kept for the owner this page runs as (CA10): another owner's copy under the same id reaches none of them.
-      accounts: this.moduleAccounts.of({ owner: module.owner, moduleId: module.manifest.id }),
+      accounts: this.moduleAccounts.of({ owner: module.owner, moduleId: module.manifest.id }, workspace.id),
       live: this.liveConnections.of({ owner: module.owner, moduleId: module.manifest.id }),
       leaderboards: this.moduleBoards.of(module, (question) => this.panelQuestions.askLeaderboard(record.instanceId, record.moduleId, question)),
       aiUsage: { accounts: () => this.aiUsage.accountInfos(), read: (accountId) => this.aiUsage.read(accountId) },
