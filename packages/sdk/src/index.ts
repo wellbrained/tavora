@@ -1,6 +1,8 @@
 // @tavora/sdk: thin typed client for modules running inside Tavora Desktop.
 // The host enforces every check; this package only marshals typed calls.
 import { liveApi, type LiveApi } from "./live.js";
+import { networkFetchQueue, type NetworkFetchInit } from "./fetch-queue.js";
+export type { NetworkFetchInit } from "./fetch-queue.js";
 export type { LiveApi, LiveConnection, LiveInfo } from "./live.js";
 import { menuParams, pickReadOnlyParams, skinParams, tooltipParams, tooltipShowParams, type MenuOptions, type TooltipMoveOptions, type TooltipShowOptions } from "./anchor.js";
 import { takeTestSdk } from "./test-slot.js";
@@ -230,7 +232,7 @@ export { AUDIO_TYPES, BLOB_ID, BLOB_TYPES, DEFAULT_THEME_FONT, OVERLAY_FONT_PATH
 const MENU_TIMEOUT_MS = 60 * 60_000;
 
 /** Version of this SDK package, sent to the host during the handshake. */
-export const SDK_VERSION = "0.5.2";
+export const SDK_VERSION = "0.5.3";
 
 /**
  * The oldest Tavora that has everything this SDK version offers, worked out from the table of calls
@@ -746,8 +748,12 @@ export interface TavoraSDK {
      * `account` sends it with the sign-in of one of the module's accounts (see `NetworkRequest.account`): only to an
      * API host of that service, no redirects, the sign-in `[hidden]` in the answer. On a Tavora older than
      * `ACCOUNTS_TAVORA` it throws UNKNOWN_METHOD without sending anything.
+     * At most `LIMITS.maxNetworkInFlight` run at once per panel; the SDK holds later ones back, in order, until a slot is
+     * free. NETWORK_BUSY when more than `LIMITS.maxNetworkWaiting` wait or one waited `LIMITS.networkWaitMs`: space out
+     * bursts. `signal` cancels it: a waiting call leaves the queue unsent; a sent one rejects at once, but may still
+     * reach the server.
      */
-    fetch(url: string, init?: Omit<NetworkRequest, "url">): Promise<NetworkResponse>;
+    fetch(url: string, init?: NetworkFetchInit): Promise<NetworkResponse>;
     /** Render a public HTTPS page in a temporary session, with the same granted domains.
      * No browser logins, module scripts or interactions. Up to 5 MB / 30 seconds.
      * Requires Tavora 0.19.3. Login and verification pages fail with NETWORK_ERROR. */
@@ -1171,6 +1177,8 @@ async function createClient(port: MessagePort, requestTimeoutMs: number): Promis
     else entry.reject(new TavoraError(message.error));
   };
   port.start();
+
+  const queueFetch = networkFetchQueue((payload) => new TavoraError(payload));
 
   function call<M extends MethodName>(method: M, params?: Methods[M]["params"], timeoutMs = requestTimeoutMs): Promise<Methods[M]["result"]> {
     const id = nextId++;
@@ -1655,11 +1663,11 @@ async function createClient(port: MessagePort, requestTimeoutMs: number): Promis
     network: {
       // The host gives up after its own limit; this waits a little longer so its answer arrives first. With an account,
       // Tavora may refresh and check the sign-in first and send it twice (after a 401), each step with that limit.
-      fetch: (url, init = {}) => {
+      fetch: (url, { signal, ...init } = {}) => {
         if (init.account !== undefined && !supportsCall(host.host.version, "network.fetch.account")) {
           return Promise.reject(new TavoraError({ code: "UNKNOWN_METHOD", message: "Update Tavora to use accounts." }));
         }
-        return call("network.fetch", { ...init, url }, (init.account !== undefined ? LIMITS.networkTimeoutMs * 5 : LIMITS.networkTimeoutMs) + 5000);
+        return queueFetch(() => call("network.fetch", { ...init, url }, (init.account !== undefined ? LIMITS.networkTimeoutMs * 5 : LIMITS.networkTimeoutMs) + 5000), signal);
       },
       readPage: (url) => call("network.readPage", { url }, LIMITS.pageTimeoutMs + 5000),
     },

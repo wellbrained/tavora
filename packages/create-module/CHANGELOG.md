@@ -2,6 +2,10 @@
 
 What changed in `@tavora/create-module`, newest first.
 
+## 0.1.73
+
+- New modules use `@tavora/sdk` 0.5.3, where a burst of `network.fetch` calls waits its turn.
+
 ## 0.1.72
 
 - New modules use `@tavora/sdk` 0.5.2, with forget requests per workspace.

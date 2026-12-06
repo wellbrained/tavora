@@ -1587,7 +1587,12 @@ export type ErrorCode =
   /** The host did not answer in time. */
   | "TIMEOUT"
   /** connect() found no Tavora host, e.g. the page was opened in a normal browser. */
-  | "HOST_UNAVAILABLE";
+  | "HOST_UNAVAILABLE"
+  /**
+   * Too many network.fetch calls at once: more than LIMITS.maxNetworkWaiting were waiting for a free slot, or one waited
+   * longer than LIMITS.networkWaitMs. Nothing was sent; space out bursts of requests.
+   */
+  | "NETWORK_BUSY";
 
 export interface ErrorPayload {
   code: ErrorCode;
@@ -1657,8 +1662,15 @@ export const LIMITS = {
   pageTimeoutMs: 30_000,
   /** Redirects one network.fetch follows; each must go to a granted host. */
   maxNetworkRedirects: 5,
-  /** network.fetch calls one panel may have running at once; more fail with BAD_REQUEST. */
+  /**
+   * network.fetch calls one panel may have running at once; Tavora refuses more with BAD_REQUEST. The SDK (0.5.3 and
+   * newer) holds the ones over this back until a slot is free, so they wait instead of failing.
+   */
   maxNetworkInFlight: 6,
+  /** network.fetch calls the SDK holds back at most while maxNetworkInFlight run; one more fails with NETWORK_BUSY. */
+  maxNetworkWaiting: 64,
+  /** How long a network.fetch call waits for a free slot at most, from the call; then it fails with NETWORK_BUSY. */
+  networkWaitMs: 30_000,
   /** How often Tavora reads one AI account at most, for every module together; asking sooner gives the last reading. */
   aiUsageMinReadMs: 60_000,
   /** Results one leaderboards.submit may send. */

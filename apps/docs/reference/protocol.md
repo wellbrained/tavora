@@ -197,7 +197,8 @@ A module's page has no network of its own: it cannot fetch, load remote images o
 - **Params:** `method` is `GET` (default), `HEAD`, `POST`, `PUT`, `PATCH` or `DELETE`; `headers` is an object of text values; `body` is text (send binary data as base64 or JSON), not allowed with `GET` and `HEAD`; `responseType` is `"text"` (default, read as UTF-8) or `"base64"` for pictures and other binary answers.
 - **Set by Tavora:** `Cookie`, `Host`, `Origin`, `Referer`, `User-Agent` (`Tavora/<version> (module <id>)`), `Accept-Encoding`, `Connection`, `Content-Length`, `Transfer-Encoding` and the other transfer headers, `Proxy-*` and `Sec-*` cannot be sent (`INVALID_PARAMS`). No cookies are sent or kept. On a redirect to another host, `Authorization` is dropped.
 - **The answer:** `status`, the final `url`, `headers` with lowercase names (without `Set-Cookie`), and `body`. Compressed answers are unpacked. An error status such as 404 or 500 is an answer, not an error.
-- **Limits:** at most 5 MB of body (after unpacking; `QUOTA_EXCEEDED` otherwise), 15 seconds per request including redirects, and 6 requests at once per panel (`BAD_REQUEST` for a seventh). When no answer comes at all (unknown host, refused connection, certificate error, too slow), the error is `NETWORK_ERROR`.
+- **Limits:** at most 5 MB of body (after unpacking; `QUOTA_EXCEEDED` otherwise), 15 seconds per request including redirects, and 6 requests at once per panel (Tavora refuses a seventh with `BAD_REQUEST`, `at most 6 network requests at once`). When no answer comes at all (unknown host, refused connection, certificate error, too slow), the error is `NETWORK_ERROR`.
+- **Bursts:** the SDK (0.5.3 and newer) holds calls over the 6 back and sends them in the order made as slots free up, so a burst, such as subscribing to several Twitch EventSub events after the welcome, goes through instead of failing; it works the same on an older Tavora. At most 64 wait (`LIMITS.maxNetworkWaiting`), each at most 30 seconds for a slot (`LIMITS.networkWaitMs`); past that the call fails with `NETWORK_BUSY` and nothing is sent. Space such bursts out, or send fewer at once. `sdk.network.fetch(url, { signal })` takes an `AbortSignal`: a call still waiting leaves the queue unsent, a sent one rejects at once with the signal's reason but may still reach the server.
 - **To show a picture** from a granted host, ask for `responseType: "base64"` and use a `data:` address, or store it with `blobs.put`.
 - **A program on this PC** (such as a game's local API): list it as `localhost:<port>` (port 1024 to 65535) and set `minTavora` newer than 0.23.111. Read it with `sdk.network.fetch("http://localhost:6119/game")` (`127.0.0.1` works too). Only `GET` and `HEAD`, `http` or `https` (a self-made certificate is accepted), no redirects; Tavora's own ports and a few sensitive ones (debuggers, Docker, Discord's local RPC) are always refused with `PERMISSION_DENIED`. A program that isn't running gives `NETWORK_ERROR`.
 
@@ -638,7 +639,7 @@ SDK:
 | `INCOMPATIBLE` | The handshake asked for a protocol version this host does not speak | `supported` |
 | `INTERNAL` | The host failed; details are only in the host's log | |
 
-The SDK adds two codes of its own, never sent by the host: `TIMEOUT` (no answer within the request timeout, 10 s by default) and `HOST_UNAVAILABLE` (no port within the connect timeout, 5 s by default, for example when the page is opened outside Tavora).
+The SDK adds codes of its own, never sent by the host: `TIMEOUT` (no answer within the request timeout, 10 s by default), `HOST_UNAVAILABLE` (no port within the connect timeout, 5 s by default, for example when the page is opened outside Tavora) and `NETWORK_BUSY` (`network.fetch` calls came faster than Tavora runs them: more than 64 were waiting, or one waited 30 seconds; nothing was sent, so space out bursts, see [Network](#network)).
 
 `message` is for people. Code against `code` and the extra fields only.
 
@@ -686,7 +687,7 @@ Without the capability every one of them fails with `PERMISSION_DENIED` and `cap
 | `files.save`, `files.open` | one file per click or key press, `.csv` or `.xlsx` up to 8 MiB; names up to 80 characters |
 | Panel state | 256 KiB |
 | JSON nesting depth | 64 |
-| `network.fetch` answer | 5 MB of body, 15 s, 5 redirects, 6 requests at once per panel |
+| `network.fetch` answer | 5 MB of body, 15 s, 5 redirects, 6 requests at once per panel; the SDK holds up to 64 more back, each for at most 30 s |
 | `network.readPage` answer | 5 MiB of HTML, 30 s, 5 redirects, one active import per module |
 | `aiUsage.read` | one reading per account and minute for all modules, 40 s, answers up to 256 KB |
 | `systemInfo.watch` | one watch per panel, 26 drives; Tavora reads at most once a second, for all panels together. The connection is checked every 5 seconds, whatever the panels ask |
