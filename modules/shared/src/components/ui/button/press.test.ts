@@ -22,4 +22,12 @@ describe("button press", () => {
     expect(classes).toContain("prefers-reduced-motion:no-preference")
     expect(classes).toContain("not-aria-disabled")
   })
+
+  // The ring is a box-shadow that grows in with the press duration (140 ms, eased out), like the press itself.
+  it("fades its focus ring in with the press duration", () => {
+    const classes = buttonVariants()
+    expect(classes).toContain("focus-visible:ring-ring/50")
+    expect(classes).toContain("box-shadow")
+    expect(classes).toContain("duration-(--duration-press)")
+  })
 })

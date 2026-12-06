@@ -3,7 +3,6 @@ import { afterEach, describe, expect, it } from "vitest"
 import { createApp, h, type App } from "vue"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "."
 import { ariaProblems } from "../../../testing"
-import { buttonVariants } from "../button"
 
 let app: App | undefined
 afterEach(() => {
@@ -47,17 +46,6 @@ describe("tab panel focus", () => {
     const classes = mount("p-4 text-sm").className.split(/\s+/)
     expect(classes).toContain("p-4")
     expect(classes).toContain("focus-visible:outline-ring")
-  })
-})
-
-describe("focus ring timing", () => {
-  // The button's ring is a box-shadow that grows in with the press duration (140 ms, eased out): a test that
-  // measures it should wait a little longer than that.
-  it("fades a button's ring in with the press duration", () => {
-    const classes = buttonVariants()
-    expect(classes).toContain("focus-visible:ring-ring/50")
-    expect(classes).toContain("box-shadow")
-    expect(classes).toContain("duration-(--duration-press)")
   })
 })
 
