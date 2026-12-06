@@ -606,17 +606,24 @@ test("the live view lists every clock and counter and counts a running clock its
   deaths.value = 7;
   deaths.goal = 10;
   const run = newItem("stopwatch", "r", "Run") as Clock;
-  startPause(run, Date.now() - 65_000);
   const boss = newItem("countdown", "b", "Boss") as Clock;
   boss.duration = 90_000;
   for (const item of [deaths, run, boss]) insert(list, item);
-  const live = buildLiveState(list, "+{count} more");
+  // Built when the overlay page first asks, so a slow start of the test app doesn't age the running clock before it is
+  // drawn. Kept after that: a page that asked again would get the same clock, not one set back.
+  let live: ReturnType<typeof buildLiveState> | undefined;
+  const liveNow = () => {
+    if (live) return live;
+    startPause(run, Date.now() - 65_000);
+    live = buildLiveState(list, "+{count} more");
+    return live;
+  };
 
   const server = createServer(async (request, response) => {
     const url = new URL(request.url ?? "/", "http://overlay");
     if (url.pathname === "/_state") {
       response.writeHead(200, { "content-type": "text/event-stream" });
-      response.write(`data: ${JSON.stringify({ state: live })}\n\n`);
+      response.write(`data: ${JSON.stringify({ state: liveNow() })}\n\n`);
       return;
     }
     const file = path.join(DIST, url.pathname === "/" ? "overlay.html" : url.pathname);
