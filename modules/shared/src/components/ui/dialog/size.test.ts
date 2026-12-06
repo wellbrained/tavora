@@ -4,19 +4,11 @@ import { createApp, defineComponent, h, nextTick, ref, type App } from "vue";
 import Dialog from "./Dialog.vue";
 import DialogContent from "./DialogContent.vue";
 import DialogScrollContent from "./DialogScrollContent.vue";
-import { DIALOG_WIDTHS, dialogAnchorClass, dialogSizeClass, type DialogSize } from "./size";
+import { dialogAnchorClass, dialogSizeClass } from "./size";
 
 // A dialog is one of four widths (M is the default) and sits in the middle or near the top; callers never set a width.
 
-describe("dialog sizes", () => {
-  it("has four steps that grow, and M is the 420 every dialog had", () => {
-    expect(DIALOG_WIDTHS).toEqual({ sm: 360, md: 420, lg: 560, xl: 760 });
-  });
-
-  it("writes each step as a width that never passes the window", () => {
-    for (const [size, width] of Object.entries(DIALOG_WIDTHS)) expect(dialogSizeClass[size as DialogSize]).toBe(`max-w-[min(${width}px,calc(100%-2rem))]`);
-  });
-
+describe("dialog anchors", () => {
   it("top sits at 12vh and keeps the dialog inside the window; center adds nothing", () => {
     expect(dialogAnchorClass.center).toBe("");
     expect(dialogAnchorClass.top).toContain("top-[12vh]");

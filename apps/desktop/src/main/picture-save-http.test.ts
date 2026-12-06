@@ -33,6 +33,12 @@ describe("freeFileName", () => {
     expect(freeFileName("Board", (name) => taken.has(name))).toBe("Board (3).png");
     expect(freeFileName("New", (name) => taken.has(name))).toBe("New.png");
   });
+
+  it("keeps the extension it is given (JSON and table files)", () => {
+    const taken = new Set(["Farm.csv", "Farm (2).csv"]);
+    expect(freeFileName("Farm", (name) => taken.has(name), "csv")).toBe("Farm (3).csv");
+    expect(freeFileName("Build", (name) => taken.has(name), "json")).toBe("Build.json");
+  });
 });
 
 describe("servePictureSave", () => {

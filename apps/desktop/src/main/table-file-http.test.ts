@@ -3,18 +3,10 @@ import os from "node:os";
 import path from "node:path";
 import { MAX_FILE_BYTES, type FileKind } from "@tavora/sdk/protocol";
 import { describe, expect, it } from "vitest";
-import { cleanPictureName, freeFileName } from "./picture-save-http";
+import { cleanPictureName } from "./picture-save-http";
 import { checkFileBytes, kindOfName, readTableFile, serveFileOpen, serveFileSave, type TableOpenDeps, type TableSaveDeps } from "./table-file-http";
 
 const ZIP = Buffer.from([0x50, 0x4b, 3, 4, 0, 0]);
-
-describe("freeFileName for csv and xlsx", () => {
-  it("numbers a taken name and keeps the extension", () => {
-    const taken = new Set(["Farm.csv", "Farm (2).csv"]);
-    expect(freeFileName("Farm", (name) => taken.has(name), "csv")).toBe("Farm (3).csv");
-    expect(freeFileName("Book", (name) => taken.has(name), "xlsx")).toBe("Book.xlsx");
-  });
-});
 
 describe("kindOfName", () => {
   it("knows .csv and .xlsx in any case, and nothing else", () => {

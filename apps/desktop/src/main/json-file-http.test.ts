@@ -3,15 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { formatJson, MAX_JSON_EXPORT_BYTES, readJsonText, serveJsonOpen, serveJsonSave, type JsonOpenDeps, type JsonSaveDeps } from "./json-file-http";
-import { cleanPictureName, freeFileName } from "./picture-save-http";
-
-describe("freeFileName for JSON", () => {
-  it("numbers a taken name and keeps the extension", () => {
-    const taken = new Set(["Build.json", "Build (2).json"]);
-    expect(freeFileName("Build", (name) => taken.has(name), "json")).toBe("Build (3).json");
-    expect(freeFileName("New", (name) => taken.has(name), "json")).toBe("New.json");
-  });
-});
+import { cleanPictureName } from "./picture-save-http";
 
 describe("formatJson", () => {
   it("writes the pretty form exportJson writes", () => {
