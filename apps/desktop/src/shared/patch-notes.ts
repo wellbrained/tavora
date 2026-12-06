@@ -28,6 +28,20 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    version: "1.0.51",
+    date: "2026-12-07",
+    title: "Logos for your personal workspaces",
+    notes: [
+      "Right-click a personal workspace, choose Change icon, then Service logo, to give it the logo of OBS Studio, Twitch, Discord, Steam and other popular services.",
+      "Name a new personal workspace \"Twitch\" or \"OBS\" and it starts with that logo.",
+      "Show the logos plain, in the brands' colours or in your theme colour.",
+    ],
+    prs: [
+      { number: 1177, title: "Service logos for personal workspaces" },
+    ],
+    tags: ["games", "icons", "rail"],
+  },
+  {
     version: "1.0.50",
     date: "2026-12-06",
     title: "Settings > Modules shows what needs you",
