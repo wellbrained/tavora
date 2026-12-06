@@ -356,6 +356,14 @@ export class FolderSaveService {
       });
   }
 
+  /** Resolves once the background reads and prunes that follow a change are done (tests wait on it before cleaning up). */
+  async idle(): Promise<void> {
+    do {
+      await Promise.all([...this.stores.values()].map((store) => store.idle()));
+      await new Promise((resolve) => setImmediate(resolve));
+    } while (this.reading.size > 0);
+  }
+
   private changed(owner: string, id: string): void {
     this.read(owner, id);
     this.options.changed();

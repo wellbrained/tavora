@@ -233,6 +233,11 @@ function setUpService(answer: boolean) {
 }
 
 describe("saving for a module, with Tavora's question", () => {
+  // A save prunes and re-reads its list in the background: wait for that before the folder goes away.
+  const services: FolderSaveService[] = [];
+  afterEach(async () => {
+    await Promise.all(services.splice(0).map((service) => service.idle()));
+  });
   function setUp(answer: boolean) {
     const module = { owner: "local", manifest: { id: "local.hotkeys", permissions: { network: [], folders: [ENTRY] } } } as unknown as InstalledModule;
     const questions = new PendingQuestions({ installedOwner: () => "local" });
@@ -253,6 +258,7 @@ describe("saving for a module, with Tavora's question", () => {
         }
       },
     });
+    services.push(service);
     return { module, service, asked };
   }
   const who = { owner: "local", moduleId: "local.hotkeys", workspaceId: "poe2" };

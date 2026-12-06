@@ -202,12 +202,19 @@ describe("requests", () => {
       return undefined;
     });
     hosts.push(host);
-    const tavora = await sdk.connect({ requestTimeoutMs: 20 });
-    const pending = tavora.network.fetch("https://api.example.com/v1", { method: "POST", body: "{}", responseType: "text" });
-    // Past the ordinary request timeout, a network request is still waiting for its answer.
-    await new Promise((resolve) => setTimeout(resolve, 60));
-    reply!();
-    await expect(pending).resolves.toEqual(answer);
+    // The handshake runs on real time with plenty of room; only the wait for the fetch's answer runs on a fake clock.
+    const tavora = await sdk.connect({ requestTimeoutMs: 5000 });
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      const pending = tavora.network.fetch("https://api.example.com/v1", { method: "POST", body: "{}", responseType: "text" });
+      await vi.waitFor(() => expect(reply).toBeDefined());
+      // Past the ordinary request timeout, a network request is still waiting for its answer.
+      await vi.advanceTimersByTimeAsync(6000);
+      reply!();
+      await expect(pending).resolves.toEqual(answer);
+    } finally {
+      vi.useRealTimers();
+    }
     expect(host.requests.at(-1)).toMatchObject({ method: "network.fetch", params: { url: "https://api.example.com/v1", method: "POST", body: "{}", responseType: "text" } });
   });
 

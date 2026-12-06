@@ -1,12 +1,19 @@
+import { createServer } from "node:net";
 import { describe, expect, it } from "vitest";
 import { discordLogin, DISCORD_LOGIN_REDIRECT } from "./discord-login";
 
-// Each test uses its own port, so a slow close never collides with the next.
-let nextPort = 53700;
+// Each test asks the system for its own free port, so it never depends on what else runs on this PC.
+async function freePort(): Promise<number> {
+  const probe = createServer();
+  await new Promise<void>((resolve) => probe.listen(0, "127.0.0.1", resolve));
+  const { port } = probe.address() as { port: number };
+  await new Promise((resolve) => probe.close(resolve));
+  return port;
+}
 
 /** Runs the sign-in with a pretend browser that calls the return address with what `answer` makes of Discord's page. */
 async function run(answer: (authorize: URL, port: number) => string | null) {
-  const port = nextPort++;
+  const port = await freePort();
   let opened: URL | null = null;
   const result = discordLogin({
     language: () => "en",
@@ -46,7 +53,7 @@ describe("Discord browser sign-in", () => {
 
   it("takes a second sign-in on the same port right after the first, through the same keep-alive client", async () => {
     // A browser keeps connections open; the second return must reach the second listener, not the stopped first one.
-    const port = nextPort++;
+    const port = await freePort();
     const signIn = () =>
       discordLogin({
         language: () => "en",
@@ -62,8 +69,7 @@ describe("Discord browser sign-in", () => {
   });
 
   it("says so when the port is in use", async () => {
-    const { createServer } = await import("node:net");
-    const port = nextPort++;
+    const port = await freePort();
     const blocker = createServer().listen(port, "127.0.0.1");
     await new Promise((resolve) => blocker.once("listening", resolve));
     await expect(discordLogin({ language: () => "de", port, timeoutMs: 2000, open: async () => undefined })).rejects.toMatchObject({ key: "account.error.discordPort", params: { port } });

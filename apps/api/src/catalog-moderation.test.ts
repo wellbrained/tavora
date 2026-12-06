@@ -536,7 +536,10 @@ describe("check 4: warning signs in the code", { timeout: 30_000 }, () => {
   });
 
   it("still holds anything that only looks like those pieces", async () => {
-    for (const text of [
+    // One account and one catalog for all of them (each upload is its own version): setting those up per case is what costs.
+    const { developer, send, verdict } = setup({ waitingPerAccount: 100 });
+    const { key } = developer("dev@example.com");
+    const texts = [
       "Function('return this; fetch(x)')()",
       "Function('return this')(); eval(x)",
       "Function(`r`,`regeneratorRuntime = r; steal()`)(r)",
@@ -554,8 +557,9 @@ describe("check 4: warning signs in the code", { timeout: 30_000 }, () => {
       "Function('return this')().eval(payload)",
       "Function('return this')()['eval'](payload)",
       "setImmediate('alert(1)')",
-    ]) {
-      expect(await flagged(text), text).toBe("code");
+    ];
+    for (const [index, text] of texts.entries()) {
+      expect(await verdict(await send(key, moduleZip(key, { version: `1.0.${index}`, extra: code(text) }))), text).toBe("code");
     }
   });
 
