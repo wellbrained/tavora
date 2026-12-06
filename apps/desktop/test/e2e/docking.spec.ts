@@ -733,6 +733,9 @@ test("named layouts are saved, applied, renamed and deleted", async () => {
   await layOutColumns(page, 2);
   await openModule(page, VANILLA);
   await openModule(page, REACT);
+  // Both panels are in the workspace before it is saved, or the layout would miss one.
+  await expect(panels(page, VANILLA)).toHaveCount(1);
+  await expect(panels(page, REACT)).toHaveCount(1);
   await expectModuleText(app, VANILLA, "status", "Connected");
   await inModule(app, VANILLA, `document.querySelector('[data-testid="increment"]').click()`);
   await expectModuleText(app, VANILLA, "count", "1");

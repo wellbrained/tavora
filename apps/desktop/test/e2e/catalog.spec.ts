@@ -474,6 +474,8 @@ test("the Add a game picker badges games that have modules, and the empty game p
     await expect(page.getByTestId("made-for-add-wellbrained.sat-map")).toContainText("Sat Map");
     await expect(page.getByTestId("made-for-add-wellbrained.sat-map")).toHaveAttribute("title", "Map and Pings");
     await page.getByTestId("made-for-add-wellbrained.sat-calc").click();
+    // The tile downloads, checks and unpacks the module before its panel opens: on a slow runner that takes longer than 5 s.
+    await expect(panels(page, "wellbrained.sat-calc")).toHaveCount(1, { timeout: 30_000 });
     await expectModuleText(app, "wellbrained.sat-calc", "version", "1.0.0");
     await expect(panels(page, "wellbrained.sat-map")).toHaveCount(0);
   } finally {

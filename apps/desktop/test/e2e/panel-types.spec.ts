@@ -136,6 +136,10 @@ test("each panel keeps the content it shows, and its tab names it on hover", asy
 
 /** Presses a button in a panel with a real key press, which panels.open needs. */
 async function press(app: import("@playwright/test").ElectronApplication, testId: string, index: number) {
+  // The panel's page may not have drawn the button yet; focusing a missing one throws.
+  await expect
+    .poll(() => inModule<boolean>(app, PANELS, `document.querySelector('[data-testid="${testId}"]') !== null`, index).catch(() => false))
+    .toBe(true);
   await inModule(app, PANELS, `document.querySelector('[data-testid="${testId}"]').focus()`, index);
   await typeInModule(app, PANELS, "\n", index);
 }
