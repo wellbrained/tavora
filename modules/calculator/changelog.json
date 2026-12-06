@@ -634,12 +634,5 @@
       "Rounding shows 1.005 as 1.01, and a result just under a billion as 1B instead of 1000M.",
       "After a very big result, typing goes on as a new number instead of changing it."
     ]
-  },
-  {
-    "version": "0.1.35",
-    "date": "2026-11-21",
-    "notes": [
-      "Hardware and Liquid Glass look cleaner: clearer fields, softer edges in Liquid Glass dark, calmer badges and disabled buttons in Hardware."
-    ]
   }
 ]

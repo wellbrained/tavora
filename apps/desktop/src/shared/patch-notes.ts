@@ -28,6 +28,18 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    version: "1.0.48",
+    date: "2026-12-06",
+    title: "Signing out reaches every workspace",
+    notes: [
+      "After you sign out, Settings shows a module as still deleting until it has cleared what it kept in each of your workspaces.",
+    ],
+    prs: [
+      { number: 1166, title: "Connected accounts: forget requests per workspace" },
+    ],
+    tags: ["accounts", "calculator", "clock-counter", "modules", "notes", "pdf-viewer", "privacy", "publishing", "sdk", "system-monitor", "todos", "ui-kit", "website", "whiteboard"],
+  },
+  {
     version: "1.0.47",
     date: "2026-12-06",
     title: "Live Twitch chat and alerts in modules",
