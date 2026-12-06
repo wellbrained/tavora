@@ -572,10 +572,13 @@ test("catalog module updates wait for the user, install from the Updates view wi
     await page.getByTestId("rail-settings").click();
     await page.getByTestId("settings-nav-modules").click();
   };
-  const checkForUpdates = async (toast: string) => {
+  /** Check for updates says what it found on its button. */
+  const checkForUpdates = async (status: string, text: string) => {
     await settings();
-    await page.getByTestId("check-module-updates").click();
-    await expect(hostToast(page)).toHaveText(toast);
+    const button = page.getByTestId("check-module-updates");
+    await button.click();
+    await expect(button).toHaveAttribute("data-status", status);
+    await expect(button).toHaveText(text);
   };
   try {
     await openWorkspace(page, "poe2");
@@ -589,7 +592,7 @@ test("catalog module updates wait for the user, install from the Updates view wi
     // Modules do not update by themselves unless the user turns that on: an update that asks for
     // nothing new is only found, and the old version keeps running.
     modules[0] = await release("1.1.0", [], ["Faster."]);
-    await checkForUpdates("Found 1 update. It is ready when you are.");
+    await checkForUpdates("found", "1 update found");
     await page.getByTestId("settings-close").click();
     await expectModuleText(app, id, "version", "1.0.0");
     await expect(page.getByTestId("module-news-button")).toHaveAttribute("aria-label", "1 update");
@@ -629,7 +632,7 @@ test("catalog module updates wait for the user, install from the Updates view wi
         { version: "1.1.0", publishedAt: "2026-10-18T11:00:00.000Z", notes: ["Faster."] },
       ],
     };
-    await checkForUpdates("Found 1 update. It is ready when you are.");
+    await checkForUpdates("found", "1 update found");
     await expect(page.getByTestId(`module-update-${id}`)).toHaveText("Update to 1.2.0");
     await page.getByTestId("settings-close").click();
     const review = page.locator('[data-testid^="update-review-open-"]');
@@ -658,7 +661,7 @@ test("catalog module updates wait for the user, install from the Updates view wi
     // An update that asks for more also goes through the consent dialog from the Updates view,
     // which it returns to; not now leaves it waiting.
     modules[0] = await release("1.3.0", ["api.example.com", "api.other.example.com"], ["More sites."]);
-    await checkForUpdates("Found 1 update. It is ready when you are.");
+    await checkForUpdates("found", "1 update found");
     await page.getByTestId("settings-close").click();
     await page.getByTestId("module-news-button").click();
     await page.getByTestId(`module-news-update-${id}`).click();
@@ -776,6 +779,7 @@ test("offline, the catalog says what happened and how to go on, and an update ch
     await page.getByTestId("settings-nav-modules").click();
     await page.getByTestId("check-module-updates").click();
     await expect(hostToast(page)).toHaveText("Can't check for updates. Check your connection and try again.");
+    await expect(page.getByTestId("check-module-updates")).toHaveText("Couldn't check");
     await page.getByTestId("settings-close").click();
 
     // The list says what happened and offers Try again, which works once the service is back.
