@@ -934,7 +934,7 @@ export const de: Record<keyof typeof en, string> = {
   "settings.modules.checkNeedsNewer.one": "1 braucht ein neueres Tavora",
   "settings.modules.checkNeedsNewer.other": "{count} brauchen ein neueres Tavora",
   "settings.modules.checkCurrent": "Alles aktuell",
-  "settings.modules.checkFailed": "Prüfen ging nicht",
+  "settings.modules.checkFailed": "Prüfen hat nicht geklappt",
   "settings.modules.update": "Auf {version} aktualisieren",
   "settings.modules.leftover": "Daten entfernter Module",
   "settings.modules.leftoverHint": "Bleibt für den Fall, dass du das Modul wieder hinzufügst. Nur Module vom selben Herausgeber sehen sie.",

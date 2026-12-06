@@ -2,22 +2,22 @@
 // Check for updates (Settings > Modules, and the module library's Updates view): asks the catalog now, and then says
 // what it found on the button itself until the view closes: updates found, updated, needs a newer Tavora, or up to
 // date. What waits is read from the modules, so the button follows an Update all. A failure says Couldn't check, and
-// its reason comes as a toast. `updateAll` puts Update all beside it while updates wait.
+// its reason comes as a toast. `updateAll` puts Update all beside it while updates wait. A view where the button can
+// move (the Updates view's empty text turning into its list) keeps the result with `v-model:check`.
 import { Check, CircleAlert, CloudDownload, TriangleAlert } from "@lucide/vue";
-import { computed, ref } from "vue";
+import { computed } from "vue";
 import { Button } from "@tavora/official-ui/components/ui/button";
-import { checkSummary } from "../../shared/module-updates";
+import { checkSummary, type CheckState } from "../../shared/module-updates";
 import { act, dialog, settingsOpen, showToast, state } from "../host";
 import { t } from "../i18n";
 
 const props = defineProps<{ updateAll?: boolean }>();
 
-type Check = { status: "idle" } | { status: "done"; updated: number } | { status: "failed" };
-const check = ref<Check>({ status: "idle" });
+const check = defineModel<CheckState>("check", { default: () => ({ status: "idle" }) });
 
 async function run(): Promise<void> {
   try {
-    const result = await act({ type: "check-module-updates" });
+    const result = await act({ type: "check-module-updates", quiet: true });
     // act shows why it failed.
     check.value = result.ok ? { status: "done", updated: result.updated ?? 0 } : { status: "failed" };
   } catch {

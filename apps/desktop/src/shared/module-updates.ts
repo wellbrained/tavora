@@ -47,6 +47,9 @@ export type CheckSummary =
   | { kind: "needs-newer"; count: number; needs: string | null }
   | { kind: "current" };
 
+/** Check for updates on its button: not pressed yet, its answer (how many it installed itself), or failed. */
+export type CheckState = { status: "idle" } | { status: "done"; updated: number } | { status: "failed" };
+
 export function checkSummary(updated: number, modules: readonly WaitingUpdate[]): CheckSummary {
   const waiting = waitingUpdates(modules).length;
   if (waiting > 0) return { kind: "found", count: waiting };

@@ -369,9 +369,9 @@ export class ModuleCatalog {
   }
 
   /** Settings > Modules' Check for updates: never "up to date" when the catalog could not be asked or an update would not download. */
-  async checkUpdatesNow(): Promise<{ ok: true; updated: number; waiting: number }> {
+  async checkUpdatesNow({ quiet = false }: { quiet?: boolean } = {}): Promise<{ ok: true; updated: number; waiting: number }> {
     if (!this.options.library.onlineSearch) throw new UserError("error.catalogOff");
-    const { updated, waiting, unreachable, failed } = await this.checkUpdates({ quiet: true });
+    const { updated, waiting, unreachable, failed } = await this.checkUpdates({ quiet });
     if (unreachable) throw new UserError("error.updatesUnreachable");
     if (failed && updated + waiting === 0) throw new UserError("error.updatesFailed");
     return { ok: true, updated, waiting };
