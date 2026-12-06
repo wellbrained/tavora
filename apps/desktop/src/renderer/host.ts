@@ -395,6 +395,12 @@ export interface GameProgramRequest {
   workspaceId: string;
 }
 
+/** Change icon > Service logo: the logos a personal workspace can wear. */
+export interface ServiceLogoRequest {
+  kind: "service-logo";
+  workspaceId: string;
+}
+
 /** A game of the library just started and the user chose to be asked (HostViewState.pendingGameSwitch). */
 export interface GameSwitchRequest {
   kind: "game-switch";
@@ -442,6 +448,7 @@ export type DialogRequest =
   | { kind: "add-game" }
   | { kind: "steam-import" }
   | GameProgramRequest
+  | ServiceLogoRequest
   | AddModuleRequest
   | GrantRequest
   | OrganizeRequest

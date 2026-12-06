@@ -100,6 +100,7 @@ import {
   markOpened,
   openedTimes,
   moveFolder,
+  logoLookOf,
   moduleLinksOf,
   moveWorkspace,
   placeFavorite,
@@ -107,6 +108,7 @@ import {
   purgeExpired,
   recentWorkspaces,
   removeFavorite,
+  setLogoLook,
   setModuleLinks,
   setSiteListed,
   isVersionKept,
@@ -2330,6 +2332,8 @@ export class Host {
       "set-workspace-label": saved((action) => this.gameIcons.choose(action.workspaceId, { kind: "label", label: action.label })),
       "choose-workspace-image": saved((action) => this.workspaceLibrary.chooseImage(action.workspaceId)),
       "use-original-icon": saved((action) => this.gameIcons.choose(action.workspaceId, { kind: "original" })),
+      "set-workspace-service": saved((action) => this.gameIcons.choose(action.workspaceId, { kind: "service", service: action.service })),
+      "set-logo-look": saved((action) => setLogoLook(this.library, action.look)),
       "pick-game-program": saved((action) => this.pickGameProgram(action.workspaceId)),
       "start-game": (action) => this.startGame(action.workspaceId),
       "clear-game-program": saved((action) => {
@@ -4573,6 +4577,7 @@ export class Host {
         rail: { ...library.rail },
         browser: { sharedSites: [...library.browser.sharedSites], adblockOff: [...library.browser.adblockOff] },
         moduleLinks: moduleLinksOf(library),
+        logoLook: logoLookOf(library),
       },
       newModules: this.newModulesView(),
       modules: [...this.modules.values()].map((module) => ({

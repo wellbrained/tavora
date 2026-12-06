@@ -13,6 +13,7 @@ import { isWorkspaceId } from "./workspace-id";
 import type { CloseAction, GameStart, RootItem, RootSort, Startup } from "../shared/host-api";
 import { isProfileBanner, type ProfileBanner } from "../shared/profile-banner";
 import { isSite } from "./browser-url";
+import { isServiceId, type LogoLook } from "../shared/service-logos";
 import { isLanguageSetting, type LanguageSetting } from "../shared/i18n";
 import { UserError } from "./messages";
 import { CATALOG, catalogGame } from "./catalog";
@@ -56,6 +57,12 @@ export interface WorkspaceEntry {
   /** Display name. Renaming never changes the id. */
   name: string;
   icon: WorkspaceIcon;
+  /**
+   * The service logo a personal workspace wears (shared/service-logos.ts), while its icon is letters. Only added, and
+   * left out when none is chosen, so an older Tavora keeps the letters in `icon` and ignores this. An id this Tavora
+   * does not know shows the letters.
+   */
+  service?: string;
   /**
    * Whether the game shows its own icon (the one found on this PC or from Steam) while it has one. False means
    * the user chose their own letters. A picked image wins over both, so this only matters without one.
@@ -194,6 +201,8 @@ export interface Library {
    * keeps unknown fields at the top when it saves, and opens links in Tavora.
    */
   moduleLinks?: Exclude<ModuleLinks, "tavora">;
+  /** How service logos are drawn when not plain (Change icon > Service logo). Left out for plain, so a library that never set it is written as before. Read with logoLookOf. */
+  logoLook?: Exclude<LogoLook, "plain">;
   lastWorkspaceId: string | null;
   /**
    * Settings that belong to this PC and came after 1.0, by name, kept as they were saved. A cloud copy from another PC
@@ -563,6 +572,7 @@ export function setWorkspaceLabel(library: Library, id: string, label: unknown):
   const previous = workspace.icon;
   workspace.icon = { kind: "monogram", text: label === null ? monogram(workspace.name) : cleanLabel(label) };
   workspace.useOriginalIcon = false;
+  delete workspace.service;
   return previous;
 }
 
@@ -571,6 +581,7 @@ export function useOriginalWorkspaceIcon(library: Library, id: string): Workspac
   const workspace = liveWorkspace(library, id);
   const previous = workspace.icon;
   workspace.icon = { kind: "monogram", text: monogram(workspace.name) };
+  delete workspace.service;
   // A personal workspace has no icon of its own, so its letters are its original.
   workspace.useOriginalIcon = workspace.kind === "game";
   return previous;
@@ -581,7 +592,36 @@ export function setWorkspaceImage(library: Library, id: string, file: string): W
   const workspace = liveWorkspace(library, id);
   const previous = workspace.icon;
   workspace.icon = { kind: "image", file };
+  delete workspace.service;
   return previous;
+}
+
+/**
+ * Puts a service logo on a personal workspace (null: back to its letters). The letters in `icon` stay as they were, so an
+ * older Tavora shows them. Returns the previous icon so a picked image's file can go.
+ */
+export function setWorkspaceService(library: Library, id: string, service: unknown): WorkspaceIcon {
+  const workspace = liveWorkspace(library, id);
+  if (workspace.kind !== "personal") throw new LibraryError("error.workspaceGone");
+  const previous = workspace.icon;
+  if (service === null) {
+    delete workspace.service;
+    // Nothing replaced a picked image here, so its file must stay.
+    return previous.kind === "image" ? { kind: "monogram", text: "" } : previous;
+  }
+  if (!isServiceId(service)) throw new LibraryError("error.workspaceGone");
+  workspace.service = service;
+  workspace.useOriginalIcon = false;
+  // A picked image would hide the logo, so the logo replaces it, as the other icon choices replace each other.
+  if (previous.kind === "image") workspace.icon = { kind: "monogram", text: monogram(workspace.name) };
+  return previous;
+}
+
+export const logoLookOf = (library: Pick<Library, "logoLook">): LogoLook => library.logoLook ?? "plain";
+
+export function setLogoLook(library: Library, look: LogoLook): void {
+  if (look === "plain") delete library.logoLook;
+  else library.logoLook = look;
 }
 
 export function markOpened(library: Library, id: string, now: Date): void {
@@ -802,6 +842,7 @@ const WORKSPACE_ENTRY_FIELDS = Object.keys({
   gameId: true,
   name: true,
   icon: true,
+  service: true,
   useOriginalIcon: true,
   steamAppId: true,
   iconFile: true,
@@ -815,7 +856,7 @@ const WORKSPACE_ENTRY_FIELDS = Object.keys({
 const FOLDER_FIELDS = Object.keys({ id: true, name: true, label: true, workspaces: true } satisfies Record<keyof Folder, true>);
 
 /** Library fields that are left out when they hold their default, so a library that never set them is written as before. */
-const OPTIONAL_FIELDS = ["font", "styleId", "styleThemes", "moduleLinks"] as const satisfies readonly (keyof Library)[];
+const OPTIONAL_FIELDS = ["font", "styleId", "styleThemes", "moduleLinks", "logoLook"] as const satisfies readonly (keyof Library)[];
 
 /**
  * Turns whatever was saved into a consistent library: broken entries are
@@ -846,6 +887,8 @@ export function sanitizeLibrary(raw: unknown): Library {
         gameId: null,
         name,
         icon: sanitizeIcon(workspace.icon, name),
+        // An id this Tavora does not know is kept as it is (it shows the letters here), so a newer Tavora gets it back.
+        ...(typeof workspace.service === "string" && workspace.service.length <= 40 ? { service: workspace.service } : {}),
         useOriginalIcon: false,
         steamAppId: null,
         iconFile: null,
@@ -993,6 +1036,7 @@ export function sanitizeLibrary(raw: unknown): Library {
   const browser = asRecord(saved.browser);
   library.browser = { sharedSites: siteList(browser.sharedSites), adblockOff: siteList(browser.adblockOff) };
   if (saved.moduleLinks === "browser") library.moduleLinks = "browser";
+  if (saved.logoLook === "brand" || saved.logoLook === "theme") library.logoLook = saved.logoLook;
   if (typeof saved.lastWorkspaceId === "string" && isLive(library, saved.lastWorkspaceId)) library.lastWorkspaceId = saved.lastWorkspaceId;
   library.pc = { ...asRecord(saved.pc) };
   // Fields a library may leave out (font) are known too: a bad saved value is dropped, not passed through.

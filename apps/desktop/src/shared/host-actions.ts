@@ -119,6 +119,7 @@ const layoutTemplateId: Field<LayoutTemplateId> = (value) => (typeof value === "
 /** A place in a list. */
 const position = check<number>((value) => Number.isInteger(value) && (value as number) >= 0 && (value as number) <= 10_000);
 const label = nullable(text(16));
+const serviceId = nullable(text(40));
 const code = matching(/^\d{6}$/);
 const fingerprint = matching(/^[0-9a-f]{32}$/);
 /** A publish token's name: 1 to 40 characters once trimmed. */
@@ -227,6 +228,10 @@ export function hostActionTable(c: HostChecks) {
     "set-workspace-label": { workspaceId: c.workspaceId, label },
     "choose-workspace-image": { workspaceId: c.workspaceId },
     "use-original-icon": { workspaceId: c.workspaceId },
+    /** Puts a service logo on a personal workspace (null: back to its letters). */
+    "set-workspace-service": { workspaceId: c.workspaceId, service: serviceId },
+    /** How service logos are drawn everywhere: plain, in brand colours, or in the theme colour. */
+    "set-logo-look": { look: oneOf("plain", "brand", "theme") },
     /** Asks for the program of a game workspace's game on this PC (Game on this PC), so Tavora sees when it runs. */
     "pick-game-program": { workspaceId: c.workspaceId },
     "clear-game-program": { workspaceId: c.workspaceId },

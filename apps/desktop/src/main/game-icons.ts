@@ -1,3 +1,4 @@
+import { serviceLogo } from "../shared/service-logos";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import type { IconTone } from "../shared/icon-tone";
@@ -17,6 +18,7 @@ import {
   markIconShared,
   setWorkspaceImage,
   setWorkspaceLabel,
+  setWorkspaceService,
   useOriginalWorkspaceIcon,
   type Library,
   type WorkspaceEntry,
@@ -67,10 +69,10 @@ export interface GameIconsOptions {
 }
 
 /** How a workspace's icon is shown (WorkspaceView). */
-export type IconView = Pick<WorkspaceView, "icon" | "steamIcon" | "steamIconTone" | "iconChoice" | "shareIcon">;
+export type IconView = Pick<WorkspaceView, "icon" | "steamIcon" | "steamIconTone" | "iconChoice" | "shareIcon" | "serviceIcon">;
 
 /** A change to the icon the user picked for a workspace. */
-export type IconChoice = { kind: "label"; label: unknown } | { kind: "original" } | { kind: "image"; file: string };
+export type IconChoice = { kind: "label"; label: unknown } | { kind: "original" } | { kind: "image"; file: string } | { kind: "service"; service: string | null };
 
 /**
  * Game icons and covers (game-icons.ts): the icons of the library's games, found quietly in the background and saved
@@ -135,7 +137,8 @@ export class GameIcons {
     return {
       icon: workspace.icon.kind === "image" ? { kind: "image", url: ICON_URL + workspace.icon.file } : workspace.icon,
       ...this.ownIcon(workspace),
-      iconChoice: workspace.icon.kind === "image" ? "image" : workspace.useOriginalIcon ? "original" : "letters",
+      iconChoice: workspace.icon.kind === "image" ? "image" : serviceLogo(workspace.service) ? "service" : workspace.useOriginalIcon ? "original" : "letters",
+      serviceIcon: serviceLogo(workspace.service)?.id ?? null,
       shareIcon: file ? STEAM_ICON_URL + file : null,
     };
   }
@@ -152,7 +155,9 @@ export class GameIcons {
         ? setWorkspaceLabel(this.library, workspaceId, choice.label)
         : choice.kind === "original"
           ? useOriginalWorkspaceIcon(this.library, workspaceId)
-          : setWorkspaceImage(this.library, workspaceId, choice.file);
+          : choice.kind === "service"
+            ? setWorkspaceService(this.library, workspaceId, choice.service)
+            : setWorkspaceImage(this.library, workspaceId, choice.file);
     await this.dropImage(previous);
   }
 

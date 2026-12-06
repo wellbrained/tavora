@@ -24,7 +24,10 @@ import { t } from "../i18n";
 import { addedWithGame, madeForWorkspace, type PickerLine, type PickerRow } from "../lib/game-picker";
 import { noteAdded } from "../lib/installed-games";
 import { useGamePicker } from "../lib/use-game-picker";
+import { serviceLogo, suggestLogo } from "../../shared/service-logos";
 import GamePickerList from "./GamePickerList.vue";
+import ServiceLogoGrid from "./ServiceLogoGrid.vue";
+import ServiceLogoTile from "./ServiceLogoTile.vue";
 import WorkspaceIcon from "./WorkspaceIcon.vue";
 
 const query = ref("");
@@ -125,6 +128,21 @@ const text = computed({
   get: () => (mode.value === "game" ? query.value : personalName.value),
   set: (value: string) => (mode.value === "game" ? (query.value = value) : (personalName.value = value)),
 });
+/**
+ * The service logo the new workspace starts with: a name that is a service's ("Twitch", "OBS") suggests its logo, and the
+ * user can change it or take it off. `undefined` follows the suggestion; a pick (or null, none) stays until the name changes.
+ */
+const logoPick = ref<string | null | undefined>(undefined);
+const logo = computed(() => serviceLogo(logoPick.value === undefined ? (suggestLogo(typedName.value)?.id ?? null) : logoPick.value));
+const pickingLogo = ref(false);
+watch(typedName, () => (logoPick.value = undefined));
+const logoSelection = computed({
+  get: () => logo.value?.id ?? null,
+  set: (id: string | null) => {
+    logoPick.value = id;
+    pickingLogo.value = false;
+  },
+});
 /** The personal workspaces there are, by name. */
 const personals = computed(() =>
   Object.values(state.value?.library.workspaces ?? {})
@@ -133,6 +151,7 @@ const personals = computed(() =>
 );
 // A switch puts the focus back in the field and clears a failure that was about the other one.
 watch(mode, () => {
+  pickingLogo.value = false;
   adder.reset();
   focusSearch();
 });
@@ -145,6 +164,8 @@ async function addPersonal() {
   const failed = await adder.run(async () => {
     const added = await act({ type: "add-workspace", personal: name }, { quiet: true });
     if (!added.ok) return added.error;
+    // The logo is a nicety: the workspace is added whether or not it could be put on.
+    if (added.id && logo.value) await act({ type: "set-workspace-service", workspaceId: added.id, service: logo.value.id }, { quiet: true });
     if (dialog.value !== shownRequest) return null;
     closeDialog(shownRequest);
     if (added.id && state.value?.library.onboarded) await act({ type: "open-workspace", workspaceId: added.id });
@@ -246,12 +267,27 @@ function onDialogKey(event: KeyboardEvent) {
         <p v-if="onlineStatus === 'unreachable' && name" class="text-muted-foreground px-5 py-2 text-xs" data-testid="online-unreachable">{{ t("addGame.builtInOnly") }}</p>
         </template>
 
+        <div v-else-if="pickingLogo" class="flex flex-col gap-3 px-5 py-2" data-testid="add-personal-logo">
+          <ServiceLogoGrid v-model="logoSelection" />
+          <div class="flex gap-4">
+            <TextLink class="text-primary" data-testid="add-personal-logo-back" @click="pickingLogo = false">{{ t("common.back") }}</TextLink>
+            <TextLink class="text-primary" data-testid="add-personal-logo-none" @click="logoSelection = null">{{ t("serviceLogo.none") }}</TextLink>
+          </div>
+        </div>
+
         <div v-else class="flex flex-col gap-1 px-2" data-testid="add-personal" :data-status="adder.state.value.status">
           <ListRow v-if="typedName" highlighted size="lg" class="gap-3 rounded-lg px-3" data-testid="create-personal" @click="addPersonal">
-            <template #leading><span class="bg-background text-primary flex size-7 flex-none items-center justify-center rounded-md" aria-hidden="true"><UserRound class="size-4" /></span></template>
+            <template #leading>
+              <span v-if="logo" class="flex size-7 flex-none overflow-hidden rounded-md" aria-hidden="true" :data-logo="logo.id"><ServiceLogoTile :logo="logo" /></span>
+              <span v-else class="bg-background text-primary flex size-7 flex-none items-center justify-center rounded-md" aria-hidden="true"><UserRound class="size-4" /></span>
+            </template>
             {{ typedName }}
             <template #description>{{ adder.busy.value ? t("addGame.adding") : t("addPersonal.new") }}</template>
             <template #trailing>
+              <span v-if="logo && !adder.busy.value" class="text-muted-foreground mr-3 flex items-center gap-1.5 text-xs">
+                {{ t("serviceLogo.suggested", { name: logo.name }) }}
+                <TextLink class="text-primary" data-testid="add-personal-logo-change" @click.stop="pickingLogo = true">{{ t("serviceLogo.change") }}</TextLink>
+              </span>
               <Loader v-if="adder.busy.value" class="text-muted-foreground size-4 flex-none animate-spin motion-reduce:animate-none" aria-hidden="true" />
               <span v-else class="flex items-center gap-1.5" aria-hidden="true">{{ t("addGame.actionAdd") }} <Kbd class="font-sans">↵</Kbd></span>
             </template>

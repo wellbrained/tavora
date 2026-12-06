@@ -23,6 +23,7 @@ import PromptDialog from "./components/PromptDialog.vue";
 import SearchDialog from "./components/SearchDialog.vue";
 import GameProgramDialog from "./components/GameProgramDialog.vue";
 import ShareIconsDialog from "./components/ShareIconsDialog.vue";
+import ServiceLogoDialog from "./components/ServiceLogoDialog.vue";
 import SettingsDialog from "./components/settings/SettingsDialog.vue";
 import InboxDialogs from "./components/messages/InboxDialogs.vue";
 import { computed, defineAsyncComponent, onMounted, watch } from "vue";
@@ -159,6 +160,7 @@ watch(
     <SteamImportDialog v-else-if="dialog?.kind === 'steam-import'" />
     <AddModuleDialog v-else-if="dialog?.kind === 'add-module'" />
     <GameProgramDialog v-else-if="dialog?.kind === 'game-program'" :key="dialog.workspaceId" :request="dialog" />
+    <ServiceLogoDialog v-else-if="dialog?.kind === 'service-logo'" :key="dialog.workspaceId" :request="dialog" />
     <ShareIconsDialog v-else-if="dialog?.kind === 'share-icons'" :request="dialog" />
     <PromptDialog v-else-if="dialog?.kind === 'prompt'" :key="dialog.title" :request="dialog" />
     <OrganizeDialog v-else-if="dialog?.kind === 'organize'" :key="dialog.question.id" :request="dialog" />
