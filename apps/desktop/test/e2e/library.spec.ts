@@ -261,7 +261,7 @@ test("workspaces are renamed, favorited and put in folders from their menu", asy
   await answerPrompt(page, "P2");
   await expect(page.getByTestId("rail-favorite-poe2")).toContainText("P2");
 
-  await fromMenu(page, "satisfactory", "menu-move-to-folder", "menu-new-folder");
+  await fromMenu(page, "satisfactory", "menu-move", "menu-new-folder");
   await answerPrompt(page, "Builders");
   const folder = page.locator('[data-testid^="rail-folder-"][data-testid$="-toggle"]');
   await expect(folder).toHaveAttribute("aria-label", "Folder Builders");
@@ -278,7 +278,7 @@ test("workspaces are renamed, favorited and put in folders from their menu", asy
   await expect(again.page.locator('[data-testid^="rail-folder-"][data-testid$="-toggle"]')).toHaveAttribute("aria-expanded", "true");
   await expect(again.page.getByTestId("rail-workspace-satisfactory")).toHaveAttribute("aria-label", "Satisfactory 1.0");
 
-  await fromMenu(again.page, "satisfactory", "menu-unfolder");
+  await fromMenu(again.page, "satisfactory", "menu-move", "menu-unfolder");
   // The folder stays, now empty.
   await expect(again.page.locator('[data-testid^="rail-folder-"][data-testid$="-toggle"]')).toHaveCount(1);
   await expect(again.page.getByTestId("rail-workspace-satisfactory")).toBeVisible();
@@ -287,7 +287,7 @@ test("workspaces are renamed, favorited and put in folders from their menu", asy
 
 test("dropping a workspace on a folder leaves the folder open or closed as it was", async () => {
   const { app, page } = await launch();
-  await fromMenu(page, "satisfactory", "menu-move-to-folder", "menu-new-folder");
+  await fromMenu(page, "satisfactory", "menu-move", "menu-new-folder");
   await answerPrompt(page, "Builders");
   const folder = page.locator('[data-testid^="rail-folder-"][data-testid$="-toggle"]');
   await expect(folder).toHaveAttribute("aria-expanded", "false");
@@ -551,7 +551,7 @@ test("nothing in the rail moves up or down when it opens or closes", async () =>
   try {
     // A favorite, a folder left open with a game in it, and the items at the bottom: every kind of row.
     await fromMenu(page, "poe2", "menu-favorite");
-    await fromMenu(page, "satisfactory", "menu-move-to-folder", "menu-new-folder");
+    await fromMenu(page, "satisfactory", "menu-move", "menu-new-folder");
     await answerPrompt(page, "Builders");
     await page.locator('[data-testid^="rail-folder-"][data-testid$="-toggle"]').click();
     await expect(page.getByTestId("rail-workspace-satisfactory")).toBeVisible();

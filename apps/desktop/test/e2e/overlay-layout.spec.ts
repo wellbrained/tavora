@@ -263,7 +263,7 @@ test("Del and the toolbar next to the selected item remove it, hide it on the ca
   }
 });
 
-test("The page opens on Everywhere, lists every panel with the reason one can't go in, adds one, and the rail adds and removes a game's overlay", async () => {
+test("The page opens on Everywhere, lists every panel with the reason one can't go in, adds one, and the rail adds and opens a game's overlay", async () => {
   const userData = await newUserData();
   await mkdir(userData, { recursive: true });
   await writeFile(path.join(userData, "library.json"), JSON.stringify({ ...seedLibrary(), gameOverlays: true }));
@@ -311,17 +311,23 @@ test("The page opens on Everywhere, lists every panel with the reason one can't 
     await expect(row(page, todos.id).getByRole("button")).toHaveCount(1);
     await expect(row(page, todos.id).getByRole("button")).toHaveAttribute("aria-pressed", "true");
 
-    // The rail: Remove overlay for the game takes its setup away, Add overlay brings an empty one back.
+    // The trash button takes the game's setup away; the rail's Add overlay brings an empty one back and shows it, and
+    // once there is one the same entry is Edit overlay, which only shows it.
     const railMenu = async (workspaceId: string, item: string) => {
       await page.getByTestId(`rail-workspace-${workspaceId}`).click({ button: "right" });
       await page.locator(`[role="menu"][data-state="open"] [data-testid="${item}"]`).click();
     };
     await expect(page.getByTestId("rail-workspace-satisfactory")).toBeVisible();
-    await railMenu(GAME, "menu-remove-overlay");
+    await page.getByTestId("layout-delete-setup").click();
     await expect.poll(async () => (await state(page)).games.map((game) => game.id)).toEqual(["$everywhere", "$all"]);
     expect((await state(page)).gameId).toBe("$all");
     await railMenu(GAME, "menu-add-overlay");
     await expect.poll(async () => (await state(page)).games.map((game) => game.id)).toEqual(["$everywhere", "$all", GAME]);
+    await expect.poll(async () => (await state(page)).gameId).toBe(GAME);
+    await page.evaluate(() => (window as unknown as Host).tavoraHost.layout.send({ type: "game", gameId: "$everywhere" }));
+    await expect.poll(async () => (await state(page)).gameId).toBe("$everywhere");
+    await railMenu(GAME, "menu-edit-overlay");
+    await expect.poll(async () => (await state(page)).gameId).toBe(GAME);
   } finally {
     await app.close();
   }
@@ -330,7 +336,7 @@ test("The page opens on Everywhere, lists every panel with the reason one can't 
   expect(saved.setups.map((setup: { id: string }) => setup.id)).toEqual(["$everywhere", "$all", GAME]);
 });
 
-test("A game's overlay is deleted from the page and the rail with Undo that brings it back exactly, and Everywhere and All games can't be deleted", async () => {
+test("A game's overlay is deleted from the page with Undo that brings it back exactly, and Everywhere and All games can't be deleted", async () => {
   const userData = await newUserData();
   await seed(userData);
   const { app, page } = await launch(userData, [MODULES], { seed: false });
@@ -366,17 +372,6 @@ test("A game's overlay is deleted from the page and the rail with Undo that brin
     const after = (await state(page)).items;
     expect(after).toHaveLength(1);
     expect(after[0]).toMatchObject({ id: before.id, rect: before.rect, placed: before.placed, mode: "toggle", opacity: 50 });
-
-    // The rail deletes the same way, also with Undo.
-    await page.getByTestId(`rail-workspace-${GAME}`).click({ button: "right" });
-    await page.locator('[role="menu"][data-state="open"] [data-testid="menu-remove-overlay"]').click();
-    await expect.poll(games).toEqual(["$everywhere", "$all"]);
-    await expect(toast).toContainText("Overlay for Path of Exile 2 deleted");
-    await hostToast(page, "undo-toast").getByTestId("undo").last().click();
-    await expect.poll(games).toEqual(["$everywhere", "$all", GAME]);
-    // The page stayed on All games (the delete left it there); the game's setup is back with its frame as it was.
-    await page.evaluate((gameId) => (window as unknown as Host).tavoraHost.layout.send({ type: "game", gameId }), GAME);
-    await expect.poll(async () => (await state(page)).items[0]).toMatchObject({ rect: before.rect, opacity: 50, mode: "toggle" });
 
     // Undo after the page moved on: the setup is back once, the page stays where it is, and no key undoes it a second time.
     await deleteButton.click();

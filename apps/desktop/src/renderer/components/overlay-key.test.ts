@@ -4,10 +4,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createApp, nextTick, type App, type Component } from "vue";
 import type { GameOverlaysView } from "../../shared/host-api";
 
-const host = vi.hoisted(() => ({ act: vi.fn(), state: null as unknown as { value: { gameOverlays: Partial<GameOverlaysView> } } }));
+type View = { screen: string; currentWorkspaceId: string | null; library: { workspaces: Record<string, { id: string; name: string; kind: string }> }; gameOverlays: Partial<GameOverlaysView> };
+const host = vi.hoisted(() => ({ act: vi.fn(), state: null as unknown as { value: View } }));
 vi.mock("../host", async () => {
   const { ref } = await import("vue");
-  host.state = ref({ gameOverlays: {} }) as typeof host.state;
+  host.state = ref({ gameOverlays: {} }) as unknown as typeof host.state;
   return { act: host.act, state: host.state };
 });
 
@@ -16,7 +17,9 @@ import OverlayButton from "./workspace/OverlayButton.vue";
 
 let app: App | undefined;
 let root: HTMLElement;
-const overlays = (fields: Partial<GameOverlaysView>) => (host.state.value = { gameOverlays: { supported: true, enabled: true, hidden: true, showing: false, layerKey: null, startKey: null, ...fields } });
+const workspaces = { sc2: { id: "sc2", name: "StarCraft II", kind: "game" }, obs: { id: "obs", name: "OBS", kind: "personal" } };
+const overlays = (fields: Partial<GameOverlaysView>, screen = "workspace", currentWorkspaceId: string | null = null) =>
+  (host.state.value = { screen, currentWorkspaceId, library: { workspaces }, gameOverlays: { supported: true, enabled: true, hidden: true, showing: false, layerKey: null, startKey: null, gameSetups: [], ...fields } });
 const show = (component: Component) => {
   app = createApp(component);
   app.mount(root);
@@ -78,5 +81,37 @@ describe("the header button", () => {
     show(OverlayButton);
     expect(text($("overlay-live")!)).toBe("Stop overlays");
     expect($("overlay-live")!.hasAttribute("aria-keyshortcuts")).toBe(false);
+  });
+});
+
+describe("the way to a game's overlay in the header", () => {
+  it("adds the overlay and opens it, then only opens it", async () => {
+    host.act.mockResolvedValue({ ok: true });
+    overlays({}, "workspace", "sc2");
+    show(OverlayButton);
+    expect($("overlay-edit")!.getAttribute("aria-label")).toBe("Add overlay for StarCraft II");
+    $("overlay-edit")!.click();
+    await vi.waitFor(() => expect(host.act.mock.calls).toEqual([[{ type: "add-game-overlay", workspaceId: "sc2" }], [{ type: "open-overlay-page", setup: "sc2" }]]));
+    host.act.mockClear();
+    overlays({ gameSetups: ["sc2"] }, "workspace", "sc2");
+    await nextTick();
+    expect($("overlay-edit")!.getAttribute("aria-label")).toBe("Edit overlay for StarCraft II");
+    $("overlay-edit")!.click();
+    expect(host.act.mock.calls).toEqual([[{ type: "open-overlay-page", setup: "sc2" }]]);
+  });
+
+  it("is there for a game only", () => {
+    overlays({}, "workspace", "obs");
+    show(OverlayButton);
+    expect($("overlay-live")).not.toBeNull();
+    expect($("overlay-edit")).toBeNull();
+  });
+
+  it("stays on the Overlay page for the workspace shown last, and can't be used there", async () => {
+    overlays({ gameSetups: ["sc2"] }, "workspace", "sc2");
+    show(OverlayButton);
+    overlays({ gameSetups: ["sc2"] }, "overlay");
+    await nextTick();
+    expect($("overlay-edit")!.hasAttribute("inert")).toBe(true);
   });
 });

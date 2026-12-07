@@ -41,7 +41,7 @@ test("a game nobody knows how to start has no button", async () => {
     await expect(page.getByTestId("workspace")).toBeVisible();
     await expect(page.getByTestId("start-game")).toHaveCount(0);
     await page.getByTestId("rail-workspace-poe2").click({ button: "right" });
-    await expect(page.locator('[role="menu"][data-state="open"] [data-testid="menu-open"]')).toBeVisible();
+    await expect(page.locator('[role="menu"][data-state="open"] [data-testid="menu-rename"]')).toBeVisible();
     await expect(page.locator('[data-testid="menu-start-game"]')).toHaveCount(0);
   } finally {
     await app.close();

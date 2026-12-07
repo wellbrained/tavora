@@ -44,6 +44,16 @@ test("the header button opens the Overlay page, starts and stops overlays", asyn
     await page.getByTestId("rail-workspace-poe2").click();
     await expect(page.getByTestId("workspace")).toBeVisible();
     await expect(page.getByTestId("overlay-page")).toHaveCount(0);
+    // The part joined to Start goes to this game's overlay, adding it on the way, and Start stays where it was.
+    const own = page.getByTestId("overlay-edit");
+    await expect(own).toHaveAccessibleName("Add overlay for Path of Exile 2");
+    const start = (await live.boundingBox())!;
+    await own.click();
+    await expect(page.getByTestId("overlay-page")).toBeVisible();
+    await expect(page.getByTestId("layout-delete-setup")).toHaveAccessibleName("Delete overlay for Path of Exile 2");
+    expect(await live.boundingBox()).toEqual(start);
+    await page.getByTestId("rail-workspace-poe2").click();
+    await expect(own).toHaveAccessibleName("Edit overlay for Path of Exile 2");
   } finally {
     await app.close();
   }
