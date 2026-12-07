@@ -1061,7 +1061,7 @@ export class GameOverlayStore {
     const stored = ({ rect, legacy }: Pick<ItemSettings, "rect" | "legacy">): StoredPosition => (legacy ? { rect: legacy } : { anchor: rect });
     const body: Omit<GameOverlayFile, "version"> = {
       exclusiveHintShown: this.hintShown,
-      layout: { grid: this.gridSetting, seen: Object.fromEntries(this.seen), toolbar: this.toolbarSetting, samples: this.samplesSetting },
+      layout: { grid: this.gridSetting, seen: Object.fromEntries(this.seen), toolbar: this.toolbarSetting, ...(this.samplesSetting ? {} : { samples: false }) },
       setups: this.setupList.map((setup) => ({
         id: setup.id,
         overlays: setup.overlays.map(({ rect, legacy, ...item }) => ({ ...item, ...stored({ rect, ...(legacy ? { legacy } : {}) }) })),

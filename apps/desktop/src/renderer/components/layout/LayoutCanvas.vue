@@ -108,8 +108,15 @@ const sampleTags = computed(() => {
   const frames = shown.value.map((item) => ({ id: item.id, rect: onScreen(item), sample: item.live && item.sample === "shown" }));
   return sampleTagPlaces(frames, { width: width.value, height: height.value });
 });
-/** A frame too small for more than one line. */
-const small = (item: LayoutItemView) => onScreen(item).height < SMALL_FRAME_HEIGHT;
+/**
+ * How a frame with its sample hidden says so, by its room on screen: a low one in one line, a narrow one with the short
+ * button, and one too small for a button with the words alone (the switch in the Sources is the way back).
+ */
+function hiddenLook(item: LayoutItemView) {
+  const frame = onScreen(item);
+  const line = frame.height < SMALL_FRAME_HEIGHT;
+  return { line, button: !line || (frame.width >= 130 && frame.height >= 28), short: line || frame.width < 140 };
+}
 function showSamples() {
   send({ type: "samples", show: true });
   // The button goes with the click: the keys go back to the layer.
@@ -481,15 +488,16 @@ const keyOf = (item: LayoutItemView) => (item.mode === "toggle" && item.hotkey ?
           @contextmenu="aim(item)"
         >
           <span v-if="!item.live" class="text-foreground pointer-events-none block truncate px-2 py-1 text-xs font-medium">{{ item.name }}</span>
-          <!-- Samples are off: the frame says why it is empty, with the way back. A small one has room for one line. -->
+          <!-- Samples are off: the frame says why it is empty, with the way back where there is room. -->
           <span
             v-else-if="item.sample === 'hidden'"
-            :class="cn('pointer-events-none flex h-full items-center justify-center overflow-hidden text-xs', small(item) ? 'gap-2 px-1' : 'flex-col gap-1 px-2 text-center', small(item) && item.locked && 'pr-8')"
+            :class="cn('pointer-events-none flex h-full items-center justify-center overflow-hidden text-xs', hiddenLook(item).line ? 'gap-2 px-1' : 'flex-col gap-1 px-2 text-center', hiddenLook(item).line && item.locked && 'pr-8')"
             data-testid="layout-frame-sample-hidden"
           >
-            <span v-if="!small(item)" class="text-foreground max-w-full truncate font-medium">{{ item.name }}</span>
+            <span v-if="!hiddenLook(item).line" class="text-foreground max-w-full truncate font-medium">{{ item.name }}</span>
             <span class="text-foreground/80 max-w-full min-w-0 truncate">{{ t("overlays.layout.sampleHidden") }}</span>
             <Button
+              v-if="hiddenLook(item).button"
               type="button"
               variant="secondary"
               size="xs"
@@ -500,7 +508,7 @@ const keyOf = (item: LayoutItemView) => (item.mode === "toggle" && item.hotkey ?
               @dblclick.stop
               @click="showSamples"
             >
-              {{ t(small(item) ? "overlays.layout.showSamplesShort" : "overlays.layout.showSamples") }}
+              {{ t(hiddenLook(item).short ? "overlays.layout.showSamplesShort" : "overlays.layout.showSamples") }}
             </Button>
           </span>
           <span v-else-if="item.idle" class="text-foreground/80 pointer-events-none flex h-full flex-col items-center justify-center gap-0.5 px-2 text-center text-xs">
