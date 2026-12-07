@@ -28,6 +28,17 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    version: "1.0.56",
+    date: "2026-12-07",
+    title: "Samples on small frames",
+    notes: [
+      "On a small frame, \"Sample\" now sits just below or above it, so you see the whole card.",
+    ],
+    prs: [
+      { number: 1182, title: "Overlay page: Sample tag outside small frames" },
+    ],
+  },
+  {
     version: "1.0.55",
     date: "2026-12-07",
     title: "Fold the Sources list",
