@@ -28,6 +28,19 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    version: "1.0.61",
+    date: "2026-12-07",
+    title: "A clearer Sources list",
+    notes: [
+      "On the Overlay page, lines now show what belongs to each module.",
+      "Panel names like \"Live\" only show when you need to tell two apart.",
+    ],
+    prs: [
+      { number: 1187, title: "Overlay Sources list: tree lines, and panel names only where needed" },
+    ],
+    tags: ["overlays"],
+  },
+  {
     version: "1.0.60",
     date: "2026-12-07",
     title: "Long choices in full",
