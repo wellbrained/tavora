@@ -6,7 +6,7 @@ import { clamp } from "../../../lib/utils";
 
 export const SETTINGS_DIALOG = { width: 960, height: 680 } as const;
 
-/** The menu on the left of a module with several pages (ModuleSettings draws it 200px wide: keep the two in step). */
+/** The menu on the left of a module with several pages at its narrowest (ModuleSettings' min width: keep the two in step); long page names make it wider, up to 260px. */
 export const SETTINGS_MENU_WIDTH = 200;
 
 /** One row of a page, with its divider, and the rest of the page around its rows: title and sentence, space above the first section, space below, and the footer. */

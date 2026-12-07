@@ -151,7 +151,7 @@ themes; anything hard-coded breaks in one of them.
   `default` (M) is what a control has when you give no size, and it is right almost everywhere. Controls in one row take
   the same size, so they line up: `Button`, `Toggle`, `ToggleGroup`, `Input`, `SearchInput`, `NumberField`,
   `ComboboxInput`, `SelectTrigger`, `Picker`, `SegmentedControl`, `TagInput`, `StarRating`, `ListRow`, and `TreeView`
-  rows (`default` or `sm`). Rows of `Listbox`, `Picker` and `NavList` are H tall too. Never set a control's height with a
+  rows (`default` or `sm`). Rows of `Listbox`, `Picker` and `NavList` are H tall too (a long page name in a settings menu makes its row two lines). Never set a control's height with a
   class (`h-7`, `h-8`); pick a size. Button also has `xs` and the square `icon*` sizes; `Chip` sizes with the text.
 - **Names**: one word per meaning across the kit. Bad, failed or deleting is `destructive` (Button, Badge, Chip, Notice,
   menu items, `TableRow` and Tooltip `tone`); good is `success`. `busy` is work that runs (Button's `action`,
@@ -349,6 +349,8 @@ The UI Playground (Tavora features > Settings) shows one page, several pages and
   size with `settingsDialogSize({ pages, rows })` (from `ui/module-settings`) and pass it to `panel.openDialog`, never
   numbers of your own: several pages get 960 × 680; one page is narrower by the menu (760) and at least six rows tall,
   then grows with its rows up to 680 and scrolls. A shorter dialog hangs from the same top edge as a 680 one.
+- **Page names are never cut off.** The menu grows with its longest name, from 200 to 260 px, then the name takes a second
+  line (`ModuleSettings` does this). Keep names short all the same, and check them in German.
 - **No Done button.** Changes save at once and the frame has a close button; nothing in the settings closes the dialog.
 - **Descriptions**: inside one section either every row has a description or none does. Never one row with and one
   without.

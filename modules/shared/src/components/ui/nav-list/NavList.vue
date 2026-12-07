@@ -76,7 +76,7 @@ function onKey(event: KeyboardEvent) {
         @click="pick(item.id)"
       >
         <component :is="item.icon" v-if="item.icon" :class="cn('size-4 flex-none transition-colors duration-(--duration-press) ease-(--ease-out-strong)', item.id === modelValue ? 'text-primary' : 'group-hover:text-primary/80', props.iconClass)" aria-hidden="true" />
-        <span class="min-w-0 flex-1 truncate">{{ item.label }}</span>
+        <span data-nav-label class="min-w-0 flex-1 truncate">{{ item.label }}</span>
         <span
           v-if="item.status"
           role="img"

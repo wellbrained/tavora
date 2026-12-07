@@ -2,6 +2,10 @@
 
 What changed in `@tavora/official-ui`, newest first.
 
+## 0.5.2
+
+- `ModuleSettings` no longer cuts off page names: the menu is as wide as the longest one, from 200 to 260 px, and a longer name takes a second line. Names that already fit look as before.
+
 ## 0.5.1
 
 - A list that doesn't fit beside its field or button now lines up with its other edge instead of landing somewhere in between: `Picker`, `Select`, `DropdownMenu`, `Combobox` and a `Popover` with `align="start"` or `align="end"`. With room, nothing changes.

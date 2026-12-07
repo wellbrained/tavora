@@ -34,6 +34,14 @@ const menu = computed(() => props.groups.map((group) => (group.heading ? { divid
 /** Only one page: no menu to pick from. */
 const single = computed(() => props.groups.reduce((count, group) => count + group.items.length, 0) <= 1);
 
+// The menu is as wide as its longest page name, between 200 and 260px (a style's font can be wider than Inter); a
+// name longer than that goes on to a second line, so none is ever cut off.
+const MENU = [
+  "bg-background w-max max-w-[260px] min-w-[200px] flex-none overflow-y-auto border-r p-3",
+  "[&_[data-nav-item]]:h-auto [&_[data-nav-item]]:min-h-[var(--style-control-height,32px)] [&_[data-nav-item]]:py-1 [&_[data-nav-item]]:whitespace-normal",
+  "[&_[data-nav-label]]:overflow-visible [&_[data-nav-label]]:whitespace-normal [&_[data-nav-label]]:wrap-break-word",
+];
+
 // The page picked takes the old one's place: it fades in and settles from 4px below (a pick by key stays instant).
 const holder = ref<HTMLElement>();
 const { play } = usePageMotion(holder);
@@ -59,7 +67,7 @@ function resetPage() {
 
 <template>
   <div class="flex h-full min-h-0" data-slot="module-settings" :data-single="single ? '' : undefined" data-testid="module-settings">
-    <NavList v-if="!single" v-model="page" :groups="menu" :label="label" class="bg-background w-[200px] flex-none overflow-y-auto border-r p-3" />
+    <NavList v-if="!single" v-model="page" :groups="menu" :label="label" :class="MENU" />
     <div class="flex min-w-0 flex-1 flex-col">
       <div ref="holder" class="flex min-h-0 flex-1 flex-col"><slot /></div>
       <footer class="text-muted-foreground flex h-12 flex-none items-center gap-2 border-t pr-6 pl-4 text-xs">
