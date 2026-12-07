@@ -28,6 +28,19 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    version: "1.0.62",
+    date: "2026-12-07",
+    title: "Frames stay readable",
+    notes: [
+      "Overlay frames can't be shrunk too far any more. Smaller ones you already have stay as they are.",
+      "The frame toolbar no longer covers another frame's \"Sample\" tag.",
+    ],
+    prs: [
+      { number: 1188, title: "Overlay frames keep a minimum size; the toolbar no longer covers a Sample tag" },
+    ],
+    tags: ["overlays", "website"],
+  },
+  {
     version: "1.0.61",
     date: "2026-12-07",
     title: "A clearer Sources list",
