@@ -628,12 +628,5 @@
     "notes": [
       "Small fixes."
     ]
-  },
-  {
-    "version": "0.1.43",
-    "date": "2026-11-25",
-    "notes": [
-      "A setting changed in another workspace no longer goes back when you change another one here."
-    ]
   }
 ]

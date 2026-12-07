@@ -28,6 +28,19 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    version: "1.0.60",
+    date: "2026-12-07",
+    title: "Long choices in full",
+    notes: [
+      "Lists and menus no longer cut off long entries.",
+      "A switched-off menu entry shows its whole reason.",
+    ],
+    prs: [
+      { number: 1186, title: "Kit 0.5.3: long choices in lists and menus are never cut off" },
+    ],
+    tags: ["calculator", "clock-counter", "notes", "pdf-viewer", "publishing", "system-monitor", "todos", "ui-kit", "whiteboard"],
+  },
+  {
     version: "1.0.59",
     date: "2026-12-07",
     title: "A shorter workspace menu",
