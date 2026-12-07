@@ -12,7 +12,7 @@ import type { SourceRow } from "./source-list";
 const props = defineProps<{
   row: SourceRow;
   selected: boolean;
-  /** A quiet word after the name: "Panel", or the panel a thing is from. */
+  /** A quiet word after the name: the panel a thing is from. */
   tag?: string | null;
   /** The second line, where no heading says where it is from. */
   where?: string | null;
@@ -20,6 +20,8 @@ const props = defineProps<{
   bare?: boolean;
   /** A row of the list, with the + or the check. */
   listed?: boolean;
+  /** Leaves room for a chevron in front, so its icon lines up with the folding modules' icons. */
+  gutter?: boolean;
 }>();
 const emit = defineEmits<{ press: [event: MouseEvent] }>();
 
@@ -44,11 +46,15 @@ const said = computed(() =>
       :aria-description="said || undefined"
       @click="emit('press', $event)"
     >
-      <template v-if="!bare" #leading><ModuleIcon :module-id="row.moduleId" /></template>
-      <span class="flex min-w-0 items-center gap-1.5">
+      <template v-if="!bare" #leading>
+        <span v-if="gutter" class="mr-2 size-4 flex-none" aria-hidden="true" />
+        <span class="inline-flex min-w-5 flex-none justify-center"><ModuleIcon :module-id="row.moduleId" /></span>
+      </template>
+      <!-- By the baseline: the small word sits on the same line as the name. The word only gets the room the name leaves. -->
+      <span class="flex min-w-0 items-baseline gap-1.5">
         <span class="truncate font-medium">{{ row.name }}</span>
-        <span v-if="row.group" class="text-muted-foreground flex-none" :title="t('overlays.layout.group')" data-testid="layout-linked"><Link class="size-3.5" aria-hidden="true" /></span>
-        <span v-if="tag" class="text-muted-foreground min-w-0 truncate text-xs">{{ tag }}</span>
+        <span v-if="row.group" class="text-muted-foreground flex-none self-center" :title="t('overlays.layout.group')" data-testid="layout-linked"><Link class="size-3.5" aria-hidden="true" /></span>
+        <span v-if="tag" class="text-muted-foreground min-w-0 flex-1 truncate text-xs">{{ tag }}</span>
       </span>
       <template v-if="where" #description>{{ where }}</template>
       <template v-if="listed" #trailing>

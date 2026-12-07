@@ -2368,7 +2368,6 @@ export const en = {
   "overlays.layout.place.bottom": "Bottom",
   "overlays.layout.place.middle": "Middle",
   "overlays.layout.pictureHint": "Add a picture of your game or scene to place things exactly.",
-  "overlays.layout.panel": "Panel",
   "overlays.layout.setup": "Overlay for",
   "overlays.layout.setup.everywhere": "Always on your main screen, with or without a game.",
   "overlays.layout.setup.all": "Over every game, unless it has its own overlay.",
