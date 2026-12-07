@@ -2370,7 +2370,6 @@ export const de: Record<keyof typeof en, string> = {
   "overlays.layout.place.bottom": "Unten",
   "overlays.layout.place.middle": "Mitte",
   "overlays.layout.pictureHint": "Füg ein Bild von deinem Spiel oder deiner Szene hinzu, um alles genau zu platzieren.",
-  "overlays.layout.panel": "Panel",
   "overlays.layout.setup": "Overlay für",
   "overlays.layout.setup.everywhere": "Immer auf deinem Hauptbildschirm, mit oder ohne Spiel.",
   "overlays.layout.setup.all": "Über jedem Spiel, außer es hat ein eigenes Overlay.",

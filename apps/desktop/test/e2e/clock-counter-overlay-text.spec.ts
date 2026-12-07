@@ -98,6 +98,8 @@ async function counterOnOverlayPage(app: ElectronApplication, page: Page, setUp:
   await expect(page.getByTestId("overlay-page")).toBeVisible();
   await expect.poll(async () => (await state(page)).sources[0]?.children?.length).toBe(1);
   const header = (await state(page)).sources[0]!;
+  // Folded until something of the module is in the overlay.
+  await page.getByTestId(`layout-module-${header.workspaceId}:${header.moduleId}`).getByRole("button", { expanded: false }).click();
   await page.getByTestId(`layout-source-${header.id}:${header.children![0]!.key}`).getByRole("button").first().click();
   await expect.poll(async () => (await state(page)).items.length).toBe(1);
   return (await state(page)).items[0]!.id;

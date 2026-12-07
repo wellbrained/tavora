@@ -25,6 +25,8 @@ type Host = { tavoraHost: { act(action: unknown): Promise<unknown>; layout: { ge
 
 const state = (page: Page) => page.evaluate(() => (window as unknown as Host).tavoraHost.layout.getState());
 const row = (page: Page, id: string) => page.getByTestId(`layout-source-${id}`);
+/** Opens a module in Sources: it is folded until something of it is in the overlay. */
+const unfold = (page: Page, source: { workspaceId: string; moduleId: string }) => page.getByTestId(`layout-module-${source.workspaceId}:${source.moduleId}`).getByRole("button", { expanded: false }).click();
 
 async function overlayPage(app: ElectronApplication, page: Page): Promise<void> {
   await page.evaluate(() => (window as unknown as Host).tavoraHost.act({ type: "open-overlay-page" }));
@@ -92,8 +94,11 @@ test("the Overlay page lists a Clock & Counter's things under its panel, adds th
     await expect(row(page, header.id)).toHaveCount(0);
     await expect(page.locator('[data-testid^="layout-module-"]')).toContainText("Clock & Counter");
     const rowIds = () => page.locator('[data-testid^="layout-source-"]').evaluateAll((nodes) => nodes.map((node) => node.getAttribute("data-testid")));
+    // Folded, as nothing of it is in the overlay yet.
+    await expect(page.locator('[data-testid^="layout-source-"]')).toHaveCount(0);
+    await unfold(page, header);
+    await expect(page.locator('[data-testid^="layout-source-"]')).toHaveCount(2);
     const before = await rowIds();
-    expect(before).toHaveLength(2);
     if (SHOTS) await page.screenshot({ path: path.join(SHOTS, "sources-addable.png") });
 
     // The second thing goes in: its row stays where it was with a check, and it is on top with a gear and an eye.
@@ -166,6 +171,7 @@ test("an overlay page on the Overlay page cannot send anything out over WebRTC (
     await overlayPage(app, page);
     await expect.poll(async () => (await state(page)).sources[0]?.children?.length).toBe(1);
     const header = (await state(page)).sources[0]!;
+    await unfold(page, header);
     await page.getByTestId(`layout-source-${header.id}:${header.children![0]!.key}`).getByRole("button").first().click();
     await expect.poll(async () => (await state(page)).items.length).toBe(1);
     // The overlay's own page is on the canvas now; it tries a STUN request to a listener on this machine.
@@ -203,6 +209,7 @@ test("an overlay page shows the font picked in Tavora, and changes with it while
     await overlayPage(app, page);
     await expect.poll(async () => (await state(page)).sources[0]?.children?.length).toBe(1);
     const header = (await state(page)).sources[0]!;
+    await unfold(page, header);
     await page.getByTestId(`layout-source-${header.id}:${header.children![0]!.key}`).getByRole("button").first().click();
     await expect.poll(async () => (await state(page)).items.length).toBe(1);
     // The family the overlay's text is in, once a file of it is in (the page reads it from Tavora's _font.css).

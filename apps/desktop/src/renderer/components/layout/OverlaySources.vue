@@ -2,13 +2,14 @@
 // The Overlay page's Sources panel. On top, what the setup holds ("In this overlay"), each with a gear (the item's
 // settings) and an eye (hide on the canvas only). Under it, everything from every workspace that can go in, one section per
 // workspace: a panel added as a whole is one row, and what a panel lists itself (overlay.setSources: Clock & Counter's
-// clocks, counters and groups) sits under its module's name. A row that is in the setup shows a check instead of the +.
-// Panels that can't go in aren't listed. The list keeps its order, and adding from it doesn't move the rows under the
-// pointer. A search shows its matches from all workspaces in one list; when it finds nothing but names a panel that can't
-// be used, one quiet line says why. What is listed is worked out in source-list.ts.
+// clocks, counters and groups) folds under its module's name (which ones are open: source-folds.ts). A row that is in the
+// setup shows a check instead of the +. Panels that can't go in aren't listed. The list keeps its order, and adding from
+// it doesn't move the rows under the pointer. A search shows its matches from all workspaces in one list; when it finds
+// nothing but names a panel that can't be used, one quiet line says why. What is listed is worked out in source-list.ts.
 import { Eye, EyeOff, Settings } from "@lucide/vue";
 import { computed, ref, useTemplateRef, watch, nextTick } from "vue";
 import { Button } from "@tavora/official-ui/components/ui/button";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@tavora/official-ui/components/ui/collapsible";
 import { CountTo } from "@tavora/official-ui/components/ui/count-to";
 import { SearchInput } from "@tavora/official-ui/components/ui/search-input";
 import type { SourceBlock } from "../../../shared/layout-view";
@@ -17,6 +18,7 @@ import { t } from "../../i18n";
 import { normalize } from "../../lib/search";
 import ModuleIcon from "../ModuleIcon.vue";
 import { send, view } from "./layout-state";
+import { useSourceFolds } from "./source-folds";
 import SourceItem from "./SourceItem.vue";
 import { addedRows, searchRows, sourceRows, sourceSections, whereLine, type SourceRow } from "./source-list";
 
@@ -28,6 +30,7 @@ const moduleName = (id: string) => state.value?.modules.find((module) => module.
 const rows = computed(() => (current.value ? sourceRows(current.value, moduleName) : []));
 const added = computed(() => (current.value ? addedRows(current.value, rows.value, moduleName) : []));
 const sections = computed(() => sourceSections(rows.value));
+const folds = useSourceFolds(() => current.value?.gameId ?? "", () => sections.value);
 const matches = (list: SourceRow[]) => (searching.value ? searchRows(list, query.value, t("overlays.layout.group")) : list);
 const addedShown = computed(() => matches(added.value));
 const results = computed(() => (searching.value ? matches(rows.value) : []));
@@ -50,7 +53,7 @@ const blockedLine = computed<string | null>(() => {
 const selected = (row: SourceRow) => row.item !== null && (current.value?.selected.includes(row.item) ?? false);
 const hidden = (row: SourceRow) => current.value?.items.find((item) => item.id === row.item)?.hiddenOnCanvas ?? false;
 /** Under a module's name, a thing of a panel with a name of its own says which panel. */
-const tagOf = (row: SourceRow) => (row.whole ? t("overlays.layout.panel") : row.panel === row.module ? null : row.panel);
+const tagOf = (row: SourceRow) => (row.whole || row.panel === row.module ? null : row.panel);
 
 // Adding puts a row into "In this overlay", above the list: the row that was clicked stays where it was.
 const scroller = useTemplateRef<HTMLElement>("scroller");
@@ -145,7 +148,7 @@ watch([query, () => current.value?.gameId], () => {
 
       <ul v-if="results.length" :class="['flex flex-col gap-1', addedShown.length && 'border-t pt-3']">
         <li v-for="row in results" :key="row.key" :data-row="row.key" :data-testid="`layout-source-${row.key}`">
-          <SourceItem :row="row" :selected="selected(row)" :tag="row.whole ? t('overlays.layout.panel') : null" :where="whereLine(row)" listed @press="press(row, $event)" />
+          <SourceItem :row="row" :selected="selected(row)" :where="whereLine(row)" listed @press="press(row, $event)" />
         </li>
       </ul>
 
@@ -156,19 +159,24 @@ watch([query, () => current.value?.gameId], () => {
           <ul class="flex flex-col gap-1">
             <template v-for="entry in section.entries" :key="entry.key">
               <li v-if="entry.module === null" :data-row="entry.row.key" :data-testid="`layout-source-${entry.row.key}`">
-                <SourceItem :row="entry.row" :selected="selected(entry.row)" :tag="tagOf(entry.row)" listed @press="press(entry.row, $event)" />
+                <SourceItem :row="entry.row" :selected="selected(entry.row)" gutter listed @press="press(entry.row, $event)" />
               </li>
               <li v-else :data-testid="`layout-module-${entry.key}`">
-                <!-- Only a name: what can be added sits under it. -->
-                <p :id="`layout-module-name-${entry.key}`" class="text-muted-foreground flex min-h-8 items-center gap-2 px-2.25 text-sm">
-                  <span class="inline-flex min-w-5 flex-none justify-center"><ModuleIcon :module-id="entry.moduleId" /></span>
-                  <span class="truncate">{{ entry.module }}</span>
-                </p>
-                <ul class="flex flex-col gap-1 pl-7" :aria-labelledby="`layout-module-name-${entry.key}`">
-                  <li v-for="row in entry.rows" :key="row.key" :data-row="row.key" :data-testid="`layout-source-${row.key}`">
-                    <SourceItem :row="row" :selected="selected(row)" :tag="tagOf(row)" bare listed @press="press(row, $event)" />
-                  </li>
-                </ul>
+                <!-- Keyed by the overlay: switching to another one shows its folds at once, without motion. -->
+                <Collapsible :key="current?.gameId" :open="folds.isOpen(entry.key)" @update:open="(open: boolean) => folds.set(entry.key, open)">
+                  <CollapsibleTrigger class="hover:bg-accent min-h-8 cursor-pointer px-2.25 py-1.5">
+                    <span class="inline-flex min-w-5 flex-none justify-center"><ModuleIcon :module-id="entry.moduleId" /></span>
+                    <span :id="`layout-module-name-${entry.key}`" class="truncate">{{ entry.module }}</span>
+                  </CollapsibleTrigger>
+                  <!-- The names line up with the module's name. -->
+                  <CollapsibleContent class="pt-1 pl-13">
+                    <ul class="flex flex-col gap-1" :aria-labelledby="`layout-module-name-${entry.key}`">
+                      <li v-for="row in entry.rows" :key="row.key" :data-row="row.key" :data-testid="`layout-source-${row.key}`">
+                        <SourceItem :row="row" :selected="selected(row)" :tag="tagOf(row)" bare listed @press="press(row, $event)" />
+                      </li>
+                    </ul>
+                  </CollapsibleContent>
+                </Collapsible>
               </li>
             </template>
           </ul>
