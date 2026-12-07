@@ -11,7 +11,7 @@ type Choices = Record<string, Record<string, boolean>>;
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 
-function saved(): Choices {
+function savedChoices(): Choices {
   try {
     const stored: unknown = JSON.parse(localStorage.getItem(KEY) ?? "{}");
     if (!isRecord(stored)) return {};
@@ -27,19 +27,19 @@ function saved(): Choices {
 
 /** `setup` is the overlay shown, `sections` what the list holds for it. */
 export function useSourceFolds(setup: () => string, sections: () => readonly SourceSection[]) {
-  const chosen = reactive(saved());
+  const chosen = reactive(savedChoices());
   /** Opened by what is in the overlay, since the page came up. */
   const opened = reactive(new Set<string>());
-  const at = (key: string) => `${setup()}\n${key}`;
+  const openedKey = (key: string) => `${setup()}\n${key}`;
 
   watch(
-    () => sections().flatMap((section) => section.entries.filter((entry) => entry.module !== null && entry.rows.some((row) => row.item)).map((entry) => at(entry.key))),
+    () => sections().flatMap((section) => section.entries.filter((entry) => entry.module !== null && entry.rows.some((row) => row.item)).map((entry) => openedKey(entry.key))),
     (used) => used.forEach((one) => opened.add(one)),
     { immediate: true },
   );
 
   return {
-    isOpen: (key: string): boolean => chosen[setup()]?.[key] ?? opened.has(at(key)),
+    isOpen: (key: string): boolean => chosen[setup()]?.[key] ?? opened.has(openedKey(key)),
     set(key: string, open: boolean): void {
       (chosen[setup()] ??= {})[key] = open;
       localStorage.setItem(KEY, JSON.stringify(chosen));

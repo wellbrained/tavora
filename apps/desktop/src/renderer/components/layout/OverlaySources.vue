@@ -53,7 +53,7 @@ const blockedLine = computed<string | null>(() => {
 const selected = (row: SourceRow) => row.item !== null && (current.value?.selected.includes(row.item) ?? false);
 const hidden = (row: SourceRow) => current.value?.items.find((item) => item.id === row.item)?.hiddenOnCanvas ?? false;
 /** Under a module's name, a thing of a panel with a name of its own says which panel. */
-const tagOf = (row: SourceRow) => (row.whole || row.panel === row.module ? null : row.panel);
+const tagOf = (row: SourceRow) => (row.panel === row.module ? null : row.panel);
 
 // Adding puts a row into "In this overlay", above the list: the row that was clicked stays where it was.
 const scroller = useTemplateRef<HTMLElement>("scroller");
@@ -168,7 +168,7 @@ watch([query, () => current.value?.gameId], () => {
                     <span class="inline-flex min-w-5 flex-none justify-center"><ModuleIcon :module-id="entry.moduleId" /></span>
                     <span :id="`layout-module-name-${entry.key}`" class="truncate">{{ entry.module }}</span>
                   </CollapsibleTrigger>
-                  <!-- The names line up with the module's name. -->
+                  <!-- The names line up with the module's name: past the row's padding, the chevron, the icon and their gaps. -->
                   <CollapsibleContent class="pt-1 pl-13">
                     <ul class="flex flex-col gap-1" :aria-labelledby="`layout-module-name-${entry.key}`">
                       <li v-for="row in entry.rows" :key="row.key" :data-row="row.key" :data-testid="`layout-source-${row.key}`">
