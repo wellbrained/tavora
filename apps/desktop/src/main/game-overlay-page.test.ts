@@ -176,6 +176,10 @@ describe("sampledSource", () => {
     sample = { n: 2 };
     vi.advanceTimersByTime(SAMPLE_CHECK_MS);
     expect(heard).toEqual([{ n: 2 }]);
+    // The same sample again, as a new copy (the panel listed its things again): nothing new to send.
+    sample = { n: 2 };
+    vi.advanceTimersByTime(SAMPLE_CHECK_MS);
+    expect(heard).toEqual([{ n: 2 }]);
     // The first publish makes the link; the next look hears what it has, and later changes come at once.
     linked = true;
     src.publish({ live: 1 });

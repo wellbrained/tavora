@@ -48,12 +48,15 @@ export function sampledSource(source: GameOverlaySource, sample: () => JsonValue
   return {
     page: () => source.page(),
     state: () => source.state() ?? sampleNow(),
+    // Never null, unlike a source without a link: the stream stays open, so the sample shows and the first publish comes.
     watch: (fn) => {
-      // The sample the page was sent last; undefined while it shows a published state.
-      let shown: JsonValue | null | undefined = source.state() === null ? sampleNow() : undefined;
+      // The sample the page was sent last, as JSON (a panel's new list is a new copy even when nothing changed); undefined
+      // while it shows a published state.
+      let shown: string | undefined = source.state() === null ? JSON.stringify(sampleNow()) : undefined;
       const showSample = () => {
-        shown = sampleNow();
-        fn(shown);
+        const sample = sampleNow();
+        shown = JSON.stringify(sample);
+        fn(sample);
       };
       const hear = (state: JsonValue | null | undefined) => {
         if (state === undefined) return fn(undefined);
@@ -68,7 +71,7 @@ export function sampledSource(source: GameOverlaySource, sample: () => JsonValue
           stop = source.watch(hear);
           if (stop && source.state() !== null) return hear(source.state());
         }
-        if (source.state() === null && sampleNow() !== shown) showSample();
+        if (source.state() === null && JSON.stringify(sampleNow()) !== shown) showSample();
       }, SAMPLE_CHECK_MS);
       timer.unref?.();
       return () => {

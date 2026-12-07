@@ -1810,9 +1810,15 @@ export function checkOverlaySources(
     }
     // A sample of null is none: the frame says there is nothing to show, as before.
     if (entry.sample !== undefined && entry.sample !== null) {
-      if (!isPlainJson(entry.sample)) return refuse("a source's sample must be plain JSON data");
-      const json = JSON.stringify(entry.sample);
-      const bytes = json.length * 3 > limits.maxOverlayStateBytes ? new TextEncoder().encode(json).byteLength : json.length;
+      let json: string;
+      try {
+        if (!isPlainJson(entry.sample)) throw new TypeError("not plain JSON");
+        json = JSON.stringify(entry.sample);
+      } catch {
+        return refuse("a source's sample must be plain JSON data");
+      }
+      // Each character is at least one byte: a longer text is over before it is counted.
+      const bytes = json.length > limits.maxOverlayStateBytes ? json.length : new TextEncoder().encode(json).byteLength;
       if (bytes > limits.maxOverlayStateBytes) return refuse(`a source's sample may be at most ${limits.maxOverlayStateBytes} bytes`, "QUOTA_EXCEEDED");
       sampleBytes += bytes;
       if (sampleBytes > limits.maxOverlaySamplesBytes) return refuse(`the samples of one list may be at most ${limits.maxOverlaySamplesBytes} bytes together`, "QUOTA_EXCEEDED");

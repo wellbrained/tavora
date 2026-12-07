@@ -1214,6 +1214,9 @@ describe("params, checked as Tavora's bridge checks them", () => {
     // One past 40 bytes, then two that fit alone but not together (60).
     expect(await failure(sdk.overlay.setSources([{ key: "a", name: "A", sample: "x".repeat(40) }]))).toMatchObject({ code: "QUOTA_EXCEEDED" });
     expect(await failure(sdk.overlay.setSources([{ key: "a", name: "A", sample: "x".repeat(30) }, { key: "b", name: "B", sample: "y".repeat(30) }]))).toMatchObject({ code: "QUOTA_EXCEEDED" });
+    // Counted in UTF-8: 12 characters of 3 bytes each are 38 bytes with the quotes, and two of them are past 60 together.
+    expect(await failure(sdk.overlay.setSources([{ key: "a", name: "A", sample: "界".repeat(12) }, { key: "b", name: "B", sample: "界".repeat(12) }]))).toMatchObject({ code: "QUOTA_EXCEEDED" });
+    expect(await failure(sdk.overlay.setSources([{ key: "a", name: "A", sample: { n: 1n } as never }]))).toMatchObject({ code: "INVALID_PARAMS" });
     expect(sdk.supports("overlay.setSources.sample")).toBe(true);
   });
 
