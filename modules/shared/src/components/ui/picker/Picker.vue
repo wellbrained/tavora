@@ -22,10 +22,11 @@
 // (Playground: Picker with groups); the kit centres the slot as a whole, so icons stay centred.
 import { ChevronsUpDown, Search, X } from "@lucide/vue"
 import type { HTMLAttributes } from "vue"
-import { createReusableTemplate, useResizeObserver } from "@vueuse/core"
+import { createReusableTemplate, unrefElement, useResizeObserver } from "@vueuse/core"
 import { computed, onMounted, ref, useTemplateRef, watch } from "vue"
 import { ListboxContent, ListboxFilter, ListboxGroup, ListboxGroupLabel, ListboxItem, ListboxRoot, PopoverContent, PopoverPortal, PopoverRoot, PopoverTrigger } from "reka-ui"
 import type { ControlSize } from "../../../lib/control-size"
+import { useEdgeAlign } from "../../../lib/edge-align"
 import { cn } from "../../../lib/utils"
 import { Button } from "../button"
 import { inputLook } from "../input/look"
@@ -86,6 +87,10 @@ const sections = computed(() => sectionsOf(shown.value))
 const part = (name: string) => (props.testid ? `${props.testid}-${name}` : undefined)
 
 const filter = useTemplateRef<{ $el?: HTMLElement }>("filter")
+/** The room the list keeps to the window's edge. */
+const EDGE_ROOM = 8
+const trigger = useTemplateRef<InstanceType<typeof PopoverTrigger>>("trigger")
+const edge = useEdgeAlign({ anchor: () => unrefElement(trigger) as Element | undefined, align: () => "start", padding: () => EDGE_ROOM })
 
 /** The picked label as the button shows it (not with the `current` or `value` slots, which draw their own). */
 const shownLabel = useTemplateRef<HTMLElement>("shownLabel")
@@ -122,7 +127,7 @@ function pick(value: unknown) {
 
 <template>
   <PopoverRoot v-model:open="open">
-    <PopoverTrigger as-child>
+    <PopoverTrigger ref="trigger" as-child>
       <Button
         v-bind="$attrs"
         variant="secondary"
@@ -153,9 +158,9 @@ function pick(value: unknown) {
     <PopoverPortal>
       <PopoverContent
         side="bottom"
-        align="start"
+        :align="edge.align.value"
         :side-offset="6"
-        :collision-padding="8"
+        :collision-padding="EDGE_ROOM"
         :class="cn('bg-popover text-popover-foreground tavora-popup z-(--layer-floating) w-max min-w-[min(var(--reka-popover-trigger-width),var(--reka-popover-content-available-width))] overflow-hidden rounded-lg border shadow-elevation-3', listWidth === 'wide' ? 'max-w-[min(32rem,var(--reka-popover-content-available-width))]' : 'max-w-[min(20rem,var(--reka-popover-content-available-width))]', search && 'min-w-[min(max(16rem,var(--reka-popover-trigger-width)),var(--reka-popover-content-available-width))]')"
         :data-testid="part('menu')"
       >
@@ -232,6 +237,7 @@ function pick(value: unknown) {
             </div>
           </ListboxContent>
         </ListboxRoot>
+        <span :ref="edge.marker" hidden aria-hidden="true" />
       </PopoverContent>
     </PopoverPortal>
   </PopoverRoot>

@@ -2,6 +2,11 @@
 
 What changed in `@tavora/official-ui`, newest first.
 
+## 0.5.1
+
+- A list that doesn't fit beside its field or button now lines up with its other edge instead of landing somewhere in between: `Picker`, `Select`, `DropdownMenu`, `Combobox` and a `Popover` with `align="start"` or `align="end"`. With room, nothing changes.
+- `ComboboxList` lines up with its field's left edge by default; before, a list wider than the field was centred under it.
+
 ## 0.5.0
 
 - `Picker` takes `actions` (`{ id, label, icon }`) and emits `action` with the id: rows after the options, below a divider, for what you do from the list instead of picking (add a friend). The arrow keys go on from the last option into them, Enter runs one, the list closes and the value stays. They stay while searching and when no option matches.

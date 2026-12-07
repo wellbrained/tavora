@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import type { ComboboxAnchorProps } from "reka-ui"
 import type { HTMLAttributes } from "vue"
-import { reactiveOmit } from "@vueuse/core"
+import { reactiveOmit, unrefElement } from "@vueuse/core"
 import { ComboboxAnchor, useForwardProps } from "reka-ui"
+import { useTemplateRef } from "vue"
+import { registerPopupAnchor } from "../../../lib/edge-align"
 import { cn } from "../../../lib/utils"
 
 const props = defineProps<ComboboxAnchorProps & { class?: HTMLAttributes["class"] }>()
@@ -10,10 +12,13 @@ const props = defineProps<ComboboxAnchorProps & { class?: HTMLAttributes["class"
 const delegatedProps = reactiveOmit(props, "class")
 
 const forwarded = useForwardProps(delegatedProps)
+const element = useTemplateRef<InstanceType<typeof ComboboxAnchor>>("element")
+registerPopupAnchor(() => props.reference ?? unrefElement(element))
 </script>
 
 <template>
   <ComboboxAnchor
+    ref="element"
     data-slot="combobox-anchor"
     v-bind="forwarded"
     :class="cn('relative w-full', props.class)"

@@ -3,6 +3,7 @@ import type { ComboboxContentEmits, ComboboxContentProps } from "reka-ui"
 import type { HTMLAttributes } from "vue"
 import { reactiveOmit } from "@vueuse/core"
 import { ComboboxContent, ComboboxPortal, ComboboxViewport, useForwardPropsEmits } from "reka-ui"
+import { useEdgeAlign, usePopupAnchor } from "../../../lib/edge-align"
 import { cn } from "../../../lib/utils"
 import { leaveToolbar } from "../toolbar/context"
 
@@ -18,6 +19,8 @@ const props = withDefaults(
   {
     position: "popper",
     sideOffset: 4,
+    // As every list; without room it takes the right edge (edge-align.ts).
+    align: "start",
   },
 )
 const emits = defineEmits<ComboboxContentEmits>()
@@ -25,6 +28,8 @@ const emits = defineEmits<ComboboxContentEmits>()
 const delegatedProps = reactiveOmit(props, "class")
 
 const forwarded = useForwardPropsEmits(delegatedProps, emits)
+const anchor = usePopupAnchor()
+const edge = useEdgeAlign({ anchor: () => props.reference ?? anchor(), align: () => props.align, side: () => props.side, padding: () => props.collisionPadding })
 </script>
 
 <template>
@@ -32,6 +37,7 @@ const forwarded = useForwardPropsEmits(delegatedProps, emits)
     <ComboboxContent
       data-slot="combobox-list"
       v-bind="{ ...$attrs, ...forwarded }"
+      :align="edge.align.value"
       :class="cn(
         'bg-popover text-popover-foreground tavora-popup relative z-(--layer-floating) max-h-[min(18rem,var(--reka-combobox-content-available-height))] w-(--reka-combobox-trigger-width) min-w-[8rem] overflow-x-hidden overflow-y-auto overscroll-contain rounded-md border shadow-elevation-2',
         position === 'popper'
@@ -42,6 +48,7 @@ const forwarded = useForwardPropsEmits(delegatedProps, emits)
       <ComboboxViewport class="p-1">
         <slot />
       </ComboboxViewport>
+      <span :ref="edge.marker" hidden aria-hidden="true" />
     </ComboboxContent>
   </ComboboxPortal>
 </template>

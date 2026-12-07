@@ -8,7 +8,8 @@ import type { FocusOutsideEvent, PointerDownOutsideEvent, PopoverContentEmits, P
 import type { HTMLAttributes } from "vue";
 import { useAttrs } from "vue";
 import { reactiveOmit } from "@vueuse/core";
-import { PopoverContent, PopoverPortal, useForwardPropsEmits } from "reka-ui";
+import { injectPopoverRootContext, PopoverContent, PopoverPortal, useForwardPropsEmits } from "reka-ui";
+import { useEdgeAlign, usePopupAnchor } from "../../../lib/edge-align";
 import { cn } from "../../../lib/utils";
 import { leaveToolbar } from "../toolbar/context";
 import { type DismissIgnore, isDismissIgnored } from "./dismiss-ignore";
@@ -34,6 +35,9 @@ const emits = defineEmits<PopoverContentEmits>();
 
 const delegatedProps = reactiveOmit(props, "class", "focus", "dismissIgnore");
 const forwarded = useForwardPropsEmits(delegatedProps, emits);
+const root = injectPopoverRootContext();
+const anchor = usePopupAnchor();
+const edge = useEdgeAlign({ anchor: () => props.reference ?? anchor() ?? root.triggerElement.value, align: () => props.align, side: () => props.side, padding: () => props.collisionPadding });
 
 // Placed after the forwarded handlers: each one runs the caller's own handler too, once the kit has had its say.
 /** No focus moves in or back out of a `focus="none"` panel. */
@@ -74,10 +78,12 @@ function keepFocus(event: MouseEvent) {
       data-slot="popover-content"
       v-panel-role
       v-bind="{ ...$attrs, ...forwarded, ...handlers }"
+      :align="edge.align.value"
       :class="cn('bg-popover text-popover-foreground tavora-popup focus-visible:outline-ring z-(--layer-floating) w-72 max-w-[calc(100vw-16px)] rounded-md border p-3 shadow-elevation-2 outline-hidden', props.class)"
       @mousedown="keepFocus"
     >
       <slot />
+      <span :ref="edge.marker" hidden aria-hidden="true" />
     </PopoverContent>
   </PopoverPortal>
 </template>
