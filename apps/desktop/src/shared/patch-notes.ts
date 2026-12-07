@@ -28,6 +28,18 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    version: "1.0.53",
+    date: "2026-12-07",
+    title: "Lists near the edge",
+    notes: [
+      "A list near the edge of a window now lines up with its button.",
+    ],
+    prs: [
+      { number: 1179, title: "Kit 0.5.1: lists at the window's edge line up with their button" },
+    ],
+    tags: ["calculator", "clock-counter", "notes", "pdf-viewer", "publishing", "system-monitor", "todos", "ui-kit", "whiteboard"],
+  },
+  {
     version: "1.0.52",
     date: "2026-12-07",
     title: "Twitch sign-ins that end",

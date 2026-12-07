@@ -629,14 +629,5 @@
     "notes": [
       "A group colour or look a newer version added stays when you edit here."
     ]
-  },
-  {
-    "version": "0.2.42",
-    "date": "2026-11-24",
-    "notes": [
-      "Delete finished to-dos now has Undo.",
-      "Undo after Reset this page in Settings keeps what you changed on other pages.",
-      "Your look settings keep what a newer version saved."
-    ]
   }
 ]

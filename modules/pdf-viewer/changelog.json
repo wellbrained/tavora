@@ -634,13 +634,5 @@
       "A switched-off button no longer blocks the arrow keys.",
       "Shortcut keys in tooltips are a little bigger."
     ]
-  },
-  {
-    "version": "0.1.35",
-    "date": "2026-11-24",
-    "notes": [
-      "Your file list keeps what a newer version saved.",
-      "The search field's clear button never sends a form by accident."
-    ]
   }
 ]

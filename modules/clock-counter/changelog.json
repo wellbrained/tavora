@@ -631,13 +631,5 @@
       "Clocks and counters a newer version added stay, with their links and hotkeys.",
       "A font, alignment or time format a newer version added stays too."
     ]
-  },
-  {
-    "version": "0.1.48",
-    "date": "2026-11-24",
-    "notes": [
-      "Ctrl+Z brings back a clock or counter you just deleted.",
-      "A deleted clock or counter's hotkeys go once the delete is final, or the next time the panel opens if it was closed before that."
-    ]
   }
 ]

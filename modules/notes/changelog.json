@@ -633,15 +633,5 @@
     "notes": [
       "A font or size a newer version added stays when you change the other one."
     ]
-  },
-  {
-    "version": "0.6.33",
-    "date": "2026-11-24",
-    "notes": [
-      "A new note with only a title or a picture stays when you leave it.",
-      "Links with a port, like localhost:3000, work.",
-      "The Open link hint shows Strg+Klick in German.",
-      "The order of your notes keeps what a newer version saved."
-    ]
   }
 ]
