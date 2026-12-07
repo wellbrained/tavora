@@ -25,8 +25,12 @@ type Host = { tavoraHost: { act(action: unknown): Promise<unknown>; layout: { ge
 
 const state = (page: Page) => page.evaluate(() => (window as unknown as Host).tavoraHost.layout.getState());
 const row = (page: Page, id: string) => page.getByTestId(`layout-source-${id}`);
-/** Opens a module in Sources: it is folded until something of it is in the overlay. */
-const unfold = (page: Page, source: { workspaceId: string; moduleId: string }) => page.getByTestId(`layout-module-${source.workspaceId}:${source.moduleId}`).getByRole("button", { expanded: false }).click();
+/** Opens a module in Sources (it is folded until something of it is in the overlay) and waits until it is open: its rows still move while it is. */
+async function unfold(page: Page, source: { workspaceId: string; moduleId: string }): Promise<void> {
+  const module = page.getByTestId(`layout-module-${source.workspaceId}:${source.moduleId}`);
+  await module.getByRole("button", { expanded: false }).click();
+  await expect.poll(() => module.evaluate((node) => node.getAnimations({ subtree: true }).length)).toBe(0);
+}
 
 async function overlayPage(app: ElectronApplication, page: Page): Promise<void> {
   await page.evaluate(() => (window as unknown as Host).tavoraHost.act({ type: "open-overlay-page" }));
