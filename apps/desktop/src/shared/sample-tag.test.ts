@@ -41,6 +41,29 @@ describe("where a Sample tag goes", () => {
     expect(places.get("a")).toEqual({ side: "below", end: true });
   });
 
+  describe("with the toolbar over it", () => {
+    const at = (toolbar: { x: number; y: number }, ...frames: (ReturnType<typeof frame> & { locked?: boolean })[]) => Object.fromEntries(sampleTagPlaces(frames, canvas, { ...toolbar, width: 160, height: 38 }));
+    const big = frame("a", 20, 20, 300, 260);
+
+    it("moves a tag inside a big frame to its other bottom corner", () => {
+      expect(at({ x: 0, y: 250 }, big)).toEqual({ a: { side: "inside", end: true } });
+    });
+
+    it("goes to the top with both bottom corners covered, or the lock in the other one", () => {
+      expect(at({ x: 0, y: 250 }, frame("a", 20, 20, 150, 260))).toEqual({ a: { side: "inside", end: false, top: true } });
+      expect(at({ x: 0, y: 250 }, { ...big, locked: true })).toEqual({ a: { side: "inside", end: false, top: true } });
+    });
+
+    it("moves a hanging tag to the frame's other end, then to its other side", () => {
+      expect(at({ x: 0, y: 370 }, frame("a", 20, 300, 300))).toEqual({ a: { side: "below", end: true } });
+      expect(at({ x: 20, y: 370 }, frame("a", 20, 300))).toEqual({ a: { side: "above", end: false } });
+    });
+
+    it("leaves a tag the toolbar doesn't reach", () => {
+      expect(at({ x: 600, y: 250 }, big)).toEqual({ a: { side: "inside", end: false } });
+    });
+  });
+
   it("gives frames without a sample no place", () => {
     expect(sides(frame("a", 20, 300, 160, 60, false))).toEqual({});
   });

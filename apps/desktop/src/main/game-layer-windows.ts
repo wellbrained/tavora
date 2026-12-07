@@ -4,6 +4,7 @@
 // which window takes the keyboard, and how they are stacked (above every window, or right above a game the user left).
 // The windows come from the platform: Electron's (game-layer-electron.ts) or a test's stand-ins.
 import type { JsonValue } from "@tavora/sdk/protocol";
+import type { Minimum } from "../shared/overlay-minimum";
 import { EVERYWHERE, type Opacity, type Rect, type WindowMode } from "./game-overlays";
 import type { ItemKind, LayerScene, LiveItem, OverlayItem, PanelItem, SceneItem } from "./game-layer";
 import type { GameOverlayWindow, OverlayPanel } from "./game-overlay-window";
@@ -26,6 +27,8 @@ export interface OverlayWindowRequest {
   watch(fn: (state: JsonValue | null | undefined) => void): (() => void) | null;
   /** The area the item sits in (the game window, or the screen for Everywhere); a drag stays inside it. */
   gameBounds(): Rect | null;
+  /** The smallest a resize may make it, in pixels of a 1080 px high window (overlay-minimum.ts). */
+  minimum?(): Minimum;
   moved(rect: Rect): void;
   closeRequested(): void;
   /** The user pressed the frame's Overlay layout button. */

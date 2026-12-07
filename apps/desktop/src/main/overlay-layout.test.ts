@@ -48,6 +48,7 @@ interface Item {
   z?: number;
   /** A frame that follows its content: its scale. */
   scale?: number;
+  min?: { width: number; height: number };
 }
 
 function setup(items: Item[], options: { seen?: Record<string, SeenSize>; handles?: Record<string, string>; running?: string[]; sources?: SourcePanel[]; startSizes?: { overlay?: { width: number; height: number }; panel?: { width: number; height: number } }; monitors?: Monitor[]; capture?: Buffer | null | "throws"; choose?: Buffer | "cancelled" | "bad"; enabled?: boolean } = {}) {
@@ -103,6 +104,7 @@ function setup(items: Item[], options: { seen?: Record<string, SeenSize>; handle
       z: item.z ?? null,
       ...(item.legacy ? { legacy: item.legacy } : {}),
       ...(item.scale === undefined ? {} : { scale: item.scale }),
+      min: item.min ?? { width: 0, height: 0 },
       hotkey: null,
       toggledOn: item.toggledOn ?? false,
       source: item.page === false ? null : SOURCE,
@@ -684,6 +686,36 @@ describe("moving and resizing", () => {
     expect(layout.view().items[0]!.placed.width).toBe(216);
     layout.handle({ type: "game", gameId: LAYOUT_ALL_GAMES }, true);
     expect(layout.view().items[0]!.rect).toEqual(at(0.1, 0.1, 0.2, 0.2));
+  });
+
+  it("holds a resize at the frame's own minimum, and leaves a smaller one as it is", () => {
+    const card = { ...clock("a"), min: { width: 240, height: 0 } };
+    const { layout, world } = setup([card], { seen: SEEN });
+    layout.open("elden");
+    const id = layout.view().items[0]!.id;
+    expect(layout.view().items[0]!.min).toEqual({ width: 240, height: 0 });
+    layout.handle({ type: "commit", id, rect: { x: 100, y: 100, width: 500, height: 200 } }, false);
+    layout.handle({ type: "commit", id, rect: { x: 100, y: 100, width: 90, height: 200 } }, false);
+    expect(layout.view().items[0]!.placed.width).toBe(240);
+    // Saved smaller than the minimum: it opens as it is, moves as it is, and only grows.
+    world.items[0]!.rect = at(0.1, 0.1, 160 / 1080, 0.2);
+    expect(layout.view().items[0]!.placed.width).toBe(160);
+    layout.handle({ type: "commit", id, rect: { x: 300, y: 300, width: 160, height: 216 } }, false);
+    expect(layout.view().items[0]!.placed).toMatchObject({ x: 300, width: 160 });
+    layout.handle({ type: "commit", id, rect: { x: 300, y: 300, width: 100, height: 216 } }, false);
+    expect(layout.view().items[0]!.placed.width).toBe(160);
+    layout.handle({ type: "commit", id, rect: { x: 300, y: 300, width: 200, height: 216 } }, false);
+    expect(layout.view().items[0]!.placed.width).toBe(200);
+  });
+
+  it("puts Reset size back no smaller than the frame's minimum", () => {
+    const source = { key: "a", name: "a", size: { width: 120, height: 60 } };
+    const panel: SourcePanel = { instanceId: "p", name: "Live", owner: "official", moduleId: "tavora.clock-counter", workspaceId: "elden", workspaceName: "Elden", scope: "game", inGame: true, sources: [source] };
+    const { layout } = setup([{ ...clock("a"), min: { width: 240, height: 0 } }], { seen: SEEN, sources: [panel] });
+    layout.open("elden");
+    const id = layout.view().items[0]!.id;
+    layout.handle({ type: "reset-size", id }, false);
+    expect(layout.view().items[0]!.placed.width).toBe(240);
   });
 
   it("keeps an item on the canvas and above the smallest size", () => {

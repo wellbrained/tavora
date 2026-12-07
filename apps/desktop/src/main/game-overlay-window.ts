@@ -12,7 +12,9 @@
 // the panel's content, the keys stay with the frame, and the panel shows dimmed under it.
 import { BrowserWindow, WebContentsView, app, screen, session, type Session, type WebContents } from "electron";
 import { GAME_OVERLAY_SCHEME } from "./assets";
-import { dragRect, panelBounds, panelWindowRect, type Opacity, type OverGame, type Rect, type WindowMode } from "./game-overlays";
+import { REFERENCE_HEIGHT } from "../shared/overlay-anchor";
+import { NO_MINIMUM, holdShape, resizeFloor, scaledMinimum, type Minimum } from "../shared/overlay-minimum";
+import { MIN_OVERLAY_SIZE, dragRect, panelBounds, panelWindowRect, type Opacity, type OverGame, type Rect, type WindowMode } from "./game-overlays";
 import { GAME_OVERLAY_FRAME_URL, GAME_OVERLAY_ORIGIN, serveGameOverlay, type GameOverlaySource } from "./game-overlay-page";
 import { GAME_OVERLAY_FRAME_DOCUMENT } from "../shared/game-overlay-frame";
 import { InsertedCss } from "./inserted-css";
@@ -44,6 +46,8 @@ export interface GameOverlayWindowOptions {
   id: string;
   /** The game window's client area now, to keep drags inside it. */
   gameBounds(): Rect | null;
+  /** The smallest a resize may make it, in pixels of a 1080 px high window (overlay-minimum.ts). */
+  minimum?: (() => Minimum) | undefined;
   /** The user dragged or resized the window; where it is now. */
   moved(rect: Rect): void;
   /** The user pressed the frame's close button. */
@@ -462,7 +466,10 @@ export class GameOverlayWindow {
     const game = this.options.gameBounds();
     if (!drag || !game) return;
     const cursor = screen.getCursorScreenPoint();
-    const next = dragRect(drag.rect, game, drag.edges, cursor.x - drag.cursor.x, cursor.y - drag.cursor.y);
+    // The minimum is in pixels of a 1080 px high window: here in this window's, and never more than the frame had.
+    const minimum = scaledMinimum(this.options.minimum?.() ?? NO_MINIMUM, game.height / REFERENCE_HEIGHT);
+    const dragged = dragRect(drag.rect, game, drag.edges, cursor.x - drag.cursor.x, cursor.y - drag.cursor.y, resizeFloor(minimum, drag.rect, MIN_OVERLAY_SIZE));
+    const next = drag.edges ? holdShape(dragged, drag.rect, minimum, drag.edges) : dragged;
     this.setRect(next);
     if (phase === "end") {
       this.drag = null;

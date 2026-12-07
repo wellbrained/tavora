@@ -244,7 +244,7 @@ export const isLive = (panelInGame: boolean, moduleOverlays: number) => panelInG
 
 
 /** The rectangle a drag or resize makes: `rect` moved by (dx, dy), or with the edges in `edges` pulled, kept inside the game window. */
-export function dragRect(rect: Rect, game: Rect, edges: { left?: boolean; right?: boolean; top?: boolean; bottom?: boolean } | null, dx: number, dy: number): Rect {
+export function dragRect(rect: Rect, game: Rect, edges: { left?: boolean; right?: boolean; top?: boolean; bottom?: boolean } | null, dx: number, dy: number, floor = { width: MIN_OVERLAY_SIZE, height: MIN_OVERLAY_SIZE }): Rect {
   if (!edges) {
     return {
       ...rect,
@@ -256,10 +256,10 @@ export function dragRect(rect: Rect, game: Rect, edges: { left?: boolean; right?
   let top = rect.y;
   let right = rect.x + rect.width;
   let bottom = rect.y + rect.height;
-  if (edges.left) left = clamp(left + dx, game.x, right - MIN_OVERLAY_SIZE);
-  if (edges.right) right = clamp(right + dx, left + MIN_OVERLAY_SIZE, game.x + game.width);
-  if (edges.top) top = clamp(top + dy, game.y, bottom - MIN_OVERLAY_SIZE);
-  if (edges.bottom) bottom = clamp(bottom + dy, top + MIN_OVERLAY_SIZE, game.y + game.height);
+  if (edges.left) left = clamp(left + dx, game.x, right - floor.width);
+  if (edges.right) right = clamp(right + dx, left + floor.width, game.x + game.width);
+  if (edges.top) top = clamp(top + dy, game.y, bottom - floor.height);
+  if (edges.bottom) bottom = clamp(bottom + dy, top + floor.height, game.y + game.height);
   return { x: left, y: top, width: right - left, height: bottom - top };
 }
 

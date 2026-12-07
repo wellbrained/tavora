@@ -5,6 +5,7 @@ import { isAlignEdge, isGridSetting, type AlignEdge, type Canvas, type GridSetti
 import { isArrangeTo, type ArrangeTo } from "./layout-stack";
 import { normalizeButtons, type ToolbarSetting } from "./layout-toolbar";
 import type { AnchoredRect, Rect } from "./overlay-anchor";
+import type { Minimum } from "./overlay-minimum";
 import { isRecord } from "./is-record";
 
 /** The picker entries of the All games and Everywhere setups (the others are games, by their workspace id). */
@@ -41,6 +42,8 @@ export interface LayoutItemView {
   natural: { width: number; height: number } | null;
   /** The scale of a frame that follows its content; 1 for 100 % (and for any other frame). */
   scale: number;
+  /** The smallest a resize may make the frame, in canvas units (overlay-minimum.ts); zero where it has no minimum of its own. */
+  min: Minimum;
   mode: "always" | "toggle";
   opacity: 100 | 75 | 50 | 25;
   hotkey: { accelerator: string; taken: boolean } | null;
