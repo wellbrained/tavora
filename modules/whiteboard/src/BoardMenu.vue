@@ -92,7 +92,7 @@ function finishRename(save: boolean, event?: Event) {
       <DropdownMenuContent align="start" class="min-w-56" @close-auto-focus="keepFocus" :aria-label="t('board.switch')" data-testid="board-list">
         <DropdownMenuRadioGroup :model-value="currentId" @update:model-value="pick">
           <DropdownMenuRadioItem v-for="board in boards" :key="board.id" :value="board.id" :data-testid="`board-${board.id}`">
-            <span class="truncate">{{ board.name }}</span>
+            <span class="min-w-0">{{ board.name }}</span>
           </DropdownMenuRadioItem>
         </DropdownMenuRadioGroup>
         <DropdownMenuSeparator />
@@ -110,7 +110,7 @@ function finishRename(save: boolean, event?: Event) {
           {{ t("board.rename") }}
         </DropdownMenuItem>
         <!-- Clearing shows Undo afterwards (and Ctrl+Z works), so it needs no question first. -->
-        <DropdownMenuItem class="[&_[data-slot=menu-reason]]:max-w-none" variant="destructive" :disabled="!canClear" :disabled-reason="t('board.nothingYet')" data-testid="clear-board" @select="emit('clear')">
+        <DropdownMenuItem variant="destructive" :disabled="!canClear" :disabled-reason="t('board.nothingYet')" data-testid="clear-board" @select="emit('clear')">
           <Eraser />
           {{ t("clear.button") }}
         </DropdownMenuItem>

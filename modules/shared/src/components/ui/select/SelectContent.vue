@@ -38,7 +38,7 @@ const edge = useEdgeAlign({ anchor: () => props.reference ?? root.triggerElement
       v-bind="{ ...$attrs, ...forwarded }"
       :align="edge.align.value"
       :class="cn(
-        'bg-popover text-popover-foreground tavora-popup relative z-(--layer-floating) max-h-(--reka-select-content-available-height) min-w-[8rem] overflow-x-hidden overflow-y-auto overscroll-contain rounded-md border shadow-elevation-2',
+        'bg-popover text-popover-foreground tavora-popup relative z-(--layer-floating) max-h-(--reka-select-content-available-height) max-w-[min(max(32rem,var(--reka-select-trigger-width,0px)),var(--reka-select-content-available-width,32rem))] min-w-[8rem] [overflow-wrap:anywhere] overflow-x-hidden overflow-y-auto overscroll-contain rounded-md border shadow-elevation-2',
         position === 'popper'
           && 'data-[side=bottom]:translate-y-1 data-[side=left]:-translate-x-1 data-[side=right]:translate-x-1 data-[side=top]:-translate-y-1',
         props.class,

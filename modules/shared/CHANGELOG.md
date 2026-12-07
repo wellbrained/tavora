@@ -2,6 +2,13 @@
 
 What changed in `@tavora/official-ui`, newest first.
 
+## 0.5.3
+
+- Long choices are no longer cut off in open lists. `Picker`, `Select`, `DropdownMenu` and `ContextMenu` (and their submenus) grow with their longest entry up to 32rem, never past the window, and what still doesn't fit goes on to another line. Short lists look as before.
+- The reason on a switched-off menu row shows whole instead of ending in "…".
+- `TabStrip`'s menu of hidden tabs shows long names whole too.
+- `Picker`'s `list-width` is deprecated and changes nothing: every list may be that wide now.
+
 ## 0.5.2
 
 - `ModuleSettings` no longer cuts off page names: the menu is as wide as the longest one, from 200 to 260 px, and a longer name takes a second line. Names that already fit look as before.
