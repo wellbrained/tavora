@@ -28,6 +28,19 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    version: "1.0.54",
+    date: "2026-12-07",
+    title: "Samples on the Overlay page",
+    notes: [
+      "A frame shows a sample of its overlay while you arrange it, when its module offers one. It's marked \"Sample\".",
+      "Samples only show on the Overlay page, never over your game or on stream.",
+    ],
+    prs: [
+      { number: 1180, title: "Overlay page: samples for overlay sources" },
+    ],
+    tags: ["calculator", "clock-counter", "notes", "overlays", "pdf-viewer", "privacy", "publishing", "sdk", "system-monitor", "todos", "ui-kit", "website", "whiteboard"],
+  },
+  {
     version: "1.0.53",
     date: "2026-12-07",
     title: "Lists near the edge",
