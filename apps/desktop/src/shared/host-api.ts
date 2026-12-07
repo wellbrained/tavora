@@ -1211,7 +1211,7 @@ export interface GameOverlaysView {
   hidden: boolean;
   /** Something shows over a game right now (the header button's Live look). */
   showing: boolean;
-  /** The game workspaces that have an overlay setup of their own (Add overlay / Remove overlay on the rail). */
+  /** The game workspaces that have an overlay setup of their own (Add overlay on the workspace, Delete overlay on the Overlay page). */
   gameSetups: string[];
   layerKey: OverlayKeyView | null;
   /** The key that starts and stops overlays, from anywhere. */

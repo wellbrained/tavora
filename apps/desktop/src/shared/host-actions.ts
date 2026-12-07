@@ -325,9 +325,9 @@ export function hostActionTable(c: HostChecks) {
     "open-overlay-page": { setup: optional(setup) },
     /** The Overlay button, lit on the Overlay page: back to the workspace the user came from. */
     "leave-overlay-page": {},
-    /** Add overlay in a game workspace's menu on the rail: the game gets an overlay setup of its own. */
+    /** Add overlay on a game workspace (its menu on the rail, the header button): the game gets an overlay setup of its own. */
     "add-game-overlay": { workspaceId: c.workspaceId },
-    /** Remove overlay in the same menu: the game's setup goes, with what it holds. */
+    /** Delete overlay on the Overlay page: the game's setup goes, with what it holds. */
     "remove-game-setup": { workspaceId: c.workspaceId },
     /** "Hide all for now" in Settings > Overlays, and "Show again": until Tavora starts again. */
     "set-game-overlays-hidden": { hidden: bool },

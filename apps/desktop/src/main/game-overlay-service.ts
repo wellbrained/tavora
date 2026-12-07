@@ -1423,7 +1423,7 @@ export class GameOverlays {
   }
 
   /**
-   * Delete overlay (the rail, the Overlay page): the same as removeSetup, and the answer is how to put the setup back
+   * Delete overlay (the Overlay page): the same as removeSetup, and the answer is how to put the setup back
    * exactly as it was (its place in the list, every item with its place and settings, and the keys that went with them),
    * or null when the game has no setup (Everywhere and All games are never taken). The way back answers false when it
    * can't come back any more: its workspace is gone, or none of its items can be shown again. Items that can't (their panel

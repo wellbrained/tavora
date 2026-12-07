@@ -13,7 +13,7 @@ An overlay setup is a saved overlay layout: which items show, where, and how eac
 | One per game workspace | added by the user | that game is in front |
 
 - On screen: Everywhere, plus either the game's own setup or All games. Game setups stand alone; they never stack with All games.
-- A game setup is added by right-clicking the workspace on the rail ("Add overlay" / "Overlay hinzufügen") only (not from the Overlay page). It is deleted with "Delete overlay" / "Overlay löschen" on the rail, or with the trash button next to the setup dropdown on the Overlay page; both delete at once and offer Undo (see below). Everywhere and All games can't be deleted. Removing a workspace removes its setup (for good).
+- A game setup is added from its workspace (not from the Overlay page): "Add overlay" / "Overlay hinzufügen" in the workspace's menu on the rail, or the button joined to Start / Stop in the workspace header. Both add it and open the Overlay page on it; once the game has one they read "Edit overlay" / "Overlay bearbeiten" and only open it. It is deleted with the trash button next to the setup dropdown on the Overlay page, at once, with Undo (see below). Everywhere and All games can't be deleted. Removing a workspace removes its setup (for good).
 - A game setup has no name of its own: it is called after its workspace, so it is renamed by renaming the workspace.
 - Up to 8 items per setup.
 - Per-game overrides of general positions ("Customize for this game", "Follow All games") go away.
@@ -29,7 +29,7 @@ An item is an existing panel from some workspace, or a module overlay (`overlay.
 
 ## Overlay page
 
-A page in the main window that works like a workspace (no entry on the rail; only the header's Overlay button opens it, and it stays there, lit); the separate Overlay layout window goes away. The layout is fixed: the canvas and the sidebar, which sits on the left or the right as set in Settings > Overlays.
+A page in the main window that works like a workspace (opened by the Overlay button at the foot of the rail, which stays lit there, or on one game's setup from its workspace); the separate Overlay layout window goes away. The layout is fixed: the canvas and the sidebar, which sits on the left or the right as set in Settings > Overlays.
 
 - First in the toolbar above the canvas (not in the header): the setup dropdown. In its list, Everywhere and All games say what they are for under their name; a game says it in a tooltip. It opens on the running game's setup, else All games while a game runs, else Everywhere.
 - Canvas: every setup can have a picture under the grid. Game setups can Take picture from the running game; every setup can Choose picture (the main way for Everywhere and All games, which have no one window to take) and Remove picture. With none, a quiet line under the canvas says how to add one. The picture is letterboxed, never stretched.
@@ -40,10 +40,10 @@ A page in the main window that works like a workspace (no entry on the rail; onl
 
 ## Header
 
-The header is the workspace's own header on the Overlay page too, with every button in the same place (the ones for a workspace, Layouts and Add module, are dimmed there). A two-part button in it, next to Layouts:
+The header is the workspace's own header on the Overlay page too, with every button in the same place (the ones for a workspace, Layouts and Add module, are dimmed there). A button in it, next to Layouts, in up to two parts:
 
-- **Overlay** opens the Overlay page.
-- **Start / Stop** (the right part of the button, text and icon) starts and stops overlays. Overlays are stopped whenever Tavora starts; the user starts them. There is no Pause state. Its text is "Start overlays" or "Stop overlays". Start is green and Stop is red; the tooltip says what a click does, whether something shows or the overlays wait for a game, and shows the start or stop key once one is set.
+- **Start / Stop** (text and icon) starts and stops overlays. Overlays are stopped whenever Tavora starts; the user starts them. There is no Pause state. Its text is "Start overlays" or "Stop overlays". Start is green and Stop is red; the tooltip says what a click does, whether something shows or the overlays wait for a game, and shows the start or stop key once one is set.
+- **This game's overlay** (an icon, joined on the right, in a game workspace only) opens the Overlay page on that game's setup, adding it first when there is none.
 
 The button is hidden while overlays are off in Settings. Main sends a new live state to the renderer for it; today's `GameOverlaysView` has none.
 
@@ -73,14 +73,14 @@ Built in step 1 (decided with the owner on 2026-10-27 while building): each new 
 - **One window per item.** An item in Everywhere and in the game-side setup on screen shows once, as the game-side setup has it.
 - **Everywhere sits on the main screen**, in units of its height, like game-side items on the game window.
 - **Tavora in front** means one of Tavora's own windows (not an overlay or the veil) has the focus.
-- **A new game setup starts with copies of All games' items**, leaving one slot for the item that made it, so the game shows what it showed before. A setup made by a failed show is removed again. An empty game setup is kept until its workspace or Remove overlay removes it.
+- **A new game setup starts with copies of All games' items**, leaving one slot for the item that made it, so the game shows what it showed before. A setup made by a failed show is removed again. An empty game setup is kept until its workspace or Delete overlay removes it.
 - **Where things land.** `overlay.showOverGame` and Show in game land in the item's game setup or All games (`landingSetup`); "exists" when the item is in any setup already. Putting personal items into Everywhere comes with the Overlay page (step 2).
 ## How step 2 is built
 
 The Overlay page is `renderer/pages/OverlayPage.vue`, shown by a third screen (`Screen = "overlay"`) in the main window, opened by the `open-overlay-page` action. Choices made while building, not covered above:
 
 - **No window of its own.** The live pages and the layer sit as native views over the page's canvas area (`main/overlay-canvas.ts`, the old window's code without the window); leaving the page (a workspace on the rail, Home, or the lit Overlay button) takes them away. The state stays `overlay-layout.ts`; the saved window place is gone from `game-overlays.json` (an older file's is ignored).
-- **Opens on** the setup asked for, else the running game's own, else All games while a game runs, else Everywhere. The dropdown always lists Everywhere and All games, then the games with a setup. Add overlay is on the rail only; Delete overlay is on the rail and next to the dropdown.
+- **Opens on** the setup asked for, else the running game's own, else All games while a game runs, else Everywhere. The dropdown always lists Everywhere and All games, then the games with a setup. Add overlay is on the workspace (rail menu and header); Delete overlay is next to the dropdown.
 - **Sources list.** On top, "In this overlay · n of 8": what the setup holds, in the order it was added, each with a gear (the item's settings), an eye (hide on the canvas only) and a line saying where it is from. Then everything from every workspace that can go into the setup, one section per workspace, in a steady order:
   - A panel added as a whole is one row.
   - What a panel lists itself (`overlay.setSources`) folds under its module's name; a panel with a name of its own says it after the thing. A linked group has a link icon with a tooltip. There is at most one indent.
@@ -92,8 +92,9 @@ The Overlay page is `renderer/pages/OverlayPage.vue`, shown by a third screen (`
 - **Move to** is a menu in the Settings panel listing the other setups the item's workspace may be in (an item of a personal workspace: all of them; a game's own: none). The item goes with its place and settings; if the other setup has it already, that one stays and this one is dropped.
 - **Hotkey dialog** is the main window's one now (the old window asked for its own).
 - Leaving goes to the last workspace, else Home.
-- **Rail menu** of a game workspace: Add overlay / Delete overlay (hidden while overlays are off in Settings); deleting the setup closes its windows at once.
-- **Delete with Undo** (2026-11-02, the owner's rule "what people can add, they can edit and delete"). Deleting a game's setup (rail or Overlay page, the same host action `remove-game-setup`) is saved at once and answers with an `undo-delete` token (the host's undo shelf); the toast "Overlay for X deleted" offers Undo for the usual few seconds. Undo puts the setup back in its place in the dropdown with every frame, its place and settings, and the toggle keys that went with them (`GameOverlays.takeSetup`). It can't come back (the toast then says so) when its workspace is gone or none of its frames can be shown again; a frame whose panel closed, whose module is gone or that no longer fits stays out. If the game got a setup again meanwhile (a game workspace's overlay or panel lands in its own setup, Copy to makes one), Undo merges the deleted frames into it: the ones the new setup has too go back to how they were, the others are added up to the limit, and what the new setup got on its own stays. Undo works once. The setup's picture is not deleted. While the setup is gone the game shows All games, as for a game without one. A page open on the deleted setup falls back to All games, and Undo shows it again (when the page is still on All games). The page's Ctrl+Z is its own history of the setup shown: it never takes the delete back, and the toast's Undo never touches that history, so nothing is undone twice. The page drops the undo steps it kept for a deleted setup, and no step of the page can make a deleted game's setup again.
+- **Rail menu** of a game workspace: Add overlay or Edit overlay, one entry (hidden while overlays are off in Settings); both end on the Overlay page. Deleting the setup there closes its windows at once.
+- **Header** of a game workspace: an icon button joined to Start / Stop does the same as that entry. On the Overlay page it stays where it was, dimmed (for the workspace shown last), so the header never moves.
+- **Delete with Undo** (2026-11-02, the owner's rule "what people can add, they can edit and delete"). Deleting a game's setup (the Overlay page, host action `remove-game-setup`) is saved at once and answers with an `undo-delete` token (the host's undo shelf); the toast "Overlay for X deleted" offers Undo for the usual few seconds. Undo puts the setup back in its place in the dropdown with every frame, its place and settings, and the toggle keys that went with them (`GameOverlays.takeSetup`). It can't come back (the toast then says so) when its workspace is gone or none of its frames can be shown again; a frame whose panel closed, whose module is gone or that no longer fits stays out. If the game got a setup again meanwhile (a game workspace's overlay or panel lands in its own setup, Copy to makes one), Undo merges the deleted frames into it: the ones the new setup has too go back to how they were, the others are added up to the limit, and what the new setup got on its own stays. Undo works once. The setup's picture is not deleted. While the setup is gone the game shows All games, as for a game without one. A page open on the deleted setup falls back to All games, and Undo shows it again (when the page is still on All games). The page's Ctrl+Z is its own history of the setup shown: it never takes the delete back, and the toast's Undo never touches that history, so nothing is undone twice. The page drops the undo steps it kept for a deleted setup, and no step of the page can make a deleted game's setup again.
 
 ## Steps
 
