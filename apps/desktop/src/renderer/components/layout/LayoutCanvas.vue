@@ -21,6 +21,7 @@ import { boundsOf, snapMove, snapResize, touches, type Edges, type Guide } from 
 import type { LayoutItemView } from "../../../shared/layout-view";
 import type { Rect } from "../../../shared/overlay-anchor";
 import { resizeContentRect } from "../../../shared/overlay-content";
+import { SAMPLE_TAG, sampleTagPlaces } from "../../../shared/sample-tag";
 import { state } from "../../host";
 import { t } from "../../i18n";
 import { isGroupAction } from "../../../shared/layout-toolbar";
@@ -96,6 +97,20 @@ const styleOf = (item: LayoutItemView) => {
   const rect = rectOf(item);
   const k = scale.value;
   return { left: `${rect.x * k}px`, top: `${rect.y * k}px`, width: `${rect.width * k}px`, height: `${rect.height * k}px` };
+};
+/** Where each frame's "Sample" tag goes (sample-tag.ts); it moves along while frames are dragged. */
+const sampleTags = computed(() => {
+  const k = scale.value;
+  const frames = shown.value.map((item) => {
+    const rect = rectOf(item);
+    return { id: item.id, rect: { x: rect.x * k, y: rect.y * k, width: rect.width * k, height: rect.height * k }, sample: item.live && item.sample };
+  });
+  return sampleTagPlaces(frames, { width: width.value, height: height.value });
+});
+const tagClass = (id: string) => {
+  const place = sampleTags.value.get(id);
+  if (!place || place.side === "inside") return "bottom-1 left-1";
+  return [place.side === "below" ? "top-full mt-2" : "bottom-full mb-2", place.end ? "right-0" : "left-0"];
 };
 
 const HANDLES = [
@@ -308,7 +323,7 @@ function endBand() {
 /** A toolbar button's width in screen pixels, with the gap between buttons; a submenu button has its small arrow too. */
 const BUTTON = { width: 30, group: 42, padding: 10, height: 38, gap: 12 } as const;
 
-/** Where the toolbar sits: at the top right of the selected frames, above them (below them when there is no room above, else inside their top edge). */
+/** Where the toolbar sits: at the top right of the selected frames, above them (below them when there is no room above, else inside their top edge). It keeps clear of their own "Sample" tags. */
 const toolbar = computed(() => {
   if (drag.value || band.value) return null;
   const setting = view.value?.toolbar;
@@ -318,11 +333,12 @@ const toolbar = computed(() => {
   if (!rect) return null;
   const k = scale.value;
   const bar = BUTTON.padding + setting.buttons.reduce((sum, id) => sum + (isGroupAction(id) ? BUTTON.group : BUTTON.width), 0);
+  const gapPast = (tag: "above" | "below") => (items.some((item) => sampleTags.value.get(item.id)?.side === tag) ? SAMPLE_TAG.height + 6 : BUTTON.gap);
   let side: "top" | "bottom" = "top";
-  let y = rect.y * k - BUTTON.height - BUTTON.gap;
+  let y = rect.y * k - BUTTON.height - gapPast("above");
   if (y < 0) {
     side = "bottom";
-    y = (rect.y + rect.height) * k + BUTTON.gap;
+    y = (rect.y + rect.height) * k + gapPast("below");
     if (y + BUTTON.height > height.value) y = Math.max(0, Math.min(rect.y * k + BUTTON.gap, height.value - BUTTON.height));
   }
   // Its right edge is the frame's right edge; a frame too close to the left edge pushes it to the canvas's left edge instead.
@@ -454,9 +470,10 @@ const keyOf = (item: LayoutItemView) => (item.mode === "toggle" && item.hotkey ?
           </span>
           <!-- Its page shows the sample its panel listed (nothing is published): only here, never over the game. -->
           <!-- rules-allow: palette the dark plate of the lock badge, readable over any game picture -->
-          <Badge class="pointer-events-none absolute bottom-1 left-1 border-transparent bg-black/65 text-white"
+          <Badge :class="cn('pointer-events-none absolute border-transparent bg-black/65 text-white', tagClass(item.id))"
             v-if="item.live && item.sample"
             data-testid="layout-frame-sample"
+            :data-side="sampleTags.get(item.id)?.side"
           >
             {{ t("overlays.layout.sample") }}
           </Badge>
