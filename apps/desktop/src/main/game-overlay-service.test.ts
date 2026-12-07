@@ -2934,6 +2934,18 @@ describe("the smallest size of a frame", () => {
     service.showPanel({ owner: "official", moduleId: TODOS.manifest.id, workspaceId: "elden", instanceId: PANEL }, { width: 360, height: 400 });
     expect(service.layout.items("elden")[0]!.min).toEqual({ width: 300, height: 320 });
   });
+
+  it("is where a new frame and Reset size start at the least, also on a high game window", async () => {
+    const { service, world } = await setup();
+    world.minimums.set(PANEL, { width: 300, height: 320 });
+    // 200 pixels of this module on a window twice as high would be 100 of a 1080 one: under both minimums.
+    service.showPanel({ owner: "official", moduleId: TODOS.manifest.id, workspaceId: "elden", instanceId: PANEL }, { width: 200, height: 200 });
+    const saved = service.layout.items("elden")[0]!.rect;
+    expect(saved.width * 1080).toBeCloseTo(300);
+    expect(saved.height * 1080).toBeCloseTo(320);
+    world.preferred.set(PANEL, { width: 200, height: 200 });
+    expect(service.layout.startSize({ kind: "panel", instanceId: PANEL }, { width: 3840, height: 2160 }).width * 1080).toBeCloseTo(300);
+  });
 });
 
 describe("frames that follow their content", () => {

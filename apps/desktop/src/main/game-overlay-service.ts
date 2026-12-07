@@ -23,7 +23,7 @@ import type { GameOverlaysView } from "../shared/host-api";
 import { translate, type Language } from "../shared/i18n";
 import { DEFAULT_RECT, REFERENCE_HEIGHT, anchorOf, type AnchoredRect, type LegacyRect } from "../shared/overlay-anchor";
 import { adoptRect, followRect, resizeContentRect } from "../shared/overlay-content";
-import { CARD_MINIMUM, NO_MINIMUM, type Minimum } from "../shared/overlay-minimum";
+import { CARD_MINIMUM, NO_MINIMUM, atLeast, type Minimum } from "../shared/overlay-minimum";
 import type { GridSetting } from "../shared/layout-math";
 import type { ToolbarSetting } from "../shared/layout-toolbar";
 import { HostError } from "./errors";
@@ -402,7 +402,7 @@ export class GameOverlays {
   private putOverlay(module: StreamingModule, workspaceId: string, key: string, setup: string, anywhere: boolean): AddResult {
     const subject: GameOverlaySubject = { owner: module.owner, moduleId: module.manifest.id, workspaceId, key };
     const made = !this.store.hasSetup(setup);
-    const added = this.store.find(subject, anywhere ? undefined : setup) ? "exists" : this.store.add(setup, subject, startRect(module.manifest.overlaySize ?? null, this.startArea(), DEFAULT_RECT));
+    const added = this.store.find(subject, anywhere ? undefined : setup) ? "exists" : this.store.add(setup, subject, this.overlayStart(subject, module.manifest.overlaySize ?? null, this.startArea()));
     if (added === "full" || added === "refused") return added;
     try {
       // The link holds what the module publishes for the key; making it now means the page hears it from the start.
@@ -446,7 +446,7 @@ export class GameOverlays {
       return "off";
     }
     const setup = landingSetup(panel.workspaceId, this.options.workspaces.scopeOf(panel.workspaceId));
-    const added = this.hasPanel(panel.instanceId) ? "exists" : this.store.addPanel(setup, panel, startRect(preferred, this.startArea()));
+    const added = this.hasPanel(panel.instanceId) ? "exists" : this.store.addPanel(setup, panel, this.panelStart(panel.instanceId, preferred, this.startArea()));
     if (added === "full" || added === "refused") return "full";
     // The user asked for it: a live view whose page crashed too often gets another chance.
     this.revivePanel(panel.instanceId);
@@ -1302,8 +1302,8 @@ export class GameOverlays {
         // The same lookups as when the item was made: an overlay's size from its module, a panel's from its viewport.
         const start =
           ref.kind === "panel"
-            ? startRect(this.options.panels?.info(ref.instanceId, this.store.panelOf(ref.instanceId)?.workspaceId ?? "")?.preferred ?? null, area)
-            : startRect(this.options.installed.shown(ref.subject.moduleId)?.manifest.overlaySize ?? null, area, DEFAULT_RECT);
+            ? this.panelStart(ref.instanceId, this.options.panels?.info(ref.instanceId, this.store.panelOf(ref.instanceId)?.workspaceId ?? "")?.preferred ?? null, area)
+            : this.overlayStart(ref.subject, this.options.installed.shown(ref.subject.moduleId)?.manifest.overlaySize ?? null, area);
         return { width: start.width, height: start.height };
       },
       setOverlay: (setupId, subject, change) => this.update(subject, change, setupId),
@@ -1369,7 +1369,7 @@ export class GameOverlays {
   /** A panel the user put into a setup on the Overlay page. */
   private addPanelTo(setupId: string, panel: { owner: string; moduleId: string; workspaceId: string; instanceId: string }): AddResult {
     const preferred = this.options.panels?.info(panel.instanceId, panel.workspaceId)?.preferred ?? null;
-    const added = this.store.addPanel(setupId, panel, startRect(preferred, this.startArea()));
+    const added = this.store.addPanel(setupId, panel, this.panelStart(panel.instanceId, preferred, this.startArea()));
     if (added === "added") {
       this.revivePanel(panel.instanceId);
       this.options.changed();
@@ -1541,6 +1541,17 @@ export class GameOverlays {
       });
     }
     return items;
+  }
+
+  /** Where a new overlay starts (and Reset size goes back to): the size its module asks for, never under its minimum. */
+  private overlayStart(subject: OverlaySubject, asked: { width: number; height: number } | null, area: Rect | null): AnchoredRect {
+    const start = startRect(asked, area, DEFAULT_RECT);
+    return { ...start, ...atLeast(start, this.overlayMinimum(subject, undefined), 1 / REFERENCE_HEIGHT) };
+  }
+
+  private panelStart(instanceId: string, preferred: PanelInfo["preferred"], area: Rect | null): AnchoredRect {
+    const start = startRect(preferred, area);
+    return { ...start, ...atLeast(start, this.panelMinimumOf(instanceId), 1 / REFERENCE_HEIGHT) };
   }
 
   /** A card's minimum; a text has none (a frame with a scale has shown one, also while its panel isn't running). */

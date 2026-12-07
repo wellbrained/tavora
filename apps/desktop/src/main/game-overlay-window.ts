@@ -13,7 +13,7 @@
 import { BrowserWindow, WebContentsView, app, screen, session, type Session, type WebContents } from "electron";
 import { GAME_OVERLAY_SCHEME } from "./assets";
 import { REFERENCE_HEIGHT } from "../shared/overlay-anchor";
-import { NO_MINIMUM, resizeFloor, scaledMinimum, type Minimum } from "../shared/overlay-minimum";
+import { NO_MINIMUM, holdShape, resizeFloor, scaledMinimum, type Minimum } from "../shared/overlay-minimum";
 import { MIN_OVERLAY_SIZE, dragRect, panelBounds, panelWindowRect, type Opacity, type OverGame, type Rect, type WindowMode } from "./game-overlays";
 import { GAME_OVERLAY_FRAME_URL, GAME_OVERLAY_ORIGIN, serveGameOverlay, type GameOverlaySource } from "./game-overlay-page";
 import { GAME_OVERLAY_FRAME_DOCUMENT } from "../shared/game-overlay-frame";
@@ -467,8 +467,9 @@ export class GameOverlayWindow {
     if (!drag || !game) return;
     const cursor = screen.getCursorScreenPoint();
     // The minimum is in pixels of a 1080 px high window: here in this window's, and never more than the frame had.
-    const floor = resizeFloor(scaledMinimum(this.options.minimum?.() ?? NO_MINIMUM, game.height / REFERENCE_HEIGHT), drag.rect, MIN_OVERLAY_SIZE);
-    const next = dragRect(drag.rect, game, drag.edges, cursor.x - drag.cursor.x, cursor.y - drag.cursor.y, floor);
+    const minimum = scaledMinimum(this.options.minimum?.() ?? NO_MINIMUM, game.height / REFERENCE_HEIGHT);
+    const dragged = dragRect(drag.rect, game, drag.edges, cursor.x - drag.cursor.x, cursor.y - drag.cursor.y, resizeFloor(minimum, drag.rect, MIN_OVERLAY_SIZE));
+    const next = drag.edges ? holdShape(dragged, drag.rect, minimum, drag.edges) : dragged;
     this.setRect(next);
     if (phase === "end") {
       this.drag = null;

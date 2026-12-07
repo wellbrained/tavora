@@ -708,6 +708,16 @@ describe("moving and resizing", () => {
     expect(layout.view().items[0]!.placed.width).toBe(200);
   });
 
+  it("puts Reset size back no smaller than the frame's minimum", () => {
+    const source = { key: "a", name: "a", size: { width: 120, height: 60 } };
+    const panel: SourcePanel = { instanceId: "p", name: "Live", owner: "official", moduleId: "tavora.clock-counter", workspaceId: "elden", workspaceName: "Elden", scope: "game", inGame: true, sources: [source] };
+    const { layout } = setup([{ ...clock("a"), min: { width: 240, height: 0 } }], { seen: SEEN, sources: [panel] });
+    layout.open("elden");
+    const id = layout.view().items[0]!.id;
+    layout.handle({ type: "reset-size", id }, false);
+    expect(layout.view().items[0]!.placed.width).toBe(240);
+  });
+
   it("keeps an item on the canvas and above the smallest size", () => {
     const { layout } = setup([clock("a")], { seen: SEEN });
     layout.open("elden");

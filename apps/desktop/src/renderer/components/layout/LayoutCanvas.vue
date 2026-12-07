@@ -21,11 +21,11 @@ import { boundsOf, snapMove, snapResize, touches, type Edges, type Guide } from 
 import type { LayoutItemView } from "../../../shared/layout-view";
 import type { Rect } from "../../../shared/overlay-anchor";
 import { resizeContentRect } from "../../../shared/overlay-content";
-import { resizeFloor } from "../../../shared/overlay-minimum";
+import { holdShape, resizeFloor } from "../../../shared/overlay-minimum";
 import { SAMPLE_TAG, SMALL_FRAME_HEIGHT, sampleTagPlaces } from "../../../shared/sample-tag";
 import { state } from "../../host";
 import { t } from "../../i18n";
-import { isGroupAction } from "../../../shared/layout-toolbar";
+import { isGroupAction, offered, selectionOf } from "../../../shared/layout-toolbar";
 import FrameMenu from "./FrameMenu.vue";
 import FrameToolbar from "./FrameToolbar.vue";
 import ToolbarCustomize from "./ToolbarCustomize.vue";
@@ -213,7 +213,7 @@ function move(event: PointerEvent, delta: DragDelta) {
       guides.value = [];
     } else {
       const result = snapResize(pulled, current.edges, now.canvas, others, options, item ? resizeFloor(item.min, origin, now.minSize) : now.minSize);
-      rects = { [current.id]: result.rect };
+      rects = { [current.id]: item ? holdShape(result.rect, origin, item.min, current.edges) : result.rect };
       guides.value = result.guides;
     }
   } else {
@@ -350,7 +350,8 @@ const toolbar = computed(() => {
   const rect = boundsOf(items.map(rectOf));
   if (!rect) return null;
   const k = scale.value;
-  const bar = BUTTON.padding + setting.buttons.reduce((sum, id) => sum + (isGroupAction(id) ? BUTTON.group : BUTTON.width), 0);
+  const selection = selectionOf(items);
+  const bar = BUTTON.padding + setting.buttons.filter((id) => offered(id, selection)).reduce((sum, id) => sum + (isGroupAction(id) ? BUTTON.group : BUTTON.width), 0);
   // The usual gap, or more where a tag of a selected frame reaches past that side of the box around them.
   const gapPast = (side: "above" | "below") => {
     const reaches = items

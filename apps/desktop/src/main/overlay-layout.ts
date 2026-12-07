@@ -14,7 +14,7 @@ import { LAYOUT_ALL_GAMES, LAYOUT_EVERYWHERE, idsOf, rectsOf, type LayoutItemCha
 import type { ToolbarSetting } from "../shared/layout-toolbar";
 import { DEFAULT_RECT, MIN_OVERLAY_SIZE, REFERENCE_HEIGHT, anchorIn, anchorOf, contentScale, placeAnchored, placeLegacy, type AnchoredRect, type Rect } from "../shared/overlay-anchor";
 import { contentFrameSize, resizeContentRect, type Size } from "../shared/overlay-content";
-import { resizeFloor } from "../shared/overlay-minimum";
+import { atLeast, resizeFloor, type Minimum } from "../shared/overlay-minimum";
 import { sampledSource, type GameOverlaySource } from "./game-overlay-page";
 import type { LayoutItemInfo, LayoutItemRef, LayoutItemState, LayoutSource } from "./game-overlay-service";
 import { DEFAULT_GAME_SIZE, allowedIn, isGameSetup, panelWindowId, placeItem, type OverlayScope } from "./game-overlays";
@@ -773,7 +773,7 @@ export class OverlayLayout<W extends LayoutWindow = LayoutWindow> {
   }
 
   /** The size an overlay needs on the canvas (what its panel said, with room around it), on the grid and never below the smallest size; null when the panel said nothing. */
-  private fitSize(source: OverlaySource | undefined, shape: Shape): { width: number; height: number } | null {
+  private fitSize(source: OverlaySource | undefined, shape: Shape, minimum: Minimum): { width: number; height: number } | null {
     if (!source?.size) return null;
     // A frame that follows its content is exactly as big as it at 100 %: off the grid, or the content would be drawn bigger.
     if (source.grows) {
@@ -783,17 +783,15 @@ export class OverlayLayout<W extends LayoutWindow = LayoutWindow> {
     const cell = gridCell(this.options.source.grid(), REFERENCE_HEIGHT);
     const snap = (value: number) => (cell > 0 ? Math.ceil(value / cell) * cell : Math.round(value));
     const min = this.minimum(shape);
-    return {
-      width: Math.min(shape.canvas.width, Math.max(min, snap(source.size.width + 2 * FIT_PADDING))),
-      height: Math.min(shape.canvas.height, Math.max(min, snap(source.size.height + 2 * FIT_PADDING))),
-    };
+    const needed = atLeast({ width: snap(source.size.width + 2 * FIT_PADDING), height: snap(source.size.height + 2 * FIT_PADDING) }, minimum);
+    return { width: Math.min(shape.canvas.width, Math.max(min, needed.width)), height: Math.min(shape.canvas.height, Math.max(min, needed.height)) };
   }
 
   /** A frame just added gets the size its content needs and the first place where it covers no other frame. */
   private fitNew(setupId: string, info: LayoutItemInfo, source: OverlaySource | undefined): void {
     // A new frame is placed in the shape the setup really has, whatever "Preview as" shows: it must start inside the real window.
     const shape = { ...this.shape(setupId), canvas: this.shape(setupId).real };
-    const size = this.fitSize(source, shape);
+    const size = this.fitSize(source, shape, info.min);
     if (!size) return;
     const others = this.itemsOf(setupId)
       .filter((one) => one.id !== info.id)
@@ -1101,7 +1099,7 @@ export class OverlayLayout<W extends LayoutWindow = LayoutWindow> {
         const before = this.rectOf(info, shape);
         // An overlay whose panel said what it needs goes back to that, where it is; one that follows its content to 100 %.
         const source = this.sourceOf(info, panels);
-        const need = this.fitSize(source, shape);
+        const need = this.fitSize(source, shape, info.min);
         if (need) {
           const placed = this.placed(info, shape);
           const next = anchorOf(this.fit({ x: placed.x, y: placed.y, ...need }), { x: 0, y: 0, ...shape.canvas });
