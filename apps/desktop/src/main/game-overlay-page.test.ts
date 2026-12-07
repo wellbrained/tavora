@@ -1,9 +1,9 @@
 import { mkdtemp, mkdir, rm, symlink, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { JsonValue } from "@tavora/sdk/protocol";
-import { GAME_OVERLAY_ORIGIN, serveGameOverlay, type GameOverlaySource } from "./game-overlay-page";
+import { GAME_OVERLAY_ORIGIN, SAMPLE_CHECK_MS, sampledSource, serveGameOverlay, type GameOverlaySource } from "./game-overlay-page";
 import { OVERLAY_CSP } from "./overlays";
 import { setOverlayFont } from "./overlay-font";
 
@@ -140,5 +140,63 @@ describe("serveGameOverlay", () => {
     controller.abort();
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(src.watchers.size).toBe(0);
+  });
+});
+
+describe("sampledSource", () => {
+  afterEach(() => vi.useRealTimers());
+
+  it("gives the sample while nothing is published, and the published state at once when it comes", () => {
+    const src = source(null);
+    let sample: JsonValue | undefined = { mode: "build" };
+    const sampled = sampledSource(src.value, () => sample);
+    expect(sampled.state()).toEqual({ mode: "build" });
+    const heard: (JsonValue | null | undefined)[] = [];
+    const stop = sampled.watch((state) => heard.push(state))!;
+    src.publish({ live: 1 });
+    expect(sampled.state()).toEqual({ live: 1 });
+    // Back to nothing: the sample again; without one, nothing.
+    src.publish(null);
+    sample = undefined;
+    src.publish(null);
+    expect(heard).toEqual([{ live: 1 }, { mode: "build" }, null]);
+    stop();
+    expect(src.watchers.size).toBe(0);
+  });
+
+  it("keeps the stream open without a link, hears the first publish once there is one, and sends a new sample", () => {
+    vi.useFakeTimers();
+    const src = source(null);
+    let linked = false;
+    const unlinked = { ...src.value, watch: (fn: Parameters<GameOverlaySource["watch"]>[0]) => (linked ? src.value.watch(fn) : null) };
+    let sample: JsonValue = { n: 1 };
+    const heard: (JsonValue | null | undefined)[] = [];
+    const stop = sampledSource(unlinked, () => sample).watch((state) => heard.push(state));
+    expect(stop).not.toBeNull();
+    sample = { n: 2 };
+    vi.advanceTimersByTime(SAMPLE_CHECK_MS);
+    expect(heard).toEqual([{ n: 2 }]);
+    // The same sample again, as a new copy (the panel listed its things again): nothing new to send.
+    sample = { n: 2 };
+    vi.advanceTimersByTime(SAMPLE_CHECK_MS);
+    expect(heard).toEqual([{ n: 2 }]);
+    // The first publish makes the link; the next look hears what it has, and later changes come at once.
+    linked = true;
+    src.publish({ live: 1 });
+    vi.advanceTimersByTime(SAMPLE_CHECK_MS);
+    src.publish({ live: 2 });
+    expect(heard).toEqual([{ n: 2 }, { live: 1 }, { live: 2 }]);
+    stop!();
+    expect(src.watchers.size).toBe(0);
+    vi.advanceTimersByTime(SAMPLE_CHECK_MS * 3);
+    expect(heard).toHaveLength(3);
+  });
+
+  it("ends the stream when the link goes away, as the source does", () => {
+    const src = source({ live: 1 });
+    const heard: (JsonValue | null | undefined)[] = [];
+    sampledSource(src.value, () => ({ n: 1 })).watch((state) => heard.push(state));
+    src.publish(undefined);
+    expect(heard).toEqual([undefined]);
   });
 });

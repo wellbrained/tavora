@@ -1203,6 +1203,23 @@ describe("params, checked as Tavora's bridge checks them", () => {
     expect(host.sources).toEqual([{ key: "a", name: "Two lines", size: { width: 10, height: 21 } }]);
   });
 
+  it("keeps a source's sample as its own copy and checks its size, as Tavora does", async () => {
+    const { sdk, host } = createMemoryHost({ limits: { maxOverlayStateBytes: 40, maxOverlaySamplesBytes: 60 } });
+    const sample = { mode: "build", time: 70 };
+    await sdk.overlay.setSources([{ key: "a", name: "Card", sample }, { key: "b", name: "Versus", sample: null }]);
+    sample.time = 0;
+    expect(host.sources).toEqual([{ key: "a", name: "Card", sample: { mode: "build", time: 70 } }, { key: "b", name: "Versus" }]);
+    expect(await failure(sdk.overlay.setSources([{ key: "a", name: "A", sample: { at: new Date() } as never }]))).toMatchObject({ code: "INVALID_PARAMS" });
+    expect(await failure(sdk.overlay.setSources([{ key: "a", name: "A", sample: { n: Number.NaN } }]))).toMatchObject({ code: "INVALID_PARAMS" });
+    // One past 40 bytes, then two that fit alone but not together (60).
+    expect(await failure(sdk.overlay.setSources([{ key: "a", name: "A", sample: "x".repeat(40) }]))).toMatchObject({ code: "QUOTA_EXCEEDED" });
+    expect(await failure(sdk.overlay.setSources([{ key: "a", name: "A", sample: "x".repeat(30) }, { key: "b", name: "B", sample: "y".repeat(30) }]))).toMatchObject({ code: "QUOTA_EXCEEDED" });
+    // Counted in UTF-8: 12 characters of 3 bytes each are 38 bytes with the quotes, and two of them are past 60 together.
+    expect(await failure(sdk.overlay.setSources([{ key: "a", name: "A", sample: "界".repeat(12) }, { key: "b", name: "B", sample: "界".repeat(12) }]))).toMatchObject({ code: "QUOTA_EXCEEDED" });
+    expect(await failure(sdk.overlay.setSources([{ key: "a", name: "A", sample: { n: 1n } as never }]))).toMatchObject({ code: "INVALID_PARAMS" });
+    expect(sdk.supports("overlay.setSources.sample")).toBe(true);
+  });
+
   it("measures a dialog title once it is trimmed, as Tavora does", async () => {
     const { sdk, host } = createMemoryHost();
     host.setDialog(true);

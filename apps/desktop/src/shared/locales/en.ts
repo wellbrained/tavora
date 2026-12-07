@@ -2379,6 +2379,7 @@ export const en = {
   "overlays.layout.search": "Search panels",
   "overlays.layout.idle": "Panel isn't active",
   "overlays.layout.empty": "Nothing to show right now",
+  "overlays.layout.sample": "Sample",
   "overlays.layout.noSources": "No panels found.",
   "overlays.layout.block.game-only": "Only for {game}",
   "overlays.layout.block.not-in-game": "Can't show over a game",

@@ -554,6 +554,20 @@ describe("the live pages on the canvas", () => {
     expect(frames[0]).toMatchObject({ opacity: 1, visible: true });
   });
 
+  it("gives a page with nothing published the sample its panel listed, marked, and one without a sample nothing", () => {
+    const listed = panel("cc", "elden", { moduleId: "tavora.clock-counter", sources: [{ key: "a", name: "Card", sample: { mode: "build" } }, { key: "b", name: "Versus" }] });
+    const { layout, lastPlace, bounds } = setup([clock("a"), clock("b")], { sources: [listed] });
+    layout.open("elden");
+    bounds();
+    expect(layout.view().items.map((item) => [item.name, item.sample, item.idle])).toEqual([
+      ["Card", true, null],
+      ["Versus", false, "empty"],
+    ]);
+    const [a, b] = lastPlace().frames;
+    expect(a!.source.state()).toEqual({ mode: "build" });
+    expect(b!.source.state()).toBeNull();
+  });
+
   it("draws toggle items faded when they are off, and with their opacity setting", () => {
     const { layout, lastPlace, bounds } = setup([
       { ...clock("on"), mode: "toggle", toggledOn: true },

@@ -514,8 +514,14 @@ describe("overlay methods", () => {
       expect(await call(p, "overlay.setSources", { sources: bad })).toMatchObject({ ok: false, error: { code: "INVALID_PARAMS" } });
     }
     expect(await call(p, "overlay.setSources", { sources: Array.from({ length: 65 }, (_, index) => ({ key: `k${index}`, name: "x" })) })).toMatchObject({ ok: false, error: { code: "QUOTA_EXCEEDED" } });
+    // A sample goes along as plain JSON, at most 16 KB each and 64 KB for the list.
+    expect(await call(p, "overlay.setSources", { sources: [{ key: "a", name: "Card", sample: { mode: "build", time: 70 } }] })).toMatchObject({ ok: true });
+    expect(seen.at(-1)).toBe('sources [{"key":"a","name":"Card","sample":{"mode":"build","time":70}}]');
+    expect(await call(p, "overlay.setSources", { sources: [{ key: "a", name: "Card", sample: "x".repeat(16 * 1024) }] })).toMatchObject({ ok: false, error: { code: "QUOTA_EXCEEDED" } });
+    const big = "x".repeat(15 * 1024);
+    expect(await call(p, "overlay.setSources", { sources: Array.from({ length: 5 }, (_, index) => ({ key: `k${index}`, name: "x", sample: big })) })).toMatchObject({ ok: false, error: { code: "QUOTA_EXCEEDED" } });
     expect(await call(port, "overlay.hideOverGame", { key: "no spaces" })).toMatchObject({ ok: false, error: { code: "INVALID_PARAMS" } });
-    expect(seen).toEqual(['publish item-1 {"n":1}', "remove item-1", "show item-1", "preview item-1", "hide item-1", expect.stringMatching(/^sources /)]);
+    expect(seen).toEqual(['publish item-1 {"n":1}', "remove item-1", "show item-1", "preview item-1", "hide item-1", expect.stringMatching(/^sources /), expect.stringMatching(/^sources /)]);
   });
 
   it("still needs the overlay capability to reset a link", async () => {

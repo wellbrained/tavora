@@ -975,6 +975,15 @@ export interface OverlaySource {
    * content is drawn at 100 % in it, so it keeps its size if it grows later. Tavora 0.23.94 and newer; older ones ignore it.
    */
   grows?: boolean;
+  /**
+   * What the overlay page gets on the Overlay page while nothing is published for `key`: a state in the same shape as
+   * overlay.publish's, so the user sees the frame's size and look while arranging it outside a game. Tavora marks the
+   * frame as a sample. It never shows over the game or in OBS, and a published state takes its place at once. Plain JSON,
+   * at most LIMITS.maxOverlayStateBytes, and LIMITS.maxOverlaySamplesBytes for all samples of one list together; null
+   * or left out: "Nothing to show right now". SOURCE_SAMPLE_TAVORA and newer (`sdk.supports("overlay.setSources.sample")`);
+   * older ones ignore it.
+   */
+  sample?: JsonValue;
 }
 
 /** A hotkey the user set for this module in the current workspace: which action, for what. Never the key itself. */
@@ -1706,6 +1715,8 @@ export const LIMITS = {
   maxOverlaySources: 64,
   /** Characters of the name of one of them. */
   maxOverlaySourceName: 100,
+  /** All samples of one overlay.setSources list together, as JSON (each one is at most maxOverlayStateBytes). */
+  maxOverlaySamplesBytes: 64 * 1024,
   /** Hotkeys one module may have in one workspace. */
   maxHotkeys: 100,
   /** Characters of the label hotkeys.set shows for its target. */
@@ -1748,15 +1759,33 @@ export function checkModuleKey(value: unknown, name: "key" | "target"): ParamChe
   return typeof value === "string" && OVERLAY_KEY.test(value) ? accept(value) : refuse(`params.${name} must be 1 to 64 letters, digits, - and _`);
 }
 
+const MAX_JSON_DEPTH = 64;
+
+/** Whether `value` is plain JSON data: no Dates, Maps, typed arrays, NaN, undefined or cycles. */
+export function isPlainJson(value: unknown, depth = 0): value is JsonValue {
+  if (depth > MAX_JSON_DEPTH) return false;
+  if (value === null || typeof value === "string" || typeof value === "boolean") return true;
+  if (typeof value === "number") return Number.isFinite(value);
+  if (Array.isArray(value)) return value.every((item) => isPlainJson(item, depth + 1));
+  if (typeof value !== "object") return false;
+  const proto = Object.getPrototypeOf(value);
+  return (proto === Object.prototype || proto === null) && Object.values(value).every((item) => isPlainJson(item, depth + 1));
+}
+
 /**
- * overlay.setSources' list: at most LIMITS.maxOverlaySources entries, each with its own key, a name, and a size in plain
- * numbers. `limits` lowers them (the memory host's `limits` option).
+ * overlay.setSources' list: at most LIMITS.maxOverlaySources entries, each with its own key, a name, a size in plain
+ * numbers, and a sample of plain JSON (each at most LIMITS.maxOverlayStateBytes, all together at most
+ * LIMITS.maxOverlaySamplesBytes). `limits` lowers them (the memory host's `limits` option).
  */
-export function checkOverlaySources(value: unknown, limits: { maxOverlaySources: number; maxOverlaySourceName: number } = LIMITS): ParamCheck<OverlaySource[]> {
+export function checkOverlaySources(
+  value: unknown,
+  limits: { maxOverlaySources: number; maxOverlaySourceName: number; maxOverlayStateBytes: number; maxOverlaySamplesBytes: number } = LIMITS,
+): ParamCheck<OverlaySource[]> {
   if (!Array.isArray(value)) return refuse("params.sources must be a list");
   if (value.length > limits.maxOverlaySources) return refuse(`a panel may list at most ${limits.maxOverlaySources} sources`, "QUOTA_EXCEEDED");
   const seen = new Set<string>();
   const sources: OverlaySource[] = [];
+  let sampleBytes = 0;
   for (const entry of value) {
     if (!isPlainObject(entry)) return refuse("params must be an object");
     const key = checkModuleKey(entry.key, "key");
@@ -1778,6 +1807,23 @@ export function checkOverlaySources(value: unknown, limits: { maxOverlaySources:
       const height = side(entry.size.height);
       if (width === null || height === null) return refuse("a source's size must be a width and a height of 1 to 4000 pixels");
       source.size = { width, height };
+    }
+    // A sample of null is none: the frame says there is nothing to show, as before.
+    if (entry.sample !== undefined && entry.sample !== null) {
+      let json: string;
+      try {
+        if (!isPlainJson(entry.sample)) throw new TypeError("not plain JSON");
+        json = JSON.stringify(entry.sample);
+      } catch {
+        return refuse("a source's sample must be plain JSON data");
+      }
+      // Each character is at least one byte: a longer text is over before it is counted.
+      const bytes = json.length > limits.maxOverlayStateBytes ? json.length : new TextEncoder().encode(json).byteLength;
+      if (bytes > limits.maxOverlayStateBytes) return refuse(`a source's sample may be at most ${limits.maxOverlayStateBytes} bytes`, "QUOTA_EXCEEDED");
+      sampleBytes += bytes;
+      if (sampleBytes > limits.maxOverlaySamplesBytes) return refuse(`the samples of one list may be at most ${limits.maxOverlaySamplesBytes} bytes together`, "QUOTA_EXCEEDED");
+      // Its own copy: what the module holds can't change it later.
+      source.sample = JSON.parse(json) as JsonValue;
     }
     sources.push(source);
   }
@@ -2828,6 +2874,13 @@ export const FORGET_PER_WORKSPACE_TAVORA = "1.0.48";
  * back) does so itself on `sign-in-again` there.
  */
 export const ENDED_FORGETS_TAVORA = "1.0.52";
+/**
+ * The first Tavora that shows an overlay.setSources entry's `sample` on the Overlay page while nothing is published for
+ * its key (`sdk.supports("overlay.setSources.sample")`). Set it to the version the pull request merges as, right before
+ * merging. An older Tavora drops the key without an error, so the SDK sends it there too; the frame then says there is
+ * nothing to show.
+ */
+export const SOURCE_SAMPLE_TAVORA = "1.0.54";
 /** A game the manifest names started (`running: true`) or stopped, by its id in Tavora as in the manifest's `games`. */
 export interface GameChange { game: string; running: boolean }
 /**
@@ -3027,7 +3080,7 @@ const SDK_CALLS = { "panel.openDialog": "panel.setDialog", "panel.closeDialog": 
  * paths in AppData/Local, AppData/Roaming, Steam cloud and Game), which the SDK never sends. `network.fetch.account` is
  * never left out: a request without its sign-in would go out as another one, so the SDK refuses it there (UNKNOWN_METHOD).
  */
-export const FIELD_SINCE = { "ui.tooltip.pinnable": "0.23.91", "ui.tooltip.skin": ITEM_CARD_TAVORA, "ui.tooltip.per": ITEM_CARD_PER_TAVORA, "ui.tooltip.boxBorder": ITEM_CARD_BOX_BORDER_TAVORA, "ui.tooltip.propertyIcon": ITEM_CARD_ICON_TAVORA, "ui.tooltip.anchorBox": TOOLTIP_ANCHOR_BOX_TAVORA, "ui.tooltip.unit": UNIT_CARD_TAVORA, "ui.tooltip.columns": ITEM_CARD_COLUMNS_TAVORA, "ui.tooltip.artTags": ITEM_CARD_ART_TAGS_TAVORA, "ui.showMenu.disabledReason": MENU_DISABLED_REASON_TAVORA, "ui.tooltip.formatting": TOOLTIP_FORMATTING_TAVORA, "folders.files": FOLDER_FILES_TAVORA, "folders.appdata": FOLDER_APPDATA_TAVORA, "folders.steamCloud": FOLDER_STEAM_CLOUD_TAVORA, "folders.game": FOLDER_GAME_TAVORA, "files.pickInFolder": PICK_IN_FOLDER_TAVORA, "network.fetch.account": ACCOUNTS_TAVORA } as const;
+export const FIELD_SINCE = { "ui.tooltip.pinnable": "0.23.91", "ui.tooltip.skin": ITEM_CARD_TAVORA, "ui.tooltip.per": ITEM_CARD_PER_TAVORA, "ui.tooltip.boxBorder": ITEM_CARD_BOX_BORDER_TAVORA, "ui.tooltip.propertyIcon": ITEM_CARD_ICON_TAVORA, "ui.tooltip.anchorBox": TOOLTIP_ANCHOR_BOX_TAVORA, "ui.tooltip.unit": UNIT_CARD_TAVORA, "ui.tooltip.columns": ITEM_CARD_COLUMNS_TAVORA, "ui.tooltip.artTags": ITEM_CARD_ART_TAGS_TAVORA, "ui.showMenu.disabledReason": MENU_DISABLED_REASON_TAVORA, "ui.tooltip.formatting": TOOLTIP_FORMATTING_TAVORA, "folders.files": FOLDER_FILES_TAVORA, "folders.appdata": FOLDER_APPDATA_TAVORA, "folders.steamCloud": FOLDER_STEAM_CLOUD_TAVORA, "folders.game": FOLDER_GAME_TAVORA, "files.pickInFolder": PICK_IN_FOLDER_TAVORA, "network.fetch.account": ACCOUNTS_TAVORA, "overlay.setSources.sample": SOURCE_SAMPLE_TAVORA } as const;
 
 /** A protocol call, a param or manifest field only newer Tavoras know (`ui.tooltip.pinnable`, `folders.files`), or one of the SDK calls named differently on the wire (`panel.openDialog`). */
 export type SupportedCall = CallName | keyof typeof SDK_CALLS | keyof typeof FIELD_SINCE;

@@ -2,6 +2,10 @@
 
 What changed in `@tavora/create-module`, newest first.
 
+## 0.1.78
+
+- New modules use `@tavora/sdk` 0.5.5.
+
 ## 0.1.77
 
 - New modules use `@tavora/official-ui` 0.5.1, where a list near the window's edge stays lined up with its button.

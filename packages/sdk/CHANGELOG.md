@@ -1,3 +1,13 @@
+## 0.5.5
+
+Samples for overlay sources. An `overlay.setSources` entry can carry a `sample`: a state in the shape the module publishes for its key. While nothing is published, the frame on the Overlay page draws the overlay page with it, marked as a sample, so the user sees the frame's size and look while arranging it outside a game. It comes with the next Tavora (`SOURCE_SAMPLE_TAVORA` in `protocol.ts`, 1.0.54; the number is given when it merges). An older Tavora drops the key without an error, so `MIN_TAVORA` stays (Tavora 0.21.43).
+
+- The page gets the sample through `watchOverlay` like any state; it needs no code of its own. A published state takes its place at once, and the sample comes back when the state goes back to `null`.
+- Never over the game (also not in the game layer's Arrange mode), in OBS or in the preview window.
+- Plain JSON, at most `LIMITS.maxOverlayStateBytes` (16 KB) each and the new `LIMITS.maxOverlaySamplesBytes` (64 KB) for one list; QUOTA_EXCEEDED past either, INVALID_PARAMS for anything but plain JSON. `null` is no sample.
+- Check `sdk.supports("overlay.setSources.sample")`. `isPlainJson` (in `protocol.ts`) is the check Tavora and `@tavora/sdk/testing` use.
+- `@tavora/sdk/testing`: `host.sources` keeps the sample, checked as Tavora does.
+
 ## 0.5.4
 
 When the service ends a sign-in by itself (the user took the app's access back there, or it ran out), the next Tavora (`ENDED_FORGETS_TAVORA` in `protocol.ts`, 1.0.52; the number is given when it merges) leaves the module a forget request, as a sign-out does, and the account turns `sign-in-again`. Twitch's Developer Services Agreement asks apps to delete a user's data when they take its access back, and Tavora can't tell that from a sign-in that ran out. Nothing on the wire changes, so `MIN_TAVORA` stays (Tavora 0.21.43).

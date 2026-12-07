@@ -2381,6 +2381,7 @@ export const de: Record<keyof typeof en, string> = {
   "overlays.layout.search": "Panels suchen",
   "overlays.layout.idle": "Panel ist nicht aktiv",
   "overlays.layout.empty": "Gerade nichts zu zeigen",
+  "overlays.layout.sample": "Beispiel",
   "overlays.layout.noSources": "Keine Panels gefunden.",
   "overlays.layout.block.game-only": "Nur für {game}",
   "overlays.layout.block.not-in-game": "Geht nicht im Spiel",
