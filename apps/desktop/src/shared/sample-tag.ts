@@ -1,6 +1,7 @@
 // Where each frame's "Sample" tag goes on the Overlay page's canvas, in screen pixels. A big frame carries it inside,
 // at its bottom left. On a small one it would hide the card, so it hangs below the frame, or sits above it where there
 // is no room below; with neither side free it stays inside.
+import { overlaps } from "./layout-math";
 import type { Rect } from "./overlay-anchor";
 
 /** A frame lower than this on screen is too small to carry the tag inside. */
@@ -13,8 +14,6 @@ export interface SampleTagPlace {
   /** Outside, lined up with the frame's right edge: from the left one it would run off the canvas. */
   end: boolean;
 }
-
-const overlaps = (a: Rect, b: Rect) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
 
 /** The places for the frames showing a sample, by id. `frames` is every frame on the canvas: a tag outside never covers one, or another tag. */
 export function sampleTagPlaces(frames: readonly { id: string; rect: Rect; sample: boolean }[], canvas: { width: number; height: number }): Map<string, SampleTagPlace> {

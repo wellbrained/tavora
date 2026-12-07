@@ -93,18 +93,19 @@ const chosen = computed(() => new Set(band.value ? band.value.ids : (view.value?
 /** Exactly one frame is selected: it has handles to resize and the full toolbar. */
 const single = computed(() => (chosen.value.size === 1 ? (view.value?.selection ?? null) : null));
 const rectOf = (item: LayoutItemView): Rect => local.value[item.id] ?? item.placed;
-const styleOf = (item: LayoutItemView) => {
+/** A frame's place in screen pixels. */
+const onScreen = (item: LayoutItemView): Rect => {
   const rect = rectOf(item);
   const k = scale.value;
-  return { left: `${rect.x * k}px`, top: `${rect.y * k}px`, width: `${rect.width * k}px`, height: `${rect.height * k}px` };
+  return { x: rect.x * k, y: rect.y * k, width: rect.width * k, height: rect.height * k };
+};
+const styleOf = (item: LayoutItemView) => {
+  const rect = onScreen(item);
+  return { left: `${rect.x}px`, top: `${rect.y}px`, width: `${rect.width}px`, height: `${rect.height}px` };
 };
 /** Where each frame's "Sample" tag goes (sample-tag.ts); it moves along while frames are dragged. */
 const sampleTags = computed(() => {
-  const k = scale.value;
-  const frames = shown.value.map((item) => {
-    const rect = rectOf(item);
-    return { id: item.id, rect: { x: rect.x * k, y: rect.y * k, width: rect.width * k, height: rect.height * k }, sample: item.live && item.sample };
-  });
+  const frames = shown.value.map((item) => ({ id: item.id, rect: onScreen(item), sample: item.live && item.sample }));
   return sampleTagPlaces(frames, { width: width.value, height: height.value });
 });
 const tagClass = (id: string) => {
@@ -333,7 +334,16 @@ const toolbar = computed(() => {
   if (!rect) return null;
   const k = scale.value;
   const bar = BUTTON.padding + setting.buttons.reduce((sum, id) => sum + (isGroupAction(id) ? BUTTON.group : BUTTON.width), 0);
-  const gapPast = (tag: "above" | "below") => (items.some((item) => sampleTags.value.get(item.id)?.side === tag) ? SAMPLE_TAG.height + 6 : BUTTON.gap);
+  // The usual gap, or more where a tag of a selected frame reaches past that side of the box around them.
+  const gapPast = (side: "above" | "below") => {
+    const reaches = items
+      .filter((item) => sampleTags.value.get(item.id)?.side === side)
+      .map((item) => {
+        const frame = onScreen(item);
+        return SAMPLE_TAG.height - (side === "above" ? frame.y - rect.y * k : (rect.y + rect.height) * k - frame.y - frame.height);
+      });
+    return Math.max(BUTTON.gap, ...reaches.map((reach) => reach + 8));
+  };
   let side: "top" | "bottom" = "top";
   let y = rect.y * k - BUTTON.height - gapPast("above");
   if (y < 0) {
