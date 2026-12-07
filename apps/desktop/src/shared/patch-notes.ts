@@ -28,6 +28,20 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    version: "1.0.59",
+    date: "2026-12-07",
+    title: "A shorter workspace menu",
+    notes: [
+      "Right-click a workspace: moving is now in Move, and Share icon is in Change icon.",
+      "Edit overlay opens the Overlay page on that game. There's also a button next to Start overlays.",
+      "Delete a game's overlay on the Overlay page, with the trash button.",
+    ],
+    prs: [
+      { number: 1184, title: "Tidy the workspace menu and add a button to a game's overlay" },
+    ],
+    tags: ["overlays", "privacy", "rail", "website", "workspace"],
+  },
+  {
     version: "1.0.58",
     date: "2026-12-07",
     title: "Settings page names in full",
