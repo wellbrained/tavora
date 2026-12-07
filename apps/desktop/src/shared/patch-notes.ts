@@ -28,6 +28,19 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    version: "1.0.55",
+    date: "2026-12-07",
+    title: "Fold the Sources list",
+    notes: [
+      "On the Overlay page, modules in Sources open and close. They start closed unless something of theirs is in the overlay.",
+      "The \"Panel\" word after names is gone.",
+    ],
+    prs: [
+      { number: 1181, title: "Overlay Sources: modules fold, no \"Panel\" word" },
+    ],
+    tags: ["overlays"],
+  },
+  {
     version: "1.0.54",
     date: "2026-12-07",
     title: "Samples on the Overlay page",
