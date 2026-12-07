@@ -372,8 +372,10 @@ export type AccountStatus = "signed-out" | "signing-in" | "signed-in" | "sign-in
 
 /**
  * One of the module's accounts at an outside service (the manifest's `accounts`), as the module sees it: never a
- * token or a key. `sign-in-again`: the service ended the sign-in (the user removed the app there, or it ran out); what
- * the module kept stays until the user signs out or in as someone else.
+ * token or a key. `sign-in-again`: the service ended the sign-in (the user removed the app there, or it ran out). From
+ * `ENDED_FORGETS_TAVORA` on, the module gets a forget request then too, as on a sign-out, when the service said the
+ * user's grant is gone (any other refusal leaves the data until the user signs out): Twitch asks apps to delete a
+ * user's data when they take its access back, and Tavora can't tell that from a sign-in that ran out.
  */
 export interface Account {
   /** Its id in the manifest's `accounts`. */
@@ -393,8 +395,9 @@ export interface Account {
 }
 
 /**
- * A forget request (sdk.accounts.onForget): the user signed out of an account, or signed in again as someone else, so
- * the module deletes what it kept for `userId`, then confirms with `accounts.forgotten(id)`. It stays until then. From
+ * A forget request (sdk.accounts.onForget): the user signed out of an account, signed in again as someone else, or
+ * (`ENDED_FORGETS_TAVORA` on) the service said the user took the app's access back or it ran out, so the module deletes
+ * what it kept for `userId`, then confirms with `accounts.forgotten(id)`. It stays until then. From
  * `FORGET_PER_WORKSPACE_TAVORA` on it is per workspace: each workspace that held the module's data gets it and confirms
  * it for itself.
  */
@@ -2817,6 +2820,14 @@ export const LIVE_TAVORA = "1.0.47";
  * it, the first `accounts.forgotten` from any panel closes the request.
  */
 export const FORGET_PER_WORKSPACE_TAVORA = "1.0.48";
+/**
+ * The first Tavora that leaves a forget request when the service ends a sign-in by itself (the account turns
+ * `sign-in-again`), as a sign-out does. Nothing on the wire changes. Set it to the version the pull request merges as,
+ * right before merging. Before it, the module's data stays until the user signs out or signs in as someone else, so a
+ * module that must delete then (Twitch's Developer Services Agreement asks for it when the user takes the app's access
+ * back) does so itself on `sign-in-again` there.
+ */
+export const ENDED_FORGETS_TAVORA = "1.0.52";
 /** A game the manifest names started (`running: true`) or stopped, by its id in Tavora as in the manifest's `games`. */
 export interface GameChange { game: string; running: boolean }
 /**

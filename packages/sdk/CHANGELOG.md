@@ -1,3 +1,10 @@
+## 0.5.4
+
+When the service ends a sign-in by itself (the user took the app's access back there, or it ran out), the next Tavora (`ENDED_FORGETS_TAVORA` in `protocol.ts`, 1.0.52; the number is given when it merges) leaves the module a forget request, as a sign-out does, and the account turns `sign-in-again`. Twitch's Developer Services Agreement asks apps to delete a user's data when they take its access back, and Tavora can't tell that from a sign-in that ran out. Nothing on the wire changes, so `MIN_TAVORA` stays (Tavora 0.21.43).
+
+- Only when the service says the user's grant is gone (Twitch: "Invalid refresh token"). Any other refusal, such as one about the client id, ends the sign-in and leaves the data until the user signs out.
+- On an older Tavora the data stays until the user signs out or in as someone else: a module that must delete then does so itself when its account turns `sign-in-again`.
+
 ## 0.5.3
 
 A burst of `network.fetch` calls waits its turn instead of failing. Tavora runs 6 of a panel's calls at once and refuses a seventh with BAD_REQUEST; the SDK now holds the ones over that back on the module's side, so it works on every Tavora and `MIN_TAVORA` stays (Tavora 0.21.43). Tavora's limit and checks stay as they were.
