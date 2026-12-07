@@ -713,8 +713,9 @@ export interface TavoraSDK {
     /** Calls `fn` with the whole list when an account changed, in any panel or in Settings; returns a function that stops it. */
     onChange(fn: (accounts: Account[]) => void): Unsubscribe;
     /**
-     * Calls `fn` for each forget request: the user signed out (here, in Settings, or as someone else), so delete what
-     * the module kept for that `userId`, then call `forgotten(request.id)`. The requests still open when `fn` starts
+     * Calls `fn` for each forget request: the user signed out (here, in Settings, or as someone else), or
+     * (`ENDED_FORGETS_TAVORA` on) the service ended the sign-in because the user took the access back or it ran out, so
+     * delete what the module kept for that `userId`, then call `forgotten(request.id)`. The requests still open when `fn` starts
      * listening come first (also those from while no panel was open), then each new one, once per listener. Returns a
      * function that stops it.
      *

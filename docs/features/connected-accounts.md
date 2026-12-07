@@ -131,7 +131,9 @@ Services Agreement before release, as the Stream Suite plan already notes.
 
 Changed on 2026-12-07 (Nik): b, with the account still showing "Sign in again". The Developer Services Agreement
 (Schedule 1 C) says to delete a user's data "upon termination of this Agreement, revocation, or reduction in scope of
-end user authorization", and Tavora can't tell a revoked sign-in from one that ran out, so both delete.
+end user authorization", and Tavora can't tell a revoked sign-in from one that ran out, so both delete. Only a refusal
+that says the grant is gone counts (Twitch: 400 "Invalid refresh token"); another one, such as about the client id,
+ends the sign-in without deleting.
 
 ### Permissions, hosts and live connections
 

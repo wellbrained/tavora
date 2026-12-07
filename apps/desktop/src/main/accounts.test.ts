@@ -79,7 +79,7 @@ function fakeTwitch(options: { pending?: number; user?: { id: string; login: str
   };
 }
 
-function setup(options: { data?: AccountsData; failSave?: boolean; twitch?: Parameters<typeof fakeTwitch>[0]; workspaces?: string[] } = {}) {
+function setup(options: { data?: AccountsData; failSave?: boolean; twitch?: Parameters<typeof fakeTwitch>[0]; workspaces?: string[]; workspacesWithData?: () => Promise<string[]> } = {}) {
   const control = { failSave: options.failSave ?? false };
   const twitch = fakeTwitch(options.twitch);
   const saved: AccountsData[] = [];
@@ -101,6 +101,7 @@ function setup(options: { data?: AccountsData; failSave?: boolean; twitch?: Para
     onChange: (subject) => changes.push(subject.owner),
     onForget: (request) => forgets.push(request),
     ...(options.workspaces ? { workspacesWithData: async () => options.workspaces! } : {}),
+    ...(options.workspacesWithData ? { workspacesWithData: options.workspacesWithData } : {}),
   };
   const accounts = new Accounts(deps);
   const signIn = async (subject = SUITE, scopes = ["user:read:chat"]) => {
@@ -299,6 +300,52 @@ describe("using an account", () => {
     expect(await accounts.forgotten(SUITE, forgets[0]!.id, "streaming")).toBe(true);
     await accounts.signOut(SUITE, "twitch");
     expect(forgets.map((request) => request.userId)).toEqual(["141981764", "141981764"]);
+  });
+
+  it("a refusal that doesn't say the grant is gone ends the sign-in but deletes nothing", async () => {
+    const { accounts, signIn, twitch, forgets } = setup();
+    await signIn();
+    twitch.state.refreshAnswer = 400; // "Service Unavailable" in the fake: not "Invalid refresh token"
+    await expect(accounts.authorize(SUITE, TWITCH, { afterRefused: true })).rejects.toEqual(new AccountError("sign-in-again"));
+    expect((await accounts.list(SUITE, [TWITCH]))[0]?.status).toBe("sign-in-again");
+    expect(forgets).toEqual([]);
+    // Signing out of it then asks, as before.
+    await accounts.signOut(SUITE, "twitch");
+    expect(forgets).toEqual([expect.objectContaining({ userId: "141981764" })]);
+  });
+
+  it("an open request from before the ended sign-in signed in doesn't stand in for it", async () => {
+    const before = setup();
+    await before.signIn();
+    before.twitch.killAll();
+    await expect(before.accounts.authorize(SUITE, TWITCH, { afterRefused: true })).rejects.toEqual(new AccountError("sign-in-again"));
+    const data = before.last()!;
+    const old = { ...data.forgets[0]!, at: new Date(0).toISOString() };
+    const { accounts, forgets } = setup({ data: { ...data, forgets: [old] } });
+    await accounts.signOut(SUITE, "twitch");
+    expect(forgets).toEqual([expect.objectContaining({ userId: "141981764" })]);
+    expect(await accounts.forgets(SUITE)).toHaveLength(2);
+  });
+
+  it("an end and a sign-out at the same time leave one forget request", async () => {
+    let release!: () => void;
+    let held = false;
+    const { accounts, signIn, twitch, forgets } = setup({
+      workspacesWithData: () => {
+        if (held) return Promise.resolve(["streaming"]);
+        held = true;
+        return new Promise((resolve) => (release = () => resolve(["streaming"])));
+      },
+    });
+    await signIn();
+    twitch.killAll();
+    const ending = accounts.authorize(SUITE, TWITCH, { afterRefused: true }).catch((error: unknown) => error);
+    await vi.waitFor(() => expect(held).toBe(true));
+    await accounts.signOut(SUITE, "twitch");
+    release();
+    expect(await ending).toBeInstanceOf(AccountError);
+    expect(forgets).toHaveLength(1);
+    expect((await accounts.list(SUITE, [TWITCH]))[0]?.status).toBe("signed-out");
   });
 
   it("signing out of a sign-in that ended before Tavora asked to forget then (1.0.51 and older) asks now", async () => {

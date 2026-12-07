@@ -31,6 +31,11 @@ export interface ServicePreset extends AccountService {
   validateHeader(accessToken: string): Record<string, string>;
   /** The user's name at the service, always readable once signed in. */
   nameWords: AccountWords;
+  /**
+   * Whether a refused refresh says the user's grant is gone (taken back, or run out): only then does the module delete
+   * what it kept (Q11). Any other refusal, such as one about the client id, ends the sign-in without that.
+   */
+  grantGone(status: number, body: Record<string, unknown>): boolean;
 }
 
 const HOUR = 60 * 60_000;
@@ -50,6 +55,8 @@ export const TWITCH: ServicePreset = {
   headers: (accessToken, clientId) => ({ authorization: `Bearer ${accessToken}`, "client-id": clientId }),
   validateHeader: (accessToken) => ({ authorization: `OAuth ${accessToken}` }),
   nameWords: { en: "see your Twitch name", de: "deinen Twitch-Namen sehen" },
+  // Twitch answers a refresh token taken back or run out with 400 "Invalid refresh token".
+  grantGone: (status, body) => status === 400 && typeof body.message === "string" && /invalid refresh token/i.test(body.message),
 };
 
 export const SERVICE_PRESETS: Readonly<Record<string, ServicePreset>> = { twitch: TWITCH };

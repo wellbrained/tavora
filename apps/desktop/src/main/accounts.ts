@@ -277,7 +277,7 @@ export class Accounts {
     const first = this.stored(subject, accountId);
     if (!first) return;
     const workspaces = asks(first) ? await this.dataWorkspaces(subject) : [];
-    // Looked at again after the wait: a sign-out that ran meanwhile has written the request already.
+    // Looked at again after the wait: a sign-out or an end that ran meanwhile has written the request already.
     const stored = this.stored(subject, accountId);
     if (!stored) return;
     // A sign-in the service ended left its forget request then; while that is open, a second one asks nothing new.
@@ -428,7 +428,7 @@ export class Accounts {
         throw new AccountError("signed-out");
       }
       if (!tokens) {
-        await this.end(subject, accountId, current);
+        await this.end(subject, accountId, current, { forget: refused && preset.grantGone(answer.status, answer.body) });
         throw new AccountError("sign-in-again");
       }
       const fresh: StoredOAuth = { ...current, accessToken: tokens.accessToken, refreshToken: tokens.refreshToken, expiresAt: tokens.expiresAt, ...(tokens.scopes ? { scopes: tokens.scopes } : {}) };
@@ -460,7 +460,8 @@ export class Accounts {
       const fresh = await this.refresh(subject, accountId, stored, preset);
       const again = await this.validate(preset, fresh.accessToken);
       if (again === "refused") {
-        await this.end(subject, accountId, fresh);
+        // A token just given out and refused at once says nothing about the user's grant: no forget request.
+        await this.end(subject, accountId, fresh, { forget: false });
         throw new AccountError("sign-in-again");
       }
       this.checkedAt.set(key, this.now());
@@ -498,21 +499,22 @@ export class Accounts {
   }
 
   /**
-   * The service ended the sign-in (Q11, changed by Nik on 2026-12-07): the account says "Sign in again", and the module
-   * gets a forget request as on a sign-out. Twitch's Developer Services Agreement asks to delete a user's data when they
-   * take the app's access back, and Tavora can't tell that from a sign-in that ran out.
+   * The service ended the sign-in (Q11, changed by Nik on 2026-12-07): the account says "Sign in again". When the
+   * service said the user's grant is gone (`forget`), the module gets a forget request as on a sign-out: Twitch's
+   * Developer Services Agreement asks to delete a user's data when they take the app's access back, and Tavora can't
+   * tell that from a sign-in that ran out.
    */
-  private async end(subject: AccountSubject, accountId: string, stored: StoredOAuth): Promise<void> {
+  private async end(subject: AccountSubject, accountId: string, stored: StoredOAuth, options: { forget: boolean }): Promise<void> {
     if (!this.sameSignIn(subject, accountId, stored) || stored.ended) return;
-    const workspaces = await this.dataWorkspaces(subject);
+    const workspaces = options.forget ? await this.dataWorkspaces(subject) : [];
     // Looked at again after the wait: a sign-out or another end that ran meanwhile has written the request already.
     const current = this.sameSignIn(subject, accountId, stored);
     if (!current || current.ended) return;
-    const forget = this.forgetRequest(subject, accountId, current, workspaces);
+    const forget = options.forget ? this.forgetRequest(subject, accountId, current, workspaces) : null;
     await this.replace(subject, accountId, { ...current, ended: true }, forget);
     this.checkedAt.delete(keyOf(subject, accountId));
     this.deps.onChange?.(subject);
-    this.deps.onForget?.(forget);
+    if (forget) this.deps.onForget?.(forget);
   }
 
   /** Revokes a token at its service; true when it is gone there (revoked, or refused as not valid any more). */
@@ -601,9 +603,14 @@ export class Accounts {
     if (closed) this.deps.onChange?.(subject);
   }
 
-  /** Whether a forget request for this sign-in's user still waits for the module (one written when the service ended it). */
+  /**
+   * Whether an ended sign-in's forget request still waits for the module: one for its user written since it signed in
+   * (when the service ended it). An older one, from a sign-out before this sign-in, doesn't cover what came after.
+   */
   private forgetOpen(subject: AccountSubject, accountId: string, stored: StoredAccount): boolean {
-    return stored.kind === "oauth" && stored.ended === true && this.data.forgets.some((request) => sameModule(request, subject) && request.account === accountId && request.userId === stored.userId);
+    if (stored.kind !== "oauth" || stored.ended !== true) return false;
+    const since = Date.parse(stored.signedInAt);
+    return this.data.forgets.some((request) => sameModule(request, subject) && request.account === accountId && request.userId === stored.userId && Date.parse(request.at) >= since);
   }
 
   private forgetRequest(subject: AccountSubject, accountId: string, stored: StoredAccount, workspaces: readonly string[]): ForgetRequest {

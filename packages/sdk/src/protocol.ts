@@ -373,7 +373,8 @@ export type AccountStatus = "signed-out" | "signing-in" | "signed-in" | "sign-in
 /**
  * One of the module's accounts at an outside service (the manifest's `accounts`), as the module sees it: never a
  * token or a key. `sign-in-again`: the service ended the sign-in (the user removed the app there, or it ran out). From
- * `ENDED_FORGETS_TAVORA` on, the module gets a forget request then too, as on a sign-out: Twitch asks apps to delete a
+ * `ENDED_FORGETS_TAVORA` on, the module gets a forget request then too, as on a sign-out, when the service said the
+ * user's grant is gone (any other refusal leaves the data until the user signs out): Twitch asks apps to delete a
  * user's data when they take its access back, and Tavora can't tell that from a sign-in that ran out.
  */
 export interface Account {
@@ -394,8 +395,9 @@ export interface Account {
 }
 
 /**
- * A forget request (sdk.accounts.onForget): the user signed out of an account, or signed in again as someone else, so
- * the module deletes what it kept for `userId`, then confirms with `accounts.forgotten(id)`. It stays until then. From
+ * A forget request (sdk.accounts.onForget): the user signed out of an account, signed in again as someone else, or
+ * (`ENDED_FORGETS_TAVORA` on) the service said the user took the app's access back or it ran out, so the module deletes
+ * what it kept for `userId`, then confirms with `accounts.forgotten(id)`. It stays until then. From
  * `FORGET_PER_WORKSPACE_TAVORA` on it is per workspace: each workspace that held the module's data gets it and confirms
  * it for itself.
  */
