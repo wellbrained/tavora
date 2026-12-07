@@ -109,7 +109,8 @@ export function snapMove(rect: Rect, canvas: Canvas, others: readonly Rect[], op
 }
 
 /** Where a resized item ends up: `rect` is what the pointer made of it, `edges` the ones being pulled. */
-export function snapResize(rect: Rect, edges: Edges, canvas: Canvas, others: readonly Rect[], options: SnapOptions, min = MIN_OVERLAY_SIZE): { rect: Rect; guides: Guide[] } {
+export function snapResize(rect: Rect, edges: Edges, canvas: Canvas, others: readonly Rect[], options: SnapOptions, min: number | { width: number; height: number } = MIN_OVERLAY_SIZE): { rect: Rect; guides: Guide[] } {
+  const floor = typeof min === "number" ? { width: min, height: min } : min;
   let left = rect.x;
   let top = rect.y;
   let right = rect.x + rect.width;
@@ -128,10 +129,10 @@ export function snapResize(rect: Rect, edges: Edges, canvas: Canvas, others: rea
   if (edges.right) right = snapEdge("x", right);
   if (edges.top) top = snapEdge("y", top);
   if (edges.bottom) bottom = snapEdge("y", bottom);
-  if (edges.left) left = clamp(Math.round(left), 0, right - min);
-  if (edges.right) right = clamp(Math.round(right), left + min, canvas.width);
-  if (edges.top) top = clamp(Math.round(top), 0, bottom - min);
-  if (edges.bottom) bottom = clamp(Math.round(bottom), top + min, canvas.height);
+  if (edges.left) left = clamp(Math.round(left), 0, right - floor.width);
+  if (edges.right) right = clamp(Math.round(right), left + floor.width, canvas.width);
+  if (edges.top) top = clamp(Math.round(top), 0, bottom - floor.height);
+  if (edges.bottom) bottom = clamp(Math.round(bottom), top + floor.height, canvas.height);
   return { rect: { x: left, y: top, width: right - left, height: bottom - top }, guides };
 }
 

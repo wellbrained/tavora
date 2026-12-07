@@ -21,6 +21,7 @@ import { boundsOf, snapMove, snapResize, touches, type Edges, type Guide } from 
 import type { LayoutItemView } from "../../../shared/layout-view";
 import type { Rect } from "../../../shared/overlay-anchor";
 import { resizeContentRect } from "../../../shared/overlay-content";
+import { resizeFloor } from "../../../shared/overlay-minimum";
 import { SAMPLE_TAG, SMALL_FRAME_HEIGHT, sampleTagPlaces } from "../../../shared/sample-tag";
 import { state } from "../../host";
 import { t } from "../../i18n";
@@ -103,10 +104,12 @@ const styleOf = (item: LayoutItemView) => {
   const rect = onScreen(item);
   return { left: `${rect.x}px`, top: `${rect.y}px`, width: `${rect.width}px`, height: `${rect.height}px` };
 };
-/** Where each frame's "Sample" tag goes (sample-tag.ts); it moves along while frames are dragged. */
+const tagFrames = computed(() => shown.value.map((item) => ({ id: item.id, rect: onScreen(item), sample: item.live && item.sample === "shown", locked: item.locked })));
+/** Where each frame's "Sample" tag goes (sample-tag.ts); it moves along while frames are dragged. The toolbar keeps clear of the selected frames' own. */
+const restingTags = computed(() => sampleTagPlaces(tagFrames.value, { width: width.value, height: height.value }));
+/** The same, with any tag the toolbar would cover moved aside. */
 const sampleTags = computed(() => {
-  const frames = shown.value.map((item) => ({ id: item.id, rect: onScreen(item), sample: item.live && item.sample === "shown" }));
-  return sampleTagPlaces(frames, { width: width.value, height: height.value });
+  return toolbar.value ? sampleTagPlaces(tagFrames.value, { width: width.value, height: height.value }, toolbar.value.box) : restingTags.value;
 });
 /**
  * How a frame with its sample hidden says so, by its room on screen: a low one in one line, a narrow one with the short
@@ -124,7 +127,7 @@ function showSamples() {
 }
 const tagClass = (id: string) => {
   const place = sampleTags.value.get(id);
-  if (!place || place.side === "inside") return "bottom-1 left-1";
+  if (!place || place.side === "inside") return [place?.top ? "top-1" : "bottom-1", place?.end ? "right-1" : "left-1"];
   return [place.side === "below" ? "top-full mt-2" : "bottom-full mb-2", place.end ? "right-0" : "left-0"];
 };
 
@@ -209,7 +212,7 @@ function move(event: PointerEvent, delta: DragDelta) {
       rects = { [current.id]: onCanvas(resizeContentRect(origin, pulled, item.natural, item.scale, 1, now.minSize).rect, now.canvas) };
       guides.value = [];
     } else {
-      const result = snapResize(pulled, current.edges, now.canvas, others, options, now.minSize);
+      const result = snapResize(pulled, current.edges, now.canvas, others, options, item ? resizeFloor(item.min, origin, now.minSize) : now.minSize);
       rects = { [current.id]: result.rect };
       guides.value = result.guides;
     }
@@ -351,7 +354,7 @@ const toolbar = computed(() => {
   // The usual gap, or more where a tag of a selected frame reaches past that side of the box around them.
   const gapPast = (side: "above" | "below") => {
     const reaches = items
-      .filter((item) => sampleTags.value.get(item.id)?.side === side)
+      .filter((item) => restingTags.value.get(item.id)?.side === side)
       .map((item) => {
         const frame = onScreen(item);
         return SAMPLE_TAG.height - (side === "above" ? frame.y - rect.y * k : (rect.y + rect.height) * k - frame.y - frame.height);
@@ -368,7 +371,9 @@ const toolbar = computed(() => {
   // Its right edge is the frame's right edge; a frame too close to the left edge pushes it to the canvas's left edge instead.
   const edge = (rect.x + rect.width) * k;
   const style = edge >= bar ? { right: `${Math.max(0, width.value - edge)}px`, top: `${y}px` } : { left: "0px", top: `${y}px` };
-  return { items, side, style };
+  // Where that puts it, for the tags to step aside.
+  const box = { x: edge >= bar ? Math.min(edge, width.value) - bar : 0, y, width: bar, height: BUTTON.height };
+  return { items, side, style, box };
 });
 
 // ── The right-click menu ───────────────────────────────────────────

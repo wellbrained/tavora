@@ -14,6 +14,7 @@ import { LAYOUT_ALL_GAMES, LAYOUT_EVERYWHERE, idsOf, rectsOf, type LayoutItemCha
 import type { ToolbarSetting } from "../shared/layout-toolbar";
 import { DEFAULT_RECT, MIN_OVERLAY_SIZE, REFERENCE_HEIGHT, anchorIn, anchorOf, contentScale, placeAnchored, placeLegacy, type AnchoredRect, type Rect } from "../shared/overlay-anchor";
 import { contentFrameSize, resizeContentRect, type Size } from "../shared/overlay-content";
+import { resizeFloor } from "../shared/overlay-minimum";
 import { sampledSource, type GameOverlaySource } from "./game-overlay-page";
 import type { LayoutItemInfo, LayoutItemRef, LayoutItemState, LayoutSource } from "./game-overlay-service";
 import { DEFAULT_GAME_SIZE, allowedIn, isGameSetup, panelWindowId, placeItem, type OverlayScope } from "./game-overlays";
@@ -456,6 +457,7 @@ export class OverlayLayout<W extends LayoutWindow = LayoutWindow> {
         placed: this.dragging.get(info.id) ?? this.placed(info, shape),
         natural: this.naturalOf(info, panels),
         scale: info.scale ?? 1,
+        min: info.min,
         mode: info.mode,
         opacity: info.opacity,
         hotkey: info.hotkey,
@@ -1032,12 +1034,12 @@ export class OverlayLayout<W extends LayoutWindow = LayoutWindow> {
     return this.itemsOf(this.current(this.games())).find((info) => info.id === id);
   }
 
-  /** A rectangle from the canvas, kept on it and not smaller than the smallest size. */
-  private fit(rect: Rect): Rect {
+  /** A rectangle from the canvas, kept on it and not smaller than `floor`, else the smallest size. */
+  private fit(rect: Rect, floor?: Size): Rect {
     const shape = this.shape(this.current(this.games()));
     const min = this.minimum(shape);
-    const width = Math.min(shape.canvas.width, Math.max(min, Math.round(rect.width)));
-    const height = Math.min(shape.canvas.height, Math.max(min, Math.round(rect.height)));
+    const width = Math.min(shape.canvas.width, Math.max(floor?.width ?? min, Math.round(rect.width)));
+    const height = Math.min(shape.canvas.height, Math.max(floor?.height ?? min, Math.round(rect.height)));
     return {
       x: Math.min(shape.canvas.width - width, Math.max(0, Math.round(rect.x))),
       y: Math.min(shape.canvas.height - height, Math.max(0, Math.round(rect.y))),
@@ -1059,9 +1061,9 @@ export class OverlayLayout<W extends LayoutWindow = LayoutWindow> {
       const info = this.info(id);
       // A locked frame stays where it is.
       if (!info || info.locked) continue;
-      let fitted = this.fit(rect);
-      // Dropped where it already is: nothing to keep, and no rounding of its place.
       const now = this.placed(info, shape);
+      let fitted = this.fit(rect, resizeFloor(info.min, now, this.minimum(shape)));
+      // Dropped where it already is: nothing to keep, and no rounding of its place.
       if (fitted.x === now.x && fitted.y === now.y && fitted.width === now.width && fitted.height === now.height) continue;
       const before = this.rectOf(info, shape);
       // A frame that follows its content: the drag sets its scale, and it keeps the content's shape.

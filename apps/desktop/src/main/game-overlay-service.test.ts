@@ -215,6 +215,8 @@ async function setup({ supported = true, enabled = true, file }: { supported?: b
     panelNames,
     /** The size each panel's module prefers (its viewport, in pixels). */
     preferred: new Map<string, { width: number; height: number }>(),
+    /** The smallest each panel works at, as its module says. */
+    minimums: new Map<string, { width: number; height: number }>(),
     views: layerPanels(panelNames),
     /** How often the Overlay layout was asked to look at the games' windows again. */
     windowsChanged: 0,
@@ -303,7 +305,7 @@ async function setup({ supported = true, enabled = true, file }: { supported?: b
       info: (instanceId) =>
         world.gone.has(instanceId)
           ? null
-          : { name: world.panelNames.get(instanceId) ?? null, allowed: !world.notAllowed.has(instanceId), usedAt: world.panelUsed.get(instanceId) ?? 0, preferred: world.preferred.get(instanceId) ?? null },
+          : { name: world.panelNames.get(instanceId) ?? null, allowed: !world.notAllowed.has(instanceId), usedAt: world.panelUsed.get(instanceId) ?? 0, preferred: world.preferred.get(instanceId) ?? null, minimum: world.minimums.get(instanceId) ?? null },
       lend: (instanceId, workspaceId, open, revoked) => world.views.views.lend(instanceId, workspaceId, open, revoked),
     },
     shell: {
@@ -2900,6 +2902,37 @@ describe("what a panel lists", () => {
     // Another setup may have it too; a module that isn't installed has no overlay to add.
     expect(service.layout.addOverlay("$all", subject)).toBe("added");
     expect(service.layout.addOverlay("$all", { ...subject, moduleId: "nobody.nothing" })).toBe("refused");
+  });
+});
+
+describe("the smallest size of a frame", () => {
+  const where = { moduleId: CLOCK.manifest.id, workspaceId: "elden" };
+  const listed = (grows?: boolean) => [{ key: "item-1", name: "Deaths", size: { width: 200, height: 50 }, ...(grows === undefined ? {} : { grows }) }];
+  const card = { width: 240, height: 0 };
+  const none = { width: 0, height: 0 };
+
+  it("is a card's, over the game and on the Overlay page, until its panel says it is a text", async () => {
+    const { service, live } = await setup();
+    show(service);
+    const both = () => [service.layout.items("elden")[0]!.min, live()[0]!.request.minimum!()];
+    expect(both()).toEqual([card, card]);
+    service.setSources("p1", "official", listed(), where);
+    expect(both()).toEqual([card, card]);
+    // A box the user sizes, then one that grows with its text.
+    service.setSources("p1", "official", listed(false), where);
+    expect(both()).toEqual([none, none]);
+    service.setSources("p1", "official", listed(true), where);
+    expect(both()).toEqual([none, none]);
+    // Its panel closed: the frame still knows it holds a text.
+    service.setSources("p1", "official", [], where);
+    expect(both()).toEqual([none, none]);
+  });
+
+  it("is a panel's own", async () => {
+    const { service, world } = await setup();
+    world.minimums.set(PANEL, { width: 300, height: 320 });
+    service.showPanel({ owner: "official", moduleId: TODOS.manifest.id, workspaceId: "elden", instanceId: PANEL }, { width: 360, height: 400 });
+    expect(service.layout.items("elden")[0]!.min).toEqual({ width: 300, height: 320 });
   });
 });
 

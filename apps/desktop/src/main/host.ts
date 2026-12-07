@@ -151,6 +151,7 @@ import { fetchSteamLibrary, MAX_IMPORT_GAMES, steamLibraryView } from "./steam-i
 import { readSteamKinds } from "./steam-appinfo";
 import { GameOverlays, layerBinding, startStopBinding, toggleBinding, type PanelInfo } from "./game-overlay-service";
 import { scopeForKind } from "./game-overlays";
+import { panelMinimum } from "../shared/overlay-minimum";
 import { OverlayLayout, type SourcePanel } from "./overlay-layout";
 import { OverlayFeeders, applyOverlayPlan, overlayPanelPlan, type FedKey } from "./overlay-feeders";
 import { OverlayCanvas } from "./overlay-canvas";
@@ -4413,6 +4414,7 @@ export class Host {
       allowed,
       usedAt: this.moduleView(instanceId)?.usedAt ?? 0,
       preferred: viewport ? { width: viewport.preferredWidth, height: viewport.preferredHeight } : null,
+      minimum: viewport ? panelMinimum(viewport) : null,
     };
   }
 

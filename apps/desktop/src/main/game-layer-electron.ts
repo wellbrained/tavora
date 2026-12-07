@@ -95,6 +95,7 @@ function overlayWindow(options: ElectronLayerOptions, request: OverlayWindowRequ
     id: request.id,
     source: { page: request.page, state: request.state, watch: request.watch },
     gameBounds: request.gameBounds,
+    minimum: request.minimum,
     moved: request.moved,
     closeRequested: request.closeRequested,
     layoutRequested: request.layoutRequested,

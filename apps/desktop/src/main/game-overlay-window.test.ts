@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { gestureCounts, type OverGame } from "./game-overlays";
 
 // The window needs a little of Electron: a window with handlers, views, and a session to lock.
-const world = vi.hoisted(() => ({ windows: [] as unknown[], quit: [] as (() => void)[], focusedContents: null as unknown }));
+const world = vi.hoisted(() => ({ windows: [] as unknown[], quit: [] as (() => void)[], focusedContents: null as unknown, ipc: new Map<string, (...args: unknown[]) => void>(), cursor: { x: 0, y: 0 } }));
 
 vi.mock("electron", () => {
   const ses = {
@@ -35,7 +35,7 @@ vi.mock("electron", () => {
     focus() {
       world.focusedContents = this;
     },
-    ipc: { on: () => undefined },
+    ipc: { on: (name: string, fn: (...args: unknown[]) => void) => void world.ipc.set(name, fn) },
   });
   class BrowserWindow {
     log: string[] = [];
@@ -136,7 +136,7 @@ vi.mock("electron", () => {
       on: (name: string, fn: () => void) => name === "before-quit" && world.quit.push(fn),
       removeListener: (name: string, fn: () => void) => void (name === "before-quit" && world.quit.splice(world.quit.indexOf(fn), 1)),
     },
-    screen: { getCursorScreenPoint: () => ({ x: 0, y: 0 }) },
+    screen: { getCursorScreenPoint: () => world.cursor },
     session: { fromPartition: () => ses },
   };
 });
@@ -156,7 +156,7 @@ type RawWindow = {
   webContents: { heard: Map<string, (() => void)[]> };
 };
 
-function make(game: Rect | null = null, options: { overlay?: boolean; hidden?: boolean } = {}) {
+function make(game: Rect | null = null, options: { overlay?: boolean; hidden?: boolean; minimum?: { width: number; height: number }; moved?: (rect: Rect) => void } = {}) {
   const calls: string[] = [];
   /** Answers the frame requests, oldest first (the page has drawn). */
   const frames: (() => void)[] = [];
@@ -192,7 +192,8 @@ function make(game: Rect | null = null, options: { overlay?: boolean; hidden?: b
     source: {} as never,
     id: "panel",
     gameBounds: () => game,
-    moved: () => undefined,
+    moved: options.moved ?? (() => undefined),
+    ...(options.minimum ? { minimum: () => options.minimum! } : {}),
     closeRequested: () => calls.push("closeRequested"),
     layoutRequested: () => calls.push("layoutRequested"),
     ended: () => calls.push("ended"),
@@ -304,6 +305,25 @@ describe("a game overlay window holding a panel", () => {
     state.focused = false;
     window.focusPanel();
     expect(state.focused).toBe(false);
+  });
+
+  it("in Arrange, a resize stops at the minimum, counted in the game window's pixels", () => {
+    const moved: Rect[] = [];
+    const { window } = make({ x: 0, y: 0, width: 2560, height: 1440 }, { minimum: { width: 240, height: 0 }, moved: (rect) => moved.push(rect) });
+    const pull = (from: Rect, x: number, y: number) => {
+      window.setRect(from);
+      world.cursor = { x: 0, y: 0 };
+      world.ipc.get("game-overlay:drag")!({}, "start", "rb");
+      world.cursor = { x, y };
+      world.ipc.get("game-overlay:drag")!({}, "end", "rb");
+      return moved.at(-1);
+    };
+    window.setMode("arrange");
+    // 240 on 1080 is 320 on 1440; the height has only the grab size.
+    expect(pull({ x: 100, y: 100, width: 600, height: 300 }, -900, -900)).toEqual({ x: 100, y: 100, width: 320, height: 48 });
+    // Smaller already: it keeps its width, and can grow.
+    expect(pull({ x: 100, y: 100, width: 200, height: 300 }, -50, 0)).toMatchObject({ width: 200 });
+    expect(pull({ x: 100, y: 100, width: 200, height: 300 }, 40, 0)).toMatchObject({ width: 240 });
   });
 
   it("tells the panel how it is over the game as one value: when it takes the view, on each mode, zoom and opacity, and null when it lets go", () => {
