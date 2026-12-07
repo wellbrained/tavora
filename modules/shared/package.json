@@ -1,6 +1,6 @@
 {
   "name": "@tavora/official-ui",
-  "version": "0.5.1",
+  "version": "0.5.2",
   "type": "module",
   "description": "Tavora's UI kit: the theme, Vue components and helpers the app and the official modules use. Ships its sources; your module's Vite build compiles them, so a published module keeps the kit it was built with.",
   "keywords": [

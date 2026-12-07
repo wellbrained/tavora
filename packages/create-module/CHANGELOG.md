@@ -2,6 +2,10 @@
 
 What changed in `@tavora/create-module`, newest first.
 
+## 0.1.79
+
+- New modules use `@tavora/official-ui` 0.5.2, where long page names in settings are never cut off.
+
 ## 0.1.78
 
 - New modules use `@tavora/sdk` 0.5.5.

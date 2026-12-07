@@ -50,6 +50,15 @@ describe("ModuleSettings", () => {
     expect(root.querySelectorAll("button").length).toBeGreaterThan(2);
   });
 
+  it("lets the menu grow and wrap, so no page name is cut off", () => {
+    const root = mount(["one", "a page with a very long name"]);
+    const menu = root.querySelector("[data-slot=nav-list]")!;
+    expect(menu.className).toContain("w-max max-w-[260px] min-w-[200px]");
+    // The overrides reach NavList's rows and their names by these marks.
+    expect(menu.className).toContain("[&_[data-nav-label]]:whitespace-normal");
+    expect(menu.querySelectorAll("[data-nav-item] > [data-nav-label]")).toHaveLength(2);
+  });
+
   it("has no Done button", () => {
     for (const pages of [["only"], ["one", "two"]]) {
       const root = mount(pages);
