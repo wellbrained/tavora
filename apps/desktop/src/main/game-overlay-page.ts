@@ -43,7 +43,7 @@ export const SAMPLE_CHECK_MS = 1000;
  * uses this; the windows over the game and OBS read `source` itself, so a sample never shows there. A published state
  * replaces the sample at once, and the sample comes back when the state goes back to null.
  */
-export function sampledSource(source: GameOverlaySource, sample: () => JsonValue | undefined): GameOverlaySource {
+export function sampledSource(source: GameOverlaySource, sample: () => JsonValue | undefined, changes?: (look: () => void) => () => void): GameOverlaySource {
   const sampleNow = () => sample() ?? null;
   return {
     page: () => source.page(),
@@ -65,17 +65,23 @@ export function sampledSource(source: GameOverlaySource, sample: () => JsonValue
         fn(state);
       };
       let stop = source.watch(hear);
+      const lookAgain = () => {
+        if (source.state() === null && JSON.stringify(sampleNow()) !== shown) showSample();
+      };
+      // The Samples switch is heard at once; a panel's new sample at the next look.
+      const stopChanges = changes?.(lookAgain);
       const timer = setInterval(() => {
         // The overlay's first publish makes its link: from then on its changes come as they happen.
         if (!stop) {
           stop = source.watch(hear);
           if (stop && source.state() !== null) return hear(source.state());
         }
-        if (source.state() === null && JSON.stringify(sampleNow()) !== shown) showSample();
+        lookAgain();
       }, SAMPLE_CHECK_MS);
       timer.unref?.();
       return () => {
         clearInterval(timer);
+        stopChanges?.();
         stop?.();
       };
     },

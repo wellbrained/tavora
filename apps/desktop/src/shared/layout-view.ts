@@ -48,8 +48,11 @@ export interface LayoutItemView {
   live: boolean;
   /** Live, but its page has been given nothing to show: "stopped" when its panel isn't running, "empty" when it runs and shows nothing now. */
   idle: "stopped" | "empty" | null;
-  /** Nothing published, so its page shows the sample its panel listed (`OverlaySource.sample`); the canvas marks it. Never over the game. */
-  sample: boolean;
+  /**
+   * Nothing published and its panel listed a sample (`OverlaySource.sample`): "shown" on its page, which the canvas marks,
+   * or "hidden" while the Samples switch is off. Null for any other frame. Never over the game.
+   */
+  sample: "shown" | "hidden" | null;
   /** Toggle mode and not switched on right now: shown faded. */
   off: boolean;
   /** The eye in the list: hidden on the canvas only, kept over the game. */
@@ -144,6 +147,8 @@ export interface LayoutView {
   /** Every selected item, in the order they were picked (several: Ctrl or Shift and a click, or a box drawn on the canvas). */
   selected: string[];
   items: LayoutItemView[];
+  /** The Samples switch of the Sources list: one setting for every setup and module. */
+  samples: boolean;
   /** The toolbar next to a selected frame: whether it shows and which actions are in it (one setting, the same for every frame). */
   toolbar: ToolbarSetting;
   /** The setup's picture (a Tavora-internal address), or null. Any setup can have one: a game's, or Everywhere's and All games'. */
@@ -193,6 +198,8 @@ export type LayoutMessage =
   /** Move to…: the item goes to another setup with its place and settings. */
   | { type: "move"; id: string; to: string }
   | { type: "grid"; grid: GridSetting }
+  /** The Samples switch, in the Sources or a frame's "Show samples". */
+  | { type: "samples"; show: boolean }
   /** Preview the canvas in another shape (one of `preview.options`), for this setup. */
   | { type: "preview"; choice: string }
   /**
@@ -307,6 +314,8 @@ export function parseLayoutMessage(raw: unknown): LayoutMessage | null {
       return text(raw.id) && text(raw.to, 128) ? { type: "move", id: raw.id, to: raw.to } : null;
     case "grid":
       return isGridSetting(raw.grid) ? { type: "grid", grid: raw.grid } : null;
+    case "samples":
+      return typeof raw.show === "boolean" ? { type: "samples", show: raw.show } : null;
     case "preview":
       return text(raw.choice, 64) ? { type: "preview", choice: raw.choice } : null;
     case "copy-setup": {

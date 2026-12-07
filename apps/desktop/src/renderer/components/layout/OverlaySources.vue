@@ -6,12 +6,14 @@
 // setup shows a check instead of the +. Panels that can't go in aren't listed. The list keeps its order, and adding from
 // it doesn't move the rows under the pointer. A search shows its matches from all workspaces in one list; when it finds
 // nothing but names a panel that can't be used, one quiet line says why. What is listed is worked out in source-list.ts.
+// Beside the heading, the Samples switch: whether frames with nothing live show their module's sample (one setting for all).
 import { Eye, EyeOff, Settings } from "@lucide/vue";
 import { computed, ref, useTemplateRef, watch, nextTick } from "vue";
 import { Button } from "@tavora/official-ui/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@tavora/official-ui/components/ui/collapsible";
 import { CountTo } from "@tavora/official-ui/components/ui/count-to";
 import { SearchInput } from "@tavora/official-ui/components/ui/search-input";
+import { SwitchField } from "@tavora/official-ui/components/ui/switch";
 import type { SourceBlock } from "../../../shared/layout-view";
 import { state } from "../../host";
 import { t } from "../../i18n";
@@ -105,8 +107,11 @@ watch([query, () => current.value?.gameId], () => {
 
 <template>
   <section class="bg-card flex min-h-0 flex-1 flex-col gap-2 overflow-hidden rounded-lg border py-3 pr-3 pl-3" :aria-label="t('overlays.layout.sources')" data-testid="layout-sources">
-    <!-- rules-allow: all-caps a small label naming a group, as the owner picked -->
-    <h2 class="text-muted-foreground px-1 text-xs font-medium tracking-wide uppercase">{{ t("overlays.layout.sources") }}</h2>
+    <div class="flex items-center justify-between gap-2 px-1">
+      <!-- rules-allow: all-caps a small label naming a group, as the owner picked -->
+      <h2 class="text-muted-foreground min-w-0 truncate text-xs font-medium tracking-wide uppercase">{{ t("overlays.layout.sources") }}</h2>
+      <SwitchField class="flex-none items-center gap-2" :label="t('overlays.layout.samples')" :model-value="current?.samples ?? true" data-testid="layout-samples" @update:model-value="(show: boolean) => send({ type: 'samples', show })" />
+    </div>
     <SearchInput v-model="query" :placeholder="t('overlays.layout.search')" :aria-label="t('overlays.layout.search')" data-testid="layout-search" />
     <div ref="scroller" class="-mr-3 flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto pr-1 [scrollbar-gutter:stable]" data-testid="layout-sources-list">
       <div v-if="!searching || addedShown.length" class="flex flex-col gap-1">

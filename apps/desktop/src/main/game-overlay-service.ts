@@ -134,6 +134,9 @@ export interface LayoutSource {
   /** The frame toolbar's setting (shown or not, the buttons in it), kept with the grid. */
   toolbar(): ToolbarSetting;
   setToolbar(change: Partial<ToolbarSetting>): void;
+  /** The Samples switch of the Sources list, kept with the grid. */
+  samples(): boolean;
+  setSamples(show: boolean): void;
   /** Lock position or stacking place of an item in a setup. */
   setFlags(setupId: string, ref: LayoutItemRef, change: { locked?: boolean; z?: number }): boolean;
   /** A panel goes into a setup, at the size its module prefers; "refused" when it may not go there. */
@@ -1253,6 +1256,11 @@ export class GameOverlays {
       toolbar: () => this.store.toolbar,
       setToolbar: (change) => {
         this.store.setToolbar(change);
+        this.options.changed();
+      },
+      samples: () => this.store.samples,
+      setSamples: (show) => {
+        this.store.setSamples(show);
         this.options.changed();
       },
       setFlags: (setupId, ref, change) => {

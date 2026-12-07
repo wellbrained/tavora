@@ -413,6 +413,14 @@ describe("lock, stacking and the toolbar", () => {
     expect(again.toolbar).toEqual({ show: false, buttons: ["lock", "remove"] });
     expect(again.grid).toBe("normal");
   });
+
+  it("keep the Samples switch, on until it is turned off", async () => {
+    const store = await loadStore(dir);
+    expect(store.samples).toBe(true);
+    store.setSamples(false);
+    await store.save();
+    expect((await loadStore(dir)).samples).toBe(false);
+  });
 });
 
 // ── The move to setups ─────────────────────────────────────────────────

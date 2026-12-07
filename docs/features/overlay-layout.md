@@ -73,6 +73,8 @@ What a panel listed with `overlay.setSources` sits in Sources under its module's
 
 A source can list a `sample`, a state in the shape the module publishes for its key. While nothing is published, its frame on the canvas draws the overlay page with the sample (`sampledSource` in `game-overlay-page.ts`, used only by `OverlayLayout.frames()`; the windows over the game and OBS read the store directly) and the view marks it (`sample`), so the canvas shows a "Sample" badge instead of "Nothing to show right now": inside the frame at its bottom left, or, on a frame lower than 120 px on screen, just below it (above where there is no room below, inside where there is room on neither side; `sample-tag.ts`). A publish replaces it on the same stream; with no link yet, the source looks again every second for the first publish and for a new sample. The in-game layer's Arrange mode shows no samples. Frames from before, which show a whole panel, still load, draw and have their row under "In this overlay".
 
+The Samples switch beside the Sources heading (on by default, one setting for every setup and module, kept with the grid) turns samples off: the page is given none, and the frame says "Sample hidden" with a button that turns the switch back on (`sample: "hidden"` in the view). A frame lower than 120 px says it in one line with "Show", and one too small for a button only says it. Frames without a sample and live data are as always.
+
 The list keeps its order whatever is added, removed or searched: workspaces, then panels, then the module's order of things. Rows that can't go into the setup shown are not listed; a search that finds only such a panel says why in one quiet line. The kit has no sortable list yet, so the user cannot reorder rows.
 
 ## Checks

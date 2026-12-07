@@ -56,6 +56,7 @@ function setup(items: Item[], options: { seen?: Record<string, SeenSize>; handle
   const world = {
     items,
     grid: "normal" as GridSetting,
+    samples: true,
     toolbar: { show: true, buttons: ["settings", "hide", "reset", "reset-size", "remove"] } as ToolbarSetting,
     /** The games that have a setup; one stays when its last item goes. */
     gameSetups: [...new Set(items.map((item) => setupOf(item)).filter((id) => id !== LAYOUT_ALL_GAMES && id !== LAYOUT_EVERYWHERE))],
@@ -121,6 +122,8 @@ function setup(items: Item[], options: { seen?: Record<string, SeenSize>; handle
     setGrid: (grid) => void (world.grid = grid),
     toolbar: () => world.toolbar,
     setToolbar: (change) => void (world.toolbar = normalizeToolbar({ ...world.toolbar, ...change })),
+    samples: () => world.samples,
+    setSamples: (show) => void (world.samples = show),
     setFlags: (setupId, ref, change) => {
       const item = find(setupId, ref);
       if (!item) return false;
@@ -560,12 +563,31 @@ describe("the live pages on the canvas", () => {
     layout.open("elden");
     bounds();
     expect(layout.view().items.map((item) => [item.name, item.sample, item.idle])).toEqual([
-      ["Card", true, null],
-      ["Versus", false, "empty"],
+      ["Card", "shown", null],
+      ["Versus", null, "empty"],
     ]);
     const [a, b] = lastPlace().frames;
     expect(a!.source.state()).toEqual({ mode: "build" });
     expect(b!.source.state()).toBeNull();
+  });
+
+  it("gives no sample while Samples is off, and tells a page that is open at once", () => {
+    const listed = panel("cc", "elden", { moduleId: "tavora.clock-counter", sources: [{ key: "a", name: "Card", sample: { mode: "build" } }] });
+    const { layout, lastPlace, bounds, world } = setup([clock("a")], { sources: [listed] });
+    layout.open("elden");
+    bounds();
+    const heard: unknown[] = [];
+    const stop = lastPlace().frames[0]!.source.watch((state) => heard.push(state))!;
+    // The layer's "Show samples" sends it too, so it is not the list page's alone.
+    layout.handle({ type: "samples", show: false }, false);
+    expect(world.samples).toBe(false);
+    expect(layout.view().samples).toBe(false);
+    expect(layout.view().items.map((item) => [item.sample, item.idle])).toEqual([["hidden", null]]);
+    expect(lastPlace().frames[0]!.source.state()).toBeNull();
+    layout.handle({ type: "samples", show: true }, true);
+    expect(layout.view().items[0]!.sample).toBe("shown");
+    expect(heard).toEqual([null, { mode: "build" }]);
+    stop();
   });
 
   it("draws toggle items faded when they are off, and with their opacity setting", () => {

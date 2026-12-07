@@ -199,6 +199,8 @@ export class OverlayLayout<W extends LayoutWindow = LayoutWindow> {
   private idleTimer: ReturnType<typeof setInterval> | undefined;
   /** Whether the panel behind each item runs, as of the last look. */
   private running = new Map<string, boolean>();
+  /** The live pages drawing a sample or none, told when the Samples switch is turned. */
+  private readonly sampleLooks = new Set<() => void>();
 
   constructor(private readonly options: OverlayLayoutOptions<W>) {}
 
@@ -432,13 +434,14 @@ export class OverlayLayout<W extends LayoutWindow = LayoutWindow> {
     const infos = this.itemsOf(gameId);
     const panels = this.options.sources();
     const grid = this.options.source.grid();
+    const samples = this.options.source.samples();
     // The game runs and its window was seen (the window in front at some look since it started), whichever window is in front now.
     const canTakePicture = isGameSetup(gameId) && this.options.source.handleOf(gameId) !== null;
     const rank = new Map(stackOrder(infos).map((info, index) => [info.id, index]));
     const items: LayoutItemView[] = infos.map((info) => {
-      // Nothing published, but its panel listed a sample: the canvas shows that, marked.
+      // Nothing published, but its panel listed a sample: the canvas shows that, marked, or says it is hidden (the Samples switch).
       const empty = info.source !== null && info.source.state() === null;
-      const sample = empty && this.sampleOf(info, panels) !== undefined;
+      const sample = empty && this.sampleOf(info, panels) !== undefined ? (samples ? "shown" : "hidden") : null;
       return {
         id: info.id,
         target: info.ref.kind === "panel" ? { kind: "panel", instanceId: info.ref.instanceId } : { kind: "overlay", ...info.ref.subject },
@@ -478,6 +481,7 @@ export class OverlayLayout<W extends LayoutWindow = LayoutWindow> {
       seen: shape.seen,
       preview: this.previewOf(gameId, shape),
       grid,
+      samples,
       cell: gridCell(grid, REFERENCE_HEIGHT),
       minSize: this.minimum(shape),
       selection: selected.length === 1 ? selected[0]! : null,
@@ -509,8 +513,14 @@ export class OverlayLayout<W extends LayoutWindow = LayoutWindow> {
       if (!info?.source || !item.live) continue;
       frames.push({
         id: item.id,
-        // An overlay's page gets its sample here while nothing is published; never over the game or in OBS.
-        source: info.ref.kind === "overlay" ? sampledSource(info.source, () => this.sampleOf(info, this.options.sources())) : info.source,
+        // An overlay's page gets its sample here while nothing is published (and Samples is on); never over the game or in OBS.
+        source:
+          info.ref.kind === "overlay"
+            ? sampledSource(info.source, () => (this.options.source.samples() ? this.sampleOf(info, this.options.sources()) : undefined), (look) => {
+                this.sampleLooks.add(look);
+                return () => this.sampleLooks.delete(look);
+              })
+            : info.source,
         bounds: edgesToBounds(layer, item.placed, scale),
         // The content has its natural size in a game window of 1080 pixels' height, and the canvas shows that window smaller or bigger.
         zoom: (contentScale(shape.gameHeight) * layer.height) / shape.gameHeight,
@@ -609,6 +619,10 @@ export class OverlayLayout<W extends LayoutWindow = LayoutWindow> {
         break;
       case "grid":
         this.options.source.setGrid(message.grid);
+        break;
+      case "samples":
+        this.options.source.setSamples(message.show);
+        for (const look of this.sampleLooks) look();
         break;
       case "preview":
         if (!fromShell || !this.setPreview(message.choice)) return;

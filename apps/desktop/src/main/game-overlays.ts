@@ -207,7 +207,7 @@ type GameOverlayFile = {
   formerVersion?: number;
   exclusiveHintShown?: boolean;
   /** The Overlay page: the grid setting and the last window size seen per game. Versions 4 and before also had `games`. */
-  layout?: { grid?: GridSetting; seen?: Record<string, SeenSize>; toolbar?: ToolbarSetting; games?: unknown };
+  layout?: { grid?: GridSetting; seen?: Record<string, SeenSize>; toolbar?: ToolbarSetting; samples?: boolean; games?: unknown };
   setups?: StoredSetup[];
   /** Versions 4 and before. */
   overlays?: unknown[];
@@ -495,6 +495,7 @@ export class GameOverlayStore {
   /** The Overlay layout's grid, its window's place and the last window size seen per game. */
   private gridSetting: GridSetting = DEFAULT_GRID;
   private toolbarSetting: ToolbarSetting = { ...DEFAULT_TOOLBAR, buttons: [...DEFAULT_TOOLBAR.buttons] };
+  private samplesSetting = true;
   private seen = new Map<string, SeenSize>();
   private saveTimer: ReturnType<typeof setTimeout> | undefined;
   /** Never write the file this session: it couldn't be backed up before the move to setups, so it stays as it was. */
@@ -534,6 +535,7 @@ export class GameOverlayStore {
     const layout = isRecord(raw?.layout) ? raw.layout : {};
     if (isGridSetting(layout.grid)) store.gridSetting = layout.grid;
     if (layout.toolbar !== undefined) store.toolbarSetting = normalizeToolbar(layout.toolbar);
+    if (layout.samples === false) store.samplesSetting = false;
     for (const [gameId, size] of Object.entries(isRecord(layout.seen) ? layout.seen : {}).slice(0, MAX_SEEN)) {
       const valid = validSize(size);
       if (valid && validField(gameId)) store.seen.set(gameId, valid);
@@ -989,6 +991,17 @@ export class GameOverlayStore {
     this.saveSoon();
   }
 
+  /** The Samples switch: whether frames with nothing live show their module's sample. */
+  get samples(): boolean {
+    return this.samplesSetting;
+  }
+
+  setSamples(show: boolean): void {
+    if (show === this.samplesSetting) return;
+    this.samplesSetting = show;
+    this.saveSoon();
+  }
+
   setGrid(setting: GridSetting): void {
     if (!isGridSetting(setting) || setting === this.gridSetting) return;
     this.gridSetting = setting;
@@ -1048,7 +1061,7 @@ export class GameOverlayStore {
     const stored = ({ rect, legacy }: Pick<ItemSettings, "rect" | "legacy">): StoredPosition => (legacy ? { rect: legacy } : { anchor: rect });
     const body: Omit<GameOverlayFile, "version"> = {
       exclusiveHintShown: this.hintShown,
-      layout: { grid: this.gridSetting, seen: Object.fromEntries(this.seen), toolbar: this.toolbarSetting },
+      layout: { grid: this.gridSetting, seen: Object.fromEntries(this.seen), toolbar: this.toolbarSetting, ...(this.samplesSetting ? {} : { samples: false }) },
       setups: this.setupList.map((setup) => ({
         id: setup.id,
         overlays: setup.overlays.map(({ rect, legacy, ...item }) => ({ ...item, ...stored({ rect, ...(legacy ? { legacy } : {}) }) })),

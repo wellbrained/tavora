@@ -22,6 +22,7 @@ describe("parseLayoutMessage", () => {
     const rect = { x: 10, y: 20, width: 30, height: 40 };
     expect(parseLayoutMessage({ type: "game", gameId: "poe2" })).toEqual({ type: "game", gameId: "poe2" });
     expect(parseLayoutMessage({ type: "grid", grid: "coarse" })).toEqual({ type: "grid", grid: "coarse" });
+    expect(parseLayoutMessage({ type: "samples", show: false })).toEqual({ type: "samples", show: false });
     expect(parseLayoutMessage({ type: "copy-setup", to: "valheim", mode: "add" })).toEqual({ type: "copy-setup", to: "valheim", mode: "add" });
     expect(parseLayoutMessage({ type: "copy-setup", to: "valheim", mode: "add", ids: ["a", "b", "a"] })).toEqual({ type: "copy-setup", to: "valheim", mode: "add", ids: ["a", "b"] });
     expect(parseLayoutMessage({ type: "copy-setup", to: "valheim", mode: "replace", extra: 1 })).toEqual({ type: "copy-setup", to: "valheim", mode: "replace" });
@@ -55,6 +56,7 @@ describe("parseLayoutMessage", () => {
     expect(parseLayoutMessage({ type: "game", gameId: "" })).toBeNull();
     expect(parseLayoutMessage({ type: "game", gameId: "x".repeat(200) })).toBeNull();
     expect(parseLayoutMessage({ type: "grid", grid: "huge" })).toBeNull();
+    expect(parseLayoutMessage({ type: "samples", show: "no" })).toBeNull();
     expect(parseLayoutMessage({ type: "copy-setup", to: "valheim", mode: "merge" })).toBeNull();
     // A list of frames that is empty or broken is refused, never read as the whole setup.
     for (const ids of [[], [""], "a", [1]]) expect(parseLayoutMessage({ type: "copy-setup", to: "valheim", mode: "add", ids })).toBeNull();
