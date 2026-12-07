@@ -1725,8 +1725,6 @@ export const de: Record<keyof typeof en, string> = {
   "rail.newFolder.confirm": "Erstellen",
   "menu.favorite.remove": "Aus Favoriten entfernen",
   "menu.favorite.add": "Zu Favoriten hinzufügen",
-  "menu.favorite.up": "In den Favoriten nach oben",
-  "menu.favorite.down": "In den Favoriten nach unten",
   "menu.move": "Verschieben",
   "menu.move.toFolder": "In Ordner",
   "menu.newFolder": "Neuer Ordner",

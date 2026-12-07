@@ -53,14 +53,14 @@ describe("the workspace menu", () => {
     seed({ folders: { f1: { id: "f1", name: "Strategy", workspaces: [] } } });
     expect(labels(entry(workspaceMenu(game), "menu-move").submenu!())).toEqual(["Move up", "Move down", "-", "To folder", "Strategy", "New folder"]);
     seed({ folders: { f1: { id: "f1", name: "Strategy", workspaces: ["sc2"] } }, sort: "name" });
-    expect(labels(entry(workspaceMenu(game), "menu-move").submenu!())).toEqual(["Move up", "Move down", "-", "To folder", "New folder", "Take out of folder"]);
+    expect(labels(entry(workspaceMenu(game), "menu-move").submenu!())).toEqual(["Move up", "Move down", "Take out of folder", "-", "To folder", "New folder"]);
     // A sorted list has no order of your own: the folders only, with no line above them.
     seed({ sort: "name" });
     expect(labels(entry(workspaceMenu(game), "menu-move").submenu!())).toEqual(["To folder", "New folder"]);
     seed({ favorites: ["sc2"] });
     const favorite = workspaceMenu(game, { inFavorites: true });
     expect(favorite.map((item) => item.label)).toContain("Remove from Favorites");
-    expect(labels(entry(favorite, "menu-move").submenu!())).toEqual(["Move up in Favorites", "Move down in Favorites"]);
+    expect(labels(entry(favorite, "menu-move").submenu!())).toEqual(["Move up", "Move down"]);
   });
 
   it("offers to share a game's icon among the icon choices, only while Tavora lacks it", () => {

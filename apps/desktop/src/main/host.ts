@@ -2928,14 +2928,14 @@ export class Host {
     this.layout.close();
   }
 
-  /** Add overlay on a game workspace in the rail: the game gets a setup of its own. */
+  /** Add overlay on a game workspace (the rail menu, the header button): the game gets a setup of its own. */
   private addGameSetup(workspaceId: string): void {
     const entry = this.library.workspaces[workspaceId];
     if (!entry || entry.kind !== "game" || entry.trashedAt) throw new LibraryError("error.workspaceGone");
     this.gameOverlays.addSetup(workspaceId);
   }
 
-  /** Delete overlay (the rail, the Overlay page): answers with the token that puts the setup back (undo-delete); none when the game has no setup. */
+  /** Delete overlay (the Overlay page): answers with the token that puts the setup back (undo-delete); none when the game has no setup. */
   private removeGameSetup(workspaceId: string): string | undefined {
     const restore = this.gameOverlays.takeSetup(workspaceId);
     if (!restore) return undefined;

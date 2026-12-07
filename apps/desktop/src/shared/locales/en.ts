@@ -1723,8 +1723,6 @@ export const en = {
   "rail.newFolder.confirm": "Create",
   "menu.favorite.remove": "Remove from Favorites",
   "menu.favorite.add": "Add to Favorites",
-  "menu.favorite.up": "Move up in Favorites",
-  "menu.favorite.down": "Move down in Favorites",
   "menu.move": "Move",
   "menu.move.toFolder": "To folder",
   "menu.newFolder": "New folder",

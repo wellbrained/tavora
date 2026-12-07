@@ -91,14 +91,14 @@ function favoriteMoves(workspace: WorkspaceView): MenuItem[] {
   const index = favorites.indexOf(workspace.id);
   return [
     {
-      label: t("menu.favorite.up"),
+      label: t("menu.moveUp"),
       testid: "menu-favorite-up",
       glyph: ArrowUp,
       disabled: index <= 0,
       run: () => act({ type: "favorite", workspaceId: workspace.id, index: index - 1 }),
     },
     {
-      label: t("menu.favorite.down"),
+      label: t("menu.moveDown"),
       testid: "menu-favorite-down",
       glyph: ArrowDown,
       disabled: index >= favorites.length - 1,
@@ -131,6 +131,15 @@ function listMoves(workspace: WorkspaceView): MenuItem[] {
       },
     );
   }
+  // Above the folders, so it doesn't read as one of them.
+  if (where.folderId) {
+    items.push({
+      label: t("menu.takeOut"),
+      testid: "menu-unfolder",
+      glyph: FolderOutput,
+      run: () => act({ type: "move-workspace", workspaceId: workspace.id, folderId: null }),
+    });
+  }
   items.push(
     { label: t("menu.move.toFolder"), heading: true, separator: true },
     ...Object.values(library.folders)
@@ -145,14 +154,6 @@ function listMoves(workspace: WorkspaceView): MenuItem[] {
       ),
     { label: t("menu.newFolder"), testid: "menu-new-folder", glyph: FolderPlus, run: () => newFolderWith(workspace.id) },
   );
-  if (where.folderId) {
-    items.push({
-      label: t("menu.takeOut"),
-      testid: "menu-unfolder",
-      glyph: FolderOutput,
-      run: () => act({ type: "move-workspace", workspaceId: workspace.id, folderId: null }),
-    });
-  }
   return items;
 }
 
