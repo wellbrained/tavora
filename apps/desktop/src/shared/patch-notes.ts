@@ -28,6 +28,19 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    version: "1.0.57",
+    date: "2026-12-07",
+    title: "Samples on and off",
+    notes: [
+      "Turn Samples off beside Sources on the Overlay page to see your frames empty.",
+      "A frame with a hidden sample has a button to show it again.",
+    ],
+    prs: [
+      { number: 1183, title: "Overlay page: a Samples switch" },
+    ],
+    tags: ["overlays", "website"],
+  },
+  {
     version: "1.0.56",
     date: "2026-12-07",
     title: "Samples on small frames",
