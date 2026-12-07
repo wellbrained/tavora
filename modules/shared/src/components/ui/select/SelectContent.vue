@@ -2,7 +2,8 @@
 import type { SelectContentEmits, SelectContentProps } from "reka-ui"
 import type { HTMLAttributes } from "vue"
 import { reactiveOmit } from "@vueuse/core"
-import { SelectContent, SelectPortal, SelectViewport, useForwardPropsEmits } from "reka-ui"
+import { injectSelectRootContext, SelectContent, SelectPortal, SelectViewport, useForwardPropsEmits } from "reka-ui"
+import { useEdgeAlign } from "../../../lib/edge-align"
 import { cn } from "../../../lib/utils"
 import { leaveToolbar } from "../toolbar/context"
 
@@ -25,6 +26,9 @@ const emits = defineEmits<SelectContentEmits>()
 const delegatedProps = reactiveOmit(props, "class")
 
 const forwarded = useForwardPropsEmits(delegatedProps, emits)
+const root = injectSelectRootContext()
+// 10 is the room Reka's Select keeps to the window's edge on its own.
+const edge = useEdgeAlign({ anchor: () => props.reference ?? root.triggerElement.value, align: () => props.align, side: () => props.side, padding: () => props.collisionPadding ?? 10 })
 </script>
 
 <template>
@@ -32,6 +36,7 @@ const forwarded = useForwardPropsEmits(delegatedProps, emits)
     <SelectContent
       data-slot="select-content"
       v-bind="{ ...$attrs, ...forwarded }"
+      :align="edge.align.value"
       :class="cn(
         'bg-popover text-popover-foreground tavora-popup relative z-(--layer-floating) max-h-(--reka-select-content-available-height) min-w-[8rem] overflow-x-hidden overflow-y-auto overscroll-contain rounded-md border shadow-elevation-2',
         position === 'popper'
@@ -44,6 +49,7 @@ const forwarded = useForwardPropsEmits(delegatedProps, emits)
       >
         <slot />
       </SelectViewport>
+      <span :ref="edge.marker" hidden aria-hidden="true" />
     </SelectContent>
   </SelectPortal>
 </template>
