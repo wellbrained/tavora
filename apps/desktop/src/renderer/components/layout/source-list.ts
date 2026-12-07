@@ -12,6 +12,8 @@ export interface SourceRow {
   module: string;
   /** The panel's own name; the module's where the panel isn't known. */
   panel: string;
+  /** The panel's name where it is needed to tell things apart: two panels of the module list things in the workspace. */
+  tag: string | null;
   workspaceId: string;
   workspace: string;
   /** A panel added as a whole, not a thing it listed. */
@@ -43,8 +45,12 @@ const wholeItems = (view: View) => new Map(view.items.flatMap((item) => (item.ta
  */
 export function sourceRows(view: View, moduleName: ModuleName): SourceRow[] {
   const inSetup = wholeItems(view);
+  const listed = (source: LayoutSourceView) => source.children?.some((child) => child.item !== null || child.block === null) ?? false;
+  const twins = (source: LayoutSourceView) => view.sources.some((other) => other.id !== source.id && other.workspaceId === source.workspaceId && other.moduleId === source.moduleId && listed(other));
   return view.sources.flatMap((source): SourceRow[] => {
-    const shared = { moduleId: source.moduleId, module: moduleName(source.moduleId) ?? source.name, panel: source.name, workspaceId: source.workspaceId, workspace: source.from };
+    const module = moduleName(source.moduleId) ?? source.name;
+    const tag = source.children && source.name !== module && twins(source) ? source.name : null;
+    const shared = { moduleId: source.moduleId, module, panel: source.name, tag, workspaceId: source.workspaceId, workspace: source.from };
     if (source.children) {
       return source.children
         .filter((child) => child.item !== null || child.block === null)
@@ -74,6 +80,7 @@ export function addedRows(view: View, rows: readonly SourceRow[], moduleName: Mo
       moduleId: item.moduleId,
       module,
       panel: source?.name ?? module,
+      tag: null,
       workspaceId: item.keyTarget.workspaceId,
       workspace: item.from,
       whole: target.kind === "panel",
@@ -83,9 +90,9 @@ export function addedRows(view: View, rows: readonly SourceRow[], moduleName: Mo
   });
 }
 
-/** "Workspace › Panel", with the module named too where the panel's name differs from it. */
+/** "Workspace › Module", with the panel named too where it tells two apart. */
 export function whereLine(row: SourceRow): string {
-  return `${row.workspace} › ${row.panel === row.module ? row.panel : `${row.module}: ${row.panel}`}`;
+  return `${row.workspace} › ${row.tag ? `${row.module}: ${row.tag}` : row.module}`;
 }
 
 /** The rows by workspace, and in each a module's things together under its name, in the rows' order. */
