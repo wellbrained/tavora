@@ -21,7 +21,7 @@ import { boundsOf, snapMove, snapResize, touches, type Edges, type Guide } from 
 import type { LayoutItemView } from "../../../shared/layout-view";
 import type { Rect } from "../../../shared/overlay-anchor";
 import { resizeContentRect } from "../../../shared/overlay-content";
-import { SAMPLE_TAG, sampleTagPlaces } from "../../../shared/sample-tag";
+import { SAMPLE_TAG, SMALL_FRAME_HEIGHT, sampleTagPlaces } from "../../../shared/sample-tag";
 import { state } from "../../host";
 import { t } from "../../i18n";
 import { isGroupAction } from "../../../shared/layout-toolbar";
@@ -105,9 +105,16 @@ const styleOf = (item: LayoutItemView) => {
 };
 /** Where each frame's "Sample" tag goes (sample-tag.ts); it moves along while frames are dragged. */
 const sampleTags = computed(() => {
-  const frames = shown.value.map((item) => ({ id: item.id, rect: onScreen(item), sample: item.live && item.sample }));
+  const frames = shown.value.map((item) => ({ id: item.id, rect: onScreen(item), sample: item.live && item.sample === "shown" }));
   return sampleTagPlaces(frames, { width: width.value, height: height.value });
 });
+/** A frame too small for more than one line. */
+const small = (item: LayoutItemView) => onScreen(item).height < SMALL_FRAME_HEIGHT;
+function showSamples() {
+  send({ type: "samples", show: true });
+  // The button goes with the click: the keys go back to the layer.
+  root.value?.focus();
+}
 const tagClass = (id: string) => {
   const place = sampleTags.value.get(id);
   if (!place || place.side === "inside") return "bottom-1 left-1";
@@ -474,6 +481,28 @@ const keyOf = (item: LayoutItemView) => (item.mode === "toggle" && item.hotkey ?
           @contextmenu="aim(item)"
         >
           <span v-if="!item.live" class="text-foreground pointer-events-none block truncate px-2 py-1 text-xs font-medium">{{ item.name }}</span>
+          <!-- Samples are off: the frame says why it is empty, with the way back. A small one has room for one line. -->
+          <span
+            v-else-if="item.sample === 'hidden'"
+            :class="cn('pointer-events-none flex h-full items-center justify-center overflow-hidden text-xs', small(item) ? 'gap-2 px-1' : 'flex-col gap-1 px-2 text-center', small(item) && item.locked && 'pr-8')"
+            data-testid="layout-frame-sample-hidden"
+          >
+            <span v-if="!small(item)" class="text-foreground max-w-full truncate font-medium">{{ item.name }}</span>
+            <span class="text-foreground/80 max-w-full min-w-0 truncate">{{ t("overlays.layout.sampleHidden") }}</span>
+            <Button
+              type="button"
+              variant="secondary"
+              size="xs"
+              class="bg-card pointer-events-auto flex-none cursor-pointer"
+              :aria-label="t('overlays.layout.showSamples')"
+              data-testid="layout-frame-show-samples"
+              @pointerdown.stop
+              @dblclick.stop
+              @click="showSamples"
+            >
+              {{ t(small(item) ? "overlays.layout.showSamplesShort" : "overlays.layout.showSamples") }}
+            </Button>
+          </span>
           <span v-else-if="item.idle" class="text-foreground/80 pointer-events-none flex h-full flex-col items-center justify-center gap-0.5 px-2 text-center text-xs">
             <span class="max-w-full truncate font-medium">{{ item.name }}</span>
             <span class="max-w-full truncate">{{ t(item.idle === "stopped" ? "overlays.layout.idle" : "overlays.layout.empty") }}</span>
@@ -481,7 +510,7 @@ const keyOf = (item: LayoutItemView) => (item.mode === "toggle" && item.hotkey ?
           <!-- Its page shows the sample its panel listed (nothing is published): only here, never over the game. -->
           <!-- rules-allow: palette the dark plate of the lock badge, readable over any game picture -->
           <Badge :class="cn('pointer-events-none absolute border-transparent bg-black/65 text-white', tagClass(item.id))"
-            v-if="item.live && item.sample"
+            v-if="item.live && item.sample === 'shown'"
             data-testid="layout-frame-sample"
             :data-side="sampleTags.get(item.id)?.side"
           >
