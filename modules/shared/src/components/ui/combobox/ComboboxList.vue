@@ -3,7 +3,7 @@ import type { ComboboxContentEmits, ComboboxContentProps } from "reka-ui"
 import type { HTMLAttributes } from "vue"
 import { reactiveOmit } from "@vueuse/core"
 import { ComboboxContent, ComboboxPortal, ComboboxViewport, useForwardPropsEmits } from "reka-ui"
-import { injectPopupAnchor, useEdgeAlign } from "../../../lib/edge-align"
+import { useEdgeAlign, usePopupAnchor } from "../../../lib/edge-align"
 import { cn } from "../../../lib/utils"
 import { leaveToolbar } from "../toolbar/context"
 
@@ -28,8 +28,8 @@ const emits = defineEmits<ComboboxContentEmits>()
 const delegatedProps = reactiveOmit(props, "class")
 
 const forwarded = useForwardPropsEmits(delegatedProps, emits)
-const anchor = injectPopupAnchor()
-const edge = useEdgeAlign({ anchor: () => props.reference ?? anchor?.value?.(), align: () => props.align, side: () => props.side, padding: () => props.collisionPadding })
+const anchor = usePopupAnchor()
+const edge = useEdgeAlign({ anchor: () => props.reference ?? anchor(), align: () => props.align, side: () => props.side, padding: () => props.collisionPadding })
 </script>
 
 <template>

@@ -1,8 +1,8 @@
 // A list lines up with one edge of its field or button and takes the other edge when it would run past the window.
 // Reka would push it back inside instead, to somewhere in between: it moves a popup before it tries to flip it. Its
 // `prioritizePosition` turns that around but then lets a tall list cover its button, so the kit picks the edge itself.
-import { useResizeObserver } from "@vueuse/core"
-import { computed, inject, nextTick, provide, ref, shallowRef, type InjectionKey, type ShallowRef } from "vue"
+import { useEventListener, useResizeObserver } from "@vueuse/core"
+import { computed, inject, nextTick, onBeforeUnmount, provide, ref, shallowRef, watch, type InjectionKey, type ShallowRef } from "vue"
 
 export type PopupAlign = "start" | "center" | "end"
 // An element or Reka's stand-in for one: all that matters is where its sides are.
@@ -15,7 +15,20 @@ const POPUP_ANCHOR: InjectionKey<ShallowRef<(() => Anchor | null) | null>> = Sym
 export function providePopupAnchor() {
   provide(POPUP_ANCHOR, shallowRef(null))
 }
-export const injectPopupAnchor = () => inject(POPUP_ANCHOR, null)
+/** For that anchor part: the popup lines up with it while it is there. */
+export function registerPopupAnchor(anchor: () => unknown) {
+  const holder = inject(POPUP_ANCHOR, null)
+  if (!holder) return
+  const own = () => (anchor() as Anchor | null | undefined) ?? null
+  holder.value = own
+  onBeforeUnmount(() => holder.value === own && (holder.value = null))
+}
+
+/** For the popup: that anchor, if its root has one. */
+export function usePopupAnchor() {
+  const holder = inject(POPUP_ANCHOR, null)
+  return () => holder?.value?.()
+}
 
 export function useEdgeAlign(options: {
   /** What the list hangs on. */
@@ -36,7 +49,12 @@ export function useEdgeAlign(options: {
     const width = list.value?.offsetWidth
     const anchor = options.anchor()
     const side = options.side?.() ?? "bottom"
-    if (!width || !anchor || asked.value === "center" || (side !== "bottom" && side !== "top")) return
+    if (asked.value === "center" || (side !== "bottom" && side !== "top")) {
+      flipped.value = false
+      return
+    }
+    // An anchor made of loose text has no sides to line up with.
+    if (!width || typeof anchor?.getBoundingClientRect !== "function") return
     const { left, right } = anchor.getBoundingClientRect()
     const padding = options.padding() ?? 0
     const [padLeft, padRight] = typeof padding === "number" ? [padding, padding] : [padding.left ?? 0, padding.right ?? 0]
@@ -52,6 +70,9 @@ export function useEdgeAlign(options: {
     else if (!askedFits) flipped.value = false
   }
   useResizeObserver(list, measure)
+  // The list keeps its size while the window changes around it, or it is asked to go elsewhere.
+  useEventListener("resize", measure)
+  watch([asked, () => options.side?.(), () => options.anchor()], measure, { flush: "post" })
 
   let mark: Element | null = null
   function find() {
