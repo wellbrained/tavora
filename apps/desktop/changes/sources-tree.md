@@ -1,4 +1,4 @@
 # A clearer Sources list
 
-- On the Overlay page, lines now tie each panel to its module.
-- "Live" is gone where there is only one panel to mean.
+- On the Overlay page, lines now show what belongs to each module.
+- Panel names like "Live" only show when you need to tell two apart.
