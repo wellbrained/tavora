@@ -28,6 +28,18 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    version: "1.0.58",
+    date: "2026-12-07",
+    title: "Settings page names in full",
+    notes: [
+      "Long page names in a module's settings are no longer cut off.",
+    ],
+    prs: [
+      { number: 1185, title: "Kit 0.5.2: settings page names are never cut off" },
+    ],
+    tags: ["calculator", "clock-counter", "notes", "pdf-viewer", "publishing", "system-monitor", "todos", "ui-kit", "website", "whiteboard"],
+  },
+  {
     version: "1.0.57",
     date: "2026-12-07",
     title: "Samples on and off",

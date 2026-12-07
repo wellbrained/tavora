@@ -639,12 +639,5 @@
     "notes": [
       "Grids keep an edit when Escape only ends typing with an input method."
     ]
-  },
-  {
-    "version": "0.1.67",
-    "date": "2026-11-25",
-    "notes": [
-      "Built with the newest kit: newer data and choices stay when an older copy saves."
-    ]
   }
 ]

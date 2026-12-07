@@ -628,13 +628,5 @@
     "notes": [
       "A setting changed in another workspace no longer goes back when you change another one here."
     ]
-  },
-  {
-    "version": "0.1.42",
-    "date": "2026-11-24",
-    "notes": [
-      "Keys pressed in a value's menu no longer change the sum.",
-      "You can type @ with AltGr or Option, as on a German keyboard."
-    ]
   }
 ]
