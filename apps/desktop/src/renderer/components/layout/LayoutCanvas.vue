@@ -21,6 +21,7 @@ import { boundsOf, snapMove, snapResize, touches, type Edges, type Guide } from 
 import type { LayoutItemView } from "../../../shared/layout-view";
 import type { Rect } from "../../../shared/overlay-anchor";
 import { resizeContentRect } from "../../../shared/overlay-content";
+import { SAMPLE_TAG, sampleTagPlaces } from "../../../shared/sample-tag";
 import { state } from "../../host";
 import { t } from "../../i18n";
 import { isGroupAction } from "../../../shared/layout-toolbar";
@@ -92,10 +93,25 @@ const chosen = computed(() => new Set(band.value ? band.value.ids : (view.value?
 /** Exactly one frame is selected: it has handles to resize and the full toolbar. */
 const single = computed(() => (chosen.value.size === 1 ? (view.value?.selection ?? null) : null));
 const rectOf = (item: LayoutItemView): Rect => local.value[item.id] ?? item.placed;
-const styleOf = (item: LayoutItemView) => {
+/** A frame's place in screen pixels. */
+const onScreen = (item: LayoutItemView): Rect => {
   const rect = rectOf(item);
   const k = scale.value;
-  return { left: `${rect.x * k}px`, top: `${rect.y * k}px`, width: `${rect.width * k}px`, height: `${rect.height * k}px` };
+  return { x: rect.x * k, y: rect.y * k, width: rect.width * k, height: rect.height * k };
+};
+const styleOf = (item: LayoutItemView) => {
+  const rect = onScreen(item);
+  return { left: `${rect.x}px`, top: `${rect.y}px`, width: `${rect.width}px`, height: `${rect.height}px` };
+};
+/** Where each frame's "Sample" tag goes (sample-tag.ts); it moves along while frames are dragged. */
+const sampleTags = computed(() => {
+  const frames = shown.value.map((item) => ({ id: item.id, rect: onScreen(item), sample: item.live && item.sample }));
+  return sampleTagPlaces(frames, { width: width.value, height: height.value });
+});
+const tagClass = (id: string) => {
+  const place = sampleTags.value.get(id);
+  if (!place || place.side === "inside") return "bottom-1 left-1";
+  return [place.side === "below" ? "top-full mt-2" : "bottom-full mb-2", place.end ? "right-0" : "left-0"];
 };
 
 const HANDLES = [
@@ -308,7 +324,7 @@ function endBand() {
 /** A toolbar button's width in screen pixels, with the gap between buttons; a submenu button has its small arrow too. */
 const BUTTON = { width: 30, group: 42, padding: 10, height: 38, gap: 12 } as const;
 
-/** Where the toolbar sits: at the top right of the selected frames, above them (below them when there is no room above, else inside their top edge). */
+/** Where the toolbar sits: at the top right of the selected frames, above them (below them when there is no room above, else inside their top edge). It keeps clear of their own "Sample" tags. */
 const toolbar = computed(() => {
   if (drag.value || band.value) return null;
   const setting = view.value?.toolbar;
@@ -318,11 +334,21 @@ const toolbar = computed(() => {
   if (!rect) return null;
   const k = scale.value;
   const bar = BUTTON.padding + setting.buttons.reduce((sum, id) => sum + (isGroupAction(id) ? BUTTON.group : BUTTON.width), 0);
+  // The usual gap, or more where a tag of a selected frame reaches past that side of the box around them.
+  const gapPast = (side: "above" | "below") => {
+    const reaches = items
+      .filter((item) => sampleTags.value.get(item.id)?.side === side)
+      .map((item) => {
+        const frame = onScreen(item);
+        return SAMPLE_TAG.height - (side === "above" ? frame.y - rect.y * k : (rect.y + rect.height) * k - frame.y - frame.height);
+      });
+    return Math.max(BUTTON.gap, ...reaches.map((reach) => reach + 8));
+  };
   let side: "top" | "bottom" = "top";
-  let y = rect.y * k - BUTTON.height - BUTTON.gap;
+  let y = rect.y * k - BUTTON.height - gapPast("above");
   if (y < 0) {
     side = "bottom";
-    y = (rect.y + rect.height) * k + BUTTON.gap;
+    y = (rect.y + rect.height) * k + gapPast("below");
     if (y + BUTTON.height > height.value) y = Math.max(0, Math.min(rect.y * k + BUTTON.gap, height.value - BUTTON.height));
   }
   // Its right edge is the frame's right edge; a frame too close to the left edge pushes it to the canvas's left edge instead.
@@ -454,9 +480,10 @@ const keyOf = (item: LayoutItemView) => (item.mode === "toggle" && item.hotkey ?
           </span>
           <!-- Its page shows the sample its panel listed (nothing is published): only here, never over the game. -->
           <!-- rules-allow: palette the dark plate of the lock badge, readable over any game picture -->
-          <Badge class="pointer-events-none absolute bottom-1 left-1 border-transparent bg-black/65 text-white"
+          <Badge :class="cn('pointer-events-none absolute border-transparent bg-black/65 text-white', tagClass(item.id))"
             v-if="item.live && item.sample"
             data-testid="layout-frame-sample"
+            :data-side="sampleTags.get(item.id)?.side"
           >
             {{ t("overlays.layout.sample") }}
           </Badge>

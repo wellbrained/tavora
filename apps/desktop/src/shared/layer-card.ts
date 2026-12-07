@@ -3,6 +3,7 @@
 // goes between the main process and that page, and where its window goes over the layer's area.
 import { translate, type Language } from "./i18n";
 import { hotkeyKeys } from "./hotkey-keys";
+import { overlaps } from "./layout-math";
 
 /**
  * What the open layer is for. `use`: the panels take clicks and keys, nothing has a frame. `arrange`: every item has
@@ -92,8 +93,6 @@ interface Rect {
   width: number;
   height: number;
 }
-
-const overlaps = (a: Rect, b: Rect) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
 
 /**
  * The card's window for a card of `extent` (the card's own box) in `area`, kept inside it: at the top centre, unless the
