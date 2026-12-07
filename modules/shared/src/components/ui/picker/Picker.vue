@@ -2,7 +2,9 @@
 // One choice from a list: a button showing the current one, and under it the list. With `search`
 // set, a field on top narrows the list by label and keywords, and Enter picks the first match.
 // Arrow keys, Home and End move through the list, as in any listbox.
-// An option's `description` is one short line under its label in the list (not with the `option` or `value` slot).
+// An option's `description` is a short line under its label in the list (not with the `option` or `value` slot).
+// The list grows with its longest choice, up to 32rem and never past the room there is; what still doesn't fit goes on
+// to another line, so nothing is cut off. Rows of your own (`option`) cut themselves only if you tell them to.
 // Options with a `group` are listed under its heading. Slots, all optional: `value` (a choice as the button shows it, with
 // a picture or icon: the button stays as wide as the widest choice, and the list rows show it too unless `option` is set.
 // It is rendered once for every choice, so give nothing in it an id or test id), `current` (what the button shows; then the
@@ -15,7 +17,6 @@
 // picking (add a friend). The arrow keys go on from the last option into them, Enter runs one: `@action` gets its id,
 // the list closes and the value stays. They stay while searching and with no options. Props, not a slot, so the kit keeps
 // the keyboard and the look the same everywhere.
-// `list-width="wide"` lets the list grow to 32rem instead of 20rem, for rows with a picture and two texts.
 // A label the button has to cut short shows whole in its tooltip (not while off: a title would change how an off button
 // behaves, and the reason is what the tooltip then says). `disabled-reason` beside `disabled` says why it is off.
 // A name with a smaller second text in `current` or `option` goes in one `items-baseline` span, so both share a baseline
@@ -55,7 +56,7 @@ const props = defineProps<{
   disabledReason?: string
   /** The button's size on the kit's scale, or `auto`: as tall as what `value` holds. */
   size?: ControlSize | "auto"
-  /** How wide the list may grow: `default` up to 20rem, `wide` up to 32rem (for rows with a picture and a second line of text). Never past the room there is; what still doesn't fit is cut short. */
+  /** @deprecated Every list grows up to 32rem now, so this changes nothing. */
   listWidth?: "default" | "wide"
   /** Rows after the options that run something instead of picking; see `@action`. */
   actions?: PickerAction[]
@@ -76,7 +77,7 @@ const ACTION_PREFIX = "tavora-picker-action:"
 
 /** One row of the list, the same with a group around it or without. */
 const [DefineRow, Row] = createReusableTemplate<{ option: PickerOption<T> }>()
-const rowClass = cn("data-[highlighted]:bg-accent flex h-[var(--style-control-height,32px)] w-full cursor-default items-center gap-2 rounded-sm px-3 text-left text-sm outline-none select-none", choiceRow, choiceHighlighted)
+const rowClass = cn("data-[highlighted]:bg-accent flex min-h-[var(--style-control-height,32px)] w-full cursor-default items-center gap-2 rounded-sm px-3 text-left text-sm outline-none select-none", choiceRow, choiceHighlighted)
 const query = ref("")
 // Icons in a choice are dimmed, as in a Select; pictures keep their colours.
 const valueClass = "flex min-w-0 items-center gap-2 [&_svg:not([class*='text-'])]:text-muted-foreground"
@@ -161,7 +162,7 @@ function pick(value: unknown) {
         :align="edge.align.value"
         :side-offset="6"
         :collision-padding="EDGE_ROOM"
-        :class="cn('bg-popover text-popover-foreground tavora-popup z-(--layer-floating) w-max min-w-[min(var(--reka-popover-trigger-width),var(--reka-popover-content-available-width))] overflow-hidden rounded-lg border shadow-elevation-3', listWidth === 'wide' ? 'max-w-[min(32rem,var(--reka-popover-content-available-width))]' : 'max-w-[min(20rem,var(--reka-popover-content-available-width))]', search && 'min-w-[min(max(16rem,var(--reka-popover-trigger-width)),var(--reka-popover-content-available-width))]')"
+        :class="cn('bg-popover text-popover-foreground tavora-popup z-(--layer-floating) w-max min-w-[min(var(--reka-popover-trigger-width),var(--reka-popover-content-available-width))] overflow-hidden rounded-lg border shadow-elevation-3', 'max-w-[min(32rem,var(--reka-popover-content-available-width))] [overflow-wrap:anywhere]', search && 'min-w-[min(max(16rem,var(--reka-popover-trigger-width)),var(--reka-popover-content-available-width))]')"
         :data-testid="part('menu')"
       >
         <ListboxRoot :model-value="model" highlight-on-hover @update:model-value="pick">
@@ -204,16 +205,16 @@ function pick(value: unknown) {
             <DefineRow v-slot="{ option }">
               <ListboxItem
                 :value="option.value"
-                :class="cn(rowClass, option.description && !slots.option && !slots.value && 'h-auto min-h-[var(--style-control-height,32px)] py-1.5')"
+                :class="cn(rowClass, slots.option || slots.value ? 'py-px' : option.description ? 'py-1.5' : 'py-1')"
                 :data-testid="part(`option-${option.value}`)"
               >
                 <slot name="option" :option="option">
                   <span v-if="slots.value" :class="cn('flex-1', valueClass)"><slot name="value" :option="option" /></span>
                   <span v-else-if="option.description" class="flex min-w-0 flex-1 flex-col">
-                    <span class="truncate">{{ option.label }}</span>
-                    <span class="text-muted-foreground truncate text-xs font-normal">{{ option.description }}</span>
+                    <span>{{ option.label }}</span>
+                    <span class="text-muted-foreground text-xs font-normal">{{ option.description }}</span>
                   </span>
-                  <span v-else class="flex-1 truncate">{{ option.label }}</span>
+                  <span v-else class="min-w-0 flex-1">{{ option.label }}</span>
                 </slot>
               </ListboxItem>
             </DefineRow>
@@ -221,7 +222,7 @@ function pick(value: unknown) {
             <template v-for="section in sections" :key="section.group">
               <template v-if="!section.group"><Row v-for="option in section.options" :key="option.value" :option="option" /></template>
               <ListboxGroup v-else class="not-first:mt-1 not-first:border-t not-first:pt-1">
-                <ListboxGroupLabel data-slot="picker-group" class="text-muted-foreground flex h-7 items-center gap-2 px-3 text-xs font-medium">
+                <ListboxGroupLabel data-slot="picker-group" class="text-muted-foreground flex min-h-7 items-center gap-2 px-3 py-1 text-xs font-medium">
                   <slot name="group" :group="section.group">{{ section.group }}</slot>
                 </ListboxGroupLabel>
                 <Row v-for="option in section.options" :key="option.value" :option="option" />
@@ -230,9 +231,9 @@ function pick(value: unknown) {
             <p v-if="!shown.length && empty" role="status" class="text-muted-foreground px-3 py-3 text-sm" :data-testid="part('none')">{{ empty }}</p>
             <!-- In the list, so the arrow keys reach them; stuck to its bottom, so they stay in view while it scrolls. -->
             <div v-if="actions?.length" class="bg-popover sticky bottom-0 z-(--layer-sticky) -mx-1 mt-1 -mb-1 border-t p-1" role="group" :aria-label="label" :data-testid="part('actions')">
-              <ListboxItem v-for="action in actions" :key="action.id" :value="`${ACTION_PREFIX}${action.id}`" :class="cn(rowClass, 'gap-2')" :data-testid="part(`action-${action.id}`)">
+              <ListboxItem v-for="action in actions" :key="action.id" :value="`${ACTION_PREFIX}${action.id}`" :class="cn(rowClass, 'gap-2 py-1')" :data-testid="part(`action-${action.id}`)">
                 <component :is="action.icon" v-if="action.icon" class="text-muted-foreground size-4 flex-none" aria-hidden="true" />
-                <span class="flex-1 truncate">{{ action.label }}</span>
+                <span class="min-w-0 flex-1">{{ action.label }}</span>
               </ListboxItem>
             </div>
           </ListboxContent>

@@ -45,7 +45,7 @@ const edge = useEdgeAlign({ anchor: () => props.reference ?? root.triggerElement
       data-slot="dropdown-menu-content"
       v-bind="{ ...$attrs, ...forwarded }"
       :align="edge.align.value"
-      :class="cn('bg-popover text-popover-foreground tavora-popup z-(--layer-floating) max-h-(--reka-dropdown-menu-content-available-height) min-w-[max(8rem,var(--reka-dropdown-menu-trigger-width))] overflow-x-hidden overflow-y-auto overscroll-contain rounded-xl border p-1 shadow-elevation-3', props.class)"
+      :class="cn('bg-popover text-popover-foreground tavora-popup z-(--layer-floating) max-h-(--reka-dropdown-menu-content-available-height) max-w-[min(32rem,var(--reka-dropdown-menu-content-available-width,32rem))] min-w-[max(8rem,var(--reka-dropdown-menu-trigger-width))] [overflow-wrap:anywhere] overflow-x-hidden overflow-y-auto overscroll-contain rounded-xl border p-1 shadow-elevation-3', props.class)"
     >
       <LayerAnchor />
       <slot />

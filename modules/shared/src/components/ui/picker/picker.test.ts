@@ -87,8 +87,8 @@ describe("Picker", () => {
     const fast = document.querySelector<HTMLElement>("[data-testid=pick-option-fast]")!
     const best = document.querySelector<HTMLElement>("[data-testid=pick-option-best]")!
     expect(fast.textContent).toContain("Quick to load.")
-    expect(fast.className).toContain("h-auto")
-    expect(best.className).not.toContain("h-auto")
+    expect(fast.className).toContain("py-1.5")
+    expect(best.className).not.toContain("py-1.5")
     expect(best.textContent?.trim()).toBe("Best")
     expect(document.querySelector("[aria-haspopup=listbox]")!.textContent).not.toContain("Quick to load.")
   })
@@ -154,16 +154,14 @@ describe("Picker", () => {
     expect(document.querySelector("[data-testid=pick-menu]")).toBeNull()
   })
 
-  it("caps the list at 20rem, or 32rem with list-width wide, and never past the room there is", async () => {
+  it("lets the list grow to 32rem, never past the room there is, and cuts no choice off", async () => {
     await mount({})
     const menu = () => document.querySelector<HTMLElement>("[data-testid=pick-menu]")!
-    expect(menu().className).toContain("max-w-[min(20rem,var(--reka-popover-content-available-width))]")
-    expect(menu().className).not.toContain("32rem")
-    app?.unmount()
-    document.body.innerHTML = ""
-    await mount({ listWidth: "wide" })
     expect(menu().className).toContain("max-w-[min(32rem,var(--reka-popover-content-available-width))]")
-    expect(menu().className).not.toContain("20rem")
+    for (const row of menu().querySelectorAll("[role=option]")) {
+      expect(row.className).toContain("min-h-[var(--style-control-height,32px)]")
+      expect(row.querySelector(".truncate")).toBeNull()
+    }
   })
 
   describe("actions", () => {

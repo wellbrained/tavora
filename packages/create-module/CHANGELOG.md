@@ -2,6 +2,10 @@
 
 What changed in `@tavora/create-module`, newest first.
 
+## 0.1.80
+
+- New modules use `@tavora/official-ui` 0.5.3, where long choices in lists and menus are never cut off.
+
 ## 0.1.79
 
 - New modules use `@tavora/official-ui` 0.5.2, where long page names in settings are never cut off.

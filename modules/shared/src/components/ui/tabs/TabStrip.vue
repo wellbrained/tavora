@@ -405,13 +405,13 @@ function endDrag(settled: boolean) {
             {{ hiddenTabs.length }}<ChevronDown aria-hidden="true" data-icon="end" />
           </Button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent side="bottom" align="end" class="max-w-72 min-w-52" data-testid="strip-hidden-menu">
+        <DropdownMenuContent side="bottom" align="end" class="min-w-52" data-testid="strip-hidden-menu">
           <DropdownMenuLabel class="truncate">{{ moreLabel }}</DropdownMenuLabel>
           <!-- The open tab is in the list when it was scrolled away; the kit marks it as the chosen row. -->
           <DropdownMenuRadioGroup :model-value="modelValue">
             <DropdownMenuRadioItem v-for="tab in hiddenTabs" :key="tab.id" :value="tab.id" class="pl-2" :data-tab-id="tab.id" data-testid="strip-hidden-tab" @select="pickHidden(tab.id)">
               <span v-if="$slots.icon" class="flex flex-none items-center empty:hidden"><slot name="icon" :tab="tab" /></span>
-              <span class="min-w-0 truncate">{{ tab.label }}</span>
+              <span class="min-w-0">{{ tab.label }}</span>
             </DropdownMenuRadioItem>
           </DropdownMenuRadioGroup>
         </DropdownMenuContent>
