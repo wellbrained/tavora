@@ -34,6 +34,51 @@ export interface GameOverlaySource {
   watch(fn: (state: JsonValue | null | undefined) => void): (() => void) | null;
 }
 
+/** How often a page shown with a sample looks again: for its overlay's first publish (it has no link to watch yet) and a new sample. */
+export const SAMPLE_CHECK_MS = 1000;
+
+/**
+ * What the Overlay page's canvas serves an overlay from: the same as `source`, but while nothing is published it gives the
+ * sample its panel listed (overlay.setSources), so the user sees the frame's look while arranging it. Only the canvas
+ * uses this; the windows over the game and OBS read `source` itself, so a sample never shows there. A published state
+ * replaces the sample at once, and the sample comes back when the state goes back to null.
+ */
+export function sampledSource(source: GameOverlaySource, sample: () => JsonValue | undefined): GameOverlaySource {
+  const sampleNow = () => sample() ?? null;
+  return {
+    page: () => source.page(),
+    state: () => source.state() ?? sampleNow(),
+    watch: (fn) => {
+      // The sample the page was sent last; undefined while it shows a published state.
+      let shown: JsonValue | null | undefined = source.state() === null ? sampleNow() : undefined;
+      const showSample = () => {
+        shown = sampleNow();
+        fn(shown);
+      };
+      const hear = (state: JsonValue | null | undefined) => {
+        if (state === undefined) return fn(undefined);
+        if (state === null) return showSample();
+        shown = undefined;
+        fn(state);
+      };
+      let stop = source.watch(hear);
+      const timer = setInterval(() => {
+        // The overlay's first publish makes its link: from then on its changes come as they happen.
+        if (!stop) {
+          stop = source.watch(hear);
+          if (stop && source.state() !== null) return hear(source.state());
+        }
+        if (source.state() === null && sampleNow() !== shown) showSample();
+      }, SAMPLE_CHECK_MS);
+      timer.unref?.();
+      return () => {
+        clearInterval(timer);
+        stop?.();
+      };
+    },
+  };
+}
+
 const plain = (status: number, text: string) => new Response(text, { status, headers: { ...HEADERS, "Content-Type": "text/plain; charset=utf-8" } });
 
 export async function serveGameOverlay(request: Request, source: GameOverlaySource): Promise<Response> {

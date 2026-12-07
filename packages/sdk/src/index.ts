@@ -232,7 +232,7 @@ export { AUDIO_TYPES, BLOB_ID, BLOB_TYPES, DEFAULT_THEME_FONT, OVERLAY_FONT_PATH
 const MENU_TIMEOUT_MS = 60 * 60_000;
 
 /** Version of this SDK package, sent to the host during the handshake. */
-export const SDK_VERSION = "0.5.4";
+export const SDK_VERSION = "0.5.5";
 
 /**
  * The oldest Tavora that has everything this SDK version offers, worked out from the table of calls
@@ -926,6 +926,11 @@ export interface TavoraSDK {
      * setup, as `showOverGame` does. Once a panel has sent a list, it is not offered as a whole any more. Call it again when
      * the items or their names change: the last call wins, and an empty list says there is nothing right now (the panel is still not offered as a whole). At most
      * `LIMITS.maxOverlaySources` entries; needs no click and no permission. Needs Tavora 0.23.43 or newer.
+     *
+     * An entry's `sample` is what its overlay page shows on the Overlay page while nothing is published for its key, in the
+     * shape `publish` takes, so the user sees the frame's size and look while arranging it. The page gets it through
+     * `watchOverlay` like any state; Tavora marks the frame as a sample, and it never shows over the game or in OBS. Check
+     * `sdk.supports("overlay.setSources.sample")`; an older Tavora ignores it.
      */
     setSources(sources: OverlaySource[]): Promise<void>;
     /**

@@ -4,7 +4,7 @@
 // This file holds what the page shows (the setup, the selection, the grid, undo, the picture, the sources) and does what
 // its messages ask: it moves nothing itself, it writes the new position into the overlays (LayoutSource) so the game
 // shows exactly what the canvas shows at once, and it tells the canvas where to put the live pages.
-import { LIMITS, type OverlaySource } from "@tavora/sdk/protocol";
+import { LIMITS, type JsonValue, type OverlaySource } from "@tavora/sdk/protocol";
 import { translate, type Language, type MessageKey } from "../shared/i18n";
 import { LayoutHistory, type Part } from "../shared/layout-history";
 import { alignRect, canvasFor, gridCell, type AlignEdge, type Canvas } from "../shared/layout-math";
@@ -14,7 +14,7 @@ import { LAYOUT_ALL_GAMES, LAYOUT_EVERYWHERE, idsOf, rectsOf, type LayoutItemCha
 import type { ToolbarSetting } from "../shared/layout-toolbar";
 import { DEFAULT_RECT, MIN_OVERLAY_SIZE, REFERENCE_HEIGHT, anchorIn, anchorOf, contentScale, placeAnchored, placeLegacy, type AnchoredRect, type Rect } from "../shared/overlay-anchor";
 import { contentFrameSize, resizeContentRect, type Size } from "../shared/overlay-content";
-import type { GameOverlaySource } from "./game-overlay-page";
+import { sampledSource, type GameOverlaySource } from "./game-overlay-page";
 import type { LayoutItemInfo, LayoutItemRef, LayoutItemState, LayoutSource } from "./game-overlay-service";
 import { DEFAULT_GAME_SIZE, allowedIn, isGameSetup, panelWindowId, placeItem, type OverlayScope } from "./game-overlays";
 import { captureSize, type LayoutPictures } from "./layout-pictures";
@@ -327,6 +327,11 @@ export class OverlayLayout<W extends LayoutWindow = LayoutWindow> {
     return undefined;
   }
 
+  /** The sample the panel behind an overlay listed for it (`OverlaySource.sample`), shown on the canvas while nothing is published. */
+  private sampleOf(info: LayoutItemInfo, panels: readonly SourcePanel[]): JsonValue | undefined {
+    return this.sourceOf(info, panels)?.sample;
+  }
+
   /** The size of an overlay's content at 100 % when its frame follows it (its panel lists it with `grows`); null for any other frame. */
   private naturalOf(info: LayoutItemInfo, panels: readonly SourcePanel[]): Size | null {
     if (info.legacy) return null;
@@ -430,30 +435,36 @@ export class OverlayLayout<W extends LayoutWindow = LayoutWindow> {
     // The game runs and its window was seen (the window in front at some look since it started), whichever window is in front now.
     const canTakePicture = isGameSetup(gameId) && this.options.source.handleOf(gameId) !== null;
     const rank = new Map(stackOrder(infos).map((info, index) => [info.id, index]));
-    const items: LayoutItemView[] = infos.map((info) => ({
-      id: info.id,
-      target: info.ref.kind === "panel" ? { kind: "panel", instanceId: info.ref.instanceId } : { kind: "overlay", ...info.ref.subject },
-      keyTarget: { owner: info.keyTarget.owner, moduleId: info.keyTarget.moduleId, workspaceId: info.keyTarget.workspaceId, key: info.keyTarget.key },
-      // A thing its panel listed goes by the name the panel gave it.
-      name: this.sourceOf(info, panels)?.name ?? info.name,
-      from: this.options.workspaces.name(info.keyTarget.workspaceId) ?? "",
-      moduleId: info.moduleId,
-      kind: info.ref.kind,
-      moveTargets: this.moveTargets(info, gameId, games),
-      rect: this.rectOf(info, shape),
-      placed: this.dragging.get(info.id) ?? this.placed(info, shape),
-      natural: this.naturalOf(info, panels),
-      scale: info.scale ?? 1,
-      mode: info.mode,
-      opacity: info.opacity,
-      hotkey: info.hotkey,
-      live: info.source !== null,
-      idle: info.source === null || info.source.state() !== null ? null : this.running.get(info.id) === false ? "stopped" : "empty",
-      off: info.mode === "toggle" && !info.toggledOn,
-      hiddenOnCanvas: this.hiddenIn(gameId).has(info.id),
-      locked: info.locked,
-      z: rank.get(info.id) ?? 0,
-    }));
+    const items: LayoutItemView[] = infos.map((info) => {
+      // Nothing published, but its panel listed a sample: the canvas shows that, marked.
+      const empty = info.source !== null && info.source.state() === null;
+      const sample = empty && this.sampleOf(info, panels) !== undefined;
+      return {
+        id: info.id,
+        target: info.ref.kind === "panel" ? { kind: "panel", instanceId: info.ref.instanceId } : { kind: "overlay", ...info.ref.subject },
+        keyTarget: { owner: info.keyTarget.owner, moduleId: info.keyTarget.moduleId, workspaceId: info.keyTarget.workspaceId, key: info.keyTarget.key },
+        // A thing its panel listed goes by the name the panel gave it.
+        name: this.sourceOf(info, panels)?.name ?? info.name,
+        from: this.options.workspaces.name(info.keyTarget.workspaceId) ?? "",
+        moduleId: info.moduleId,
+        kind: info.ref.kind,
+        moveTargets: this.moveTargets(info, gameId, games),
+        rect: this.rectOf(info, shape),
+        placed: this.dragging.get(info.id) ?? this.placed(info, shape),
+        natural: this.naturalOf(info, panels),
+        scale: info.scale ?? 1,
+        mode: info.mode,
+        opacity: info.opacity,
+        hotkey: info.hotkey,
+        live: info.source !== null,
+        idle: !empty || sample ? null : this.running.get(info.id) === false ? "stopped" : "empty",
+        sample,
+        off: info.mode === "toggle" && !info.toggledOn,
+        hiddenOnCanvas: this.hiddenIn(gameId).has(info.id),
+        locked: info.locked,
+        z: rank.get(info.id) ?? 0,
+      };
+    });
     const present = new Set(items.map((item) => item.id));
     const selected = this.selection.filter((id) => present.has(id));
     const history = this.history(gameId);
@@ -498,7 +509,8 @@ export class OverlayLayout<W extends LayoutWindow = LayoutWindow> {
       if (!info?.source || !item.live) continue;
       frames.push({
         id: item.id,
-        source: info.source,
+        // An overlay's page gets its sample here while nothing is published; never over the game or in OBS.
+        source: info.ref.kind === "overlay" ? sampledSource(info.source, () => this.sampleOf(info, this.options.sources())) : info.source,
         bounds: edgesToBounds(layer, item.placed, scale),
         // The content has its natural size in a game window of 1080 pixels' height, and the canvas shows that window smaller or bigger.
         zoom: (contentScale(shape.gameHeight) * layer.height) / shape.gameHeight,

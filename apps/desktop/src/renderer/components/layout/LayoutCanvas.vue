@@ -9,6 +9,7 @@
 // position, Reset size, Remove) over the box around them.
 import { Lock } from "@lucide/vue";
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from "vue";
+import { Badge } from "@tavora/official-ui/components/ui/badge";
 import { Button } from "@tavora/official-ui/components/ui/button";
 import { ContextMenu, ContextMenuTrigger } from "@tavora/official-ui/components/ui/context-menu";
 import { Popover, PopoverAnchor, PopoverContent } from "@tavora/official-ui/components/ui/popover";
@@ -451,6 +452,14 @@ const keyOf = (item: LayoutItemView) => (item.mode === "toggle" && item.hotkey ?
             <span class="max-w-full truncate font-medium">{{ item.name }}</span>
             <span class="max-w-full truncate">{{ t(item.idle === "stopped" ? "overlays.layout.idle" : "overlays.layout.empty") }}</span>
           </span>
+          <!-- Its page shows the sample its panel listed (nothing is published): only here, never over the game. -->
+          <!-- rules-allow: palette the dark plate of the lock badge, readable over any game picture -->
+          <Badge class="pointer-events-none absolute bottom-1 left-1 border-transparent bg-black/65 text-white"
+            v-if="item.live && item.sample"
+            data-testid="layout-frame-sample"
+          >
+            {{ t("overlays.layout.sample") }}
+          </Badge>
           <span v-if="keyOf(item).length" class="pointer-events-none absolute top-1 right-1 flex items-center gap-0.5" :class="item.off && 'opacity-60'">
             <Kbd v-for="key in keyOf(item)" :key="key">{{ key }}</Kbd>
           </span>

@@ -425,6 +425,9 @@ The UI Playground (Tavora features > Settings) shows one page, several pages and
 - **Overlay pages** (the manifest's `overlay`) change what they show through `watchOverlay`, never by reloading or
   going to another page. In OBS the page may load again only within 30 seconds of OBS loading the source (at most 10
   times); after that a reload shows nothing until the user refreshes the source in OBS.
+- **Overlay sources** (`overlay.setSources`): give each entry a `sample` in the shape you publish, so its frame on the
+  Overlay page shows the real look while the user arranges it outside a game. Tavora marks it as a sample and never
+  shows it over the game or in OBS.
 - **Running with the game** (a panel type's `withGame`): that panel also runs out of sight while its game runs, often
   as a hidden panel nobody sees. Keep the work that must go on there (watching a folder, saving runs) apart from what
   needs the user: it can't open a dialog, menu, picker or link then (`PERMISSION_DENIED`), and a toast there is never

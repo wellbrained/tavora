@@ -48,6 +48,8 @@ export interface LayoutItemView {
   live: boolean;
   /** Live, but its page has been given nothing to show: "stopped" when its panel isn't running, "empty" when it runs and shows nothing now. */
   idle: "stopped" | "empty" | null;
+  /** Nothing published, so its page shows the sample its panel listed (`OverlaySource.sample`); the canvas marks it. Never over the game. */
+  sample: boolean;
   /** Toggle mode and not switched on right now: shown faded. */
   off: boolean;
   /** The eye in the list: hidden on the canvas only, kept over the game. */
