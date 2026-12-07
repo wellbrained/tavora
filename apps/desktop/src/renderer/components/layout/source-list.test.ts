@@ -33,9 +33,24 @@ describe("the Sources list", () => {
     expect(added.map((row) => [row.item, row.name, row.panel])).toEqual([["i2", "Old frame", "Clock & Counter"], ["i1", "live", "Clock & Counter"]]);
   });
 
-  it("names the module only where the panel is named differently", () => {
+  it("says the workspace and the module, not the panel, where there is only one to mean", () => {
+    expect(whereLine(rows[3]!)).toBe("StarCraft II › SC2 Companion");
+    expect(rows[3]!.tag).toBeNull();
+    const whole = sourceRows({ items: [], sources: [source("b", "Builds", "sc2", "StarCraft II"), source("s", "Live", "sc2", "StarCraft II", { children: [child("card")] })] }, moduleName);
+    expect(whole.map(whereLine)).toEqual(["StarCraft II › SC2 Companion", "StarCraft II › SC2 Companion"]);
+  });
+
+  it("names the panel where two of a module's panels list things in one workspace", () => {
+    expect([rows[1]!.tag, rows[3]!.tag, rows[4]!.tag]).toEqual([null, null, "Second"]);
     expect(whereLine(rows[1]!)).toBe("Personal › Clock & Counter");
-    expect(whereLine(rows[3]!)).toBe("StarCraft II › SC2 Companion: Live");
+    expect(whereLine(rows[4]!)).toBe("Personal › Clock & Counter: Second");
+    const two = sourceRows({ items: [], sources: [source("a", "Raid timers", "clocks", "Personal", { children: [child("x")] }), source("b", "Deaths", "clocks", "Personal", { children: [child("y")] })] }, moduleName);
+    expect(two.map((row) => row.tag)).toEqual(["Raid timers", "Deaths"]);
+  });
+
+  it("doesn't count a panel of the module that lists nothing to show", () => {
+    const one = sourceRows({ items: [], sources: [source("a", "Raid timers", "clocks", "Personal", { children: [child("x")] }), source("b", "Full", "clocks", "Personal", { children: [child("y", { block: "full" })] })] }, moduleName);
+    expect(one.map((row) => row.tag)).toEqual([null]);
   });
 
   it("groups by workspace, and a module's things under one line", () => {

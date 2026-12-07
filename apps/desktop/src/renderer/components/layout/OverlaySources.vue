@@ -2,7 +2,7 @@
 // The Overlay page's Sources panel. On top, what the setup holds ("In this overlay"), each with a gear (the item's
 // settings) and an eye (hide on the canvas only). Under it, everything from every workspace that can go in, one section per
 // workspace: a panel added as a whole is one row, and what a panel lists itself (overlay.setSources: Clock & Counter's
-// clocks, counters and groups) folds under its module's name (which ones are open: source-folds.ts). A row that is in the
+// clocks, counters and groups) folds under its module's name, tied to it by tree lines (which ones are open: source-folds.ts). A row that is in the
 // setup shows a check instead of the +. Panels that can't go in aren't listed. The list keeps its order, and adding from
 // it doesn't move the rows under the pointer. A search shows its matches from all workspaces in one list; when it finds
 // nothing but names a panel that can't be used, one quiet line says why. What is listed is worked out in source-list.ts.
@@ -54,8 +54,6 @@ const blockedLine = computed<string | null>(() => {
 
 const selected = (row: SourceRow) => row.item !== null && (current.value?.selected.includes(row.item) ?? false);
 const hidden = (row: SourceRow) => current.value?.items.find((item) => item.id === row.item)?.hiddenOnCanvas ?? false;
-/** Under a module's name, a thing of a panel with a name of its own says which panel. */
-const tagOf = (row: SourceRow) => (row.panel === row.module ? null : row.panel);
 
 // Adding puts a row into "In this overlay", above the list: the row that was clicked stays where it was.
 const scroller = useTemplateRef<HTMLElement>("scroller");
@@ -173,11 +171,13 @@ watch([query, () => current.value?.gameId], () => {
                     <span class="inline-flex min-w-5 flex-none justify-center"><ModuleIcon :module-id="entry.moduleId" /></span>
                     <span :id="`layout-module-name-${entry.key}`" class="truncate">{{ entry.module }}</span>
                   </CollapsibleTrigger>
-                  <!-- The names line up with the module's name: past the row's padding, the chevron, the icon and their gaps. -->
-                  <CollapsibleContent class="pt-1 pl-13">
+                  <CollapsibleContent class="pt-1 pl-7">
                     <ul class="flex flex-col gap-1" :aria-labelledby="`layout-module-name-${entry.key}`">
-                      <li v-for="row in entry.rows" :key="row.key" :data-row="row.key" :data-testid="`layout-source-${row.key}`">
-                        <SourceItem :row="row" :selected="selected(row)" :tag="tagOf(row)" bare listed @press="press(row, $event)" />
+                      <li v-for="(row, index) in entry.rows" :key="row.key" class="relative" :data-row="row.key" :data-testid="`layout-source-${row.key}`">
+                        <!-- Tree lines under the module's chevron: down to each row and across to it, ending at the last. They reach over the gap above. -->
+                        <span :class="['bg-border absolute -top-1 -left-[11px] w-px', index === entry.rows.length - 1 ? 'h-[calc(50%+4px)]' : 'bottom-0']" aria-hidden="true" />
+                        <span class="bg-border absolute top-1/2 -left-[11px] h-px w-[9px]" aria-hidden="true" />
+                        <SourceItem :row="row" :selected="selected(row)" :tag="row.tag" bare listed @press="press(row, $event)" />
                       </li>
                     </ul>
                   </CollapsibleContent>
