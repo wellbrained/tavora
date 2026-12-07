@@ -28,6 +28,18 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    version: "1.0.52",
+    date: "2026-12-07",
+    title: "Twitch sign-ins that end",
+    notes: [
+      "When Twitch ends a module's sign-in (you took its access back, or it went unused for a long time), the module deletes what it kept for that account, as when you sign out.",
+    ],
+    prs: [
+      { number: 1178, title: "Connected accounts: a sign-in Twitch ended asks the module to forget" },
+    ],
+    tags: ["accounts", "calculator", "clock-counter", "notes", "pdf-viewer", "privacy", "publishing", "sdk", "system-monitor", "todos", "ui-kit", "website", "whiteboard"],
+  },
+  {
     version: "1.0.51",
     date: "2026-12-07",
     title: "Logos for your personal workspaces",

@@ -635,12 +635,5 @@
       "Your file list keeps what a newer version saved.",
       "The search field's clear button never sends a form by accident."
     ]
-  },
-  {
-    "version": "0.1.34",
-    "date": "2026-11-24",
-    "notes": [
-      "Small fixes."
-    ]
   }
 ]
