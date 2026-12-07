@@ -129,6 +129,10 @@ Recommendation: yes.
 Recommendation: a, because Tavora can't tell an expired sign-in from a revoked one. Re-check against Twitch's Developer
 Services Agreement before release, as the Stream Suite plan already notes.
 
+Changed on 2026-12-07 (Nik): b, with the account still showing "Sign in again". The Developer Services Agreement
+(Schedule 1 C) says to delete a user's data "upon termination of this Agreement, revocation, or reduction in scope of
+end user authorization", and Tavora can't tell a revoked sign-in from one that ran out, so both delete.
+
 ### Permissions, hosts and live connections
 
 **Q12. Permissions (scopes).** The manifest lists every permission the module may ever ask for. `signIn` asks for a
@@ -392,8 +396,10 @@ Suite's manifest.
 
 ## Risks
 
-- **Twitch's agreement isn't read yet.** Keeping the channel's own data past 24 hours rests on a forum answer; the
-  Developer Services Agreement text must be checked before release (Q11 too).
+- **Twitch's agreement** (read on 2026-12-07, last changed 12/04/2024): keeping a user's data past 24 hours follows
+  their consent (Schedule 1 C, "follow end user controls, consent, and permissions"), and Twitch staff said a user's own
+  sign-in covers it. Deleting on revocation changed Q11. Chat logs are kept only as long as the module needs them, and
+  the module lets people delete them or opt out (Schedule 1 D.2): Stream Suite's part.
 - **A crash between refresh and save** loses the one-time refresh token, and the user signs in again. Rare, and CA6
   keeps the gap small.
 - **No key store, no saved sign-in.** On a PC where the system's key store doesn't answer, the user signs in at every

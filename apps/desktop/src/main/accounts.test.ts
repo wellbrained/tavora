@@ -262,14 +262,54 @@ describe("using an account", () => {
     expect(twitch.calls.filter((call) => call.form.grant_type === "refresh_token")).toHaveLength(1);
   });
 
-  it("a sign-in the service ended says Sign in again and keeps the module's data (no forget request)", async () => {
-    const { accounts, signIn, twitch, forgets } = setup();
+  it("a sign-in the service ended says Sign in again and asks the module to forget, as a sign-out does (Q11)", async () => {
+    const { accounts, signIn, twitch, forgets } = setup({ workspaces: ["streaming"] });
     await signIn();
     twitch.killAll();
     await expect(accounts.authorize(SUITE, TWITCH, { afterRefused: true })).rejects.toEqual(new AccountError("sign-in-again"));
     expect((await accounts.list(SUITE, [TWITCH]))[0]).toMatchObject({ status: "sign-in-again", name: "nik_streams" });
     await expect(accounts.authorize(SUITE, TWITCH)).rejects.toEqual(new AccountError("sign-in-again"));
-    expect(forgets).toEqual([]);
+    expect(forgets).toEqual([expect.objectContaining({ account: "twitch", userId: "141981764", name: "nik_streams", workspaces: ["streaming"] })]);
+    expect(await accounts.forgets(SUITE)).toHaveLength(1);
+  });
+
+  it("signing out of, or in as someone else over, an ended sign-in asks nothing new while its request is open", async () => {
+    const out = setup();
+    await out.signIn();
+    out.twitch.killAll();
+    await expect(out.accounts.authorize(SUITE, TWITCH, { afterRefused: true })).rejects.toEqual(new AccountError("sign-in-again"));
+    await out.accounts.signOut(SUITE, "twitch");
+    expect(out.forgets).toHaveLength(1);
+    expect((await out.accounts.list(SUITE, [TWITCH]))[0]?.status).toBe("signed-out");
+
+    const other = setup();
+    await other.signIn();
+    other.twitch.killAll();
+    await expect(other.accounts.authorize(SUITE, TWITCH, { afterRefused: true })).rejects.toEqual(new AccountError("sign-in-again"));
+    other.twitch.setUser({ id: "999", login: "someone_else" });
+    await other.signIn();
+    expect(other.forgets.map((request) => request.userId)).toEqual(["141981764"]);
+  });
+
+  it("signing out of an ended sign-in whose request the module confirmed asks again", async () => {
+    const { accounts, signIn, twitch, forgets } = setup();
+    await signIn();
+    twitch.killAll();
+    await expect(accounts.authorize(SUITE, TWITCH, { afterRefused: true })).rejects.toEqual(new AccountError("sign-in-again"));
+    expect(await accounts.forgotten(SUITE, forgets[0]!.id, "streaming")).toBe(true);
+    await accounts.signOut(SUITE, "twitch");
+    expect(forgets.map((request) => request.userId)).toEqual(["141981764", "141981764"]);
+  });
+
+  it("signing out of a sign-in that ended before Tavora asked to forget then (1.0.51 and older) asks now", async () => {
+    const before = setup();
+    await before.signIn();
+    before.twitch.killAll();
+    await expect(before.accounts.authorize(SUITE, TWITCH, { afterRefused: true })).rejects.toEqual(new AccountError("sign-in-again"));
+    const { accounts, forgets } = setup({ data: { ...before.last()!, forgets: [] } });
+    expect((await accounts.list(SUITE, [TWITCH]))[0]?.status).toBe("sign-in-again");
+    await accounts.signOut(SUITE, "twitch");
+    expect(forgets).toEqual([expect.objectContaining({ userId: "141981764" })]);
   });
 
   it("a refused check refreshes once; still refused, the sign-in ends", async () => {

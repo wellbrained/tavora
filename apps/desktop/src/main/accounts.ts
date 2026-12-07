@@ -273,12 +273,15 @@ export class Accounts {
     if (!ACCOUNT_ID.test(accountId)) return;
     const key = keyOf(subject, accountId);
     this.signingIn.get(key)?.cancel();
-    if (!this.stored(subject, accountId)) return;
-    const workspaces = options.forget !== false ? await this.dataWorkspaces(subject) : [];
+    const asks = (stored: StoredAccount) => options.forget !== false && !this.forgetOpen(subject, accountId, stored);
+    const first = this.stored(subject, accountId);
+    if (!first) return;
+    const workspaces = asks(first) ? await this.dataWorkspaces(subject) : [];
     // Looked at again after the wait: a sign-out that ran meanwhile has written the request already.
     const stored = this.stored(subject, accountId);
     if (!stored) return;
-    const forget = options.forget !== false ? this.forgetRequest(subject, accountId, stored, workspaces) : null;
+    // A sign-in the service ended left its forget request then; while that is open, a second one asks nothing new.
+    const forget = asks(stored) ? this.forgetRequest(subject, accountId, stored, workspaces) : null;
     await this.replace(subject, accountId, null, forget);
     this.checkedAt.delete(key);
     this.deps.onChange?.(subject);
@@ -355,7 +358,8 @@ export class Accounts {
         expiresAt: tokens.expiresAt,
         signedInAt: new Date(this.now()).toISOString(),
       };
-      const someoneElse = (before: StoredAccount | undefined): before is StoredOAuth => before?.kind === "oauth" && before.userId !== stored.userId;
+      // One the service ended left its forget request then: while that is open, no second one.
+      const someoneElse = (before: StoredAccount | undefined): before is StoredOAuth => before?.kind === "oauth" && before.userId !== stored.userId && !this.forgetOpen(subject, declaration.id, before);
       const workspaces = someoneElse(this.stored(subject, declaration.id)) ? await this.dataWorkspaces(subject) : [];
       if (signal.aborted) return drop("cancelled");
       const before = this.stored(subject, declaration.id);
@@ -493,13 +497,22 @@ export class Accounts {
     return { userId, name: name || userId, clientId, scopes: Array.isArray(scopes) && scopes.every((item) => typeof item === "string" && item.length <= 100) ? (scopes as string[]) : null };
   }
 
-  /** The service ended the sign-in (Q11): the account says "Sign in again" and keeps what the module kept. */
+  /**
+   * The service ended the sign-in (Q11, changed by Nik on 2026-12-07): the account says "Sign in again", and the module
+   * gets a forget request as on a sign-out. Twitch's Developer Services Agreement asks to delete a user's data when they
+   * take the app's access back, and Tavora can't tell that from a sign-in that ran out.
+   */
   private async end(subject: AccountSubject, accountId: string, stored: StoredOAuth): Promise<void> {
+    if (!this.sameSignIn(subject, accountId, stored) || stored.ended) return;
+    const workspaces = await this.dataWorkspaces(subject);
+    // Looked at again after the wait: a sign-out or another end that ran meanwhile has written the request already.
     const current = this.sameSignIn(subject, accountId, stored);
-    if (!current) return;
-    await this.put(subject, accountId, { ...current, ended: true });
+    if (!current || current.ended) return;
+    const forget = this.forgetRequest(subject, accountId, current, workspaces);
+    await this.replace(subject, accountId, { ...current, ended: true }, forget);
     this.checkedAt.delete(keyOf(subject, accountId));
     this.deps.onChange?.(subject);
+    this.deps.onForget?.(forget);
   }
 
   /** Revokes a token at its service; true when it is gone there (revoked, or refused as not valid any more). */
@@ -586,6 +599,11 @@ export class Accounts {
     if (!changed) return;
     await this.update({ ...this.data, forgets });
     if (closed) this.deps.onChange?.(subject);
+  }
+
+  /** Whether a forget request for this sign-in's user still waits for the module (one written when the service ended it). */
+  private forgetOpen(subject: AccountSubject, accountId: string, stored: StoredAccount): boolean {
+    return stored.kind === "oauth" && stored.ended === true && this.data.forgets.some((request) => sameModule(request, subject) && request.account === accountId && request.userId === stored.userId);
   }
 
   private forgetRequest(subject: AccountSubject, accountId: string, stored: StoredAccount, workspaces: readonly string[]): ForgetRequest {
