@@ -2,9 +2,9 @@
 // dockview, and says where the model (dock-model.ts) differs from what dockview did.
 import { createDockview, type DockviewApi, type DockviewGroupPanel } from "dockview-vue";
 import "../../../src/renderer/dock.css";
-import { groupConstraints, toDockview, type PanelInfo } from "../../../src/renderer/dock";
+import { DOCK_GAP, gapShares, groupConstraints, toDockview, withGaps, type PanelInfo } from "../../../src/renderer/dock";
 import { applyDrop } from "../../../src/renderer/dock-drop";
-import { diffLayouts, DOCK_GAP, NEW_GROUP, planDrop, groupRects, type Dragged, type DropTarget } from "../../../src/renderer/dock-model";
+import { diffLayouts, NEW_GROUP, planDrop, groupRects, type Dragged, type DropTarget } from "../../../src/renderer/dock-model";
 import type { SavedLayout } from "../../../src/shared/host-api";
 
 export interface Case {
@@ -38,8 +38,9 @@ function build(spec: Spec): DockviewApi {
   } as never);
   const info = (id: string) => spec.infos[id];
   const update = () => {
+    const shares = gapShares(api.toJSON().grid);
     for (const group of api.groups as DockviewGroupPanel[]) {
-      const next = groupConstraints(group, info);
+      const next = withGaps(groupConstraints(group, info), shares.get(group.id));
       if (group.minimumWidth !== next.minimumWidth || group.maximumWidth !== next.maximumWidth || group.minimumHeight !== next.minimumHeight || group.maximumHeight !== next.maximumHeight) group.api.setConstraints(next);
     }
   };

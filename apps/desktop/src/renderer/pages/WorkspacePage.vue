@@ -18,7 +18,7 @@ import { Button } from "@tavora/official-ui/components/ui/button";
 import { act, api as host, dialog, dragging, nextPanelSlot, panelsToFront, panelToMaximize, panelToShow, reportPanelBounds, saveBeforeQuit, startGameText, state, tabStep } from "../host";
 import { t, templateName } from "../i18n";
 import { LAYOUT_TEMPLATES } from "../../shared/layout-templates";
-import { fromDockview, groupConstraints, guardDrop, layoutAround, maximizedPanel, panelInfo, placePanel, placeTab, toDockview, type PanelInfo } from "../dock";
+import { DOCK_GAP, fromDockview, gapShares, groupConstraints, guardDrop, layoutAround, maximizedPanel, panelInfo, placePanel, placeTab, toDockview, withGaps, type PanelInfo } from "../dock";
 import { DockPreview } from "../dock-preview";
 import { backOff, fitDelta, moveSash, sashSides, type Axis, type FitPhase } from "../dock-fit";
 import DockPreviewLayer from "../components/workspace/DockPreview.vue";
@@ -34,9 +34,7 @@ import { DOCK } from "../components/workspace/dock-context";
 import { outerColumns, type ColumnSide, type DockColumn } from "../dock-columns";
 import { pointerLed } from "@tavora/official-ui/components/ui/motion";
 
-/** Space between panel cards and around the dock, in px. */
-const GAP = 8;
-const THEME = { name: "tavora", className: "dockview-theme-tavora", colorScheme: "dark" as const, gap: GAP };
+const THEME = { name: "tavora", className: "dockview-theme-tavora", colorScheme: "dark" as const, gap: DOCK_GAP };
 /** How long the layout must be still before it is saved. */
 const SAVE_DELAY_MS = 300;
 
@@ -269,8 +267,10 @@ function placeTogether(api: DockviewApi, open: Set<string>): boolean {
  * minimum and a drag stops where a panel would turn wide (or tall) without room for that layout.
  */
 function updateConstraints(api: DockviewApi) {
+  // A maximized group has no gaps, and reading the layout then would take it out and put it back.
+  const shares = api.hasMaximizedGroup() ? undefined : gapShares(api.toJSON().grid);
   for (const group of api.groups as DockviewGroupPanel[]) {
-    const next = groupConstraints(group, info);
+    const next = withGaps(groupConstraints(group, info), shares?.get(group.id));
     if (
       group.minimumWidth !== next.minimumWidth ||
       group.maximumWidth !== next.maximumWidth ||

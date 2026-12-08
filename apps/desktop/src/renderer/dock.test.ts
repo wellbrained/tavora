@@ -1,6 +1,7 @@
+// @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
-import type { DockviewApi } from "dockview-vue";
-import { fromDockview, groupConstraints, heightSpans, layoutAround, leastAlong, maximizedPanel, MISSING_MODULE_SIZE, PANEL_COMPONENT, PANEL_FLOOR, panelInfo, placePanel, TAB_HEIGHT, toDockview, widthSpans, type GroupShape, type Sizes } from "./dock";
+import { createDockview, Orientation, type DockviewApi } from "dockview-vue";
+import { DOCK_GAP, dropAllowed, fromDockview, gapShares, groupConstraints, withGaps, heightSpans, layoutAround, leastAlong, maximizedPanel, MISSING_MODULE_SIZE, PANEL_COMPONENT, PANEL_FLOOR, panelInfo, placePanel, TAB_HEIGHT, toDockview, widthSpans, type GroupShape, type Sizes } from "./dock";
 import type { HostViewState, LayoutGroup, LayoutSplit, PanelView, SavedLayout } from "../shared/host-api";
 import type { Slots } from "../shared/panel-layout";
 
@@ -351,5 +352,62 @@ describe("laying out panels opened together (panels.openMany)", () => {
       ],
     });
     expect((result?.layout.root.children[1] as LayoutSplit).children[0]).toEqual({ kind: "group", size: 200, panels: ["top"], active: "top" });
+  });
+});
+
+describe("the gaps between cards", () => {
+  const leaf = (id: string, visible?: boolean) => ({ type: "leaf" as const, data: { id, views: [id] }, ...(visible === undefined ? {} : { visible }) });
+  const split = (...data: unknown[]) => ({ type: "branch" as const, data });
+  const grid = (root: unknown) => ({ root, width: 1000, height: 600, orientation: Orientation.HORIZONTAL }) as unknown as Parameters<typeof gapShares>[0];
+
+  it("are shared by the groups of a row or column, with what the splits around them are short", () => {
+    // a | ( (b | d) over c )
+    const shares = gapShares(grid(split(leaf("a"), split(split(leaf("b"), leaf("d")), leaf("c")))), 8);
+    expect(shares.get("a")).toEqual({ width: 4, height: 0 });
+    expect(shares.get("b")).toEqual({ width: 6, height: 4 });
+    expect(shares.get("d")).toEqual({ width: 6, height: 4 });
+    expect(shares.get("c")).toEqual({ width: 4, height: 4 });
+  });
+
+  it("count only the groups shown", () => {
+    const shares = gapShares(grid(split(leaf("a"), leaf("b"), leaf("c", false))), 8);
+    expect(shares.get("a")).toEqual({ width: 4, height: 0 });
+  });
+
+  it("go on both ends of a group's constraints, in whole pixels", () => {
+    const own = { minimumWidth: 202, maximumWidth: 400, minimumHeight: 134, maximumHeight: Number.MAX_SAFE_INTEGER };
+    expect(withGaps(own, { width: 16 / 3, height: 4 })).toEqual({ minimumWidth: 208, maximumWidth: 406, minimumHeight: 138, maximumHeight: Number.MAX_SAFE_INTEGER });
+    expect(withGaps(own, undefined)).toEqual(own);
+  });
+
+  it("never let a group be drawn below its minimum, however far it is dragged", () => {
+    globalThis.ResizeObserver ??= class { observe() {} unobserve() {} disconnect() {} } as unknown as typeof ResizeObserver;
+    const element = document.createElement("div");
+    document.body.append(element);
+    const api = createDockview(element, { createComponent: () => ({ element: document.createElement("div"), init() {} }), theme: { name: "t", className: "t", gap: DOCK_GAP } });
+    api.layout(1000, 600);
+    api.addPanel({ id: "a", component: "x" });
+    api.addPanel({ id: "b", component: "x", position: { direction: "right" } });
+    api.addPanel({ id: "c", component: "x", position: { referencePanel: "b", direction: "below" } });
+    api.addPanel({ id: "d", component: "x", position: { referencePanel: "b", direction: "right" } });
+    const info = (id: string) => ({ title: id, minWidth: 200, minHeight: 100 });
+    const shares = gapShares(api.toJSON().grid);
+    for (const group of api.groups) group.api.setConstraints(withGaps(groupConstraints(group, info), shares.get(group.id)));
+    for (const group of [...api.groups]) group.api.setSize({ width: 1, height: 1 });
+    for (const group of api.groups) {
+      expect(group.width).toBeGreaterThanOrEqual(200);
+      expect(group.height).toBeGreaterThanOrEqual(100 + TAB_HEIGHT);
+    }
+    api.dispose();
+    element.remove();
+  });
+
+  it("take room a drop needs", () => {
+    const info = (id: string) => ({ title: id, minWidth: 300, minHeight: 100 });
+    const group = { id: "g", width: 600, height: 400, panels: [{ id: "a" }, { id: "b" }] };
+    const api = { toJSON: () => ({ grid: grid(split({ ...leaf("g"), size: 600 })) }), getGroup: () => group } as unknown as DockviewApi;
+    const drop = (gap: number) => dropAllowed(api, info, { groupId: "g", panelId: "b" } as never, group as never, "right", gap);
+    expect(drop(0)).toBe(true);
+    expect(drop(8)).toBe(false);
   });
 });
