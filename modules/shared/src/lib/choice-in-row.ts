@@ -5,10 +5,13 @@
 
 /** The closed Picker button: as high as its label needs, and no wider than 20rem unless the caller says so. */
 export const pickerInRow =
-  "[[data-slot=settings-control]>&]:[--choice-max:20rem] [[data-slot=settings-control]>&]:h-auto [[data-slot=settings-control]>&]:min-h-(--pill-height) [[data-slot=settings-control]>&]:shrink [[data-slot=settings-control]>&]:py-1 [[data-slot=settings-control]>&]:whitespace-normal"
+  "[[data-slot=settings-control]>&]:[--choice-max:20rem] [[data-slot=settings-control]>&]:h-auto [[data-slot=settings-control]>&]:min-h-(--pill-height) [[data-slot=settings-control]>&]:shrink [[data-slot=settings-control]>&]:whitespace-normal"
+
+/** Room above and below a second line. Not for `size="auto"`, which has its own. */
+export const pickerInRowPadding = "[[data-slot=settings-control]>&]:py-1"
 
 /** The closed Select: capped beside the name only, so one stretched under it (`stacked`) stays as wide as the row. */
-export const selectInRow = "[[data-slot=settings-control]:not([data-stacked])>&]:max-w-80"
+export const selectInRow = "max-w-[var(--choice-max,none)] [[data-slot=settings-control]:not([data-stacked])>&]:[--choice-max:20rem]"
 
 /** The picked label of either one. */
 export const labelInRow =

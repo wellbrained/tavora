@@ -215,6 +215,14 @@ describe("Select in a settings row", () => {
     expect(shown(root)).toBe("Short")
   })
 
+  it("lets a caller's own max width win over the row's cap", async () => {
+    const root = mount(() => h(Select, { modelValue: "a" }, () => h(SelectTrigger, { class: "max-w-none" }, () => h(SelectValue))))
+    await tick()
+    const classes = root.querySelector("[data-slot=select-trigger]")!.className
+    expect(classes).toContain("max-w-none")
+    expect(classes).not.toContain("max-w-[var(--choice-max,none)]")
+  })
+
   it("marks a stacked row, whose controls keep the row's width", async () => {
     const root = mount(() => h(SettingsRow, { label: "Reward", stacked: true }, () => h("span")))
     await tick()
