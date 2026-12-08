@@ -6,7 +6,6 @@ import { ref } from "vue";
 
 const build = ref("long");
 const level = ref("early");
-const own = ref("long");
 const LONG = "Ice Shot Deadeye Leveling Guide for the whole campaign";
 </script>
 
@@ -35,15 +34,5 @@ const LONG = "Ice Shot Deadeye Leveling Guide for the whole campaign";
       </Select>
       <Button variant="outline" size="icon" aria-label="More"><Ellipsis /></Button>
     </div>
-    <!-- A field that stands on its own may take a second line. -->
-    <Select v-model="own">
-      <SelectTrigger class="w-56" aria-label="Build with two lines" data-testid="select-long-wrap">
-        <SelectValue wrap />
-      </SelectTrigger>
-      <SelectContent>
-        <SelectItem value="long">{{ LONG }}</SelectItem>
-        <SelectItem value="short">Minion Witch</SelectItem>
-      </SelectContent>
-    </Select>
   </div>
 </template>

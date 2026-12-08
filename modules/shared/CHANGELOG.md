@@ -2,6 +2,11 @@
 
 What changed in `@tavora/official-ui`, newest first.
 
+## 0.5.5
+
+- The closed `Picker` and `Select` are always one line again. Right in a `SettingsRow` they still grow with their longest choice up to 20rem and keep that width whatever is picked; a longer value ends in "…" and shows whole in a tooltip.
+- `SelectValue`'s `wrap` is deprecated and changes nothing: a value never takes a second line.
+
 ## 0.5.4
 
 - A `Picker` or `Select` right in a `SettingsRow` no longer cuts off long choices: it grows with the longest one in its list up to 20rem, then takes a second line. In toolbars and forms it stays on one line with its tooltip, as before.
