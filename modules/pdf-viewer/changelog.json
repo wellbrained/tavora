@@ -629,12 +629,5 @@
     "notes": [
       "Small fixes."
     ]
-  },
-  {
-    "version": "0.1.39",
-    "date": "2026-11-25",
-    "notes": [
-      "Escape that only ends typing with an input method no longer closes the search."
-    ]
   }
 ]

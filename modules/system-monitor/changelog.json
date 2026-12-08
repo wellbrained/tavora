@@ -628,13 +628,5 @@
     "notes": [
       "A setting changed in another workspace no longer goes back when you change another one here."
     ]
-  },
-  {
-    "version": "0.1.35",
-    "date": "2026-11-24",
-    "notes": [
-      "Your settings keep what a newer version saved.",
-      "Closing the panel right as it opens leaves nothing running."
-    ]
   }
 ]

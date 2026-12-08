@@ -28,6 +28,18 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    version: "1.0.64",
+    date: "2026-12-08",
+    title: "Long choices in module settings",
+    notes: [
+      "A list's button grows to fit long choices, and takes a second line instead of cutting them off.",
+    ],
+    prs: [
+      { number: 1190, title: "Kit 0.5.4: long choices are never cut off on a settings row's button" },
+    ],
+    tags: ["calculator", "clock-counter", "notes", "pdf-viewer", "publishing", "system-monitor", "todos", "ui-kit", "website", "whiteboard"],
+  },
+  {
     version: "1.0.63",
     date: "2026-12-08",
     title: "A smallest panel size",
