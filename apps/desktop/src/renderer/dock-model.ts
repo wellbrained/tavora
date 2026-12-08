@@ -9,7 +9,7 @@
 // A later "full" preview (panels sliding aside while you drag) needs nothing new from here: it asks for `planDrop`
 // per target and animates every group from `groupRects(layout)` to `plan.rects`.
 import type { DockviewApi, DockviewGroupPanel, PanelTransfer, Position, SerializedDockview } from "dockview-vue";
-import { dropAllowed, groupConstraints, type Constraints, type PanelInfo } from "./dock";
+import { DOCK_GAP, dropAllowed, gapShare, groupConstraints, withGaps, type Constraints, type PanelInfo, type Share } from "./dock";
 
 export interface Rect {
   x: number;
@@ -56,8 +56,6 @@ export type DropPlan =
   | { ok: false; reason: Refusal };
 
 export const NEW_GROUP = "new-group";
-/** Space between cards, as the dock's theme sets it (GAP in WorkspacePage.vue). */
-export const DOCK_GAP = 8;
 
 type Axis = "HORIZONTAL" | "VERTICAL";
 type GridNode = SerializedDockview["grid"]["root"];
@@ -390,6 +388,23 @@ class Grid {
     if (parent) this.resizeChild(parent, parent.children.indexOf(leaf), leaf.size);
   }
 
+  /**
+   * What the live dock does after a drop: a drop changes how many gaps a row or column has, so every group gets the
+   * constraints of where it is now (in dockview's order of groups), and one that no longer fits them is sized again,
+   * with the splits around it.
+   */
+  reconstrain(order: readonly string[], info: (id: string) => PanelInfo | undefined, margin: number) {
+    for (const id of order) {
+      const leaf = this.leaf(id);
+      const rect = leaf && this.rects(margin)[id];
+      if (!leaf || !rect) continue;
+      const next = withGaps(groupConstraints({ width: rect.width, height: rect.height, panels: leaf.views.map((view) => ({ id: view })) }, info), this.gapsOf(leaf, margin));
+      if ((Object.keys(next) as (keyof Constraints)[]).every((key) => next[key] === leaf.c[key])) continue;
+      leaf.c = { ...leaf.c, ...next };
+      for (let node: Node = leaf; node.parent; node = node.parent) this.resizeChild(node.parent, node.parent.children.indexOf(node), node.size);
+    }
+  }
+
   private resizeChild(b: Branch, index: number, size: number) {
     const item = b.children[index];
     if (!item) return;
@@ -576,8 +591,20 @@ class Grid {
     const rects = this.rects(margin);
     for (const leaf of this.leaves()) {
       const rect = rects[leaf.id];
-      if (rect) leaf.c = groupConstraints({ width: rect.width, height: rect.height, panels: leaf.views.map((id) => ({ id })) }, info);
+      if (rect) leaf.c = withGaps(groupConstraints({ width: rect.width, height: rect.height, panels: leaf.views.map((id) => ({ id })) }, info), this.gapsOf(leaf, margin));
     }
+  }
+
+  /** What a group's constraints have to add for the gaps, as `gapShares` works it out for the live dock. */
+  gapsOf(leaf: Leaf, margin: number): Share {
+    const share: Share = { width: 0, height: 0 };
+    const path: Branch[] = [];
+    for (let branch = leaf.parent; branch; branch = branch.parent) path.unshift(branch);
+    for (const branch of path) {
+      const side = this.axisOf(branch) === H ? "width" : "height";
+      share[side] = gapShare(margin, branch.children.filter(visible).length, share[side]);
+    }
+    return share;
   }
 }
 
@@ -639,7 +666,7 @@ function plan(layout: SerializedDockview, dragged: Dragged, target: DropTarget, 
   // The same rule the live dock applies (guardDrop).
   const api = stand(layout, grid, rects0);
   const transfer = { viewId: "", groupId: dragged.groupId, panelId: dragged.panelId ?? undefined } as unknown as PanelTransfer;
-  if (!dropAllowed(api, info, transfer, reference ? (api.getGroup(reference.id) as unknown as DockviewGroupPanel) : undefined, POSITION[target.kind](target))) return { ok: false, reason: "too-small" };
+  if (!dropAllowed(api, info, transfer, reference ? (api.getGroup(reference.id) as unknown as DockviewGroupPanel) : undefined, POSITION[target.kind](target), margin)) return { ok: false, reason: "too-small" };
 
   const whole = dragged.panelId === null;
   const moved = whole ? [...source.views] : [dragged.panelId!];
@@ -686,7 +713,7 @@ function plan(layout: SerializedDockview, dragged: Dragged, target: DropTarget, 
     // dockview 8.8 re-clamps a group once its panel's constraints are set, taking the room it lacks from its neighbours.
     const room = grid.rects(margin)[fresh.id];
     if (room) {
-      fresh.c = { ...fresh.c, ...groupConstraints({ width: room.width, height: room.height, panels: [{ id: dragged.panelId! }] }, info) };
+      fresh.c = { ...fresh.c, ...withGaps(groupConstraints({ width: room.width, height: room.height, panels: [{ id: dragged.panelId! }] }, info), grid.gapsOf(fresh, margin)) };
       grid.reclamp(fresh);
     }
     landing = fresh;
@@ -728,8 +755,8 @@ function plan(layout: SerializedDockview, dragged: Dragged, target: DropTarget, 
     if (!vertical && grid.rootAxis === V) grid.insertOrthogonalAtRoot();
     const empty = grid.emptyLeaf();
     grid.addView(empty, DISTRIBUTE, [target.side === "left" || target.side === "top" ? 0 : grid.root.children.length]);
-    grid.constrain(info, margin);
-    empty.c = { ...empty.c, ...groupConstraints({ width: 0, height: 0, panels: [] }, info) };
+    // The live dock updates its constraints while the new group is still empty.
+    grid.reconstrain([...Object.keys(rects0), empty.id], info, margin);
     if (whole || source.views.length === 1) grid.removeView(source, DISTRIBUTE);
     source.views = source.views.filter((id) => !moved.includes(id));
     empty.views = moved;
@@ -739,8 +766,9 @@ function plan(layout: SerializedDockview, dragged: Dragged, target: DropTarget, 
     tabIndex = whole ? 0 : 0;
   }
 
-  const rects = grid.rects(margin);
   if (!landing) return { ok: false, reason: "unknown" };
+  grid.reconstrain([...Object.keys(rects0), landing.id], info, margin);
+  const rects = grid.rects(margin);
   const rect = rects[landing.id];
   if (!rect) return { ok: false, reason: "unknown" };
   return { ok: true, layout: grid.toJSON(layout), rects, group: landing.id, landing: rect, tabIndex, newGroup };

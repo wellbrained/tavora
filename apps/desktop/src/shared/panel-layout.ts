@@ -76,17 +76,18 @@ export interface SlotRect {
   height: number;
 }
 
-/** Where each slot lands when the layout fills `area`. */
-export function slotRects<T>(slots: Slots<T>, area: SlotRect): { panel: T; rect: SlotRect }[] {
+/** Where each slot lands when the layout fills `area`, with `gap` between neighbours. */
+export function slotRects<T>(slots: Slots<T>, area: SlotRect, gap = 0): { panel: T; rect: SlotRect }[] {
   if ("panel" in slots) return [{ panel: slots.panel, rect: area }];
   const total = slots.parts.reduce((sum, part) => sum + part.size, 0);
   const row = slots.split === "row";
   let along = row ? area.x : area.y;
+  const room = (row ? area.width : area.height) - gap * (slots.parts.length - 1);
   return slots.parts.flatMap((part) => {
-    const length = ((row ? area.width : area.height) * part.size) / total;
+    const length = (room * part.size) / total;
     const rect = row ? { x: along, y: area.y, width: length, height: area.height } : { x: area.x, y: along, width: area.width, height: length };
-    along += length;
-    return slotRects(part.slots, rect);
+    along += length + gap;
+    return slotRects(part.slots, rect, gap);
   });
 }
 
@@ -96,11 +97,11 @@ export function slotRects<T>(slots: Slots<T>, area: SlotRect): { panel: T; rect:
  * holds those tabs too (`fits` gets them), so when it gets too small, the new panel laid out last leaves the same way.
  * Answers the layout that fits and the panels that become tabs, in the layout's order.
  */
-export function fitSlots<T>(slots: Slots<T>, anchor: T, width: number, height: number, fits: (panel: T, width: number, height: number, tabs: readonly T[]) => boolean): { slots: Slots<T>; tabs: T[] } {
+export function fitSlots<T>(slots: Slots<T>, anchor: T, width: number, height: number, fits: (panel: T, width: number, height: number, tabs: readonly T[]) => boolean, gap = 0): { slots: Slots<T>; tabs: T[] } {
   let current: Slots<T> = slots;
   const tabs: T[] = [];
   for (;;) {
-    const rects = slotRects(current, { x: 0, y: 0, width, height });
+    const rects = slotRects(current, { x: 0, y: 0, width, height }, gap);
     if (rects.length <= 1) break;
     const fresh = rects.filter((item) => item.panel !== anchor);
     const anchorFits = rects.every((item) => item.panel !== anchor || fits(item.panel, item.rect.width, item.rect.height, tabs));

@@ -15,6 +15,8 @@ import { fitSlots, slotPanels, type Slots } from "../shared/panel-layout";
 
 /** Height of a group's tab bar; module content starts below it. */
 export const TAB_HEIGHT = 36;
+/** Space between panel cards, in px. */
+export const DOCK_GAP = 8;
 export const PANEL_COMPONENT = "panel";
 
 type GridNode = SerializedDockview["grid"]["root"];
@@ -176,6 +178,51 @@ export function groupConstraints(group: GroupShape, info: Info): Constraints {
   return { minimumWidth: width.min, maximumWidth: end(width.max), minimumHeight: tall.min + TAB_HEIGHT, maximumHeight: end(tall.max + TAB_HEIGHT) };
 }
 
+// ── Gaps ───────────────────────────────────────────────────────────────
+//
+// dockview holds a group to its constraints with the group's share of the gaps still in its size, and draws it
+// without: a row of n takes gap * (n - 1) / n from each. So the constraints it gets must carry what is taken off.
+
+/** What each group is short of along each side, in px. */
+export interface Share {
+  width: number;
+  height: number;
+}
+
+/**
+ * What a child of a split of `count` shown children has to add, when the split itself is `outer` short along the
+ * same side: its own share of the gaps, and an equal part of `outer`, so the children together make up all of it.
+ */
+export const gapShare = (gap: number, count: number, outer: number) => (count > 0 ? (gap * (count - 1) + outer) / count : outer);
+
+/** The share of every group of a docked layout, by group id. */
+export function gapShares(grid: SerializedDockview["grid"], gap = DOCK_GAP): Map<string, Share> {
+  const shares = new Map<string, Share>();
+  const walk = (node: GridNode, along: Orientation, outer: Share) => {
+    if (node.type === "leaf") return void shares.set((node.data as GroupState).id, outer);
+    const children = node.data as GridNode[];
+    const count = children.filter((child) => child.visible !== false).length;
+    const row = along === Orientation.HORIZONTAL;
+    const inner = row ? { width: gapShare(gap, count, outer.width), height: outer.height } : { width: outer.width, height: gapShare(gap, count, outer.height) };
+    for (const child of children) walk(child, flip(along), inner);
+  };
+  walk(grid.root, grid.orientation, { width: 0, height: 0 });
+  return shares;
+}
+
+/** A group's constraints as dockview has to hold them, so the group is never drawn below them. Not rounded: shares add up to whole gaps. */
+export function withGaps(constraints: Constraints, share: Share | undefined): Constraints {
+  const width = share?.width ?? 0;
+  const height = share?.height ?? 0;
+  const end = (max: number, add: number) => (max >= Number.MAX_SAFE_INTEGER ? max : max + add);
+  return {
+    minimumWidth: constraints.minimumWidth + width,
+    maximumWidth: end(constraints.maximumWidth, width),
+    minimumHeight: constraints.minimumHeight + height,
+    maximumHeight: end(constraints.maximumHeight, height),
+  };
+}
+
 export function toDockview(layout: SavedLayout, info: (id: string) => PanelInfo | undefined): SerializedDockview {
   let groups = 0;
   let focused: string | undefined;
@@ -250,15 +297,17 @@ function leafMinimum(api: DockviewApi, id: string, views: string[], horizontal: 
   return horizontal ? min : min + TAB_HEIGHT;
 }
 
-/** A node's minimum along one axis: children side by side add up, stacked ones take the largest. */
-function nodeMinimum(api: DockviewApi, node: GridNode, along: Orientation, horizontal: boolean, info: Info): number {
+/** A node's minimum along one axis: children side by side add up, with their gaps, stacked ones take the largest. */
+function nodeMinimum(api: DockviewApi, node: GridNode, along: Orientation, horizontal: boolean, info: Info, gap: number): number {
   if (node.type === "leaf") {
     const group = node.data as GroupState;
     return leafMinimum(api, group.id, group.views, horizontal, info);
   }
-  const children = (node.data as GridNode[]).map((child) => nodeMinimum(api, child, flip(along), horizontal, info));
+  const nodes = node.data as GridNode[];
+  const children = nodes.map((child) => nodeMinimum(api, child, flip(along), horizontal, info, gap));
   const sideBySide = (along === Orientation.HORIZONTAL) === horizontal;
-  return sideBySide ? children.reduce((sum, value) => sum + value, 0) : Math.max(0, ...children);
+  const gaps = gap * Math.max(0, nodes.filter((child) => child.visible !== false).length - 1);
+  return sideBySide ? children.reduce((sum, value) => sum + value, gaps) : Math.max(0, ...children);
 }
 
 const flip = (orientation: Orientation) =>
@@ -280,7 +329,7 @@ interface Line {
  * would join: the group's siblings when its split runs that way, else just
  * the group, which dockview then splits in two.
  */
-function lineOf(api: DockviewApi, group: DockviewGroupPanel, side: Side, info: Info): Line {
+function lineOf(api: DockviewApi, group: DockviewGroupPanel, side: Side, info: Info, gap: number): Line {
   const horizontal = side === "right";
   const own = { total: horizontal ? group.width : group.height, mins: [leafMinimum(api, group.id, group.panels.map((panel) => panel.id), horizontal, info)], members: [group.id], index: 0 };
   const json = api.toJSON();
@@ -290,7 +339,7 @@ function lineOf(api: DockviewApi, group: DockviewGroupPanel, side: Side, info: I
     const index = children.findIndex((child) => child.type === "leaf" && (child.data as GroupState).id === group.id);
     if (index >= 0) {
       if ((along === Orientation.HORIZONTAL) !== horizontal) return own;
-      const mins = children.map((child) => nodeMinimum(api, child, flip(along), horizontal, info));
+      const mins = children.map((child) => nodeMinimum(api, child, flip(along), horizontal, info, gap));
       const members = children.map((child) => (child.type === "leaf" ? (child.data as GroupState).id : null));
       // Sizes are not always reported, so the line's room is measured from the group.
       const total = children.reduce((sum, child) => sum + (child.size ?? 0), 0) || own.total;
@@ -352,7 +401,7 @@ export function roomFor(ids: readonly string[], width: number, height: number, i
  * would be too small for it (fitSlots) becomes a tab of the anchor's group instead. Answers the new layout and the panels
  * it placed, or null when the anchor is not docked.
  */
-export function layoutAround(layout: SavedLayout, anchor: string, slots: Slots, info: Info): { layout: SavedLayout; placed: string[] } | null {
+export function layoutAround(layout: SavedLayout, anchor: string, slots: Slots, info: Info, gap = DOCK_GAP): { layout: SavedLayout; placed: string[] } | null {
   const next = structuredClone(layout);
   type Found = { parent: LayoutSplit; index: number; direction: "row" | "column"; width: number; height: number };
   const find = (split: LayoutSplit, direction: "row" | "column", width: number, height: number): Found | null => {
@@ -362,7 +411,8 @@ export function layoutAround(layout: SavedLayout, anchor: string, slots: Slots, 
     for (const [index, child] of split.children.entries()) {
       if (child.hidden) continue;
       const share = total > 0 ? child.size / total : 1 / shown.length;
-      const [w, h] = row ? [width * share, height] : [width, height * share];
+      const gaps = gap * (shown.length - 1);
+      const [w, h] = row ? [(width - gaps) * share, height] : [width, (height - gaps) * share];
       if (child.kind === "group" && child.panels.includes(anchor)) return { parent: split, index, direction, width: w, height: h };
       if (child.kind === "split") {
         const found = find(child, row ? "column" : "row", w, h);
@@ -375,7 +425,7 @@ export function layoutAround(layout: SavedLayout, anchor: string, slots: Slots, 
   if (!found) return null;
   const group = found.parent.children[found.index] as LayoutGroup;
   // The anchor's slot holds its group's tabs and the panels that become tabs there.
-  const fitted = fitSlots(slots, anchor, found.width, found.height, (id, width, height, tabs) => roomFor(id === anchor ? [...group.panels, ...tabs] : [id], width, height, info));
+  const fitted = fitSlots(slots, anchor, found.width, found.height, (id, width, height, tabs) => roomFor(id === anchor ? [...group.panels, ...tabs] : [id], width, height, info), gap);
   // The panels that don't fit open as tabs behind the anchor, which stays the one shown.
   group.panels.push(...fitted.tabs.filter((id) => !group.panels.includes(id)));
   const placed = [...slotPanels(fitted.slots).filter((id) => id !== anchor), ...fitted.tabs];
@@ -386,9 +436,10 @@ export function layoutAround(layout: SavedLayout, anchor: string, slots: Slots, 
     if ("panel" in part) return part.panel === anchor ? { ...group, size } : { kind: "group", size, panels: [part.panel], active: part.panel };
     const row = part.split === "row";
     const total = part.parts.reduce((sum, item) => sum + item.size, 0);
+    const room = (row ? width : height) - gap * (part.parts.length - 1);
     const children = part.parts.map((item) => {
-      const share = item.size / total;
-      return row ? build(item.slots, width * share, width * share, height) : build(item.slots, height * share, width, height * share);
+      const length = (room * item.size) / total;
+      return row ? build(item.slots, length, length, height) : build(item.slots, length, width, length);
     });
     return { kind: "split", size, children };
   };
@@ -397,10 +448,11 @@ export function layoutAround(layout: SavedLayout, anchor: string, slots: Slots, 
     // The layout runs the same way as the group's row (or column): its parts join it in the group's place, sharing its size.
     const total = top.parts.reduce((sum, item) => sum + item.size, 0);
     const row = top.split === "row";
+    const gaps = gap * (top.parts.length - 1);
     const parts = top.parts.map((item) => {
       const share = item.size / total;
-      const node = build(item.slots, 0, row ? found.width * share : found.width, row ? found.height : found.height * share);
-      return { ...node, size: group.size * share };
+      const node = build(item.slots, 0, row ? (found.width - gaps) * share : found.width, row ? found.height : (found.height - gaps) * share);
+      return { ...node, size: (group.size - gaps) * share };
     });
     found.parent.children.splice(found.index, 1, ...parts);
   } else {
@@ -410,16 +462,18 @@ export function layoutAround(layout: SavedLayout, anchor: string, slots: Slots, 
 }
 
 /** Whether the row or column beside `group` has room for one more group holding panels `ids`. */
-function fits(api: DockviewApi, group: DockviewGroupPanel, side: Side, ids: readonly string[], info: Info, leaving?: string, lifted?: string) {
+function fits(api: DockviewApi, group: DockviewGroupPanel, side: Side, ids: readonly string[], info: Info, gap: number, leaving?: string, lifted?: string) {
   const horizontal = side === "right";
-  const line = lineOf(api, group, side, info);
+  const line = lineOf(api, group, side, info, gap);
   // The panel dragged out of the group it lands beside no longer asks for room there.
   if (lifted) line.mins[line.index] = leafMinimum(api, group.id, group.panels.map((panel) => panel.id).filter((id) => id !== lifted), horizontal, info);
   // The new group shares the target's size across the line.
   const need = leastAlong(ids, horizontal, horizontal ? group.height : group.width, info);
   // A group that empties by the move gives its room back to the line.
   const mins = line.mins.filter((_, i) => !leaving || line.members[i] !== leaving);
-  return mins.reduce((sum, value) => sum + value, need) <= line.total;
+  // One more group takes one more gap, unless one leaves the line. `total` has the gaps there are now taken off.
+  const more = mins.length < line.mins.length ? 0 : gap;
+  return mins.reduce((sum, value) => sum + value, need + more) <= line.total;
 }
 
 /**
@@ -433,6 +487,7 @@ export function dropAllowed(
   data: PanelTransfer | undefined,
   target: DockviewGroupPanel | undefined,
   position: Position,
+  gap = DOCK_GAP,
 ): boolean {
   if (!data || position === "center") return true;
   const source = api.getGroup(data.groupId) as DockviewGroupPanel | undefined;
@@ -441,15 +496,15 @@ export function dropAllowed(
   if (!target) {
     // An outer edge: the new column or row runs the dock's full height or width, beside everything else.
     return sideways
-      ? api.width - api.minimumWidth >= leastAlong(dragged, true, api.height, info)
-      : api.height - api.minimumHeight >= leastAlong(dragged, false, api.width, info);
+      ? api.width - api.minimumWidth - gap >= leastAlong(dragged, true, api.height, info)
+      : api.height - api.minimumHeight - gap >= leastAlong(dragged, false, api.width, info);
   }
   // Moving a group's only panel to its own edge changes nothing.
   if (target === source && target.panels.length === 1) return true;
   const leaving = source && (!data.panelId || source.panels.length === 1) ? source.id : undefined;
   // A panel split off its own group (which keeps other tabs) leaves that group smaller.
   const lifted = target === source && data.panelId ? data.panelId : undefined;
-  return fits(api, target, sideways ? "right" : "below", dragged, info, leaving, lifted);
+  return fits(api, target, sideways ? "right" : "below", dragged, info, gap, leaving, lifted);
 }
 
 /** Refuses drops that would split a group too small for its panels or the one dropped. */
