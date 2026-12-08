@@ -419,7 +419,8 @@ The UI Playground (Tavora features > Settings) shows one page, several pages and
   Content that loads shows [a skeleton](#loading), not a text.
 - **Size**: `viewport.minWidth` / `minHeight` in the manifest are the real minimum, and the panel works at exactly that
   size: fixed side columns fold away or become a view switch below it. A separate wide layout uses `viewport.wide` and
-  `@media (orientation: landscape)` (each panel is its own page, so media queries measure the panel).
+  `@media (orientation: landscape)` (each panel is its own page, so media queries measure the panel). In a workspace
+  Tavora won't go below 200×96: a smaller minimum is raised to that.
 - **Fit on double-click**: a double-click on the line next to a panel gives it the room its most scrolling part needs.
   A side list beside the content (runs left of the open run) gets `data-tavora-fit="ignore"` on its scroller, so the
   panel fits the content and the list keeps scrolling.

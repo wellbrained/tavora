@@ -45,19 +45,26 @@ const CARD_BORDER = 1;
  */
 export const MISSING_MODULE_SIZE: Sizes = { minWidth: 240, minHeight: 160 };
 
+/** The smallest a panel gets in a workspace: a manifest may ask for less, Tavora doesn't go below this. */
+export const PANEL_FLOOR: Sizes = { minWidth: 200, minHeight: 96 };
+
+/** One minimum as docking uses it: never under the floor, and with the card's border around the module's room. */
+function framed({ minWidth, minHeight }: { minWidth: number; minHeight: number }): { minWidth: number; minHeight: number } {
+  // A panel card's 1 px border on each side comes out of the module's room.
+  const border = 2 * CARD_BORDER;
+  return { minWidth: Math.max(minWidth, PANEL_FLOOR.minWidth) + border, minHeight: Math.max(minHeight, PANEL_FLOOR.minHeight) + border };
+}
+
 /** What docking needs to know about a panel: its title, and the room its module (or panel type) asks for. */
 export function panelInfo(panel: PanelView | undefined, modules: readonly HostViewState["modules"][number][]): PanelInfo | undefined {
   if (!panel) return undefined;
   const module = modules.find((item) => item.id === panel.moduleId);
   // A panel type may need more (or less) room than its module.
   const size: Sizes = module?.panels.find((type) => type.id === panel.panelType) ?? module ?? MISSING_MODULE_SIZE;
-  // A panel card's 1 px border on each side comes out of the module's room.
-  const border = 2 * CARD_BORDER;
   return {
     title: panel.name,
-    minWidth: size.minWidth + border,
-    minHeight: size.minHeight + border,
-    ...(size.wide ? { wide: { minWidth: size.wide.minWidth + border, minHeight: size.wide.minHeight + border } } : {}),
+    ...framed(size),
+    ...(size.wide ? { wide: framed(size.wide) } : {}),
     ...(module ? { module: { id: module.id, name: module.name } } : {}),
   };
 }
