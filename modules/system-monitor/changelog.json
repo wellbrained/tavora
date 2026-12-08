@@ -628,12 +628,5 @@
     "notes": [
       "Escape that only ends typing with an input method no longer closes the dialog."
     ]
-  },
-  {
-    "version": "0.1.36",
-    "date": "2026-11-25",
-    "notes": [
-      "A setting changed in another workspace no longer goes back when you change another one here."
-    ]
   }
 ]

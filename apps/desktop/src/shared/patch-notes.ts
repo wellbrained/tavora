@@ -28,6 +28,18 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    version: "1.0.66",
+    date: "2026-12-08",
+    title: "One-line choices",
+    notes: [
+      "A choice in module settings stays on one line; hover a cut one to read it all.",
+    ],
+    prs: [
+      { number: 1192, title: "Kit 0.5.5: picker labels stay on one line" },
+    ],
+    tags: ["calculator", "clock-counter", "notes", "pdf-viewer", "publishing", "system-monitor", "todos", "ui-kit", "website", "whiteboard"],
+  },
+  {
     version: "1.0.65",
     date: "2026-12-08",
     title: "Panels keep their full smallest size",
