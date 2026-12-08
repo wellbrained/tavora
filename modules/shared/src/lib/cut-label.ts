@@ -9,5 +9,5 @@ export function withCutLabel(attrs: Record<string, unknown>, label: string): Rec
   if (!label) return attrs
   const hint = String(attrs.title ?? "")
   if (!hint || hint === label) return { ...attrs, title: label }
-  return { ...attrs, title: label, "data-tooltip-description": attrs["data-tooltip-description"] ?? hint }
+  return { ...attrs, title: label, "data-tooltip-description": attrs["data-tooltip-description"] || hint }
 }

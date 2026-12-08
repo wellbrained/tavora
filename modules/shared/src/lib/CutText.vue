@@ -12,13 +12,16 @@ function measure() {
   const element = text.value
   emit("cut", element && element.scrollWidth > element.clientWidth ? element.textContent!.trim() : "")
 }
-useResizeObserver(text, measure)
-useMutationObserver(text, measure, { childList: true, characterData: true, subtree: true })
-onMounted(() => {
+/** Again once the fonts are in: a font that arrives late widens the words without resizing the line. */
+function again() {
   measure()
-  // A font that arrives late widens the words without resizing the line.
   void document.fonts?.ready.then(measure)
-})
+}
+useResizeObserver(text, measure)
+// So does a new font or style, which Tavora sets on the page's root.
+useMutationObserver(document.documentElement, again, { attributes: true })
+useMutationObserver(text, measure, { childList: true, characterData: true, subtree: true })
+onMounted(again)
 onBeforeUnmount(onFontChange(measure))
 </script>
 

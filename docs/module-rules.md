@@ -212,9 +212,10 @@ themes; anything hard-coded breaks in one of them.
   opens makes the rest clear. A status that is under way ("Saving…") is not a button label and keeps its ellipsis.
   A submenu or a selection behind an entry keeps the kit's chevron on the right, in addition to the entry's own
   leading icon. A trigger that is only an icon (a "⋯" or settings button) may carry a `ChevronDown` beside it.
-- **One line**: the name on a button, a picker or an action row or tile never wraps. One that doesn't fit ends in "…"
-  and is said whole in the control's tooltip; the kit does both, so don't add `whitespace-normal` or `line-clamp` to a
-  name. The description line under a name may wrap.
+- **One line**: the name on a button, a picker or an action row or tile never wraps, so don't add `whitespace-normal`
+  or `line-clamp` to one. One that doesn't fit ends in "…" and is said whole in a tooltip. `Picker`, `Select`,
+  `ActionTile`, `ActionRow` and `ActionList` do that themselves; on a `Button` of your own that can get too narrow, put
+  the name in a `truncate` span and give the button a `title`. The description line under a name may wrap.
 - **Pictures**: a picture that fills its box gets a faint edge, so it doesn't melt into the card: `FadeImage` does it for
   `fit="cover"`, a bare `<img>` puts `tavora-picture-edge` on its rounded box. Not for icons with see-through parts.
 - **Line breaks**: headings balance their lines and paragraphs avoid a lone last word on their own (`details.css`); don't

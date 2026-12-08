@@ -146,4 +146,27 @@ describe("Picker's placeholder", () => {
     const root = await mount(() => h(Picker, { modelValue: "", options: OPTIONS, label: "Reward", placeholder: "Not yet" }, { value: ({ option }: { option: PickerOption }) => h("b", option.label) }))
     expect(shown(root).map((span) => span.textContent)).toEqual(["Not yet"])
   })
+
+  it("says a cut one in the tooltip there too, and only while it shows", async () => {
+    const value = ref("")
+    const root = await mount(() => h(Picker, { modelValue: value.value, options: OPTIONS, label: "Reward", placeholder: "Not picked yet" }, { value: ({ option }: { option: PickerOption }) => h("b", option.label) }))
+    expect(button(root).getAttribute("title")).toBe("Not picked yet")
+    value.value = "a"
+    await settle()
+    expect(button(root).hasAttribute("title")).toBe(false)
+  })
+})
+
+describe("after the font or style changes", () => {
+  it("measures again, though the line keeps its size", async () => {
+    const root = await mount(() => h(ActionTile, { label: "Notes" }))
+    const tile = root.querySelector<HTMLElement>("[data-slot=action-tile]")!
+    expect(tile.hasAttribute("title")).toBe(false)
+    Object.defineProperty(Element.prototype, "clientWidth", { configurable: true, get: () => 3 })
+    document.documentElement.style.setProperty("--tavora-font-sans", "monospace")
+    await new Promise((resolve) => setTimeout(resolve))
+    await settle()
+    expect(tile.getAttribute("title")).toBe("Notes")
+    document.documentElement.removeAttribute("style")
+  })
 })

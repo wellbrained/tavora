@@ -98,7 +98,7 @@ const EDGE_ROOM = 8
 const trigger = useTemplateRef<InstanceType<typeof PopoverTrigger>>("trigger")
 const edge = useEdgeAlign({ anchor: () => unrefElement(trigger) as Element | undefined, align: () => "start", padding: () => EDGE_ROOM })
 
-/** The picked label as the button shows it (not with the `current` or `value` slots, which draw their own). */
+/** The picked label or the placeholder as the button shows it (not a choice drawn by the `current` or `value` slots). */
 const shownLabel = useTemplateRef<HTMLElement>("shownLabel")
 /** It is cut short: the button's tooltip then says it whole. */
 const cut = ref(false)
@@ -151,8 +151,9 @@ function pick(value: unknown) {
         <!-- The same trick with `value`: every choice is laid out, only the picked one shows. -->
         <span v-else-if="slots.value" class="grid min-w-0 text-left">
           <span v-for="option in options" :key="option.value" :class="cn('invisible col-start-1 row-start-1', valueClass)" aria-hidden="true" inert><slot name="value" :option="option" /></span>
-          <span v-if="placeholder" :class="cn('col-start-1 row-start-1 truncate', current ? 'invisible' : 'text-muted-foreground font-normal')" :aria-hidden="current ? 'true' : undefined">{{ placeholder }}</span>
+          <span v-if="placeholder" class="invisible col-start-1 row-start-1 truncate font-normal" aria-hidden="true">{{ placeholder }}</span>
           <span v-if="current" :class="cn('col-start-1 row-start-1', valueClass)"><slot name="value" :option="current" /></span>
+          <span v-else-if="placeholder" ref="shownLabel" class="text-muted-foreground col-start-1 row-start-1 truncate font-normal">{{ placeholder }}</span>
         </span>
         <!-- Every label sits in the same grid cell, hidden but for the current one, so the button is as wide as the longest
              choice (up to max-w) and keeps that width whichever is picked. -->
