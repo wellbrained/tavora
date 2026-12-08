@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -183,9 +183,10 @@ describe("notices", () => {
   it("takes the kit's own licence for a font package that is no longer installed, and the package's while it is", async () => {
     install("@tavora/official-ui", {});
     const kit = path.join(root, "node_modules", "@tavora", "official-ui");
-    mkdirSync(path.join(kit, "third-party"));
-    writeFileSync(path.join(kit, "third-party", "Inter-OFL.txt"), "Inter's");
-    expect(readFileSync(await noticeSource(root, "@fontsource-variable/inter"), "utf8")).toBe("Inter's");
+    // The real kit's licence files, so a renamed one fails here.
+    cpSync(fileURLToPath(new URL("../../../modules/shared/third-party", import.meta.url)), path.join(kit, "third-party"), { recursive: true });
+    expect(readFileSync(await noticeSource(root, "@fontsource-variable/inter"), "utf8")).toContain("The Inter Project Authors");
+    expect(readFileSync(await noticeSource(root, "@fontsource-variable/jetbrains-mono"), "utf8")).toContain("The JetBrains Mono Project Authors");
     await expect(noticeSource(root, "@fontsource-variable/space-grotesk")).rejects.toThrow("No licence file found");
     install("@fontsource-variable/inter", { LICENSE: "the package's" });
     expect(readFileSync(await noticeSource(root, "@fontsource-variable/inter"), "utf8")).toBe("the package's");
