@@ -2,6 +2,10 @@
 
 What changed in `@tavora/create-module`, newest first.
 
+## 0.1.82
+
+- New modules use `@tavora/official-ui` 0.5.5, where picker labels stay on one line.
+
 ## 0.1.81
 
 - New modules use `@tavora/official-ui` 0.5.4, where long choices in settings rows are never cut off.

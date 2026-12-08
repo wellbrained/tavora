@@ -7,7 +7,7 @@ import SettingsRow from "../module-settings/SettingsRow.vue"
 import { choiceLabelsKey, pickedLabel } from "./empty"
 
 // The closed select always shows the current words of the current choice. A long one ends in an ellipsis on one line
-// (two with `wrap`), and the trigger's tooltip then says it whole.
+// and the trigger's tooltip then says it whole.
 
 beforeAll(() => {
   globalThis.ResizeObserver ??= class { observe() {} unobserve() {} disconnect() {} } as unknown as typeof ResizeObserver
@@ -127,14 +127,11 @@ describe("Select shows a long value", () => {
     expect(root.querySelector("[data-slot=select-value]")!.hasAttribute("wrap")).toBe(false)
   })
 
-  it("takes a second line with `wrap`, breaking between words, in a trigger that can grow", async () => {
+  it("stays on one line with the old `wrap` too", async () => {
     const root = long({ class: "w-40" }, { wrap: true })
     await tick()
-    expect(text(root).className).toContain("line-clamp-2")
-    expect(text(root).className).toContain("break-words")
-    expect(text(root).className).not.toContain("line-clamp-1")
-    expect(trigger(root).className).toContain("data-[size=default]:min-h-[var(--style-control-height,32px)]")
-    expect(trigger(root).className).not.toMatch(/data-\[size=default\]:h-/)
+    expect(text(root).className).toContain("line-clamp-1")
+    expect(text(root).className).not.toContain("line-clamp-2")
     expect(root.querySelector("[data-slot=select-value]")!.hasAttribute("wrap")).toBe(false)
   })
 
@@ -213,6 +210,15 @@ describe("Select in a settings row", () => {
     expect(trigger.getAttribute("data-slot")).toBe("select-trigger")
     expect([...trigger.querySelectorAll("[data-sizer]")].map((item) => item.getAttribute("data-sizer"))).toEqual(["Short", "A much longer choice"])
     expect(shown(root)).toBe("Short")
+  })
+
+  it("measures the placeholder too, so picking something does not change the width", async () => {
+    const root = mount(() => h(SettingsRow, { label: "Reward" }, () => h(Select, null, () => [
+      h(SelectTrigger, null, () => h(SelectValue, { placeholder: "Not picked yet" })),
+      h(SelectContent, null, () => h(SelectItem, { value: "a" }, () => "Short")),
+    ])))
+    await tick()
+    expect([...root.querySelectorAll("[data-sizer]")].map((item) => item.getAttribute("data-sizer"))).toEqual(["Short", "Not picked yet"])
   })
 
   it("lets a caller's own max width win over the row's cap", async () => {
