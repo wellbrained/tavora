@@ -5,6 +5,7 @@ import { ChevronsUpDown } from "@lucide/vue"
 import { reactiveOmit } from "@vueuse/core"
 import { SelectIcon, SelectTrigger, useForwardProps } from "reka-ui"
 import { computed, inject, provide, ref } from "vue"
+import { selectInRow } from "../../../lib/choice-in-row"
 import { ANY_KEY, useSoftDisabled } from "../../../lib/soft-disabled"
 import { cn } from "../../../lib/utils"
 import { cutValueKey, offReasonKey } from "./empty"
@@ -51,6 +52,7 @@ function withCutValue(attrs: Record<string, unknown>) {
   <SelectTrigger
     data-slot="select-trigger"
     :data-size="size"
+    data-choice
     v-bind="withCutValue({ ...forwardedProps, ...soft.attrs() })"
     :disabled="soft.disabled()"
     :class="cn(
@@ -58,6 +60,7 @@ function withCutValue(attrs: Record<string, unknown>) {
       'focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-3',
       // Side padding that grows near a full round (pill.css), by size.
       '[--pill-border:1px] [--pill-height:var(--style-control-height,32px)] [--pill-pad:--spacing(3)] data-[size=sm]:[--pill-height:calc(var(--style-control-height,32px)-4px)] data-[size=lg]:[--pill-height:calc(var(--style-control-height,32px)+8px)] data-[size=lg]:[--pill-pad:--spacing(4)]',
+      selectInRow,
       props.class,
     )"
   >

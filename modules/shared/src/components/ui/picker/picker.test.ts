@@ -222,3 +222,20 @@ describe("Picker", () => {
     })
   })
 })
+
+// Right in a settings row the button takes up to 20rem and a second line (lib/choice-in-row.ts). Layout needs a browser.
+describe("Picker's closed button", () => {
+  const button = (root: HTMLElement) => root.querySelector<HTMLElement>("button[aria-haspopup=listbox]")!
+
+  it("is marked for a settings row, and keeps its own cap until one raises it", async () => {
+    const root = await mount({ open: false })
+    expect(button(root).hasAttribute("data-choice")).toBe(true)
+    expect(button(root).className).toContain("max-w-[var(--choice-max,14rem)]")
+  })
+
+  it("lets a caller's own max width win over that cap", async () => {
+    const root = await mount({ open: false, class: "max-w-none" })
+    expect(button(root).className).toContain("max-w-none")
+    expect(button(root).className).not.toContain("max-w-[var(--choice-max,14rem)]")
+  })
+})

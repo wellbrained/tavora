@@ -2,6 +2,10 @@
 
 What changed in `@tavora/official-ui`, newest first.
 
+## 0.5.4
+
+- A `Picker` or `Select` right in a `SettingsRow` no longer cuts off long choices: it grows with the longest one in its list up to 20rem, then takes a second line. In toolbars and forms it stays on one line with its tooltip, as before.
+
 ## 0.5.3
 
 - Long choices are no longer cut off in open lists. `Picker`, `Select`, `DropdownMenu` and `ContextMenu` (and their submenus) grow with their longest entry up to 32rem, never past the window, and what still doesn't fit goes on to another line. Short lists look as before.

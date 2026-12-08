@@ -22,6 +22,7 @@ provide(choiceLabelsKey, {
   set: (value, label) => { if (labels.get(value) !== label) labels.set(value, label) },
   remove: (value) => { labels.delete(value) },
   get: (value) => labels.get(value),
+  all: () => [...labels.values()],
 })
 
 // Off with a reason: Reka is not told it is disabled (it would make the trigger unreachable); the trigger takes over.
