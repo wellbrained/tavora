@@ -210,10 +210,10 @@ export function gapShares(grid: SerializedDockview["grid"], gap = DOCK_GAP): Map
   return shares;
 }
 
-/** A group's constraints as dockview has to hold them, so the group is never drawn below them. */
+/** A group's constraints as dockview has to hold them, so the group is never drawn below them. Not rounded: shares add up to whole gaps. */
 export function withGaps(constraints: Constraints, share: Share | undefined): Constraints {
-  const width = Math.ceil(share?.width ?? 0);
-  const height = Math.ceil(share?.height ?? 0);
+  const width = share?.width ?? 0;
+  const height = share?.height ?? 0;
   const end = (max: number, add: number) => (max >= Number.MAX_SAFE_INTEGER ? max : max + add);
   return {
     minimumWidth: constraints.minimumWidth + width,
@@ -401,7 +401,7 @@ export function roomFor(ids: readonly string[], width: number, height: number, i
  * would be too small for it (fitSlots) becomes a tab of the anchor's group instead. Answers the new layout and the panels
  * it placed, or null when the anchor is not docked.
  */
-export function layoutAround(layout: SavedLayout, anchor: string, slots: Slots, info: Info): { layout: SavedLayout; placed: string[] } | null {
+export function layoutAround(layout: SavedLayout, anchor: string, slots: Slots, info: Info, gap = DOCK_GAP): { layout: SavedLayout; placed: string[] } | null {
   const next = structuredClone(layout);
   type Found = { parent: LayoutSplit; index: number; direction: "row" | "column"; width: number; height: number };
   const find = (split: LayoutSplit, direction: "row" | "column", width: number, height: number): Found | null => {
@@ -411,7 +411,8 @@ export function layoutAround(layout: SavedLayout, anchor: string, slots: Slots, 
     for (const [index, child] of split.children.entries()) {
       if (child.hidden) continue;
       const share = total > 0 ? child.size / total : 1 / shown.length;
-      const [w, h] = row ? [width * share, height] : [width, height * share];
+      const gaps = gap * (shown.length - 1);
+      const [w, h] = row ? [(width - gaps) * share, height] : [width, (height - gaps) * share];
       if (child.kind === "group" && child.panels.includes(anchor)) return { parent: split, index, direction, width: w, height: h };
       if (child.kind === "split") {
         const found = find(child, row ? "column" : "row", w, h);
@@ -424,7 +425,7 @@ export function layoutAround(layout: SavedLayout, anchor: string, slots: Slots, 
   if (!found) return null;
   const group = found.parent.children[found.index] as LayoutGroup;
   // The anchor's slot holds its group's tabs and the panels that become tabs there.
-  const fitted = fitSlots(slots, anchor, found.width, found.height, (id, width, height, tabs) => roomFor(id === anchor ? [...group.panels, ...tabs] : [id], width, height, info));
+  const fitted = fitSlots(slots, anchor, found.width, found.height, (id, width, height, tabs) => roomFor(id === anchor ? [...group.panels, ...tabs] : [id], width, height, info), gap);
   // The panels that don't fit open as tabs behind the anchor, which stays the one shown.
   group.panels.push(...fitted.tabs.filter((id) => !group.panels.includes(id)));
   const placed = [...slotPanels(fitted.slots).filter((id) => id !== anchor), ...fitted.tabs];
@@ -435,9 +436,10 @@ export function layoutAround(layout: SavedLayout, anchor: string, slots: Slots, 
     if ("panel" in part) return part.panel === anchor ? { ...group, size } : { kind: "group", size, panels: [part.panel], active: part.panel };
     const row = part.split === "row";
     const total = part.parts.reduce((sum, item) => sum + item.size, 0);
+    const room = (row ? width : height) - gap * (part.parts.length - 1);
     const children = part.parts.map((item) => {
-      const share = item.size / total;
-      return row ? build(item.slots, width * share, width * share, height) : build(item.slots, height * share, width, height * share);
+      const length = (room * item.size) / total;
+      return row ? build(item.slots, length, length, height) : build(item.slots, length, width, length);
     });
     return { kind: "split", size, children };
   };
@@ -446,10 +448,11 @@ export function layoutAround(layout: SavedLayout, anchor: string, slots: Slots, 
     // The layout runs the same way as the group's row (or column): its parts join it in the group's place, sharing its size.
     const total = top.parts.reduce((sum, item) => sum + item.size, 0);
     const row = top.split === "row";
+    const gaps = gap * (top.parts.length - 1);
     const parts = top.parts.map((item) => {
       const share = item.size / total;
-      const node = build(item.slots, 0, row ? found.width * share : found.width, row ? found.height : found.height * share);
-      return { ...node, size: group.size * share };
+      const node = build(item.slots, 0, row ? (found.width - gaps) * share : found.width, row ? found.height : (found.height - gaps) * share);
+      return { ...node, size: (group.size - gaps) * share };
     });
     found.parent.children.splice(found.index, 1, ...parts);
   } else {
