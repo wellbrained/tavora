@@ -3680,7 +3680,11 @@ export class Host {
       setDialogTitle: (title) => this.panelDialogs.setTitle(record.instanceId, title),
       appSettings: this.data.appSettings(module.owner, module.manifest.id),
       appBlobs: this.data.appBlobs(module.owner, module.manifest.id),
-      overlayPictures: this.overlayPictures,
+      overlayPictures: {
+        store: this.overlayPictures,
+        // Still installed under that publisher, in a workspace not deleted (forgetWorkspace drops its pictures then).
+        current: (scope) => this.modules.get(scope.moduleId)?.owner === scope.owner && this.library.workspaces[scope.workspaceId] !== undefined,
+      },
       connectors: this.panelConnectors(record, module, workspace),
       // Counted for the copy the page loaded. Development copies are left out: nobody reports them, and they reload all day.
       onError: (loaded) => {

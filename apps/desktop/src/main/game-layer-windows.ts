@@ -26,8 +26,8 @@ export interface OverlayWindowRequest {
   state(): JsonValue | null;
   /** Null when the overlay has no link to hear from, so the page's stream ends and the page asks again. */
   watch(fn: (state: JsonValue | null | undefined) => void): (() => void) | null;
-  /** An overlay picture of the page's module in its workspace (overlay-pictures.ts), or null; left out, none. */
-  picture?(id: string): OverlayPicture | null;
+  /** An overlay picture of the page's module in its workspace (overlay-pictures.ts), or null. */
+  picture(id: string): OverlayPicture | null;
   /** The area the item sits in (the game window, or the screen for Everywhere); a drag stays inside it. */
   gameBounds(): Rect | null;
   /** The smallest a resize may make it, in pixels of a 1080 px high window (overlay-minimum.ts). */

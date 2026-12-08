@@ -29,8 +29,8 @@ export interface PreviewRequest {
 
 export interface OverlayPreviewsOptions {
   overlays: OverlayStore;
-  /** The pictures modules handed over for their overlay pages (overlay-pictures.ts); left out, the preview shows none. */
-  pictures?: Pick<OverlayPictures, "get">;
+  /** The pictures modules handed over for their overlay pages (overlay-pictures.ts). */
+  pictures: Pick<OverlayPictures, "get">;
   /** The module as installed now (with its manifest in the user's language). */
   installed: { shown(moduleId: string): StreamingModule | undefined };
   openWindow(request: PreviewRequest): PreviewWindow;
@@ -67,7 +67,7 @@ export class OverlayPreviews {
         page,
         state: (): JsonValue | null => store.peek(subject)?.state ?? null,
         // Only the module's own, in the overlay's workspace, while it is installed under the same publisher.
-        picture: (pictureId) => (page() ? (this.options.pictures?.get(subject, pictureId) ?? null) : null),
+        picture: (pictureId) => (page() ? this.options.pictures.get(subject, pictureId) : null),
         watch: (fn) => {
           const link = store.peek(subject)?.link;
           return link ? store.watch(link.token, fn) : null;

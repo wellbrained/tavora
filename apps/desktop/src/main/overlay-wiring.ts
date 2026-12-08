@@ -128,6 +128,7 @@ export async function createOverlayServices(wiring: OverlayWiring): Promise<Over
   const gameOverlays = await GameOverlays.create({
     userData: options.userData,
     streaming,
+    pictures: wiring.pictures,
     installed,
     workspaces: wiring.workspaces,
     settings: library,
@@ -154,7 +155,7 @@ export async function createOverlayServices(wiring: OverlayWiring): Promise<Over
   streaming.useOverlayKeys(gameOverlays);
   const previews = new OverlayPreviews({
     overlays: streaming.overlayStore,
-    pictures: streaming.overlayPictures,
+    pictures: wiring.pictures,
     installed,
     openWindow: (request) =>
       new OverlayPreviewWindow(request, {

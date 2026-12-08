@@ -179,6 +179,7 @@ describe("OverlayServer", () => {
     server = new OverlayServer({
       store,
       page: (link: OverlayLink) => (allowed && link.moduleId === "tavora.clock-counter" ? { root, entry: "dist/overlay.html" } : null),
+      picture: () => null,
       now: () => now,
     });
     // A port of its own per test; a busy one moves on.
@@ -437,8 +438,9 @@ describe("OverlayServer", () => {
     const pictures = new OverlayPictures();
     const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52, 0, 0, 0, 3, 0, 0, 0, 2, 8, 6, 0, 0, 0, 0, 0, 0, 0]);
     const scope = { owner: "official", moduleId: "tavora.clock-counter", workspaceId: "poe2" };
-    const { id } = await pictures.put(scope, (async function* () { yield png; })());
-    const elsewhere = await pictures.put({ ...scope, workspaceId: "elden" }, (async function* () { const other = png.slice(); other[31] = 1; yield other; })());
+    const here = { current: () => true };
+    const { id } = await pictures.put(scope, (async function* () { yield png; })(), here);
+    const elsewhere = await pictures.put({ ...scope, workspaceId: "elden" }, (async function* () { const other = png.slice(); other[31] = 1; yield other; })(), here);
     await server.stop();
     server = new OverlayServer({
       store,
@@ -474,6 +476,10 @@ describe("OverlayServer", () => {
     expect((await get(port, `/_pictures/${elsewhere.id}`, pageHost(token))).status).toBe(404);
     expect((await get(port, `/_pictures/${"0".repeat(32)}`, pageHost(token))).status).toBe(404);
     expect((await get(port, "/_pictures/nope", pageHost(token))).status).toBe(404);
+    // From any folder of the page, as a stylesheet there or a page that changed its address asks for it.
+    expect((await get(port, `/dist/assets/_pictures/${id}`, pageHost(token), "GET", { "Sec-Fetch-Dest": "image" })).status).toBe(200);
+    expect((await get(port, `/dist/assets/_pictures/${id}`, pageHost(token), "GET", { "Sec-Fetch-Dest": "iframe" })).status).toBe(404);
+    expect((await get(port, "/dist/_pictures/nope", pageHost(token))).status).toBe(404);
     // Not on the frame page's origin or at the link itself.
     expect((await get(port, `/_pictures/${id}`, frameHost(token))).status).toBe(404);
     expect((await get(port, `/overlay/${token}/_pictures/${id}`)).status).not.toBe(200);
@@ -488,7 +494,7 @@ describe("OverlayServer", () => {
   });
 
   it("says when the port is in use", async () => {
-    const other = new OverlayServer({ store, page: () => null });
+    const other = new OverlayServer({ store, page: () => null, picture: () => null });
     expect(await other.start(port)).toBe("in-use");
     expect(other.port).toBeNull();
   });
@@ -510,7 +516,7 @@ describe("OverlayServer", () => {
 
   it("two quick port changes leave one server, which stop ends", async () => {
     // A second free port.
-    const probe = new OverlayServer({ store, page: () => null });
+    const probe = new OverlayServer({ store, page: () => null, picture: () => null });
     let other = port + 1;
     for (; (await probe.start(other)) !== "running"; other++);
     await probe.stop();

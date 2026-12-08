@@ -33,6 +33,7 @@ function source(initial: JsonValue | null = null) {
       page: () => page,
       state: () => state,
       watch: (fn) => (watchers.add(fn), () => void watchers.delete(fn)),
+      picture: () => null,
     } satisfies GameOverlaySource,
     watchers,
     publish(next: JsonValue | null | undefined) {

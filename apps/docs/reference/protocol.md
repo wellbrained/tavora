@@ -400,10 +400,10 @@ await tavora.overlay.publish("item-1", { name, icon: id });
 watchOverlay((state) => (img.src = state ? overlayPicture(state.icon) : ""));
 ```
 
-- **Handing over:** `sdk.overlay.pictures.put(picture)` sends it to the module's own address, `POST /_overlay-pictures/`, as the request body, and gives `{ id, width, height }`. Tavora reads the kind and size from the bytes: PNG (also animated), GIF, WebP, JPEG or AVIF, at most `LIMITS.maxOverlayPictureSide` (1024) pixels each way and `LIMITS.maxOverlayPictureBytes` (1 MB). Anything else, SVG included, is `INVALID_PARAMS`; the type you send it as doesn't count. The id is 32 lowercase hex characters made from the bytes, so the same picture gives the same id and is kept once. Needs no click and no capability.
-- **Showing:** `overlayPicture(id)` gives the relative address `_pictures/<id>`, for an `<img>`, a CSS `background-image` or a `fetch`. It works on every overlay page of the module in the workspace the panel is in: over the game, in live views, on the Overlay page, in the preview window and in OBS. An id Tavora doesn't have (any more) gives `404`, so let the page show something else then.
+- **Handing over:** `sdk.overlay.pictures.put(picture)` sends it to the module's own address, `POST /_overlay-pictures/`, as the request body, and gives `{ id, width, height }`. Tavora reads the kind and size from the bytes: PNG (also animated), GIF, WebP, JPEG or AVIF (still: an animated AVIF is refused), at most `LIMITS.maxOverlayPictureSide` (1024) pixels each way and `LIMITS.maxOverlayPictureBytes` (1 MB). Anything else, SVG included, is `INVALID_PARAMS`; the type you send it as doesn't count. The id is 32 lowercase hex characters made from the bytes, so the same picture gives the same id and is kept once. Needs no click and no capability.
+- **Showing:** `overlayPicture(id)` gives the relative address `_pictures/<id>`, for an `<img>`, a CSS `background-image` or a `fetch`. It also works from a folder (a stylesheet in `assets/` asking for `_pictures/<id>`) and after the page changed its own address. It works on every overlay page of the module in the workspace the panel is in: over the game, in live views, on the Overlay page, in the preview window and in OBS. An id Tavora doesn't have (any more) gives `404`, so let the page show something else then.
 - **How long:** in memory only. Pictures go when Tavora quits, when the module is removed or updated from another publisher, when the workspace is deleted, and with `overlay.deletePicture(id)` or `overlay.clearPictures()`. Closing a panel keeps them. After a restart, hand them over again (the same bytes give the same id).
-- **When it's full:** each module keeps at most `LIMITS.maxOverlayPictures` (500) pictures and `LIMITS.maxOverlayPicturesBytes` (32 MB) per workspace, and all modules together `LIMITS.maxOverlayPicturesTotalBytes` (128 MB). Past that the picture used longest ago goes without an error; handing it over again or a page showing it counts as using it. A module can hand over `LIMITS.maxOverlayPictureBytesPerMinute` (32 MB) a minute and `LIMITS.maxOverlayPictureUploads` (4) pictures at once; more is `QUOTA_EXCEEDED`, as is a picture over 1 MB.
+- **When it's full:** each module keeps at most `LIMITS.maxOverlayPictures` (500) pictures and `LIMITS.maxOverlayPicturesBytes` (32 MB) per workspace, and all modules together `LIMITS.maxOverlayPicturesTotalBytes` (128 MB). Past that the picture used longest ago goes without an error; handing it over again or a page showing it counts as using it. When all modules' pictures are full, your module's own go first (in any workspace). A module can hand over `LIMITS.maxOverlayPictureBytesPerMinute` (32 MB) and `LIMITS.maxOverlayPictureUploadsPerMinute` (600) pictures a minute, each counted as at least 4 KB (refused ones too), and `LIMITS.maxOverlayPictureUploads` (4) at once; more is `QUOTA_EXCEEDED`, as is a picture over 1 MB. A panel left from a removed module or a deleted workspace gets `PERMISSION_DENIED`.
 - Needs `OVERLAY_PICTURES_TAVORA` (`sdk.supports("overlay.pictures")`). On an older Tavora `put` fails with `UNKNOWN_METHOD` and sends nothing: put a small picture into the state as a `data:` address there instead.
 
 ### Hotkeys
@@ -558,9 +558,9 @@ A Tavora older than **Since** throws `UNKNOWN_METHOD` for the call; `sdk.support
 | `overlay.setSources` | 0.23.43 |  |  |
 | `overlay.preview` | 0.21.3 |  | always |
 | `overlay.openPage` | 0.23.77 |  | always |
-| `overlay.pictures.put` | 1.0.67 |  |  |
-| `overlay.deletePicture` | 1.0.67 |  |  |
-| `overlay.clearPictures` | 1.0.67 |  |  |
+| `overlay.pictures.put` | 1.0.68 |  |  |
+| `overlay.deletePicture` | 1.0.68 |  |  |
+| `overlay.clearPictures` | 1.0.68 |  |  |
 | `hotkeys.list` | 0.19.26 |  |  |
 | `hotkeys.set` | 0.19.26 |  | always |
 | `hotkeys.remove` | 0.19.26 |  |  |
@@ -724,7 +724,7 @@ Without the capability every one of them fails with `PERMISSION_DENIED` and `cap
 | `leaderboards.top` | 100 lines |
 | `ui.showMenu` | one menu per click or key press, 100 entries, labels 80 characters, hints 30, reasons 120 on one line |
 | `overlay.publish` | 16 KB of state per overlay, 200 overlays per module and workspace; keys up to 64 letters, digits, `-` and `_` |
-| `overlay.pictures.put` | 1 MB and 1024 pixels on a side each; PNG, GIF, WebP, JPEG and AVIF only. 500 pictures and 32 MB per module and workspace, 128 MB for all modules; 32 MB a minute and 4 at once per module |
+| `overlay.pictures.put` | 1 MB and 1024 pixels on a side each; PNG, GIF, WebP, JPEG and AVIF (still) only. 500 pictures and 32 MB per module and workspace, 128 MB for all modules; per module 32 MB and 600 pictures a minute (each at least 4 KB, refused ones too) and 4 at once. On the wire (`POST /_overlay-pictures/`): `413` past 1 MB, `429` past the limits a minute or at once, `415` for another kind of file or a larger picture, `400` for no body, `403` for a removed module or deleted workspace |
 | `hotkeys` | 100 per module and workspace; labels 60 characters on one line; targets like overlay keys |
 
 These limits are checked first inside your own page, by the preload Tavora gives it, before a message reaches the host. A request over a limit is answered with `BAD_REQUEST` (`INVALID_PARAMS` for data that is not plain JSON) and never sent on, so a module that sends something huge can only slow itself down. A request id cannot be reused while its answer is pending.

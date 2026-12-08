@@ -34,11 +34,8 @@ export interface GameOverlaySource {
    * or null when the overlay has no link: the stream then ends, and the page asks again.
    */
   watch(fn: (state: JsonValue | null | undefined) => void): (() => void) | null;
-  /**
-   * The overlay picture `id` of the page's module in the page's workspace (overlay.pictures.put), or null. Left out, the
-   * page gets none.
-   */
-  picture?(id: string): OverlayPicture | null;
+  /** The overlay picture `id` of the page's module in the page's workspace (overlay.pictures.put), or null. */
+  picture(id: string): OverlayPicture | null;
 }
 
 /** How often a page shown with a sample looks again: for its overlay's first publish (it has no link to watch yet) and a new sample. */
@@ -54,7 +51,7 @@ export function sampledSource(source: GameOverlaySource, sample: () => JsonValue
   const sampleNow = () => sample() ?? null;
   return {
     page: () => source.page(),
-    picture: (id) => source.picture?.(id) ?? null,
+    picture: (id) => source.picture(id),
     state: () => source.state() ?? sampleNow(),
     // Never null, unlike a source without a link: the stream stays open, so the sample shows and the first publish comes.
     watch: (fn) => {
@@ -111,7 +108,7 @@ export async function serveGameOverlay(request: Request, source: GameOverlaySour
     }
     const pictureId = pictureIdOf(url.pathname);
     if (pictureId !== undefined) {
-      const picture = pictureId === null ? null : (source.picture?.(pictureId) ?? null);
+      const picture = pictureId === null ? null : (source.picture(pictureId));
       if (!picture) return plain(404, "Not found");
       return new Response(request.method === "HEAD" ? null : new Uint8Array(picture.bytes), { headers: { ...HEADERS, ...pictureHeaders(picture) } });
     }

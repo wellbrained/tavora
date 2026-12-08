@@ -48,6 +48,7 @@ async function setup({ held = [] as string[] } = {}) {
   const world = { workspaceId: "poe2" as string | null, panels: [panel], clipboard: "", opened: [] as string[], settings: { streamOverlays: false, overlayPort: 47820 }, granted: true, asked: 0, answer: true, module: MODULE as GrantedModule | undefined, streamChanges: 0 };
   const streaming = await Streaming.create({
     userData: dir,
+    pictures: { get: () => null },
     settings: () => world.settings,
     saveSettings: (next) => Object.assign(world.settings, next),
     installed: { shown: (id) => (id === world.module?.manifest.id ? world.module : undefined), get: (id) => (id === world.module?.manifest.id ? world.module : undefined) },

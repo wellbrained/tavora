@@ -299,11 +299,11 @@ export interface BlobFiles {
 export interface OverlayPictures {
   /**
    * Hands a picture to Tavora for the overlay pages of this module in this workspace, which show it at
-   * `overlayPicture(id)`. A PNG (APNG too), GIF, WebP (animated too), JPEG or AVIF, judged by its bytes, at most
+   * `overlayPicture(id)`. A PNG (APNG too), GIF, WebP (animated too), JPEG or AVIF (still), judged by its bytes, at most
    * `LIMITS.maxOverlayPictureBytes` (1 MB) and `LIMITS.maxOverlayPictureSide` (1024) pixels each way; it plays as it is.
    * The id comes from the bytes: the same picture gives the same id and is kept once. Rejects with INVALID_PARAMS for
-   * another kind of file or a larger picture, QUOTA_EXCEEDED past 1 MB or past what the module may hand over (32 MB a
-   * minute, 4 at once: try again later), and UNKNOWN_METHOD on an older Tavora, where nothing is sent.
+   * another kind of file or a larger picture, QUOTA_EXCEEDED past 1 MB or past what the module may hand over (32 MB and
+   * 600 pictures a minute, 4 at once: try again later), and UNKNOWN_METHOD on an older Tavora, where nothing is sent.
    *
    * Tavora keeps it until it quits, the module is removed, the workspace is deleted or `clear()`. When the module's
    * pictures in the workspace (500, 32 MB) or every module's (128 MB) are full, the one used longest ago (handed over

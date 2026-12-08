@@ -74,7 +74,7 @@ import {
 import type { GameOverlaySource } from "./game-overlay-page";
 import type { HotkeyRecord, ShortcutRegistry } from "./hotkeys";
 import type { OverlayPage, OverlaySubject } from "./overlays";
-import type { OverlayPicture } from "./overlay-pictures";
+import type { OverlayPicture, OverlayPictures } from "./overlay-pictures";
 import type { Streaming, StreamingModule } from "./streaming";
 import type { WorkspaceNames } from "./workspace-lookup";
 import type { Library } from "./library";
@@ -217,8 +217,9 @@ export interface OverlayPlatform extends LayerWindowsPlatform {
 export interface GameOverlayServiceOptions {
   userData: string;
   /** Stream overlays' store of overlays and the hotkeys of Streaming, which the overlays' keys live in. */
-  /** Its overlay pictures too (overlay-pictures.ts): left out, the pages get none. */
-  streaming: Pick<Streaming, "overlayStore" | "removeKeys" | "moveKey" | "keyOf" | "keyRecord" | "restoreKey"> & Partial<Pick<Streaming, "overlayPictures">>;
+  streaming: Pick<Streaming, "overlayStore" | "removeKeys" | "moveKey" | "keyOf" | "keyRecord" | "restoreKey">;
+  /** The pictures modules handed over for their overlay pages (overlay-pictures.ts), the one store the host keeps. */
+  pictures: Pick<OverlayPictures, "get">;
   /** The modules installed now. */
   installed: { shown(moduleId: string): StreamingModule | undefined };
   /** The library's workspaces: names, and whether one is a game workspace (something made in a personal one may go into any setup). */
@@ -1572,7 +1573,7 @@ export class GameOverlays {
    */
   private pictureOf(subject: Pick<OverlaySubject, "owner" | "moduleId" | "workspaceId">, id: string): OverlayPicture | null {
     if (!this.pageOf(subject)) return null;
-    return this.options.streaming.overlayPictures?.get({ owner: subject.owner, moduleId: subject.moduleId, workspaceId: subject.workspaceId }, id) ?? null;
+    return this.options.pictures.get({ owner: subject.owner, moduleId: subject.moduleId, workspaceId: subject.workspaceId }, id);
   }
 
   /** What an overlay page is served from: the same lookups as the overlay's window makes. */

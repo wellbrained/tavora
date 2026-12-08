@@ -239,7 +239,7 @@ export interface OverlayServerOptions {
   /** The page for a link, or null when its module is gone, is another owner's now, or lost the connector. */
   page(link: OverlayLink): OverlayPage | null;
   /** The overlay picture `id` of the link's module in the link's workspace (overlay-pictures.ts), or null. */
-  picture?(link: OverlayLink, id: string): OverlayPicture | null;
+  picture(link: OverlayLink, id: string): OverlayPicture | null;
   /** The clock frame page keys are timed by (tests). */
   now?: () => number;
   /** Which links are streamed changed (streamed): a stream opened for a link that had none, or a link's grace ended. */
@@ -552,7 +552,7 @@ export class OverlayServer {
     if (pictureId !== undefined) {
       // Only ever as a picture in the page: never in a frame, an embed or an object of its own (a document load was
       // refused above). Its kind is the one Tavora read from its bytes, sent with nosniff, so it is never a page.
-      const picture = pictureId === null || (dest !== undefined && DOCUMENT_DESTS.has(dest)) ? null : (this.options.picture?.(found.link, pictureId) ?? null);
+      const picture = pictureId === null || (dest !== undefined && DOCUMENT_DESTS.has(dest)) ? null : this.options.picture(found.link, pictureId);
       if (!picture) return this.plain(response, 404, "Not found");
       response.writeHead(200, { ...COMMON_HEADERS, ...pictureHeaders(picture) });
       return void response.end(request.method === "HEAD" ? undefined : picture.bytes);

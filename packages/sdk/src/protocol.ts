@@ -1733,12 +1733,20 @@ export const LIMITS = {
   maxOverlayPictures: 500,
   /** All overlay pictures of one module in one workspace; past it, the one used longest ago is dropped. */
   maxOverlayPicturesBytes: 32 * 1024 * 1024,
-  /** All overlay pictures of every module together; past it, the one used longest ago, of any module, is dropped. */
+  /**
+   * All overlay pictures of every module together; past it, the one used longest ago of the module handing one over goes
+   * first (in any workspace), and only when it has no other, the one used longest ago of any module.
+   */
   maxOverlayPicturesTotalBytes: 128 * 1024 * 1024,
-  /** What one module may hand over as overlay pictures in a minute, in every workspace together; past it, QUOTA_EXCEEDED. */
+  /**
+   * What one module may hand over as overlay pictures in a minute, in every workspace together, each counted as at least
+   * 4 KB (refused ones too); past it, QUOTA_EXCEEDED.
+   */
   maxOverlayPictureBytesPerMinute: 32 * 1024 * 1024,
   /** Overlay pictures one module may hand over at once, in every workspace together; one more is QUOTA_EXCEEDED. */
   maxOverlayPictureUploads: 4,
+  /** Overlay pictures one module may hand over in a minute, in every workspace together, refused ones too; past it, QUOTA_EXCEEDED. */
+  maxOverlayPictureUploadsPerMinute: 600,
   /** Hotkeys one module may have in one workspace. */
   maxHotkeys: 100,
   /** Characters of the label hotkeys.set shows for its target. */
@@ -2546,7 +2554,10 @@ export interface OverlayPictureInfo {
 // same files. Plain TypeScript with no Node or browser parts. It reads only the parts that say the size: it decodes no
 // pixels, and a file it reads may still fail to show.
 
-/** The kinds of picture an overlay page can be given. No SVG: a picture there must never run or load anything. */
+/**
+ * The kinds of picture an overlay page can be given; an AVIF only as a still picture. No SVG: a picture there must never
+ * run or load anything.
+ */
 export const OVERLAY_PICTURE_TYPES = ["image/png", "image/gif", "image/webp", "image/jpeg", "image/avif"] as const;
 export type OverlayPictureType = (typeof OVERLAY_PICTURE_TYPES)[number];
 
@@ -2566,10 +2577,10 @@ const sized = (type: OverlayPictureType, width: number, height: number): Picture
   Number.isInteger(width) && Number.isInteger(height) && width >= 1 && height >= 1 ? { type, width, height } : null;
 
 /**
- * The kind and size of a PNG (APNG too), GIF, WebP (animated too), JPEG or AVIF picture, read from its header: null for
- * anything else, and for one whose size can't be read (cut short, malformed). For a GIF the size is the largest of its
- * screen and of every frame's place on it, since a frame may reach past the screen; for an AVIF, the largest of every
- * image and track size it lists.
+ * The kind and size of a PNG (APNG too), GIF, WebP (animated too), JPEG or AVIF (still) picture, read from its header:
+ * null for anything else, and for one whose size can't be read (cut short, malformed). For a GIF the size is the largest
+ * of its screen and of every frame's place on it, since a frame may reach past the screen; for an AVIF, the largest
+ * image size it lists.
  */
 export function pictureHeader(bytes: Uint8Array): PictureHeader | null {
   if (ascii(bytes, 0, "\x89PNG\r\n\x1a\n")) return png(bytes);
@@ -2682,29 +2693,33 @@ function jpeg(b: Uint8Array): PictureHeader | null {
   return null;
 }
 
-/** Boxes holding only other boxes; `meta` has a version and flags first. */
-const AVIF_CONTAINERS = new Set(["moov", "trak", "mdia", "minf", "stbl", "meta", "iprp", "ipco", "dinf", "edts"]);
-const AVIF_BRANDS = new Set(["avif", "avis"]);
+/** Boxes of an AVIF still picture holding only other boxes, down to its sizes; `meta` has a version and flags first. */
+const AVIF_CONTAINERS = new Set(["meta", "iprp", "ipco"]);
+/** An `ftyp` box this long at most: room for a few brands, never the 256 or 512 bytes an ICO or CUR file starts with. */
+const MAX_FTYP_BYTES = 64;
 
 /**
- * An AVIF picture or sequence: `ftyp` names an AVIF brand, and the size is the largest `ispe` (an image's size) or `av01`
- * sample entry (a sequence's frame size) in it. Its pixels must match these when it is decoded.
+ * An AVIF still picture: `ftyp` (at most 64 bytes) names the `avif` brand and not `avis`, and the size is the largest
+ * `ispe` (an image's size) in it. A sequence (`avis`, or any `moov` box) is refused: a browser takes its size from
+ * the track and the AV1 stream, not from anything read here. Its pixels must match these sizes when it is decoded.
  */
 function avif(b: Uint8Array): PictureHeader | null {
   const ftypSize = u32be(b, 0);
-  if (ftypSize < 16 || ftypSize > b.length) return null;
-  let brand = AVIF_BRANDS.has(String.fromCharCode(...b.subarray(8, 12)));
-  for (let at = 16; !brand && at + 4 <= ftypSize; at += 4) brand = AVIF_BRANDS.has(String.fromCharCode(...b.subarray(at, at + 4)));
-  if (!brand) return null;
+  if (ftypSize < 16 || ftypSize > MAX_FTYP_BYTES || ftypSize > b.length || ftypSize % 4 !== 0) return null;
+  const brands = [8];
+  for (let at = 16; at + 4 <= ftypSize; at += 4) brands.push(at);
+  const names = brands.map((at) => String.fromCharCode(...b.subarray(at, at + 4)));
+  if (!names.includes("avif") || names.includes("avis")) return null;
   let width = 0;
   let height = 0;
   let found = false;
-  // Boxes from `from` to `to`, `depth` levels down; false for a box that doesn't fit its parent.
+  // Boxes from `from` to `to`, `depth` levels down; false for a box that doesn't fit its parent, or a sequence.
   const walk = (from: number, to: number, depth: number): boolean => {
     let at = from;
     while (at + 8 <= to) {
       let size = u32be(b, at);
       const type = String.fromCharCode(...b.subarray(at + 4, at + 8));
+      if (type === "moov") return false;
       let header = 8;
       if (size === 1) {
         if (at + 16 > to) return false;
@@ -2723,15 +2738,6 @@ function avif(b: Uint8Array): PictureHeader | null {
         if (body + 12 > end) return false;
         width = Math.max(width, u32be(b, body + 4));
         height = Math.max(height, u32be(b, body + 8));
-        found = true;
-      } else if (type === "stsd") {
-        // Version and flags and a count, then the sample entries.
-        if (body + 8 > end || depth > 16 || !walk(body + 8, end, depth + 1)) return false;
-      } else if (type === "av01") {
-        // A visual sample entry: 8 bytes of sample entry, 16 reserved, then width and height.
-        if (body + 28 > end) return false;
-        width = Math.max(width, u16be(b, body + 24));
-        height = Math.max(height, u16be(b, body + 26));
         found = true;
       } else if (AVIF_CONTAINERS.has(type)) {
         const children = type === "meta" ? body + 4 : body;
@@ -3147,7 +3153,7 @@ export const SOURCE_SAMPLE_TAVORA = "1.0.54";
  * Too low, and a module hands pictures to an older Tavora, which can't take them (the SDK's `put` fails with
  * UNKNOWN_METHOD there without sending anything).
  */
-export const OVERLAY_PICTURES_TAVORA = "1.0.67";
+export const OVERLAY_PICTURES_TAVORA = "1.0.68";
 /** A game the manifest names started (`running: true`) or stopped, by its id in Tavora as in the manifest's `games`. */
 export interface GameChange { game: string; running: boolean }
 /**

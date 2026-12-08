@@ -24,7 +24,7 @@ afterEach(async () => {
 });
 
 const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.from("picture")]);
-const SOURCE = { page: () => null, state: () => null, watch: () => null };
+const SOURCE = { page: () => null, state: () => null, watch: () => null, picture: () => null };
 let setups = 0;
 const at = (x: number, y: number, width: number, height: number): AnchoredRect => ({ h: "left", v: "top", x, y, width, height });
 

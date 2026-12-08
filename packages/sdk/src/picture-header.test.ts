@@ -77,11 +77,37 @@ describe("pictureHeader", () => {
     expect(pictureHeader(jpegOf(30, 40, 0xc2))).toEqual({ type: "image/jpeg", width: 30, height: 40 });
   });
 
-  it("reads an AVIF's ispe, and an animated one's frame size", () => {
+  it("reads an AVIF still picture's ispe", () => {
     expect(pictureHeader(avifOf(128, 96))).toEqual({ type: "image/avif", width: 128, height: 96 });
-    expect(pictureHeader(avisOf(56, 56))).toEqual({ type: "image/avif", width: 56, height: 56 });
     // The brand may be among the compatible ones.
     expect(pictureHeader(bytes(ftyp("mif1", "avif"), box("meta", be32(0), box("iprp", box("ipco", ispe(5, 6))))))).toEqual({ type: "image/avif", width: 5, height: 6 });
+  });
+
+  it("refuses an animated AVIF: a browser takes its size from the track and the AV1 stream", () => {
+    expect(pictureHeader(avisOf(56, 56))).toBeNull();
+    // The avis brand anywhere, also next to avif and with a still picture's sizes.
+    expect(pictureHeader(avifOf(56, 56, "avis"))).toBeNull();
+    expect(pictureHeader(bytes(ftyp("avif", "mif1", "avis"), box("meta", be32(0), box("iprp", box("ipco", ispe(5, 6))))))).toBeNull();
+    // Any moov box, also in a file that says it is a still picture and lists a small ispe.
+    const still = bytes(ftyp("avif", "mif1"), box("meta", be32(0), box("iprp", box("ipco", ispe(5, 6)))));
+    expect(pictureHeader(bytes(still, box("moov", box("trak", []))))).toBeNull();
+    expect(pictureHeader(bytes(still, box("moov", [])))).toBeNull();
+    expect(pictureHeader(bytes(box("moov", []), still))).toBeNull();
+  });
+
+  it("refuses an AVIF whose ftyp is longer than 64 bytes, so a file can't be an ICO or CUR too", () => {
+    const meta = box("meta", be32(0), box("iprp", box("ipco", ispe(5, 6))));
+    // 64 bytes: 12 compatible brands.
+    const brands = Array.from({ length: 12 }, () => "mif1");
+    expect(pictureHeader(bytes(ftyp("avif", ...brands), meta))).toEqual({ type: "image/avif", width: 5, height: 6 });
+    expect(pictureHeader(bytes(ftyp("avif", ...brands, "miaf"), meta))).toBeNull();
+    // An ICO starts with 00 00 01 00 (an ftyp of 256 bytes), a CUR with 00 00 02 00 (512).
+    for (const kind of [1, 2]) {
+      const ftypBox = bytes([0, 0, kind, 0], "ftyp", "avif", be32(0), "mif1", zeros(kind * 256 - 20));
+      expect(pictureHeader(bytes(ftypBox, meta)), `kind ${kind}`).toBeNull();
+    }
+    // A length that splits a brand.
+    expect(pictureHeader(bytes(be32(18), "ftyp", "avif", be32(0), [0, 0], meta))).toBeNull();
   });
 
   it("takes the largest size an AVIF lists", () => {

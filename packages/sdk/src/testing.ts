@@ -1024,7 +1024,7 @@ const handlers: Handlers = {
     if (picture.size > limits.maxOverlayPictureBytes) fail("QUOTA_EXCEEDED", `an overlay picture can be at most ${limits.maxOverlayPictureBytes} bytes`);
     const bytes = new Uint8Array(await picture.arrayBuffer());
     const header = pictureHeader(bytes);
-    if (!header) fail("INVALID_PARAMS", "only PNG, GIF, WebP, JPEG and AVIF pictures can be shown on overlays");
+    if (!header) fail("INVALID_PARAMS", "only PNG, GIF, WebP, JPEG and still AVIF pictures can be shown on overlays");
     if (header.width > limits.maxOverlayPictureSide || header.height > limits.maxOverlayPictureSide) {
       fail("INVALID_PARAMS", `an overlay picture can be at most ${limits.maxOverlayPictureSide} × ${limits.maxOverlayPictureSide} pixels`);
     }

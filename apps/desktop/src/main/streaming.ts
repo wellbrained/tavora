@@ -11,7 +11,7 @@ import { isOverlayAction } from "./game-overlay-service";
 import { OVERLAY_LAYER_ACTION, OVERLAY_START_ACTION } from "./game-overlays";
 import { HotkeyRegistrar, HotkeyStore, sameBinding, type HotkeyRecord, type ShortcutRegistry } from "./hotkeys";
 import { OverlayServer, OverlayStore, overlayUrl, type OverlayLink, type OverlaySubject } from "./overlays";
-import { OverlayPictures } from "./overlay-pictures";
+import type { OverlayPictures } from "./overlay-pictures";
 import type { GrantSubject } from "./grants";
 import type { GrantStore } from "./grants";
 import type { ConnectorQuestions } from "./panel-gate";
@@ -62,8 +62,8 @@ export interface StreamingOptions {
   changed(): void;
   /** Which overlay links OBS has open changed (streamedSubjects): the panels feeding them follow. */
   streamsChanged?(): void;
-  /** The pictures modules handed over for their overlay pages (overlay-pictures.ts); a link's page shows its module's. */
-  pictures?: OverlayPictures;
+  /** The pictures modules handed over for their overlay pages (overlay-pictures.ts), the one store the host keeps; a link's page shows its module's. */
+  pictures: Pick<OverlayPictures, "get">;
 }
 
 /** What game overlays need of the hotkeys: which of their keys work now, and what a press does (game-overlay-service.ts). */
@@ -101,9 +101,6 @@ export class Streaming {
     return this.overlays;
   }
 
-  /** The pictures modules handed over for their overlay pages, which game overlays and previews serve too. */
-  readonly overlayPictures: OverlayPictures;
-
   /**
    * Whether the user granted `owner`'s module the stream-overlay connector, as it is installed now. A copy of another
    * owner installed under the same id (a development folder over a catalog copy) has its own grant, never this one.
@@ -130,12 +127,11 @@ export class Streaming {
     private readonly overlays: OverlayStore,
     private readonly hotkeys: HotkeyStore,
   ) {
-    this.overlayPictures = options.pictures ?? new OverlayPictures();
     // A link's page gets only the pictures of its own module (publisher and id) in its own workspace.
     this.server = new OverlayServer({
       store: overlays,
       page: (link) => this.pageOf(link),
-      picture: (link, id) => this.overlayPictures.get(link, id),
+      picture: (link, id) => options.pictures.get(link, id),
       streamsChanged: () => options.streamsChanged?.(),
     });
     this.registrar = new HotkeyRegistrar(options.shortcuts, (record) => this.pressed(record));

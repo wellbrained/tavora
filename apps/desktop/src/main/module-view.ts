@@ -25,7 +25,7 @@ import type { ModuleFileDialogs, PanelFileDialogs } from "./file-dialogs";
 import { PanelSession, type PanelConnectors } from "./panel-session";
 import type { BlobStore } from "./blobs";
 import { serveBlobs } from "./blob-http";
-import { serveOverlayPicturePut, type OverlayPictures } from "./overlay-pictures";
+import { serveOverlayPicturePut, type OverlayPictures, type PictureScope } from "./overlay-pictures";
 import { takeUploadSlot, type UploadSlots } from "./upload-slots";
 import { json, serveClipboard } from "./clipboard-http";
 import { cleanPictureName, servePictureSave } from "./picture-save-http";
@@ -127,8 +127,12 @@ export interface ModuleViewOptions {
   appSettings: ModuleStore;
   /** The module's files shared by every workspace (blobs.app). */
   appBlobs: BlobStore;
-  /** Where overlay.pictures.put keeps the pictures for the module's overlay pages (overlay-pictures.ts); one for the whole app. */
-  overlayPictures: OverlayPictures;
+  /**
+   * Where overlay.pictures.put keeps the pictures for the module's overlay pages (overlay-pictures.ts), one store for the
+   * whole app, and whether a module and workspace are still there to take one: a page left from a removed module or a
+   * deleted workspace is refused.
+   */
+  overlayPictures: { store: OverlayPictures; current(scope: PictureScope): boolean };
   /** The connectors of the module as this panel uses them; the panel's session gates them (panel-session.ts). */
   connectors: PanelConnectors;
   /**
@@ -277,7 +281,7 @@ export function exportsFolder(): string {
  * Every module gets its own session per workspace: separate cookies, web storage,
  * cache and a separate renderer process from the host and other modules.
  */
-function moduleSession(module: InstalledModule, workspace: TavoraWorkspace, blobs: BlobStore, appBlobs: BlobStore, pictures: OverlayPictures, files: ModuleFileDialogs & { folders?: Pick<FolderHost, "read" | "readRange"> }): Session {
+function moduleSession(module: InstalledModule, workspace: TavoraWorkspace, blobs: BlobStore, appBlobs: BlobStore, pictures: ModuleViewOptions["overlayPictures"], files: ModuleFileDialogs & { folders?: Pick<FolderHost, "read" | "readRange"> }): Session {
   const ses = session.fromPartition(modulePartition(module.owner, module.manifest.id, workspace.id));
   // The folder a session serves from follows the module as installed now: a built-in module's downloaded copy lives elsewhere than the shipped one.
   serving.set(ses, module);
@@ -303,7 +307,10 @@ function moduleSession(module: InstalledModule, workspace: TavoraWorkspace, blob
     if (url.pathname.startsWith(APP_BLOB_PATH)) return countWrite(ses, request, () => serveBlobs(appBlobs, request, url, APP_BLOB_PATH));
     // A picture for this module's overlay pages in this workspace, kept in memory (overlay-pictures.ts). Its own limits
     // count every workspace of the module; any page of the session may hand one over, also one running with its game.
-    if (url.pathname === OVERLAY_PICTURES_PATH) return serveOverlayPicturePut(pictures, { owner: module.owner, moduleId: module.manifest.id, workspaceId: workspace.id }, request);
+    if (url.pathname === OVERLAY_PICTURES_PATH) {
+      const scope = { owner: module.owner, moduleId: module.manifest.id, workspaceId: workspace.id };
+      return serveOverlayPicturePut(pictures.store, scope, request, () => pictures.current(scope));
+    }
     if (url.pathname === CLIPBOARD_PATH) return serveClipboard(request, { ...pressCheck(gestureOf(ses)), write: writeClipboardPicture });
     if (url.pathname === JSON_EXPORT_PATH) {
       // The older files.exportJson saves through the same dialog as files.saveJson (it used to write into Downloads unasked).
