@@ -144,6 +144,7 @@ themes; anything hard-coded breaks in one of them.
   It is the font the user picked in Settings > Appearance and can change while the panel is open: text measured to fit a
   box measures again on the kit's `onFontChange` (the kit's `OverlayText` does). The one exception is an
   [item-card skin](#item-card-skins), and a font the user picks inside the module (Notes' fonts): those stay as they are.
+  The kit's fonts are credited in your build's `THIRD_PARTY_NOTICES.txt` by themselves, so they need no `notices` entry.
 - **Spacing**: 4, 8, 12, 16, 24, 32 px (Tailwind 1, 2, 3, 4, 6, 8). 8 inside controls, 16 inside a panel area, 24
   between sections.
 - <a id="sizes"></a>**Sizes**: every kit control with a height takes `size`: `sm`, `default` or `lg`, worked out from the
