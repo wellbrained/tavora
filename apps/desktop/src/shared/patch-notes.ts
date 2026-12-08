@@ -28,6 +28,18 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    version: "1.0.63",
+    date: "2026-12-08",
+    title: "A smallest panel size",
+    notes: [
+      "Panels in a workspace never get smaller than 200×96, even if a module asks for less.",
+    ],
+    prs: [
+      { number: 1189, title: "Workspace panels keep a minimum size of 200×96" },
+    ],
+    tags: ["website", "workspace"],
+  },
+  {
     version: "1.0.62",
     date: "2026-12-07",
     title: "Frames stay readable",
