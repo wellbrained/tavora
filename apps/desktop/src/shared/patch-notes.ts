@@ -28,6 +28,18 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    version: "1.0.65",
+    date: "2026-12-08",
+    title: "Panels keep their full smallest size",
+    notes: [
+      "A panel dragged as small as it goes is no longer a few pixels smaller than its module needs.",
+    ],
+    prs: [
+      { number: 1191, title: "Panels are no longer drawn below their minimum because of the gaps" },
+    ],
+    tags: ["workspace"],
+  },
+  {
     version: "1.0.64",
     date: "2026-12-08",
     title: "Long choices in module settings",
