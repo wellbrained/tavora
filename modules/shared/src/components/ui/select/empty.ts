@@ -33,6 +33,7 @@ export interface ChoiceLabels {
   set: (value: unknown, label: string) => void
   remove: (value: unknown) => void
   get: (value: unknown) => string | undefined
+  all: () => string[]
 }
 
 export const choiceLabelsKey: InjectionKey<ChoiceLabels> = Symbol("select-choice-labels")

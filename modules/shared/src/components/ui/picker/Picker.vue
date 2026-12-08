@@ -17,6 +17,7 @@
 // picking (add a friend). The arrow keys go on from the last option into them, Enter runs one: `@action` gets its id,
 // the list closes and the value stays. They stay while searching and with no options. Props, not a slot, so the kit keeps
 // the keyboard and the look the same everywhere.
+// Right in a settings row it grows with its longest choice up to 20rem and then takes a second line instead.
 // A label the button has to cut short shows whole in its tooltip (not while off: a title would change how an off button
 // behaves, and the reason is what the tooltip then says). `disabled-reason` beside `disabled` says why it is off.
 // A name with a smaller second text in `current` or `option` goes in one `items-baseline` span, so both share a baseline
@@ -28,6 +29,7 @@ import { computed, onMounted, ref, useTemplateRef, watch } from "vue"
 import { ListboxContent, ListboxFilter, ListboxGroup, ListboxGroupLabel, ListboxItem, ListboxRoot, PopoverContent, PopoverPortal, PopoverRoot, PopoverTrigger } from "reka-ui"
 import type { ControlSize } from "../../../lib/control-size"
 import { useEdgeAlign } from "../../../lib/edge-align"
+import { labelInRow, pickerInRow, pickerInRowPadding } from "../../../lib/choice-in-row"
 import { cn } from "../../../lib/utils"
 import { Button } from "../button"
 import { inputLook } from "../input/look"
@@ -137,9 +139,10 @@ function pick(value: unknown) {
         :disabled="disabled"
         :disabled-reason="disabledReason"
         :title="($attrs.title as string | undefined) ?? (cut && !disabled ? current?.label : undefined)"
-        :class="cn('max-w-56 min-w-44 justify-between', size === 'auto' && 'h-auto min-h-[var(--style-control-height,32px)] py-1.5 pl-1.5', props.class)"
+        :class="cn('max-w-[var(--choice-max,14rem)] min-w-44 justify-between', pickerInRow, size !== 'auto' && pickerInRowPadding, size === 'auto' && 'h-auto min-h-[var(--style-control-height,32px)] py-1.5 pl-1.5', props.class)"
         :aria-label="label"
         aria-haspopup="listbox"
+        data-choice
       >
         <span v-if="slots.current" class="flex min-w-0 flex-1 items-center gap-2 text-left"><slot name="current" :option="current" /></span>
         <!-- The same trick with `value`: every choice is laid out, only the picked one shows. -->
@@ -148,10 +151,11 @@ function pick(value: unknown) {
           <span v-if="current" :class="cn('col-start-1 row-start-1', valueClass)"><slot name="value" :option="current" /></span>
         </span>
         <!-- Every label sits in the same grid cell, hidden but for the current one, so the button is as wide as the longest
-             choice (up to max-w-56) and keeps that size whichever is picked. -->
+             choice (up to max-w) and keeps that width whichever is picked. The hidden ones stay on one line, so only the
+             picked label can make the button higher. -->
         <span v-else class="grid min-w-0 text-left">
           <span v-for="option in options" :key="option.value" class="invisible col-start-1 row-start-1 truncate" aria-hidden="true">{{ option.label }}</span>
-          <span ref="shownLabel" class="col-start-1 row-start-1 truncate">{{ current?.label }}</span>
+          <span ref="shownLabel" :class="cn('col-start-1 row-start-1 truncate', labelInRow)">{{ current?.label }}</span>
         </span>
         <ChevronsUpDown class="size-4 flex-none" data-icon="end" />
       </Button>

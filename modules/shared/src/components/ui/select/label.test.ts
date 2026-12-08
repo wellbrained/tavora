@@ -3,6 +3,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from
 import { createApp, defineComponent, h, nextTick, ref, type App } from "vue"
 import { installTitleTooltips } from "../../../title-tooltips"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "."
+import SettingsRow from "../module-settings/SettingsRow.vue"
 import { choiceLabelsKey, pickedLabel } from "./empty"
 
 // The closed select always shows the current words of the current choice. A long one ends in an ellipsis on one line
@@ -196,5 +197,35 @@ describe("Select shows a long value", () => {
     await tick()
     expect(trigger(root).hasAttribute("title")).toBe(false)
     expect(trigger(root).getAttribute("data-tavora-reason")).toBe("Sign in first.")
+  })
+})
+
+// Right in a settings row the field is as wide as the longest choice (lib/choice-in-row.ts). Layout needs a browser; here:
+// the marks the classes go by, and the measuring spans, which must not become text of the field.
+describe("Select in a settings row", () => {
+  it("measures every choice without adding to the field's text", async () => {
+    const root = mount(() => h(SettingsRow, { label: "Reward" }, () => h(Select, { modelValue: "a" }, () => [
+      h(SelectTrigger, null, () => h(SelectValue)),
+      h(SelectContent, null, () => [h(SelectItem, { value: "a" }, () => "Short"), h(SelectItem, { value: "b" }, () => "A much longer choice")]),
+    ])))
+    await tick()
+    const trigger = root.querySelector("[data-slot=settings-control] > [data-choice]")!
+    expect(trigger.getAttribute("data-slot")).toBe("select-trigger")
+    expect([...trigger.querySelectorAll("[data-sizer]")].map((item) => item.getAttribute("data-sizer"))).toEqual(["Short", "A much longer choice"])
+    expect(shown(root)).toBe("Short")
+  })
+
+  it("lets a caller's own max width win over the row's cap", async () => {
+    const root = mount(() => h(Select, { modelValue: "a" }, () => h(SelectTrigger, { class: "max-w-none" }, () => h(SelectValue))))
+    await tick()
+    const classes = root.querySelector("[data-slot=select-trigger]")!.className
+    expect(classes).toContain("max-w-none")
+    expect(classes).not.toContain("max-w-[var(--choice-max,none)]")
+  })
+
+  it("marks a stacked row, whose controls keep the row's width", async () => {
+    const root = mount(() => h(SettingsRow, { label: "Reward", stacked: true }, () => h("span")))
+    await tick()
+    expect(root.querySelector("[data-slot=settings-control]")!.hasAttribute("data-stacked")).toBe(true)
   })
 })
