@@ -2,7 +2,9 @@
   {
     "version": "0.3.135",
     "date": "2026-12-08",
-    "notes": ["Small changes behind the scenes."]
+    "notes": [
+      "Small changes behind the scenes."
+    ]
   },
   {
     "version": "0.3.134",
@@ -626,13 +628,6 @@
   },
   {
     "version": "0.3.46",
-    "date": "2026-11-25",
-    "notes": [
-      "Small fixes."
-    ]
-  },
-  {
-    "version": "0.3.45",
     "date": "2026-11-25",
     "notes": [
       "Small fixes."

@@ -28,6 +28,18 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    version: "1.0.67",
+    date: "2026-12-08",
+    title: "Names stay on one line",
+    notes: [
+      "Names on tiles and menu rows no longer wrap; hover a cut one to read it whole.",
+    ],
+    prs: [
+      { number: 1194, title: "Kit 0.5.6: names on one line, and a Picker placeholder" },
+    ],
+    tags: ["calculator", "clock-counter", "notes", "pdf-viewer", "publishing", "system-monitor", "todos", "ui-kit", "whiteboard"],
+  },
+  {
     version: "1.0.66",
     date: "2026-12-08",
     title: "One-line choices",
