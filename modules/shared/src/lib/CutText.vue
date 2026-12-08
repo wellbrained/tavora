@@ -3,8 +3,7 @@
 // while it fits, so the control around it can show it in its tooltip (lib/cut-label.ts).
 // Three classes and not `truncate`: a style keeps a button with a `.truncate` text out of its capitals (looks.css).
 import { useMutationObserver, useResizeObserver } from "@vueuse/core"
-import { onBeforeUnmount, onMounted, useTemplateRef } from "vue"
-import { onFontChange } from "../theme"
+import { onMounted, useTemplateRef } from "vue"
 
 const emit = defineEmits<{ cut: [text: string] }>()
 const text = useTemplateRef<HTMLElement>("text")
@@ -18,11 +17,11 @@ function again() {
   void document.fonts?.ready.then(measure)
 }
 useResizeObserver(text, measure)
-// So does a new font or style, which Tavora sets on the page's root.
+// So does a new font or style, which Tavora sets on the page's root. Not through `onFontChange`: theme.ts needs the SDK,
+// which the app that shares this component does not have.
 useMutationObserver(document.documentElement, again, { attributes: true })
 useMutationObserver(text, measure, { childList: true, characterData: true, subtree: true })
 onMounted(again)
-onBeforeUnmount(onFontChange(measure))
 </script>
 
 <template>
