@@ -177,7 +177,11 @@ export function installTitleTooltips(doc: Document = document, options: TitleToo
       const value = element.getAttribute("title");
       if (value?.trim()) {
         remember(element, value);
-        if (current === element) state.title = value;
+        // The second line can change in the same go (a tile whose name stops being cut), so both are read again.
+        if (current === element && !element.getAttribute(REASON_ATTRIBUTE)) {
+          state.title = value;
+          state.description = element.getAttribute(DESCRIPTION_ATTRIBUTE)?.trim() || undefined;
+        }
       } else {
         element.removeAttribute("data-tavora-tooltip");
         if (element.hasAttribute("data-tooltip-label")) { element.removeAttribute("aria-label"); element.removeAttribute("data-tooltip-label"); }

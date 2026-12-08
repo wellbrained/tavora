@@ -18,6 +18,7 @@
 // the list closes and the value stays. They stay while searching and with no options. Props, not a slot, so the kit keeps
 // the keyboard and the look the same everywhere.
 // The button's label is always one line. Right in a settings row the button may take up to 20rem for its longest choice.
+// `placeholder` is for a value that can be empty: the button says it, muted, while no option is picked.
 // A label the button has to cut short shows whole in its tooltip (not while off: a title would change how an off button
 // behaves, and the reason is what the tooltip then says). `disabled-reason` beside `disabled` says why it is off.
 // A name with a smaller second text in `current` or `option` goes in one `items-baseline` span, so both share a baseline
@@ -49,6 +50,8 @@ const props = defineProps<{
   label: string
   /** The search field's placeholder; leave it out for a list without search. */
   search?: string
+  /** Said on the button, muted, while the value is none of the options. Without it the first option shows. Not with `current`. */
+  placeholder?: string
   /** Shown when the search matches nothing. */
   empty?: string
   /** Test ids for the menu parts: `<testid>-menu`, `-search`, `-search-clear`, `-filters`, `-option-<value>`, `-none`. */
@@ -83,7 +86,7 @@ const rowClass = cn("data-[highlighted]:bg-accent flex min-h-[var(--style-contro
 const query = ref("")
 // Icons in a choice are dimmed, as in a Select; pictures keep their colours.
 const valueClass = "flex min-w-0 items-center gap-2 [&_svg:not([class*='text-'])]:text-muted-foreground"
-const current = computed(() => props.options.find((option) => option.value === model.value) ?? (slots.current || slots.filters ? undefined : props.options[0]))
+const current = computed(() => props.options.find((option) => option.value === model.value) ?? (slots.current || slots.filters || props.placeholder ? undefined : props.options[0]))
 const shown = computed(() => (props.search ? filterOptions(props.options, query.value) : props.options))
 /** The shown options by group, in the order each group's first option comes; ungrouped ones first. */
 const sections = computed(() => sectionsOf(shown.value))
@@ -95,7 +98,7 @@ const EDGE_ROOM = 8
 const trigger = useTemplateRef<InstanceType<typeof PopoverTrigger>>("trigger")
 const edge = useEdgeAlign({ anchor: () => unrefElement(trigger) as Element | undefined, align: () => "start", padding: () => EDGE_ROOM })
 
-/** The picked label as the button shows it (not with the `current` or `value` slots, which draw their own). */
+/** The picked label or the placeholder as the button shows it (not a choice drawn by the `current` or `value` slots). */
 const shownLabel = useTemplateRef<HTMLElement>("shownLabel")
 /** It is cut short: the button's tooltip then says it whole. */
 const cut = ref(false)
@@ -105,7 +108,7 @@ function measure() {
 }
 useResizeObserver(shownLabel, measure)
 onMounted(measure)
-watch(() => current.value?.label, measure, { flush: "post" })
+watch(() => current.value?.label ?? props.placeholder, measure, { flush: "post" })
 
 /** Empties the search and keeps the focus in it. */
 function clear() {
@@ -138,7 +141,7 @@ function pick(value: unknown) {
         press="dip"
         :disabled="disabled"
         :disabled-reason="disabledReason"
-        :title="($attrs.title as string | undefined) ?? (cut && !disabled ? current?.label : undefined)"
+        :title="($attrs.title as string | undefined) ?? (cut && !disabled ? (current?.label ?? placeholder) : undefined)"
         :class="cn('max-w-[var(--choice-max,14rem)] min-w-44 justify-between', pickerInRow, size === 'auto' && 'h-auto min-h-[var(--style-control-height,32px)] py-1.5 pl-1.5', props.class)"
         :aria-label="label"
         aria-haspopup="listbox"
@@ -148,13 +151,17 @@ function pick(value: unknown) {
         <!-- The same trick with `value`: every choice is laid out, only the picked one shows. -->
         <span v-else-if="slots.value" class="grid min-w-0 text-left">
           <span v-for="option in options" :key="option.value" :class="cn('invisible col-start-1 row-start-1', valueClass)" aria-hidden="true" inert><slot name="value" :option="option" /></span>
+          <span v-if="placeholder" class="invisible col-start-1 row-start-1 truncate font-normal" aria-hidden="true">{{ placeholder }}</span>
           <span v-if="current" :class="cn('col-start-1 row-start-1', valueClass)"><slot name="value" :option="current" /></span>
+          <span v-else-if="placeholder" ref="shownLabel" class="text-muted-foreground col-start-1 row-start-1 truncate font-normal">{{ placeholder }}</span>
         </span>
         <!-- Every label sits in the same grid cell, hidden but for the current one, so the button is as wide as the longest
              choice (up to max-w) and keeps that width whichever is picked. -->
         <span v-else class="grid min-w-0 text-left">
           <span v-for="option in options" :key="option.value" class="invisible col-start-1 row-start-1 truncate" aria-hidden="true">{{ option.label }}</span>
-          <span ref="shownLabel" class="col-start-1 row-start-1 truncate">{{ current?.label }}</span>
+          <!-- The placeholder counts toward the width too, so picking something does not resize the button. -->
+          <span v-if="placeholder" class="invisible col-start-1 row-start-1 truncate font-normal" aria-hidden="true">{{ placeholder }}</span>
+          <span ref="shownLabel" :class="cn('col-start-1 row-start-1 truncate', !current && 'text-muted-foreground font-normal')">{{ current?.label ?? placeholder }}</span>
         </span>
         <ChevronsUpDown class="size-4 flex-none" data-icon="end" />
       </Button>

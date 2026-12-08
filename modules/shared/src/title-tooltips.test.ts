@@ -154,6 +154,22 @@ describe("title hints and screen readers", () => {
     expect(card.querySelector("p")!.textContent).toBe("Full text here")
   })
 
+  it("keeps an open card right when the title and its second line change together", async () => {
+    const element = await add(`<span title="Plans factories.">Short</span>`)
+    await settle()
+    element.dispatchEvent(new Event("pointerover", { bubbles: true }))
+    await new Promise((resolve) => setTimeout(resolve, 300))
+    const lines = () => [...document.querySelectorAll("[data-slot=tooltip] .tavora-tooltip-title, [data-slot=tooltip] p")].map((line) => line.textContent)
+    element.setAttribute("data-tooltip-description", "Plans factories.")
+    element.setAttribute("title", "Satisfactory Planner")
+    await settle()
+    expect(lines()).toEqual(["Satisfactory Planner", "Plans factories."])
+    element.removeAttribute("data-tooltip-description")
+    element.setAttribute("title", "Plans factories.")
+    await settle()
+    expect(lines()).toEqual(["Plans factories."])
+  })
+
   it("gives the title back when the layer is removed", async () => {
     const element = await add(`<span title="Full text here">Short</span>`)
     await settle()

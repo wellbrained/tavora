@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // With `search`, a field on top narrows the list by label and keywords. A label too long for the button shows whole in
-// its tooltip; `disabled-reason` says why a picker is off.
+// its tooltip; `disabled-reason` says why a picker is off; `placeholder` is what the button says before anything is picked.
 import { Picker } from "@tavora/official-ui/components/ui/picker";
 import { ref } from "vue";
 
@@ -9,6 +9,7 @@ const server = ref("long");
 const off = ref("one");
 const language = ref("en");
 const quality = ref("balanced");
+const reward = ref("");
 const LANGUAGES = [
   { value: "en", label: "English", keywords: "englisch" },
   { value: "de", label: "Deutsch", keywords: "german" },
@@ -37,6 +38,15 @@ const LANGUAGES = [
         { value: 'fast', label: 'Fast', description: 'Quick to load, less detail.' },
         { value: 'balanced', label: 'Balanced', description: 'Good for most PCs.' },
         { value: 'best', label: 'Best', description: 'Sharpest, needs a strong PC.' },
+      ]"
+    />
+    <Picker
+      v-model="reward"
+      label="Reward"
+      placeholder="Not picked yet"
+      :options="[
+        { value: 'life', label: 'Life' },
+        { value: 'mana', label: 'Mana' },
       ]"
     />
     <Picker v-model="language" label="Language" search="Search languages" empty="No language found" :options="LANGUAGES" />

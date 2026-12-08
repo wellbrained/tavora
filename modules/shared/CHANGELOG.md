@@ -2,6 +2,12 @@
 
 What changed in `@tavora/official-ui`, newest first.
 
+## 0.5.6
+
+- `Picker` has a `placeholder`: what the button says, muted, while the value is none of the options. Without it the first option still shows.
+- The names on `ActionTile`, `ActionRow` and `ActionList` stay on one line. A cut one ends in "…" and is said in the control's tooltip, over the hint it had. Description lines wrap as before.
+- In Hardware, an `ActionTile` has no extra letter spacing and hardly any side padding, so more of its name fits.
+
 ## 0.5.5
 
 - The closed `Picker` and `Select` are always one line again. Right in a `SettingsRow` they still grow with their longest choice up to 20rem and keep that width whatever is picked; a longer value ends in "…" and shows whole in a tooltip.
