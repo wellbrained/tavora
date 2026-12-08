@@ -6,6 +6,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { LIMITS } from "@tavora/sdk/protocol";
 import { setOverlayFont } from "./overlay-font";
+import { OverlayPictures } from "./overlay-pictures";
 import {
   FRAME_KEY_MS,
   FRAME_KEY_PARAM,
@@ -430,6 +431,60 @@ describe("OverlayServer", () => {
     } finally {
       setOverlayFont(undefined);
     }
+  });
+
+  it("serves the link's module's overlay pictures in the link's workspace next to its page, only as pictures", async () => {
+    const pictures = new OverlayPictures();
+    const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52, 0, 0, 0, 3, 0, 0, 0, 2, 8, 6, 0, 0, 0, 0, 0, 0, 0]);
+    const scope = { owner: "official", moduleId: "tavora.clock-counter", workspaceId: "poe2" };
+    const { id } = await pictures.put(scope, (async function* () { yield png; })());
+    const elsewhere = await pictures.put({ ...scope, workspaceId: "elden" }, (async function* () { const other = png.slice(); other[31] = 1; yield other; })());
+    await server.stop();
+    server = new OverlayServer({
+      store,
+      page: (link: OverlayLink) => (allowed && link.moduleId === "tavora.clock-counter" ? { root, entry: "dist/overlay.html" } : null),
+      picture: (link, pictureId) => pictures.get(link, pictureId),
+      now: () => now,
+    });
+    for (; (await server.start(port)) !== "running"; port++);
+    store.publish(subject(), { value: 1 });
+    const { token } = store.link(subject());
+
+    const shown = await get(port, `/_pictures/${id}`, pageHost(token), "GET", { "Sec-Fetch-Dest": "image" });
+    expect(shown.status).toBe(200);
+    expect(shown.headers["content-type"]).toBe("image/png");
+    expect(shown.headers["content-length"]).toBe(String(png.length));
+    expect(shown.headers["x-content-type-options"]).toBe("nosniff");
+    expect(shown.headers["cache-control"]).toBe("no-store");
+    expect(shown.headers["referrer-policy"]).toBe("no-referrer");
+    expect(shown.headers["cross-origin-resource-policy"]).toBe("same-origin");
+    expect(shown.headers["content-security-policy"]).toBe("default-src 'none'; sandbox");
+    expect(shown.body.length).toBeGreaterThan(0);
+    // From a script (fetch) or with no Sec-Fetch-Dest at all, too; HEAD has no body.
+    expect((await get(port, `/_pictures/${id}`, pageHost(token), "GET", { "Sec-Fetch-Dest": "empty" })).status).toBe(200);
+    expect((await get(port, `/_pictures/${id}`, pageHost(token))).status).toBe(200);
+    const head = await get(port, `/_pictures/${id}`, pageHost(token), "HEAD");
+    expect([head.status, head.body]).toEqual([200, ""]);
+
+    // Never opened as a page, in a frame or as an object of its own.
+    for (const dest of ["document", "iframe", "frame", "embed", "object"]) {
+      expect((await get(port, `/_pictures/${id}`, pageHost(token), "GET", { "Sec-Fetch-Dest": dest })).status, dest).toBe(404);
+    }
+    // Another workspace's picture, an unknown or malformed id: nothing.
+    expect((await get(port, `/_pictures/${elsewhere.id}`, pageHost(token))).status).toBe(404);
+    expect((await get(port, `/_pictures/${"0".repeat(32)}`, pageHost(token))).status).toBe(404);
+    expect((await get(port, "/_pictures/nope", pageHost(token))).status).toBe(404);
+    // Not on the frame page's origin or at the link itself.
+    expect((await get(port, `/_pictures/${id}`, frameHost(token))).status).toBe(404);
+    expect((await get(port, `/overlay/${token}/_pictures/${id}`)).status).not.toBe(200);
+    // Only GET and HEAD.
+    expect((await get(port, `/_pictures/${id}`, pageHost(token), "POST")).status).not.toBe(200);
+    // Dropped, or the module gone: nothing.
+    allowed = false;
+    expect((await get(port, `/_pictures/${id}`, pageHost(token))).status).toBe(404);
+    allowed = true;
+    pictures.clear(scope);
+    expect((await get(port, `/_pictures/${id}`, pageHost(token))).status).toBe(404);
   });
 
   it("says when the port is in use", async () => {

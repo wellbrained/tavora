@@ -1,13 +1,15 @@
 // What a game overlay's window loads (game-overlay-window.ts): the module's overlay page and the files next to it, and
 // the state the module published for it, from `tavora-overlay://overlay/`. It answers the same requests as a Stream
 // overlay's link does (overlays.ts), so the page, which uses `watchOverlay` from the SDK, can't tell them apart: the
-// state comes as server-sent events from `_state`, and the interface font from `_font.css` (overlay-font.ts). Nothing here
-// needs the Stream overlays server, a port or a grant.
+// state comes as server-sent events from `_state`, the interface font from `_font.css` (overlay-font.ts), and the
+// module's overlay pictures from `_pictures/<id>` (overlay-pictures.ts). Nothing here needs the Stream overlays server, a
+// port or a grant.
 import { readFile } from "node:fs/promises";
 import { OVERLAY_FONT_PATH, OVERLAY_FRAME_PARAM, OVERLAY_STATE_PATH, type JsonValue } from "@tavora/sdk/protocol";
 import { overlayFontCss, overlayMessage, watchOverlayFont } from "./overlay-font";
 import { GAME_OVERLAY_SCHEME, contentTypeFor } from "./assets";
 import { OVERLAY_CSP, resolveOverlayFile, type OverlayPage } from "./overlays";
+import { pictureHeaders, pictureIdOf, type OverlayPicture } from "./overlay-pictures";
 
 /** The only address the window may load anything from. */
 export const GAME_OVERLAY_ORIGIN = `${GAME_OVERLAY_SCHEME}://overlay`;
@@ -32,6 +34,11 @@ export interface GameOverlaySource {
    * or null when the overlay has no link: the stream then ends, and the page asks again.
    */
   watch(fn: (state: JsonValue | null | undefined) => void): (() => void) | null;
+  /**
+   * The overlay picture `id` of the page's module in the page's workspace (overlay.pictures.put), or null. Left out, the
+   * page gets none.
+   */
+  picture?(id: string): OverlayPicture | null;
 }
 
 /** How often a page shown with a sample looks again: for its overlay's first publish (it has no link to watch yet) and a new sample. */
@@ -47,6 +54,7 @@ export function sampledSource(source: GameOverlaySource, sample: () => JsonValue
   const sampleNow = () => sample() ?? null;
   return {
     page: () => source.page(),
+    picture: (id) => source.picture?.(id) ?? null,
     state: () => source.state() ?? sampleNow(),
     // Never null, unlike a source without a link: the stream stays open, so the sample shows and the first publish comes.
     watch: (fn) => {
@@ -100,6 +108,12 @@ export async function serveGameOverlay(request: Request, source: GameOverlaySour
     if (url.pathname === `/${OVERLAY_STATE_PATH}`) return eventStream(request, source);
     if (url.pathname === `/${OVERLAY_FONT_PATH}`) {
       return new Response(request.method === "HEAD" ? null : overlayFontCss(), { headers: { ...HEADERS, "Content-Type": "text/css; charset=utf-8" } });
+    }
+    const pictureId = pictureIdOf(url.pathname);
+    if (pictureId !== undefined) {
+      const picture = pictureId === null ? null : (source.picture?.(pictureId) ?? null);
+      if (!picture) return plain(404, "Not found");
+      return new Response(request.method === "HEAD" ? null : new Uint8Array(picture.bytes), { headers: { ...HEADERS, ...pictureHeaders(picture) } });
     }
     const file = await resolveOverlayFile(page, url.pathname);
     if (!file) return plain(404, "Not found");

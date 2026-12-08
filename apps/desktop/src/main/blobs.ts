@@ -301,7 +301,7 @@ export class BlobStore {
  * folder move cut the write off). A request body (a web stream) is read and, on giving up, cancelled with its reader: a
  * pending read of a stream that stalled never settles, and return() on its iterator would wait for it.
  */
-async function* untilIdle(body: AsyncIterable<Uint8Array> | ReadableStream<Uint8Array>, idleMs: number, cut: AbortSignal, cutError: () => Error): AsyncGenerator<Uint8Array> {
+export async function* untilIdle(body: AsyncIterable<Uint8Array> | ReadableStream<Uint8Array>, idleMs: number, cut: AbortSignal, cutError: () => Error): AsyncGenerator<Uint8Array> {
   const stream = "getReader" in body ? body.getReader() : null;
   const pieces = stream ? null : (body as AsyncIterable<Uint8Array>)[Symbol.asyncIterator]();
   const next = (): Promise<IteratorResult<Uint8Array>> => (stream ? stream.read() : pieces!.next()) as Promise<IteratorResult<Uint8Array>>;

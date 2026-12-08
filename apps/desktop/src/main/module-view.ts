@@ -14,7 +14,7 @@ import { moduleThemeCss } from "./module-style";
 import type { PanelCorners } from "./panel-corners";
 import { InsertedCss } from "./inserted-css";
 import { contentTypeFor, moduleCsp, MODULE_SCHEME, resolveAsset, withModulePolicy } from "./assets";
-import { APP_BLOB_PATH, BLOB_PATH, CLIPBOARD_PATH, PICTURES_PATH, JSON_EXPORT_PATH, JSON_SAVE_PATH, JSON_OPEN_PATH, FILE_SAVE_PATH, FILE_OPEN_PATH } from "@tavora/sdk/protocol";
+import { APP_BLOB_PATH, BLOB_PATH, CLIPBOARD_PATH, OVERLAY_PICTURES_PATH, PICTURES_PATH, JSON_EXPORT_PATH, JSON_SAVE_PATH, JSON_OPEN_PATH, FILE_SAVE_PATH, FILE_OPEN_PATH } from "@tavora/sdk/protocol";
 import { BridgeSession, newBridgeBudget, type PanelDialogSize } from "./bridge";
 import type { CheckedMenu } from "./module-menu";
 import type {TooltipRequest,TooltipAnchor,TooltipSkin} from "@tavora/sdk/protocol";
@@ -25,6 +25,7 @@ import type { ModuleFileDialogs, PanelFileDialogs } from "./file-dialogs";
 import { PanelSession, type PanelConnectors } from "./panel-session";
 import type { BlobStore } from "./blobs";
 import { serveBlobs } from "./blob-http";
+import { serveOverlayPicturePut, type OverlayPictures } from "./overlay-pictures";
 import { takeUploadSlot, type UploadSlots } from "./upload-slots";
 import { json, serveClipboard } from "./clipboard-http";
 import { cleanPictureName, servePictureSave } from "./picture-save-http";
@@ -126,6 +127,8 @@ export interface ModuleViewOptions {
   appSettings: ModuleStore;
   /** The module's files shared by every workspace (blobs.app). */
   appBlobs: BlobStore;
+  /** Where overlay.pictures.put keeps the pictures for the module's overlay pages (overlay-pictures.ts); one for the whole app. */
+  overlayPictures: OverlayPictures;
   /** The connectors of the module as this panel uses them; the panel's session gates them (panel-session.ts). */
   connectors: PanelConnectors;
   /**
@@ -274,7 +277,7 @@ export function exportsFolder(): string {
  * Every module gets its own session per workspace: separate cookies, web storage,
  * cache and a separate renderer process from the host and other modules.
  */
-function moduleSession(module: InstalledModule, workspace: TavoraWorkspace, blobs: BlobStore, appBlobs: BlobStore, files: ModuleFileDialogs & { folders?: Pick<FolderHost, "read" | "readRange"> }): Session {
+function moduleSession(module: InstalledModule, workspace: TavoraWorkspace, blobs: BlobStore, appBlobs: BlobStore, pictures: OverlayPictures, files: ModuleFileDialogs & { folders?: Pick<FolderHost, "read" | "readRange"> }): Session {
   const ses = session.fromPartition(modulePartition(module.owner, module.manifest.id, workspace.id));
   // The folder a session serves from follows the module as installed now: a built-in module's downloaded copy lives elsewhere than the shipped one.
   serving.set(ses, module);
@@ -298,6 +301,9 @@ function moduleSession(module: InstalledModule, workspace: TavoraWorkspace, blob
     if (url.pathname.startsWith(FOLDER_SAVE_PATH)) return serveFolderSave(request, url.pathname.slice(FOLDER_SAVE_PATH.length), { owner: module.owner, moduleId: module.manifest.id, workspaceId: workspace.id });
     if (url.pathname.startsWith(BLOB_PATH)) return countWrite(ses, request, () => serveBlobs(blobs, request, url));
     if (url.pathname.startsWith(APP_BLOB_PATH)) return countWrite(ses, request, () => serveBlobs(appBlobs, request, url, APP_BLOB_PATH));
+    // A picture for this module's overlay pages in this workspace, kept in memory (overlay-pictures.ts). Its own limits
+    // count every workspace of the module; any page of the session may hand one over, also one running with its game.
+    if (url.pathname === OVERLAY_PICTURES_PATH) return serveOverlayPicturePut(pictures, { owner: module.owner, moduleId: module.manifest.id, workspaceId: workspace.id }, request);
     if (url.pathname === CLIPBOARD_PATH) return serveClipboard(request, { ...pressCheck(gestureOf(ses)), write: writeClipboardPicture });
     if (url.pathname === JSON_EXPORT_PATH) {
       // The older files.exportJson saves through the same dialog as files.saveJson (it used to write into Downloads unasked).
@@ -493,7 +499,7 @@ export class ModuleView implements PanelViewAdapter {
     this.step("view");
     this.view = new WebContentsView({
       webPreferences: {
-        session: moduleSession(module, workspace, options.data.blobs, options.appBlobs, {
+        session: moduleSession(module, workspace, options.data.blobs, options.appBlobs, options.overlayPictures, {
           savePicture: (png, name) => options.files.savePicture(png, name),
           saveJson: (data, name) => options.files.saveJson(data, name),
           openJson: () => options.files.openJson(),

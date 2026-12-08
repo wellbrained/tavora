@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { LIMITS, MIN_TAVORA, TAB_OVERFLOW_TAVORA, TAB_OVERFLOWS, tabOverflowOf, TavoraError } from "./index.js";
-import { LEADERBOARD_SUBMIT_MAX_BYTES, leaderboardSubmitBody, METHOD_INFO, PICK_IN_FOLDER_TAVORA, versionAtLeast, type PickNear } from "./protocol.js";
+import { LEADERBOARD_SUBMIT_MAX_BYTES, leaderboardSubmitBody, METHOD_INFO, OVERLAY_PICTURES_TAVORA, PICK_IN_FOLDER_TAVORA, versionAtLeast, type PickNear } from "./protocol.js";
 import { ADD_DIALOG_MS, createMemoryHost, GESTURE_MS, LATEST_TAVORA } from "./testing.js";
 
 const failure = (promise: Promise<unknown>) => promise.then(() => undefined, (error: unknown) => error);
@@ -1357,5 +1357,61 @@ describe("memory host: live connections", () => {
     const { sdk } = createMemoryHost({ accounts: twitch, version: "1.0.46" });
     expect(sdk.supports("live.open")).toBe(false);
     expect(await failure(sdk.live.open("twitch", URL_WS, { key: "events" }))).toMatchObject({ code: "UNKNOWN_METHOD" });
+  });
+});
+
+describe("memory host: overlay pictures", () => {
+  /** A PNG's signature and IHDR, `seed` making it another picture. */
+  const png = (width: number, height: number, seed = 0) => {
+    const be32 = (n: number) => [(n >>> 24) & 255, (n >>> 16) & 255, (n >>> 8) & 255, n & 255];
+    return Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, ...be32(13), 0x49, 0x48, 0x44, 0x52, ...be32(width), ...be32(height), 8, 6, 0, 0, 0, ...be32(seed)]);
+  };
+
+  it("keeps a picture by an id from its bytes, once, with its size", async () => {
+    const { sdk, host } = createMemoryHost();
+    const first = await sdk.overlay.pictures.put(png(28, 20));
+    expect(first).toEqual({ id: expect.stringMatching(/^[0-9a-f]{32}$/), width: 28, height: 20 });
+    expect(await sdk.overlay.pictures.put(new Blob([png(28, 20)]))).toEqual(first);
+    expect(host.overlayPictures).toHaveLength(1);
+    expect(host.overlayPictures[0]).toMatchObject({ id: first.id, type: "image/png", width: 28, height: 20 });
+    const second = await sdk.overlay.pictures.put(png(28, 20, 1));
+    expect(second.id).not.toBe(first.id);
+    await sdk.overlay.pictures.delete(first.id);
+    expect(host.overlayPictures.map((picture) => picture.id)).toEqual([second.id]);
+    await sdk.overlay.pictures.clear();
+    expect(host.overlayPictures).toEqual([]);
+  });
+
+  it("refuses what Tavora refuses", async () => {
+    const { sdk } = createMemoryHost({ limits: { maxOverlayPictureBytes: 100 } });
+    expect(await failure(sdk.overlay.pictures.put(new TextEncoder().encode("<svg/>")))).toMatchObject({ code: "INVALID_PARAMS" });
+    expect(await failure(sdk.overlay.pictures.put(png(1025, 10)))).toMatchObject({ code: "INVALID_PARAMS" });
+    expect(await failure(sdk.overlay.pictures.put(new Uint8Array(101)))).toMatchObject({ code: "QUOTA_EXCEEDED" });
+    expect(await failure(sdk.overlay.pictures.delete("nope"))).toMatchObject({ code: "INVALID_PARAMS" });
+  });
+
+  it("drops the picture used longest ago when the module's are full", async () => {
+    const { sdk, host } = createMemoryHost({ limits: { maxOverlayPictures: 2 } });
+    const a = await sdk.overlay.pictures.put(png(1, 1, 1));
+    const b = await sdk.overlay.pictures.put(png(1, 1, 2));
+    // Handed over again: used now, so b goes first.
+    await sdk.overlay.pictures.put(png(1, 1, 1));
+    const c = await sdk.overlay.pictures.put(png(1, 1, 3));
+    expect(host.overlayPictures.map((picture) => picture.id)).toEqual([a.id, c.id]);
+    expect(host.overlayPictures.map((picture) => picture.id)).not.toContain(b.id);
+  });
+
+  it("is shared by the panels of the module in the workspace", async () => {
+    const { sdk, host } = createMemoryHost();
+    const other = createMemoryHost({ share: host });
+    const { id } = await sdk.overlay.pictures.put(png(2, 2));
+    expect(other.host.overlayPictures.map((picture) => picture.id)).toEqual([id]);
+  });
+
+  it("is UNKNOWN_METHOD on a Tavora before overlay pictures", async () => {
+    const { sdk } = createMemoryHost({ version: "1.0.66" });
+    expect(sdk.supports("overlay.pictures")).toBe(false);
+    expect(await failure(sdk.overlay.pictures.put(png(1, 1)))).toMatchObject({ code: "UNKNOWN_METHOD" });
+    expect(createMemoryHost({ version: OVERLAY_PICTURES_TAVORA }).sdk.supports("overlay.pictures")).toBe(true);
   });
 });

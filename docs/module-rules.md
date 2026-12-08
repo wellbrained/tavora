@@ -436,6 +436,12 @@ The UI Playground (Tavora features > Settings) shows one page, several pages and
 - **Overlay sources** (`overlay.setSources`): give each entry a `sample` in the shape you publish, so its frame on the
   Overlay page shows the real look while the user arranges it outside a game. Tavora marks it as a sample and never
   shows it over the game or in OBS.
+- **Overlay pictures** (`overlay.pictures.put`): a picture an overlay page shows (an animated GIF, an item icon) goes
+  to Tavora from the panel, and the state carries only its id; the page shows it at `overlayPicture(id)` rather than
+  from a `data:` address in the state. Tavora keeps pictures in memory only, so hand them over again when the panel
+  starts, and show something else when one is gone (a `404`). On an older Tavora
+  (`sdk.supports("overlay.pictures")` is false) put a small picture into the state as a `data:` address instead,
+  within its 16 KB.
 - **Running with the game** (a panel type's `withGame`): that panel also runs out of sight while its game runs, often
   as a hidden panel nobody sees. Keep the work that must go on there (watching a folder, saving runs) apart from what
   needs the user: it can't open a dialog, menu, picker or link then (`PERMISSION_DENIED`), and a toast there is never

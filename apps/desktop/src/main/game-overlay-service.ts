@@ -74,6 +74,7 @@ import {
 import type { GameOverlaySource } from "./game-overlay-page";
 import type { HotkeyRecord, ShortcutRegistry } from "./hotkeys";
 import type { OverlayPage, OverlaySubject } from "./overlays";
+import type { OverlayPicture } from "./overlay-pictures";
 import type { Streaming, StreamingModule } from "./streaming";
 import type { WorkspaceNames } from "./workspace-lookup";
 import type { Library } from "./library";
@@ -216,7 +217,8 @@ export interface OverlayPlatform extends LayerWindowsPlatform {
 export interface GameOverlayServiceOptions {
   userData: string;
   /** Stream overlays' store of overlays and the hotkeys of Streaming, which the overlays' keys live in. */
-  streaming: Pick<Streaming, "overlayStore" | "removeKeys" | "moveKey" | "keyOf" | "keyRecord" | "restoreKey">;
+  /** Its overlay pictures too (overlay-pictures.ts): left out, the pages get none. */
+  streaming: Pick<Streaming, "overlayStore" | "removeKeys" | "moveKey" | "keyOf" | "keyRecord" | "restoreKey"> & Partial<Pick<Streaming, "overlayPictures">>;
   /** The modules installed now. */
   installed: { shown(moduleId: string): StreamingModule | undefined };
   /** The library's workspaces: names, and whether one is a game workspace (something made in a personal one may go into any setup). */
@@ -1104,6 +1106,7 @@ export class GameOverlays {
     return {
       id,
       page: () => this.pageOf(subject),
+      picture: (pictureId) => this.pictureOf(subject, pictureId),
       state: () => store.peek(subject)?.state ?? null,
       watch: (fn) => {
         const link = store.peek(subject)?.link;
@@ -1563,11 +1566,21 @@ export class GameOverlays {
     return this.options.panels?.info(instanceId)?.minimum ?? NO_MINIMUM;
   }
 
+  /**
+   * An overlay picture of the module the page is for, in its workspace (overlay-pictures.ts), while the page may be
+   * served: a module removed or replaced by another publisher's gets none.
+   */
+  private pictureOf(subject: Pick<OverlaySubject, "owner" | "moduleId" | "workspaceId">, id: string): OverlayPicture | null {
+    if (!this.pageOf(subject)) return null;
+    return this.options.streaming.overlayPictures?.get({ owner: subject.owner, moduleId: subject.moduleId, workspaceId: subject.workspaceId }, id) ?? null;
+  }
+
   /** What an overlay page is served from: the same lookups as the overlay's window makes. */
   private overlaySource(subject: OverlaySubject): GameOverlaySource {
     const store = this.options.streaming.overlayStore;
     return {
       page: () => this.pageOf(subject),
+      picture: (id) => this.pictureOf(subject, id),
       state: () => store.peek(subject)?.state ?? null,
       watch: (fn) => {
         const link = store.peek(subject)?.link;
@@ -1581,6 +1594,8 @@ export class GameOverlays {
     const instanceId = panel.instanceId;
     return {
       page: () => this.pageOf(panel),
+      // The panel's own module in the panel's workspace.
+      picture: (id) => this.pictureOf(panel, id),
       state: () => this.liveStateOf(panel) ?? null,
       watch: (fn) => {
         const watchers = this.liveWatchers.get(instanceId) ?? new Set();

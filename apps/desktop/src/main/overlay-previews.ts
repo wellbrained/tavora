@@ -7,6 +7,7 @@ import type { GameOverlaySource } from "./game-overlay-page";
 import { overlayId } from "./game-overlays";
 import type { OverlayPage, OverlayStore, OverlaySubject } from "./overlays";
 import type { StreamingModule } from "./streaming";
+import type { OverlayPictures } from "./overlay-pictures";
 
 /** What the manager needs of a preview window (a test stands in for Electron). */
 export interface PreviewWindow {
@@ -28,6 +29,8 @@ export interface PreviewRequest {
 
 export interface OverlayPreviewsOptions {
   overlays: OverlayStore;
+  /** The pictures modules handed over for their overlay pages (overlay-pictures.ts); left out, the preview shows none. */
+  pictures?: Pick<OverlayPictures, "get">;
   /** The module as installed now (with its manifest in the user's language). */
   installed: { shown(moduleId: string): StreamingModule | undefined };
   openWindow(request: PreviewRequest): PreviewWindow;
@@ -53,15 +56,18 @@ export class OverlayPreviews {
     // The page hears what the module publishes from the link; making it now means it is kept from here on.
     this.options.overlays.link(subject);
     const store = this.options.overlays;
+    const page = (): OverlayPage | null => {
+      const now = this.options.installed.shown(subject.moduleId);
+      return now && now.owner === subject.owner && now.manifest.overlay ? { root: now.root, entry: now.manifest.overlay } : null;
+    };
     const window = this.options.openWindow({
       id,
       title: module.manifest.name,
       source: {
-        page: (): OverlayPage | null => {
-          const now = this.options.installed.shown(subject.moduleId);
-          return now && now.owner === subject.owner && now.manifest.overlay ? { root: now.root, entry: now.manifest.overlay } : null;
-        },
+        page,
         state: (): JsonValue | null => store.peek(subject)?.state ?? null,
+        // Only the module's own, in the overlay's workspace, while it is installed under the same publisher.
+        picture: (pictureId) => (page() ? (this.options.pictures?.get(subject, pictureId) ?? null) : null),
         watch: (fn) => {
           const link = store.peek(subject)?.link;
           return link ? store.watch(link.token, fn) : null;

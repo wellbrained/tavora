@@ -1468,6 +1468,14 @@ export interface Methods {
    */
   "overlay.openPage": { params: undefined; result: null };
   /**
+   * Drops one of the module's overlay pictures in the panel's workspace (overlay.pictures.put); its overlay pages get 404
+   * for it from then on. Nothing happens when there is none. Needs no click and no capability. OVERLAY_PICTURES_TAVORA and
+   * newer.
+   */
+  "overlay.deletePicture": { params: { id: string }; result: null };
+  /** Drops all of the module's overlay pictures in the panel's workspace. Needs no click and no capability. OVERLAY_PICTURES_TAVORA and newer. */
+  "overlay.clearPictures": { params: undefined; result: null };
+  /**
    * Puts plain text on the system clipboard (at most `LIMITS.maxClipboardTextBytes` as UTF-8, never empty). Only right
    * after a click or key press, one copy per press; there is no call to read the clipboard. Tavora 0.25.23+.
    */
@@ -1717,6 +1725,20 @@ export const LIMITS = {
   maxOverlaySourceName: 100,
   /** All samples of one overlay.setSources list together, as JSON (each one is at most maxOverlayStateBytes). */
   maxOverlaySamplesBytes: 64 * 1024,
+  /** One overlay picture (overlay.pictures.put); a larger one is QUOTA_EXCEEDED, refused while it comes. */
+  maxOverlayPictureBytes: 1024 * 1024,
+  /** The width and the height of an overlay picture, in pixels, as its file says; a larger one is INVALID_PARAMS. */
+  maxOverlayPictureSide: 1024,
+  /** Overlay pictures one module keeps in one workspace; past it, the one used longest ago is dropped. */
+  maxOverlayPictures: 500,
+  /** All overlay pictures of one module in one workspace; past it, the one used longest ago is dropped. */
+  maxOverlayPicturesBytes: 32 * 1024 * 1024,
+  /** All overlay pictures of every module together; past it, the one used longest ago, of any module, is dropped. */
+  maxOverlayPicturesTotalBytes: 128 * 1024 * 1024,
+  /** What one module may hand over as overlay pictures in a minute, in every workspace together; past it, QUOTA_EXCEEDED. */
+  maxOverlayPictureBytesPerMinute: 32 * 1024 * 1024,
+  /** Overlay pictures one module may hand over at once, in every workspace together; one more is QUOTA_EXCEEDED. */
+  maxOverlayPictureUploads: 4,
   /** Hotkeys one module may have in one workspace. */
   maxHotkeys: 100,
   /** Characters of the label hotkeys.set shows for its target. */
@@ -1869,6 +1891,11 @@ export function checkDialogTitle(value: unknown, max: number = LIMITS.maxTitleLe
 /** The id of a stored file (blobs.delete, blobs.app.delete): BLOB_ID. */
 export function checkBlobId(value: unknown): ParamCheck<string> {
   return typeof value === "string" && BLOB_ID.test(value) ? accept(value) : refuse("id must be the id of a stored file");
+}
+
+/** An overlay picture's id (overlay.deletePicture): 32 lowercase hex characters. */
+export function checkOverlayPictureId(value: unknown): ParamCheck<string> {
+  return typeof value === "string" && OVERLAY_PICTURE_ID.test(value) ? accept(value) : refuse("id must be the id of an overlay picture");
 }
 
 /** A linked file's id (files.read, files.forget, files.check, files.showInFolder): 32 lowercase hex characters. */
@@ -2488,6 +2515,237 @@ export const OVERLAY_CSS_MESSAGE = "tavora:overlay-css";
 export const MAX_OVERLAY_CSS = 100_000;
 
 /**
+ * An overlay picture (overlay.pictures.put) is shown from this address next to the overlay page, followed by its id:
+ * `_pictures/<id>`, what `overlayPicture(id)` gives. It is the page's own address, so the page's policy (`img-src 'self'`)
+ * lets it in, and it serves only the pictures of the page's own module in its own workspace: 404 for any other id, or
+ * one that was dropped. OVERLAY_PICTURES_TAVORA and newer.
+ */
+export const OVERLAY_PICTURE_PATH = "_pictures/";
+/** An overlay picture's id: 32 lowercase hex characters, chosen by Tavora from the picture's bytes. */
+export const OVERLAY_PICTURE_ID = /^[a-f0-9]{32}$/;
+
+/**
+ * A panel hands a picture to Tavora for its module's overlay pages here, on its own address: POST the picture's bytes
+ * as the body; the answer is an OverlayPictureInfo (or `{ error }`). Use the SDK's `overlay.pictures.put`.
+ * OVERLAY_PICTURES_TAVORA and newer.
+ */
+export const OVERLAY_PICTURES_PATH = "/_overlay-pictures/";
+
+/**
+ * An overlay picture Tavora keeps: its id, the same for the same bytes, and its size in pixels as its file says. Show it
+ * on the overlay page at `overlayPicture(id)`.
+ */
+export interface OverlayPictureInfo {
+  id: string;
+  width: number;
+  height: number;
+}
+
+// What kind of picture some bytes are, and how big, read from the file itself and nothing the sender says. Used for
+// overlay pictures (overlay.pictures.put) by Tavora and by the memory host of `@tavora/sdk/testing`, so both accept the
+// same files. Plain TypeScript with no Node or browser parts. It reads only the parts that say the size: it decodes no
+// pixels, and a file it reads may still fail to show.
+
+/** The kinds of picture an overlay page can be given. No SVG: a picture there must never run or load anything. */
+export const OVERLAY_PICTURE_TYPES = ["image/png", "image/gif", "image/webp", "image/jpeg", "image/avif"] as const;
+export type OverlayPictureType = (typeof OVERLAY_PICTURE_TYPES)[number];
+
+/** A picture's kind and size, as its file says. `width` and `height` are at least 1. */
+export interface PictureHeader {
+  type: OverlayPictureType;
+  width: number;
+  height: number;
+}
+
+const u16be = (b: Uint8Array, at: number) => (b[at]! << 8) | b[at + 1]!;
+const u16le = (b: Uint8Array, at: number) => b[at]! | (b[at + 1]! << 8);
+const u24le = (b: Uint8Array, at: number) => b[at]! | (b[at + 1]! << 8) | (b[at + 2]! << 16);
+const u32be = (b: Uint8Array, at: number) => b[at]! * 0x1000000 + ((b[at + 1]! << 16) | (b[at + 2]! << 8) | b[at + 3]!);
+const ascii = (b: Uint8Array, at: number, text: string) => at + text.length <= b.length && [...text].every((char, index) => b[at + index] === char.charCodeAt(0));
+const sized = (type: OverlayPictureType, width: number, height: number): PictureHeader | null =>
+  Number.isInteger(width) && Number.isInteger(height) && width >= 1 && height >= 1 ? { type, width, height } : null;
+
+/**
+ * The kind and size of a PNG (APNG too), GIF, WebP (animated too), JPEG or AVIF picture, read from its header: null for
+ * anything else, and for one whose size can't be read (cut short, malformed). For a GIF the size is the largest of its
+ * screen and of every frame's place on it, since a frame may reach past the screen; for an AVIF, the largest of every
+ * image and track size it lists.
+ */
+export function pictureHeader(bytes: Uint8Array): PictureHeader | null {
+  if (ascii(bytes, 0, "\x89PNG\r\n\x1a\n")) return png(bytes);
+  if (ascii(bytes, 0, "GIF87a") || ascii(bytes, 0, "GIF89a")) return gif(bytes);
+  if (ascii(bytes, 0, "RIFF") && ascii(bytes, 8, "WEBP")) return webp(bytes);
+  if (bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) return jpeg(bytes);
+  if (ascii(bytes, 4, "ftyp")) return avif(bytes);
+  return null;
+}
+
+/** IHDR, which must be the first chunk: 13 bytes, width and height first. */
+function png(b: Uint8Array): PictureHeader | null {
+  if (b.length < 24 || u32be(b, 8) !== 13 || !ascii(b, 12, "IHDR")) return null;
+  return sized("image/png", u32be(b, 16), u32be(b, 20));
+}
+
+/** The logical screen, and every frame's place on it (a decoder may grow the picture to the first frame). */
+function gif(b: Uint8Array): PictureHeader | null {
+  if (b.length < 13) return null;
+  let width = u16le(b, 6);
+  let height = u16le(b, 8);
+  if (width === 0 || height === 0) return null;
+  let at = 13;
+  // The global colour table.
+  if (b[10]! & 0x80) at += 3 * (1 << ((b[10]! & 0x07) + 1));
+  // Skips data sub-blocks; the position after their end, or -1 when the file ends first.
+  const skipBlocks = (from: number): number => {
+    let p = from;
+    while (p < b.length) {
+      const size = b[p]!;
+      p += 1;
+      if (size === 0) return p;
+      p += size;
+    }
+    return -1;
+  };
+  while (at < b.length) {
+    const introducer = b[at]!;
+    if (introducer === 0x3b) break;
+    if (introducer === 0x21) {
+      // An extension: its label, then its sub-blocks.
+      at = skipBlocks(at + 2);
+      if (at < 0) break;
+      continue;
+    }
+    if (introducer !== 0x2c) return null;
+    // A frame: left, top, width, height, then its flags, its own colour table and its data.
+    if (at + 10 > b.length) break;
+    const right = u16le(b, at + 1) + u16le(b, at + 5);
+    const bottom = u16le(b, at + 3) + u16le(b, at + 7);
+    width = Math.max(width, right);
+    height = Math.max(height, bottom);
+    const flags = b[at + 9]!;
+    at += 10;
+    if (flags & 0x80) at += 3 * (1 << ((flags & 0x07) + 1));
+    // The LZW code size, then the data.
+    at = skipBlocks(at + 1);
+    if (at < 0) break;
+  }
+  return sized("image/gif", width, height);
+}
+
+/** The first chunk: VP8 (lossy), VP8L (lossless) or VP8X (the canvas of an extended or animated picture). */
+function webp(b: Uint8Array): PictureHeader | null {
+  if (ascii(b, 12, "VP8 ")) {
+    // A key frame's tag (3 bytes), its start code, then 14 bits each of width and height (the top 2 are scaling).
+    if (b.length < 30 || b[23] !== 0x9d || b[24] !== 0x01 || b[25] !== 0x2a) return null;
+    return sized("image/webp", u16le(b, 26) & 0x3fff, u16le(b, 28) & 0x3fff);
+  }
+  if (ascii(b, 12, "VP8L")) {
+    // Its signature, then 14 bits each of width - 1 and height - 1.
+    if (b.length < 25 || b[20] !== 0x2f) return null;
+    const bits = b[21]! | (b[22]! << 8) | (b[23]! << 16) | (b[24]! << 24);
+    return sized("image/webp", (bits & 0x3fff) + 1, ((bits >>> 14) & 0x3fff) + 1);
+  }
+  if (ascii(b, 12, "VP8X")) {
+    // Flags and 3 reserved bytes, then 24 bits each of canvas width - 1 and height - 1. Every frame lies inside it.
+    if (b.length < 30) return null;
+    return sized("image/webp", u24le(b, 24) + 1, u24le(b, 27) + 1);
+  }
+  return null;
+}
+
+/** The markers of the frames that say the size (SOF0 to SOF15, but DHT, JPG and DAC). */
+const JPEG_FRAMES = new Set([0xc0, 0xc1, 0xc2, 0xc3, 0xc5, 0xc6, 0xc7, 0xc9, 0xca, 0xcb, 0xcd, 0xce, 0xcf]);
+
+/** The first frame header, found by walking the segments up to the scan. */
+function jpeg(b: Uint8Array): PictureHeader | null {
+  let at = 2;
+  while (at < b.length) {
+    if (b[at] !== 0xff) return null;
+    // Fill bytes before a marker.
+    while (at < b.length && b[at] === 0xff) at++;
+    if (at >= b.length) return null;
+    const marker = b[at]!;
+    at++;
+    // Markers with no length: restarts, TEM, and a second start of image.
+    if ((marker >= 0xd0 && marker <= 0xd8) || marker === 0x01) continue;
+    if (marker === 0xd9 || marker === 0xda) return null;
+    if (at + 2 > b.length) return null;
+    const length = u16be(b, at);
+    if (length < 2) return null;
+    if (JPEG_FRAMES.has(marker)) {
+      // Precision, then height and width. A height of 0 would be given later (DNL): not read here.
+      if (length < 7 || at + 7 > b.length) return null;
+      return sized("image/jpeg", u16be(b, at + 5), u16be(b, at + 3));
+    }
+    at += length;
+  }
+  return null;
+}
+
+/** Boxes holding only other boxes; `meta` has a version and flags first. */
+const AVIF_CONTAINERS = new Set(["moov", "trak", "mdia", "minf", "stbl", "meta", "iprp", "ipco", "dinf", "edts"]);
+const AVIF_BRANDS = new Set(["avif", "avis"]);
+
+/**
+ * An AVIF picture or sequence: `ftyp` names an AVIF brand, and the size is the largest `ispe` (an image's size) or `av01`
+ * sample entry (a sequence's frame size) in it. Its pixels must match these when it is decoded.
+ */
+function avif(b: Uint8Array): PictureHeader | null {
+  const ftypSize = u32be(b, 0);
+  if (ftypSize < 16 || ftypSize > b.length) return null;
+  let brand = AVIF_BRANDS.has(String.fromCharCode(...b.subarray(8, 12)));
+  for (let at = 16; !brand && at + 4 <= ftypSize; at += 4) brand = AVIF_BRANDS.has(String.fromCharCode(...b.subarray(at, at + 4)));
+  if (!brand) return null;
+  let width = 0;
+  let height = 0;
+  let found = false;
+  // Boxes from `from` to `to`, `depth` levels down; false for a box that doesn't fit its parent.
+  const walk = (from: number, to: number, depth: number): boolean => {
+    let at = from;
+    while (at + 8 <= to) {
+      let size = u32be(b, at);
+      const type = String.fromCharCode(...b.subarray(at + 4, at + 8));
+      let header = 8;
+      if (size === 1) {
+        if (at + 16 > to) return false;
+        // A 64-bit size: anything past 4 GB doesn't fit a picture anyway.
+        if (u32be(b, at + 8) !== 0) return false;
+        size = u32be(b, at + 12);
+        header = 16;
+      } else if (size === 0) {
+        size = to - at;
+      }
+      if (size < header || at + size > to) return false;
+      const body = at + header;
+      const end = at + size;
+      if (type === "ispe") {
+        // Version and flags, then width and height.
+        if (body + 12 > end) return false;
+        width = Math.max(width, u32be(b, body + 4));
+        height = Math.max(height, u32be(b, body + 8));
+        found = true;
+      } else if (type === "stsd") {
+        // Version and flags and a count, then the sample entries.
+        if (body + 8 > end || depth > 16 || !walk(body + 8, end, depth + 1)) return false;
+      } else if (type === "av01") {
+        // A visual sample entry: 8 bytes of sample entry, 16 reserved, then width and height.
+        if (body + 28 > end) return false;
+        width = Math.max(width, u16be(b, body + 24));
+        height = Math.max(height, u16be(b, body + 26));
+        found = true;
+      } else if (AVIF_CONTAINERS.has(type)) {
+        const children = type === "meta" ? body + 4 : body;
+        if (children > end || depth > 16 || !walk(children, end, depth + 1)) return false;
+      }
+      at = end;
+    }
+    return true;
+  };
+  if (!walk(0, b.length, 0) || !found) return null;
+  return sized("image/avif", width, height);
+}
+
+/**
  * One entry of a menu drawn by Tavora (ui.showMenu). Text only; Tavora draws it in the current theme.
  * An item list where any item sets `checked` keeps a column for the mark, so labels line up.
  */
@@ -2702,6 +2960,7 @@ export type OpenedFile = { fileName: string; type: "csv"; text: string } | { fil
 export interface HttpCalls {
   "blobs.put": { params: { file: Blob }; result: BlobInfo };
   "blobs.app.put": { params: { file: Blob }; result: BlobInfo };
+  "overlay.pictures.put": { params: { picture: Blob }; result: OverlayPictureInfo };
   "clipboard.writeImage": { params: { png: Blob }; result: null };
   "files.read": { params: { id: string }; result: Uint8Array };
   "folders.read": { params: { folder: string; path: string }; result: Uint8Array };
@@ -2881,6 +3140,14 @@ export const ENDED_FORGETS_TAVORA = "1.0.52";
  * nothing to show.
  */
 export const SOURCE_SAMPLE_TAVORA = "1.0.54";
+/**
+ * The first Tavora that keeps overlay pictures (overlay.pictures.put, overlay.deletePicture, overlay.clearPictures, and
+ * `_pictures/<id>` next to an overlay page): the one place that number is written for `sdk.supports("overlay.pictures")`.
+ * Set it to the version the pull request merges as, right before merging, then run `pnpm --filter @tavora/docs protocol`.
+ * Too low, and a module hands pictures to an older Tavora, which can't take them (the SDK's `put` fails with
+ * UNKNOWN_METHOD there without sending anything).
+ */
+export const OVERLAY_PICTURES_TAVORA = "1.0.67";
 /** A game the manifest names started (`running: true`) or stopped, by its id in Tavora as in the manifest's `games`. */
 export interface GameChange { game: string; running: boolean }
 /**
@@ -3008,6 +3275,9 @@ export const METHOD_INFO: Readonly<Record<CallName, MethodInfo>> = {
   "overlay.setSources": later("0.23.43"),
   "overlay.preview": call("0.21.3", null, true),
   "overlay.openPage": later("0.23.77", null, true),
+  "overlay.pictures.put": later(OVERLAY_PICTURES_TAVORA),
+  "overlay.deletePicture": later(OVERLAY_PICTURES_TAVORA),
+  "overlay.clearPictures": later(OVERLAY_PICTURES_TAVORA),
   "hotkeys.list": call("0.19.26"),
   "hotkeys.set": call("0.19.26", null, true),
   "hotkeys.remove": call("0.19.26"),
@@ -3070,8 +3340,8 @@ export const HOST_FEATURES: Readonly<Record<string, string>> = {
 /** The oldest Tavora that has everything the SDK offers without a check: the newest of the calls not marked `later` and of `HOST_FEATURES`. */
 export const MIN_TAVORA: string = [...Object.values(METHOD_INFO).filter((info) => !info.later).map((info) => info.since), ...Object.values(HOST_FEATURES)].reduce((a, b) => (versionAtLeast(a, b) ? a : b));
 
-/** SDK calls whose protocol call has another name. */
-const SDK_CALLS = { "panel.openDialog": "panel.setDialog", "panel.closeDialog": "panel.setDialog" } as const;
+/** SDK calls (and parts of the SDK) whose protocol call has another name: `overlay.pictures` is overlay.pictures.put and the calls that come with it. */
+const SDK_CALLS = { "panel.openDialog": "panel.setDialog", "panel.closeDialog": "panel.setDialog", "overlay.pictures": "overlay.pictures.put" } as const;
 
 /**
  * Params of an existing call that only a newer Tavora knows. An older one rejects the unknown key (INVALID_PARAMS) for the

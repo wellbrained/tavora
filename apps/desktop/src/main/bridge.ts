@@ -9,6 +9,7 @@ import {
   checkHotkeyLabel,
   checkModuleKey,
   checkOverlaySources,
+  checkOverlayPictureId,
   checkPickReadOnly,
   isPanelTypeId,
   LIMITS,
@@ -286,6 +287,10 @@ export interface BridgeContext {
     preview(key: string): Promise<void>;
     /** overlay.openPage: shows Tavora's Overlay page and closes this panel's dialog. Needs a click (PERMISSION_DENIED otherwise). */
     openPage(): Promise<void>;
+    /** overlay.deletePicture: drops one of the module's overlay pictures in this workspace (id already checked); none is no error. */
+    deletePicture(id: string): void;
+    /** overlay.clearPictures: drops all of the module's overlay pictures in this workspace. */
+    clearPictures(): void;
   };
   /** The system clipboard; text already checked. */
   clipboard: {
@@ -701,6 +706,10 @@ const handlers = new Map<string, Handler>([
   // Shows Tavora's Overlay page (the module's panel dialog closes); the gesture is taken where the context is made (module-view.ts).
   ["overlay.openPage", async (s) => (await s.context.overlay.openPage(), null)],
   ["overlay.preview", async (s, params) => (await s.context.overlay.preview(moduleKey(object(params), "key")), null)],
+  // Need neither a capability nor a click: they only drop this module's own overlay pictures in the panel's workspace
+  // (handed over at the module's own address, overlay-pictures.ts).
+  ["overlay.deletePicture", (s, params) => (s.context.overlay.deletePicture(checked(checkOverlayPictureId(required(object(params), "id")))), null)],
+  ["overlay.clearPictures", (s, params) => (noParams(params), s.context.overlay.clearPictures(), null)],
   // A module that asks for the connector on request may call it without the grant: Tavora asks the user then.
   ["overlay.copyLink", (s, params) => s.context.overlay.copyLink(moduleKey(object(params), "key"))],
 

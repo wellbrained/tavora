@@ -93,7 +93,7 @@ function overlayWindow(options: ElectronLayerOptions, request: OverlayWindowRequ
     preload: path.join(path.dirname(options.modulePreload), "game-overlay.cjs"),
     hidden: options.hidden,
     id: request.id,
-    source: { page: request.page, state: request.state, watch: request.watch },
+    source: { page: request.page, state: request.state, watch: request.watch, ...(request.picture ? { picture: request.picture } : {}) },
     gameBounds: request.gameBounds,
     minimum: request.minimum,
     moved: request.moved,

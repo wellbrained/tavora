@@ -27,6 +27,10 @@ import {
   checkMenu,
   checkModuleKey,
   checkOverlaySources,
+  checkOverlayPictureId,
+  pictureHeader,
+  type OverlayPictureInfo,
+  type OverlayPictureType,
   checkPickReadOnly,
   checkTooltip,
   checkTooltipAnchor,
@@ -303,6 +307,13 @@ export interface MemoryHost {
   readonly saved: readonly { kind: "json" | "picture" | "csv" | "xlsx"; fileName: string; value: JsonValue | Blob | string | Uint8Array }[];
   /** What the module published, by overlay key. */
   readonly overlays: Readonly<Record<string, JsonValue>>;
+  /**
+   * The overlay pictures the module handed over (`overlay.pictures.put`), the one used longest ago first, as Tavora keeps
+   * them for this module and workspace: checked by their bytes, with the same ids, and the oldest dropped past
+   * `limits.maxOverlayPictures` or `limits.maxOverlayPicturesBytes`. The limits per minute, at once and for every module
+   * together are not counted here. @since 0.5.6
+   */
+  readonly overlayPictures: readonly (OverlayPictureInfo & { type: OverlayPictureType; bytes: Uint8Array })[];
   readonly storage: StoreView;
   readonly appStorage: StoreView;
   readonly documents: {
@@ -457,6 +468,12 @@ function checkRevision(existing: { revision: number } | undefined, ifRevision: n
   if (current !== ifRevision) fail("CONFLICT", `document is at revision ${current}, not ${ifRevision}`, { revision: current });
 }
 
+/** An overlay picture's id as Tavora makes it: the first 16 bytes of the picture's SHA-256, as hex. */
+async function overlayPictureId(bytes: Uint8Array): Promise<string> {
+  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes as Uint8Array<ArrayBuffer>));
+  return [...digest.subarray(0, 16)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
 function randomId(): string {
   return globalThis.crypto.randomUUID();
 }
@@ -505,6 +522,8 @@ interface Shared {
   /** blobs.app: the module's files for every workspace. */
   appBlobs: Map<string, BlobInfo>;
   overlays: Map<string, JsonValue>;
+  /** overlay.pictures.put, by id, the one used longest ago first. */
+  overlayPictures: Map<string, OverlayPictureInfo & { type: OverlayPictureType; bytes: Uint8Array }>;
   gameOverlays: Set<string>;
   hotkeys: HotkeyBinding[];
   opened: { type: string; content: PanelContent | null }[];
@@ -999,6 +1018,34 @@ const handlers: Handlers = {
     return null;
   },
   "overlay.overGame": ({ shared }) => [...shared.gameOverlays],
+  "overlay.pictures.put": async ({ shared }, { picture }) => {
+    const { limits } = shared;
+    if (!(picture instanceof Blob)) fail("INVALID_PARAMS", "a picture is a Blob, an ArrayBuffer or a Uint8Array");
+    if (picture.size > limits.maxOverlayPictureBytes) fail("QUOTA_EXCEEDED", `an overlay picture can be at most ${limits.maxOverlayPictureBytes} bytes`);
+    const bytes = new Uint8Array(await picture.arrayBuffer());
+    const header = pictureHeader(bytes);
+    if (!header) fail("INVALID_PARAMS", "only PNG, GIF, WebP, JPEG and AVIF pictures can be shown on overlays");
+    if (header.width > limits.maxOverlayPictureSide || header.height > limits.maxOverlayPictureSide) {
+      fail("INVALID_PARAMS", `an overlay picture can be at most ${limits.maxOverlayPictureSide} × ${limits.maxOverlayPictureSide} pixels`);
+    }
+    const id = await overlayPictureId(bytes);
+    const kept = shared.overlayPictures;
+    const entry = kept.get(id) ?? { id, width: header.width, height: header.height, type: header.type, bytes };
+    // Used now: it goes to the end, and the ones used longest ago go first.
+    kept.delete(id);
+    kept.set(id, entry);
+    const total = () => [...kept.values()].reduce((sum, item) => sum + item.bytes.byteLength, 0);
+    while (kept.size > 1 && (kept.size > limits.maxOverlayPictures || total() > limits.maxOverlayPicturesBytes)) kept.delete(kept.keys().next().value!);
+    return { id, width: entry.width, height: entry.height };
+  },
+  "overlay.deletePicture": ({ shared }, { id }) => {
+    shared.overlayPictures.delete(checked(checkOverlayPictureId(id)));
+    return null;
+  },
+  "overlay.clearPictures": ({ shared }) => {
+    shared.overlayPictures.clear();
+    return null;
+  },
   "overlay.setSources": (panel, params) => {
     if (!("sources" in record(params))) fail("INVALID_PARAMS", "params.sources is required");
     panel.sources = checked(checkOverlaySources(record(params).sources, panel.shared.limits));
@@ -1407,6 +1454,7 @@ export function createMemoryHost(options: MemoryHostOptions = {}): { sdk: Tavora
     blobs: new Map(),
     appBlobs: new Map(),
     overlays: new Map(),
+    overlayPictures: new Map(),
     gameOverlays: new Set(),
     hotkeys: [],
     opened: [],
@@ -1746,6 +1794,11 @@ export function createMemoryHost(options: MemoryHostOptions = {}): { sdk: Tavora
       preview: async (key) => void (await call("overlay.preview", { key })),
       openPage: async () => void (await call("overlay.openPage", undefined)),
       resetLink: async (key) => void (await call("overlay.resetLink", { key })),
+      pictures: {
+        put: (picture) => call("overlay.pictures.put", { picture: picture instanceof Blob ? picture : picture instanceof ArrayBuffer || picture instanceof Uint8Array ? new Blob([picture as BlobPart]) : (picture as Blob) }),
+        delete: async (id) => void (await call("overlay.deletePicture", { id })),
+        clear: async () => void (await call("overlay.clearPictures", undefined)),
+      },
     },
     hotkeys: {
       list: () => call("hotkeys.list"),
@@ -1855,6 +1908,9 @@ export function createMemoryHost(options: MemoryHostOptions = {}): { sdk: Tavora
     },
     get overlays() {
       return Object.fromEntries(shared.overlays);
+    },
+    get overlayPictures() {
+      return [...shared.overlayPictures.values()].map((picture) => ({ ...picture }));
     },
     storage: storeView(shared, shared.settings),
     appStorage: storeView(shared, shared.appSettings),
