@@ -29,7 +29,7 @@ import { defineConfig } from "vite";
 export default defineConfig(moduleConfig({ pages: ["index", "overlay"], plugins: [vue()], notices: { VUE: "vue", MODULE: "./LICENSE" } }));
 ```
 
-`pages` are the HTML files in `src/` (default `["index"]`); `notices` copy licence files into `dist/` as `<NAME>-LICENSE.txt`, from a package name or a `./file` in your project. Also `publicDir`, `dedupe`, `alias`, `define` and `chunkSizeWarningLimit`. A project's `tsconfig.json` can extend `@tavora/pack/tsconfig.module.json`.
+`pages` are the HTML files in `src/` (default `["index"]`); `notices` copy licence files into `dist/` as `<NAME>-LICENSE.txt`, from a package name or a `./file` in your project. The UI kit's fonts (Inter and JetBrains Mono) need none: `THIRD_PARTY_NOTICES.txt` credits them by itself. Also `publicDir`, `dedupe`, `alias`, `define` and `chunkSizeWarningLimit`. A project's `tsconfig.json` can extend `@tavora/pack/tsconfig.module.json`.
 
 Every build also writes `dist/THIRD_PARTY_NOTICES.txt`: each npm package the bundle holds, with its licence and its licence files' texts. Fonts, data or code you copied in yourself go in a `third-party.json` next to `tavora.module.json`: a list of `{ "name", "version"?, "license", "files": ["licences/font.txt"] }`. A package whose licence can't be found or read is a warning here, not an error.
 

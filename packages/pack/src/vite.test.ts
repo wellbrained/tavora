@@ -1,8 +1,9 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { kitStyleAliases, moduleConfig, noticeSource } from "./vite.ts";
+import { kitStyleAliases, moduleConfig, noticeSource, staleBuild } from "./vite.ts";
 
 let root: string;
 beforeEach(() => {
@@ -69,6 +70,50 @@ describe("third-party notices", () => {
     expect(text).toContain("some-font 5.3.0 - OFL-1.1");
     expect(text).toContain("Copyright 2021 Font Folk");
   });
+
+  it("credits the kit's fonts for a linked kit and a module with no notices entry", async () => {
+    // The real kit, outside the module's folder, as a linked copy of Tavora's repository has it. Vite names a bundled
+    // file relative to its root, the module's src/.
+    const fonts = fileURLToPath(new URL("../../../modules/shared/src/fonts/", import.meta.url));
+    const bundle = Object.fromEntries(readdirSync(fonts).map((name) => [`assets/${name}`, { type: "asset", originalFileNames: [path.relative(path.join(root, "src"), path.join(fonts, name)).replace(/\\/g, "/")] }]));
+    const plugin = thirdParty(moduleConfig({ root }));
+    plugin.generateBundle({}, bundle);
+    await plugin.closeBundle();
+    const text = readFileSync(path.join(root, "dist", "THIRD_PARTY_NOTICES.txt"), "utf8");
+    expect(text).toContain("== Fonts (2) ==");
+    expect(text).toContain("Inter - OFL-1.1");
+    expect(text).toContain("JetBrains Mono - OFL-1.1");
+    expect(text).toContain("The Inter Project Authors");
+    expect(text).toContain("The JetBrains Mono Project Authors");
+  });
+});
+
+describe("a build of pack older than its source", () => {
+  const file = (folder: string, name: string, at: number) => {
+    mkdirSync(path.join(root, folder), { recursive: true });
+    writeFileSync(path.join(root, folder, name), "");
+    utimesSync(path.join(root, folder, name), at, at);
+    return path.join(root, folder, name);
+  };
+
+  it("is one whose source is newer or has a file it never built", () => {
+    file("src", "vite.ts", 1000);
+    file("src", "vite.test.ts", 9000);
+    const built = file("dist", "vite.js", 2000);
+    expect(staleBuild(built)).toBe(false);
+    file("src", "notices.ts", 1000);
+    expect(staleBuild(built)).toBe(true);
+    file("dist", "notices.js", 2000);
+    expect(staleBuild(built)).toBe(false);
+    file("src", "vite.ts", 3000);
+    expect(staleBuild(built)).toBe(true);
+  });
+
+  it("is never the source itself or the published package, which has no src", () => {
+    expect(staleBuild(file("src", "vite.ts", 1000))).toBe(false);
+    rmSync(path.join(root, "src"), { recursive: true });
+    expect(staleBuild(file("dist", "vite.js", 1000))).toBe(false);
+  });
 });
 
 describe("kit style aliases", () => {
@@ -133,6 +178,18 @@ describe("notices", () => {
     // There is no ./LICENSE: a build would stop here.
     await plugin.closeBundle();
     expect(existsSync(path.join(root, "dist"))).toBe(false);
+  });
+
+  it("takes the kit's own licence for a font package that is no longer installed, and the package's while it is", async () => {
+    install("@tavora/official-ui", {});
+    const kit = path.join(root, "node_modules", "@tavora", "official-ui");
+    // The real kit's licence files, so a renamed one fails here.
+    cpSync(fileURLToPath(new URL("../../../modules/shared/third-party", import.meta.url)), path.join(kit, "third-party"), { recursive: true });
+    expect(readFileSync(await noticeSource(root, "@fontsource-variable/inter"), "utf8")).toContain("The Inter Project Authors");
+    expect(readFileSync(await noticeSource(root, "@fontsource-variable/jetbrains-mono"), "utf8")).toContain("The JetBrains Mono Project Authors");
+    await expect(noticeSource(root, "@fontsource-variable/space-grotesk")).rejects.toThrow("No licence file found");
+    install("@fontsource-variable/inter", { LICENSE: "the package's" });
+    expect(readFileSync(await noticeSource(root, "@fontsource-variable/inter"), "utf8")).toBe("the package's");
   });
 
   it("stops when a licence cannot be found", async () => {

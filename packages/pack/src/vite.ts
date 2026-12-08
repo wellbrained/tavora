@@ -4,7 +4,7 @@
 // plugin (Vue, React, Tailwind) stays in the module's own config and goes in through `plugins`. Nothing here imports
 // Vite, so the module's own copy of it is the only one; the result goes into Vite's `defineConfig`.
 
-import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import { copyFile } from "node:fs/promises";
 import path from "node:path";
 import process from "node:process";
@@ -25,7 +25,8 @@ export interface ModuleConfigOptions {
   /**
    * Licence files copied into `dist/` as `<NAME>-LICENSE.txt`, for what the bundle contains. The value is a package
    * name (its licence file is found from the module's folder, then from the shared kit's) or a file in the module's
-   * folder, written `./LICENSE`. A missing one stops the build.
+   * folder, written `./LICENSE`. A missing one stops the build. The kit's own fonts need no entry: they are credited in
+   * THIRD_PARTY_NOTICES.txt by themselves.
    */
   notices?: Record<string, string>;
   /** The framework plugins: `vue()`, `react()`, `tailwindcss()`. */
@@ -55,8 +56,14 @@ function findPackage(name: string, from: string[]): string | null {
   return null;
 }
 
-/** Packages the kit's stylesheet named by their package path (its fonts, in fonts.css) up to 0.1.0; 0.1.1 ships the fonts itself. */
-const KIT_STYLE_PACKAGES = ["@fontsource-variable/inter", "@fontsource-variable/jetbrains-mono"];
+/**
+ * Packages the kit's stylesheet named by their package path (its fonts, in fonts.css) up to 0.1.0, each with the licence
+ * the kit keeps for that font since 0.1.1, which ships the fonts itself.
+ */
+const KIT_FONT_LICENCES: Readonly<Record<string, string>> = {
+  "@fontsource-variable/inter": "third-party/Inter-OFL.txt",
+  "@fontsource-variable/jetbrains-mono": "third-party/JetBrainsMono-OFL.txt",
+};
 
 /**
  * Where the packages the kit's stylesheet names are, for Vite's aliases: found from the module's folder, then from the
@@ -67,7 +74,7 @@ export function kitStyleAliases(root: string): Record<string, string> {
   const kit = findPackage("@tavora/official-ui", [root]);
   if (!kit) return {};
   const aliases: Record<string, string> = {};
-  for (const name of KIT_STYLE_PACKAGES) {
+  for (const name of Object.keys(KIT_FONT_LICENCES)) {
     const folder = findPackage(name, [root, kit]);
     if (folder) aliases[name] = folder.replace(/\\/g, "/");
   }
@@ -86,8 +93,28 @@ export async function noticeSource(root: string, source: string): Promise<string
   const kit = findPackage("@tavora/official-ui", [root]);
   const folder = findPackage(source, kit ? [root, kit] : [root]);
   const file = folder && findLicenceFile(folder);
-  if (!folder || !file) throw new Error(`No licence file found for ${source} (looked from ${root})`);
-  return path.join(folder, file);
+  if (folder && file) return path.join(folder, file);
+  // A notice that still names one of the kit's old font packages, which are no longer installed with it.
+  const own = kit && Object.hasOwn(KIT_FONT_LICENCES, source) ? path.join(kit, KIT_FONT_LICENCES[source]!) : null;
+  if (own && existsSync(own)) return own;
+  throw new Error(`No licence file found for ${source} (looked from ${root})`);
+}
+
+/**
+ * Whether this file is a build of pack that its own source has moved on from. In Tavora's repository a module's Vite
+ * config loads the built pack (Node reads it without the `source` condition), so after a pull the old one keeps building
+ * modules until pack is built again. The published package has no `src`.
+ */
+export function staleBuild(here: string): boolean {
+  if (path.extname(here) !== ".js") return false;
+  const dist = path.dirname(here);
+  const src = path.join(dist, "..", "src");
+  if (!existsSync(src)) return false;
+  return readdirSync(src).some((name) => {
+    if (!name.endsWith(".ts") || name.endsWith(".test.ts")) return false;
+    const built = path.join(dist, `${name.slice(0, -3)}.js`);
+    return !existsSync(built) || statSync(path.join(src, name)).mtimeMs > statSync(built).mtimeMs;
+  });
 }
 
 /** Copies the licences next to the built pages. */
@@ -165,6 +192,8 @@ function thirdPartyNoticesPlugin(root: string) {
  * has it. Use it as `export default defineConfig(moduleConfig({ pages: ["index", "overlay"], plugins: [vue()] }))`.
  */
 export function moduleConfig(options: ModuleConfigOptions = {}) {
+  const here = fileURLToPath(import.meta.url);
+  if (staleBuild(here)) console.warn(`[tavora-pack] This build of @tavora/pack is older than its source, so what it writes (such as the third-party notices) can be wrong. Run "pnpm build" in ${path.dirname(path.dirname(here))}.`);
   const root = path.resolve(options.root ?? process.cwd());
   const input = Object.fromEntries((options.pages ?? ["index"]).map((page) => [page, path.join(root, "src", `${page}.html`)]));
   // `any`: Vite's own plugin types are the module's, not pack's.

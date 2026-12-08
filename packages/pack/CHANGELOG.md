@@ -2,6 +2,11 @@
 
 What changed in `@tavora/pack`, newest first.
 
+## 0.4.3
+
+- A `notices` entry that still names `@fontsource-variable/inter` or `@fontsource-variable/jetbrains-mono` takes the UI kit's own licence text once that package is gone, instead of stopping the build. The kit's fonts need no entry at all: `THIRD_PARTY_NOTICES.txt` credits them (since 0.4.2).
+- `moduleConfig` warns when it runs from a build of pack that is older than its source (a linked copy of Tavora's repository).
+
 ## 0.4.2
 
 - `THIRD_PARTY_NOTICES.txt` credits files a stylesheet brings along from the `third-party.json` nearest them, up to their package: the UI kit's fonts (Inter and JetBrains Mono, OFL), which `@tavora/official-ui` 0.1.1 ships itself.

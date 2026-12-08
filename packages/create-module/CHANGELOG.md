@@ -2,6 +2,10 @@
 
 What changed in `@tavora/create-module`, newest first.
 
+## 0.1.83
+
+- New modules use `@tavora/pack` 0.4.3.
+
 ## 0.1.82
 
 - New modules use `@tavora/official-ui` 0.5.5, where picker labels stay on one line.
