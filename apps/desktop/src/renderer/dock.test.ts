@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { DockviewApi } from "dockview-vue";
-import { fromDockview, groupConstraints, heightSpans, layoutAround, leastAlong, maximizedPanel, MISSING_MODULE_SIZE, PANEL_COMPONENT, panelInfo, placePanel, TAB_HEIGHT, toDockview, widthSpans, type GroupShape, type Sizes } from "./dock";
+import { fromDockview, groupConstraints, heightSpans, layoutAround, leastAlong, maximizedPanel, MISSING_MODULE_SIZE, PANEL_COMPONENT, PANEL_FLOOR, panelInfo, placePanel, TAB_HEIGHT, toDockview, widthSpans, type GroupShape, type Sizes } from "./dock";
 import type { HostViewState, LayoutGroup, LayoutSplit, PanelView, SavedLayout } from "../shared/host-api";
 import type { Slots } from "../shared/panel-layout";
 
@@ -11,6 +11,17 @@ describe("what docking knows about a panel", () => {
   it("takes the room its module or panel type asks for, plus the card border", () => {
     expect(panelInfo(panel("a.notes"), [module])).toMatchObject({ minWidth: 302, minHeight: 202, module: { id: "a.notes", name: "Notes" } });
     expect(panelInfo(panel("a.notes", "big"), [module])).toMatchObject({ minWidth: 502, minHeight: 402 });
+  });
+
+  it("raises a minimum under Tavora's floor of 200×96, each side on its own", () => {
+    const tiny = { id: "a.tiny", name: "Tiny", minWidth: 120, minHeight: 300, panels: [{ id: "dot", minWidth: 1, minHeight: 1 }, { id: "strip", minWidth: 400, minHeight: 40 }] } as unknown as HostViewState["modules"][number];
+    expect(PANEL_FLOOR).toEqual({ minWidth: 200, minHeight: 96 });
+    expect(panelInfo(panel("a.tiny"), [tiny])).toMatchObject({ minWidth: 202, minHeight: 302 });
+    expect(panelInfo(panel("a.tiny", "dot"), [tiny])).toMatchObject({ minWidth: 202, minHeight: 98 });
+    expect(panelInfo(panel("a.tiny", "strip"), [tiny])).toMatchObject({ minWidth: 402, minHeight: 98 });
+    // The room kept for a module that isn't there is over the floor already.
+    expect(MISSING_MODULE_SIZE.minWidth).toBeGreaterThanOrEqual(PANEL_FLOOR.minWidth);
+    expect(MISSING_MODULE_SIZE.minHeight).toBeGreaterThanOrEqual(PANEL_FLOOR.minHeight);
   });
 
   it("still has a size when its module is not installed, so it can be docked", () => {
@@ -68,6 +79,16 @@ describe("tall and wide panels", () => {
     const module = { id: "a.sudoku", name: "Sudoku", minWidth: 320, minHeight: 440, wide: { minWidth: 500, minHeight: 300 }, panels: [{ id: "small", minWidth: 200, minHeight: 200 }] } as unknown as HostViewState["modules"][number];
     expect(panelInfo(view(null), [module])).toMatchObject({ minWidth: 322, minHeight: 442, wide: { minWidth: 502, minHeight: 302 } });
     expect(panelInfo(view("small"), [module])).not.toHaveProperty("wide");
+  });
+
+  it("raises a wide minimum under the floor too", () => {
+    const view: PanelView = { instanceId: "p", moduleId: "a.bar", panelType: null, name: "Bar", status: "ready", waiting: false, content: null };
+    const module = { id: "a.bar", name: "Bar", minWidth: 100, minHeight: 120, wide: { minWidth: 150, minHeight: 40 }, panels: [] } as unknown as HostViewState["modules"][number];
+    const sizes = panelInfo(view, [module])!;
+    expect(sizes).toMatchObject({ minWidth: 202, minHeight: 122, wide: { minWidth: 202, minHeight: 98 } });
+    // The raised tall minimum is wider than it is high, so a low panel only fits the wide layout.
+    expect(widthSpans(sizes, 150)).toEqual([{ min: 202, max: Infinity }]);
+    expect(heightSpans(sizes, 202)).toEqual([{ min: 98, max: Infinity }]);
   });
 
   it("lets a drag pass the square where both layouts fit", () => {
