@@ -353,6 +353,12 @@
   font-family: var(--font-mono);
   letter-spacing: 0.06em;
 }
+/* A module tile is small and its name is a name, not a label: no extra letter spacing and almost no side room, so more
+   of it shows before the "…". */
+:root[data-look-labels="caps-mono"] .tavora-button[data-slot="action-tile"] {
+  letter-spacing: 0;
+  padding-inline: 1px;
+}
 
 /* ---------- Status light: a small glowing dot on what is on or open ---------- */
 

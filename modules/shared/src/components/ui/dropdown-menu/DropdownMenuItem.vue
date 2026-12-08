@@ -3,7 +3,8 @@ import type { DropdownMenuItemProps } from "reka-ui"
 import type { HTMLAttributes } from "vue"
 import { reactiveOmit } from "@vueuse/core"
 import { DropdownMenuItem, injectDropdownMenuRootContext, useForwardProps } from "reka-ui"
-import { computed, mergeProps, ref } from "vue"
+import { computed, mergeProps, provide, ref } from "vue"
+import { cutLabelKey, withCutLabel } from "../../../lib/cut-label"
 import { useMenuAction, type MenuAction } from "../../../lib/menu-action"
 import { ACTIVATE_KEYS, useAriaDisabled, useSoftDisabled } from "../../../lib/soft-disabled"
 import { cn } from "../../../lib/utils"
@@ -45,6 +46,9 @@ useAriaDisabled(() => item.value, soft.soft)
 const reason = computed(() => (soft.soft() ? props.disabledReason?.trim() || undefined : undefined))
 const root = injectDropdownMenuRootContext(null)
 const menu = useMenuAction(() => props.action, root)
+// The name of a row with an icon tile is one line; a cut one is said by the row.
+const cutLabel = ref("")
+provide(cutLabelKey, (label) => { cutLabel.value = label })
 </script>
 
 <template>
@@ -53,7 +57,7 @@ const menu = useMenuAction(() => props.action, root)
     data-slot="dropdown-menu-item"
     :data-inset="inset ? '' : undefined"
     :data-variant="disabled ? 'default' : variant"
-    v-bind="mergeProps(forwardedProps, soft.attrs(), action ? { onSelect: menu.select } : {})"
+    v-bind="withCutLabel(mergeProps(forwardedProps, soft.attrs(), action ? { onSelect: menu.select } : {}), cutLabel)"
     :disabled="soft.disabled()"
     :data-reason="reason ? '' : undefined"
     :aria-busy="menu.busy.value || undefined"

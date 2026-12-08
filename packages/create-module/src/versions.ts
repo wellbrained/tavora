@@ -2,6 +2,6 @@
 export const VERSIONS = {
   sdk: "0.5.5",
   pack: "0.4.3",
-  kit: "0.5.5",
+  kit: "0.5.6",
   minTavora: "0.21.43",
 } as const;

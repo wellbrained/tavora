@@ -2,10 +2,13 @@
 // A square tile that does one thing, such as adding a module: a picture, a short name under it and a small + in the
 // corner. Like a ProgressButton it can be the progress of what it started (`status`), and `featured` gives it the
 // accent edge (the one meant most for where the user is). `kind: "more"` is the dashed tile at the end of a row that
-// opens the rest ("+3 more"). Put several in a `flex flex-wrap` row; each keeps its size.
+// opens the rest ("+3 more"). Put several in a `flex flex-wrap` row; each keeps its size. The name is one line; a cut one
+// shows whole in the tooltip, with your `title` (what the thing does) under it.
 import type { HTMLAttributes } from "vue"
 import { Check, Plus } from "@lucide/vue"
-import { computed, ref, watch } from "vue"
+import { computed, ref, useAttrs, watch } from "vue"
+import { withCutLabel } from "../../../lib/cut-label"
+import CutText from "../../../lib/CutText.vue"
 import { cn } from "../../../lib/utils"
 import { Button } from "../button"
 import { formatCount } from "../count-to"
@@ -15,7 +18,7 @@ import "../progress-button/progress-button.css"
 defineOptions({ inheritAttrs: false })
 
 interface Props {
-  /** The name under the picture; two lines at most. */
+  /** The name under the picture, on one line. */
   label: string
   /** `add` (default): a picture, the name and a +. `more`: dashed, just the name, for "+3 more" or "All modules". */
   kind?: "add" | "more"
@@ -47,6 +50,9 @@ const shownLabel = computed(() => {
   return props.label
 })
 
+const attrs = useAttrs()
+const cutLabel = ref("")
+
 /** Heard by a screen reader once per change of status, as on a ProgressButton. */
 const said = ref("")
 watch(
@@ -66,7 +72,7 @@ function block(event: Event) {
 
 <template>
   <Button
-    v-bind="$attrs"
+    v-bind="withCutLabel(attrs, cutLabel)"
     data-slot="action-tile"
     :data-kind="kind"
     :data-status="status"
@@ -97,7 +103,7 @@ function block(event: Event) {
       <Check v-if="status === 'done'" class="text-primary tavora-progress-pop" />
       <slot v-else name="icon" />
     </span>
-    <span class="line-clamp-2 w-full text-center leading-tight tabular-nums">{{ shownLabel }}</span>
+    <CutText class="w-full text-center leading-tight tabular-nums" @cut="cutLabel = $event">{{ shownLabel }}</CutText>
   </Button>
   <span role="status" class="sr-only">{{ said }}</span>
 </template>
