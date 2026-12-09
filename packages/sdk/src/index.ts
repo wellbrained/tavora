@@ -61,6 +61,10 @@ import {
   OVERLAY_FRAME_PARAM,
   OVERLAY_FONT_PATH,
   OVERLAY_STATE_PATH,
+  OVERLAY_PICTURE_ID,
+  OVERLAY_PICTURE_PATH,
+  OVERLAY_PICTURES_PATH,
+  type OverlayPictureInfo,
   PORT_MESSAGE,
   PROTOCOL_VERSION,
   type AiUsageAccountInfo,
@@ -163,6 +167,8 @@ export type {
   OverlayLinkResult,
   GameOverlayResult,
   OverlaySource,
+  OverlayPictureInfo,
+  OverlayPictureType,
   AiUsageAccountInfo,
   AiUsageReading,
   SystemApp,
@@ -232,7 +238,7 @@ export { AUDIO_TYPES, BLOB_ID, BLOB_TYPES, DEFAULT_THEME_FONT, OVERLAY_FONT_PATH
 const MENU_TIMEOUT_MS = 60 * 60_000;
 
 /** Version of this SDK package, sent to the host during the handshake. */
-export const SDK_VERSION = "0.5.5";
+export const SDK_VERSION = "0.5.6";
 
 /**
  * The oldest Tavora that has everything this SDK version offers, worked out from the table of calls
@@ -283,6 +289,32 @@ export interface BlobFiles {
   usage(): Promise<BlobUsage>;
   /** Deletes a file; nothing happens when it does not exist. */
   delete(id: string): Promise<void>;
+}
+
+/**
+ * Pictures for the module's overlay pages, kept by Tavora in memory (`sdk.overlay.pictures`). OVERLAY_PICTURES_TAVORA
+ * and newer: check `sdk.supports("overlay.pictures")`, and keep small pictures inside the state as a fallback on an older
+ * Tavora.
+ */
+export interface OverlayPictures {
+  /**
+   * Hands a picture to Tavora for the overlay pages of this module in this workspace, which show it at
+   * `overlayPicture(id)`. A PNG (APNG too), GIF, WebP (animated too), JPEG or AVIF (still), judged by its bytes, at most
+   * `LIMITS.maxOverlayPictureBytes` (1 MB) and `LIMITS.maxOverlayPictureSide` (1024) pixels each way; it plays as it is.
+   * The id comes from the bytes: the same picture gives the same id and is kept once. Rejects with INVALID_PARAMS for
+   * another kind of file or a larger picture, QUOTA_EXCEEDED past 1 MB or past what the module may hand over (32 MB and
+   * 600 pictures a minute, 4 at once: try again later), and UNKNOWN_METHOD on an older Tavora, where nothing is sent.
+   *
+   * Tavora keeps it until it quits, the module is removed, the workspace is deleted or `clear()`. When the module's
+   * pictures in the workspace (500, 32 MB) or every module's (128 MB) are full, the one used longest ago (handed over
+   * again or shown) goes without an error: the page then gets 404 for it and shows its fallback. Hand it over again when
+   * it should show.
+   */
+  put(picture: Blob | ArrayBuffer | Uint8Array): Promise<OverlayPictureInfo>;
+  /** Drops one picture; nothing happens when there is none. */
+  delete(id: string): Promise<void>;
+  /** Drops all of the module's pictures in this workspace. */
+  clear(): Promise<void>;
 }
 
 /** Small key/value settings: at most 5 MB of keys and values together, values plain JSON. */
@@ -952,6 +984,11 @@ export interface TavoraSDK {
      * panel. Needs Tavora 0.23.77 or newer: check `sdk.supports("overlay.openPage")`.
      */
     openPage(): Promise<void>;
+    /**
+     * Pictures for the module's overlay pages, such as emotes in a chat overlay: full size and animated, where a picture
+     * inside the state can only be small. See `OverlayPictures`.
+     */
+    pictures: OverlayPictures;
   };
   /**
    * Hotkeys for the manifest's `actions`. The user picks the keys in a Tavora dialog, for this workspace; the module
@@ -1055,6 +1092,18 @@ export function watchOverlay(fn: (state: JsonValue | null) => void): Unsubscribe
     source.close();
     unlinkFrame();
   };
+}
+
+/**
+ * For the manifest's `overlay` page: the address of an overlay picture the module's panel handed to Tavora
+ * (`overlay.pictures.put`), to use as an image source. It is relative to the page, `_pictures/<id>`, and works wherever
+ * the page shows: over the game, on the Overlay page, in the preview window and in OBS. A picture Tavora dropped (or
+ * doesn't have yet, after a restart) fails to load: show a fallback then, such as the emote's name. Throws a TypeError
+ * for anything that isn't an id. Tavora OVERLAY_PICTURES_TAVORA and newer.
+ */
+export function overlayPicture(id: string): string {
+  if (typeof id !== "string" || !OVERLAY_PICTURE_ID.test(id)) throw new TypeError("overlayPicture needs the id overlay.pictures.put gave");
+  return `${OVERLAY_PICTURE_PATH}${id}`;
 }
 
 /**
@@ -1233,6 +1282,26 @@ async function createClient(port: MessagePort, requestTimeoutMs: number): Promis
     const answer = (await response.json().catch(() => null)) as { saved?: FolderSaved[] | null; error?: ErrorPayload } | null;
     if (response.ok && answer && (answer.saved === null || Array.isArray(answer.saved))) return answer.saved ?? null;
     throw new TavoraError(answer?.error ?? { code: "INTERNAL", message: `could not save the files (${response.status})` });
+  }
+
+  /** overlay.pictures.put: the bytes to the page's own OVERLAY_PICTURES_PATH, which answers with the picture's id and size. */
+  async function putOverlayPicture(picture: Blob | ArrayBuffer | Uint8Array): Promise<OverlayPictureInfo> {
+    // An older Tavora would answer the address with "Method not allowed": say what it is, and send nothing.
+    if (!supportsCall(host.host.version, "overlay.pictures.put")) throw new TavoraError({ code: "UNKNOWN_METHOD", message: "Update Tavora to show pictures on overlays." });
+    const body = picture instanceof Blob ? picture : picture instanceof ArrayBuffer || picture instanceof Uint8Array ? new Blob([picture as BlobPart]) : null;
+    if (!body) throw new TavoraError({ code: "INVALID_PARAMS", message: "a picture is a Blob, an ArrayBuffer or a Uint8Array" });
+    if (body.size > LIMITS.maxOverlayPictureBytes) throw new TavoraError({ code: "QUOTA_EXCEEDED", message: `an overlay picture can be at most ${LIMITS.maxOverlayPictureBytes} bytes` });
+    let response: Response;
+    try {
+      response = await fetch(new URL(OVERLAY_PICTURES_PATH, window.location.href), { method: "POST", body, headers: { "Content-Type": "application/octet-stream" } });
+    } catch {
+      throw new TavoraError({ code: "INTERNAL", message: "could not hand over the picture" });
+    }
+    const answer = (await response.json().catch(() => null)) as (OverlayPictureInfo & { error?: ErrorPayload }) | null;
+    if (!response.ok || !answer || answer.error || typeof answer.id !== "string") {
+      throw new TavoraError(answer?.error ?? { code: "INTERNAL", message: `could not hand over the picture (${response.status})` });
+    }
+    return { id: answer.id, width: answer.width, height: answer.height };
   }
 
   /** folders.read and folders.readRange: a POST to the page's own FOLDER_READ_PATH, the bytes back. */
@@ -1762,6 +1831,15 @@ async function createClient(port: MessagePort, requestTimeoutMs: number): Promis
       },
       resetLink: async (key) => {
         await call("overlay.resetLink", { key });
+      },
+      pictures: {
+        put: (picture) => putOverlayPicture(picture),
+        delete: async (id) => {
+          await call("overlay.deletePicture", { id });
+        },
+        clear: async () => {
+          await call("overlay.clearPictures", undefined);
+        },
       },
     },
     hotkeys: {

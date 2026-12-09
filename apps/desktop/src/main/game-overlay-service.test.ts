@@ -247,6 +247,7 @@ async function setup({ supported = true, enabled = true, file }: { supported?: b
   const overlays = await OverlayStore.load(dir);
   const service = await GameOverlays.create({
     userData: dir,
+    pictures: { get: () => null },
     streaming: {
       overlayStore: overlays,
       removeKeys: (test) => {

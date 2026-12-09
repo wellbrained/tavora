@@ -93,6 +93,10 @@ export interface PanelConnectors {
     preview(key: string): Promise<void>;
     /** Shows the Overlay page and closes this panel's dialog (overlay.openPage, already given its click). */
     openPage(): void;
+    /** Drops one of the module's overlay pictures in this workspace (id already checked). */
+    deletePicture(id: string): void;
+    /** Drops all of the module's overlay pictures in this workspace. */
+    clearPictures(): void;
   };
   /** The system clipboard, written only through the gate. */
   clipboard: { writeText(text: string): void };
@@ -629,6 +633,9 @@ export class PanelSession {
         await this.gate.enter("overlay.openPage");
         overlay.openPage();
       },
+      // Only the module's own pictures in this workspace: no click, no grant.
+      deletePicture: (id) => overlay.deletePicture(id),
+      clearPictures: () => overlay.clearPictures(),
     };
   }
 }

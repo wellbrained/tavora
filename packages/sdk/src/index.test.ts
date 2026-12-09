@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ACCOUNTS_TAVORA, LIVE_TAVORA, HELLO_MESSAGE, ITEM_CARD_TAVORA, PORT_MESSAGE, PROTOCOL_VERSION } from "./protocol.js";
+import { ACCOUNTS_TAVORA, LIVE_TAVORA, HELLO_MESSAGE, ITEM_CARD_TAVORA, LIMITS, OVERLAY_PICTURES_TAVORA, PORT_MESSAGE, PROTOCOL_VERSION } from "./protocol.js";
 
 type Request = { v: number; id: number; method: string; params?: unknown };
 type Responder = (request: Request) => { result: unknown } | { error: Record<string, unknown> } | undefined;
@@ -443,6 +443,62 @@ describe("requests", () => {
     host.emit("ui.theme", { mode: "dark" });
     await vi.waitFor(() => expect(seen).toHaveBeenCalled());
     expect(seen.mock.calls).toEqual([[{ mode: "dark" }]]);
+  });
+});
+
+describe("overlay pictures", () => {
+  const ID = "0123456789abcdef0123456789abcdef";
+
+  /** A Tavora of `version` whose page address answers the picture's POST with `answer`; the requests it got. */
+  async function picturesHost(version: string, answer: () => Response) {
+    const host = fakeHost((request) => (request.method === "bridge.handshake" ? { result: { ...handshake, host: { ...handshake.host, version } } } : { result: null }));
+    hosts.push(host);
+    const posts: { url: string; init: RequestInit }[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (url: URL, init: RequestInit) => (posts.push({ url: String(url), init }), answer())));
+    (window as unknown as { location: { href: string } }).location.href = "tavora-module://local.test.sdk/index.html";
+    return { host, posts, tavora: await sdk.connect() };
+  }
+
+  it("hands the bytes to the page's own address and gives back the id and size", async () => {
+    const { posts, tavora } = await picturesHost(OVERLAY_PICTURES_TAVORA, () => Response.json({ id: ID, width: 28, height: 28 }, { status: 201 }));
+    expect(tavora.supports("overlay.pictures")).toBe(true);
+    await expect(tavora.overlay.pictures.put(new Uint8Array([1, 2, 3]))).resolves.toEqual({ id: ID, width: 28, height: 28 });
+    await tavora.overlay.pictures.put(new Blob([new Uint8Array([4])]));
+    await tavora.overlay.pictures.put(new Uint8Array([5, 6]).buffer);
+    expect(posts.map((post) => [post.url, post.init.method])).toEqual(Array(3).fill(["tavora-module://local.test.sdk/_overlay-pictures/", "POST"]));
+    expect(new Uint8Array(await (posts[0]!.init.body as Blob).arrayBuffer())).toEqual(new Uint8Array([1, 2, 3]));
+  });
+
+  it("passes Tavora's refusal on", async () => {
+    const { tavora } = await picturesHost(OVERLAY_PICTURES_TAVORA, () => Response.json({ error: { code: "INVALID_PARAMS", message: "only pictures" } }, { status: 415 }));
+    await expect(tavora.overlay.pictures.put(new Uint8Array([1]))).rejects.toMatchObject({ code: "INVALID_PARAMS", message: "only pictures" });
+  });
+
+  it("refuses a picture over the limit, or that is no bytes, without sending it", async () => {
+    const { posts, tavora } = await picturesHost(OVERLAY_PICTURES_TAVORA, () => Response.json({ id: ID, width: 1, height: 1 }));
+    await expect(tavora.overlay.pictures.put(new Uint8Array(LIMITS.maxOverlayPictureBytes + 1))).rejects.toMatchObject({ code: "QUOTA_EXCEEDED" });
+    await expect(tavora.overlay.pictures.put("picture" as unknown as Blob)).rejects.toMatchObject({ code: "INVALID_PARAMS" });
+    expect(posts).toEqual([]);
+  });
+
+  it("fails with UNKNOWN_METHOD on an older Tavora, sending nothing", async () => {
+    const { host, posts, tavora } = await picturesHost("1.0.66", () => Response.json({ id: ID, width: 1, height: 1 }));
+    expect(tavora.supports("overlay.pictures")).toBe(false);
+    await expect(tavora.overlay.pictures.put(new Uint8Array([1]))).rejects.toMatchObject({ code: "UNKNOWN_METHOD" });
+    expect(posts).toEqual([]);
+    expect(host.requests.map((request) => request.method)).toEqual(["bridge.handshake"]);
+  });
+
+  it("sends delete and clear over the bridge", async () => {
+    const { host, tavora } = await picturesHost(OVERLAY_PICTURES_TAVORA, () => Response.json({}));
+    await tavora.overlay.pictures.delete(ID);
+    await tavora.overlay.pictures.clear();
+    expect(host.requests.slice(1)).toMatchObject([{ method: "overlay.deletePicture", params: { id: ID } }, { method: "overlay.clearPictures" }]);
+  });
+
+  it("gives an overlay page the relative address of a picture, and refuses what is no id", () => {
+    expect(sdk.overlayPicture(ID)).toBe(`_pictures/${ID}`);
+    for (const bad of ["", "../state", `${ID}/x`, ID.toUpperCase(), "javascript:alert(1)", 5 as unknown as string]) expect(() => sdk.overlayPicture(bad), String(bad)).toThrow(TypeError);
   });
 });
 

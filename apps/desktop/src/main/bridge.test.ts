@@ -92,7 +92,7 @@ function makeContext(instanceId = INSTANCE, moduleId = "local.example.a"): Bridg
     openLink: () => {},
     showMenu: () => Promise.resolve(null),
     tooltip:{show:async()=>false,move:()=>{},close:()=>{},defineSkin:async()=>{}},
-    overlay: { publish: () => {}, remove: () => {}, copyLink: () => Promise.resolve("copied"), resetLink: () => {}, showOverGame: () => Promise.resolve("shown"), hideOverGame: () => {}, overGame: () => [], setSources: () => {}, preview: () => Promise.resolve(), openPage: () => Promise.resolve() },
+    overlay: { publish: () => {}, remove: () => {}, copyLink: () => Promise.resolve("copied"), resetLink: () => {}, showOverGame: () => Promise.resolve("shown"), hideOverGame: () => {}, overGame: () => [], setSources: () => {}, preview: () => Promise.resolve(), openPage: () => Promise.resolve(), deletePicture: () => {}, clearPictures: () => {} },
     clipboard: { writeText: async () => {} },
     hotkeys: { list: () => [], set: () => Promise.resolve("cancelled"), remove: () => {} },
     fetch: () => Promise.reject(new Error("no network in this test")),
@@ -499,6 +499,8 @@ describe("overlay methods", () => {
         setSources: (sources) => void seen.push(`sources ${JSON.stringify(sources)}`),
         preview: async (key) => void seen.push(`preview ${key}`),
         openPage: async () => void seen.push("page"),
+        deletePicture: () => {},
+        clearPictures: () => {},
       },
     });
     expect(await call(p, "overlay.publish", { key: "item-1", state: { n: 1 } })).toMatchObject({ ok: true });
@@ -522,6 +524,17 @@ describe("overlay methods", () => {
     expect(await call(p, "overlay.setSources", { sources: Array.from({ length: 5 }, (_, index) => ({ key: `k${index}`, name: "x", sample: big })) })).toMatchObject({ ok: false, error: { code: "QUOTA_EXCEEDED" } });
     expect(await call(port, "overlay.hideOverGame", { key: "no spaces" })).toMatchObject({ ok: false, error: { code: "INVALID_PARAMS" } });
     expect(seen).toEqual(['publish item-1 {"n":1}', "remove item-1", "show item-1", "preview item-1", "hide item-1", expect.stringMatching(/^sources /), expect.stringMatching(/^sources /)]);
+  });
+
+  it("drops overlay pictures with no click and no capability, checking the id", async () => {
+    const seen: string[] = [];
+    const p = await connected({ ...makeContext(), overlay: { ...makeContext().overlay, deletePicture: (id) => void seen.push(`delete ${id}`), clearPictures: () => void seen.push("clear") } });
+    const id = "0123456789abcdef0123456789abcdef";
+    expect(await call(p, "overlay.deletePicture", { id })).toMatchObject({ ok: true, result: null });
+    expect(await call(p, "overlay.clearPictures", undefined)).toMatchObject({ ok: true, result: null });
+    for (const bad of [{}, { id: "nope" }, { id: id.toUpperCase() }, { id: `${id}0` }, { id: 5 }]) expect(await call(p, "overlay.deletePicture", bad)).toMatchObject({ ok: false, error: { code: "INVALID_PARAMS" } });
+    expect(await call(p, "overlay.clearPictures", { all: true })).toMatchObject({ ok: false, error: { code: "INVALID_PARAMS" } });
+    expect(seen).toEqual([`delete ${id}`, "clear"]);
   });
 
   it("still needs the overlay capability to reset a link", async () => {

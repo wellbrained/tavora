@@ -43,6 +43,7 @@ async function setup() {
   const windows: FakeWindow[] = [];
   const previews = new OverlayPreviews({
     overlays,
+    pictures: { get: () => null },
     installed: { shown: (id) => modules.get(id) },
     openWindow: (request) => {
       const window = new FakeWindow(request);

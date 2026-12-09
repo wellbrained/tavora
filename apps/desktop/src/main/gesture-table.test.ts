@@ -20,6 +20,7 @@ const PATH_CALLS: Record<string, CallName> = {
   FOLDER_READ_PATH: "folders.read",
   BLOB_PATH: "blobs.put",
   APP_BLOB_PATH: "blobs.app.put",
+  OVERLAY_PICTURES_PATH: "overlay.pictures.put",
   CLIPBOARD_PATH: "clipboard.writeImage",
   JSON_EXPORT_PATH: "files.exportJson",
   PICTURES_PATH: "pictures.save",

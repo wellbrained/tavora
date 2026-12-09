@@ -251,6 +251,7 @@ export class OverlayCanvas implements LayoutWindow {
         page: () => entry.source.page(),
         state: () => entry.source.state(),
         watch: (fn) => entry.source.watch(fn),
+        picture: (id) => entry.source.picture(id),
       }),
     );
     const contents = entry.view.webContents;

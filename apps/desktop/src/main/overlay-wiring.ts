@@ -25,6 +25,7 @@ import { OverlayPreviews } from "./overlay-previews";
 import type { PanelViews } from "./panel-views";
 import type { Shell } from "./shell";
 import { Streaming } from "./streaming";
+import type { OverlayPictures } from "./overlay-pictures";
 import type { WorkspaceNames } from "./workspace-lookup";
 
 /** What the overlay services ask of the host around them; the host answers (host.ts). */
@@ -85,6 +86,8 @@ export interface OverlayServices {
 
 export interface OverlayWiring {
   options: OverlayWiringOptions;
+  /** The pictures modules handed over for their overlay pages (overlay-pictures.ts), kept by the host. */
+  pictures: OverlayPictures;
   /** The window the Overlay page's canvas is drawn in. */
   window: BrowserWindow;
   library: Library;
@@ -120,10 +123,12 @@ export async function createOverlayServices(wiring: OverlayWiring): Promise<Over
     language: ports.language,
     changed: ports.changed,
     ...(ports.streamsChanged ? { streamsChanged: ports.streamsChanged } : {}),
+    pictures: wiring.pictures,
   });
   const gameOverlays = await GameOverlays.create({
     userData: options.userData,
     streaming,
+    pictures: wiring.pictures,
     installed,
     workspaces: wiring.workspaces,
     settings: library,
@@ -150,6 +155,7 @@ export async function createOverlayServices(wiring: OverlayWiring): Promise<Over
   streaming.useOverlayKeys(gameOverlays);
   const previews = new OverlayPreviews({
     overlays: streaming.overlayStore,
+    pictures: wiring.pictures,
     installed,
     openWindow: (request) =>
       new OverlayPreviewWindow(request, {

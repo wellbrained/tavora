@@ -11,6 +11,7 @@ import { isOverlayAction } from "./game-overlay-service";
 import { OVERLAY_LAYER_ACTION, OVERLAY_START_ACTION } from "./game-overlays";
 import { HotkeyRegistrar, HotkeyStore, sameBinding, type HotkeyRecord, type ShortcutRegistry } from "./hotkeys";
 import { OverlayServer, OverlayStore, overlayUrl, type OverlayLink, type OverlaySubject } from "./overlays";
+import type { OverlayPictures } from "./overlay-pictures";
 import type { GrantSubject } from "./grants";
 import type { GrantStore } from "./grants";
 import type { ConnectorQuestions } from "./panel-gate";
@@ -61,6 +62,8 @@ export interface StreamingOptions {
   changed(): void;
   /** Which overlay links OBS has open changed (streamedSubjects): the panels feeding them follow. */
   streamsChanged?(): void;
+  /** The pictures modules handed over for their overlay pages (overlay-pictures.ts), the one store the host keeps; a link's page shows its module's. */
+  pictures: Pick<OverlayPictures, "get">;
 }
 
 /** What game overlays need of the hotkeys: which of their keys work now, and what a press does (game-overlay-service.ts). */
@@ -124,7 +127,13 @@ export class Streaming {
     private readonly overlays: OverlayStore,
     private readonly hotkeys: HotkeyStore,
   ) {
-    this.server = new OverlayServer({ store: overlays, page: (link) => this.pageOf(link), streamsChanged: () => options.streamsChanged?.() });
+    // A link's page gets only the pictures of its own module (publisher and id) in its own workspace.
+    this.server = new OverlayServer({
+      store: overlays,
+      page: (link) => this.pageOf(link),
+      picture: (link, id) => options.pictures.get(link, id),
+      streamsChanged: () => options.streamsChanged?.(),
+    });
     this.registrar = new HotkeyRegistrar(options.shortcuts, (record) => this.pressed(record));
   }
 

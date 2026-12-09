@@ -67,6 +67,7 @@ import { Installed, loadInstalledModules, type InstalledModules } from "./instal
 import { sameOwner, settlePanelOwner } from "./module-owner";
 import { PendingQuestions } from "./pending-questions";
 import { createOverlayServices } from "./overlay-wiring";
+import { OverlayPictures } from "./overlay-pictures";
 import { installedNotes } from "./module-notes";
 import { ModuleNotesSeen } from "./module-notes-seen";
 import { GrantStore, missingUnderRules } from "./grants";
@@ -528,6 +529,8 @@ export class Host {
   private readonly moduleAccounts: ModuleAccounts;
   /** Live connections modules hold for their accounts (sdk.live, live.ts). */
   private readonly liveConnections: LiveConnections;
+  /** Pictures modules hand over for their overlay pages, in memory only (overlay-pictures.ts). */
+  private readonly overlayPictures = new OverlayPictures();
   /** The System info connector: this PC's hardware and usage, read in a worker thread only while a shown panel of a granted module watches. */
   private readonly systemInfo: SystemMonitorThread;
   /** The connection watcher (connection.ts): pings the router and one internet address while System Monitor is in a workspace, and keeps the log of drops. */
@@ -861,6 +864,8 @@ export class Host {
       modulesChanged: async (restarted) => {
         // A module removed, blocked, replaced by another publisher's or updated without the connector ends its open OBS pages now.
         this.streaming?.recheckStreams();
+        // A module removed or replaced by another publisher's loses its overlay pictures (a development folder's going too).
+        this.overlayPictures.keepInstalled((moduleId) => this.modules.get(moduleId)?.owner);
         this.notesSeen.noteNew();
         // Panels restarted as another owner's that run behind an overlay start again now.
         if (restarted) this.syncOverlayPanels();
@@ -899,6 +904,7 @@ export class Host {
         this.data.forgetModule(owner, moduleId);
         this.streaming.forgetModule(owner, moduleId);
         this.gameOverlays.forgetModule(moduleId, owner);
+        this.overlayPictures.forgetModule(owner, moduleId);
         this.organize.forget(owner, moduleId);
       },
       clearSession: (partition) => clearSession(session.fromPartition(partition)),
@@ -947,6 +953,7 @@ export class Host {
         this.liveConnections.removeModule({ owner, moduleId });
         void this.connectedAccounts.removeModule({ owner, moduleId }).catch((error: unknown) => console.error("[tavora] signing out a removed module's accounts failed", error));
         this.gameOverlays.forgetModule(moduleId, owner);
+        this.overlayPictures.forgetModule(owner, moduleId);
         this.previews.closeModule(moduleId, owner);
         this.tooltips?.forgetModule(moduleId);
       },
@@ -1139,6 +1146,7 @@ export class Host {
         this.data.forgetWorkspace(workspaceId);
         this.streaming.forgetWorkspace(workspaceId);
         this.gameOverlays.forgetWorkspace(workspaceId);
+        this.overlayPictures.forgetWorkspace(workspaceId);
         this.layout.forgetWorkspace(workspaceId);
         // A forget request waiting for it counts it as done: Settings > Connections looks again (Q16).
         this.connectedAccounts.changed();
@@ -3672,6 +3680,11 @@ export class Host {
       setDialogTitle: (title) => this.panelDialogs.setTitle(record.instanceId, title),
       appSettings: this.data.appSettings(module.owner, module.manifest.id),
       appBlobs: this.data.appBlobs(module.owner, module.manifest.id),
+      overlayPictures: {
+        store: this.overlayPictures,
+        // Still installed under that publisher, in a workspace not deleted (forgetWorkspace drops its pictures then).
+        current: (scope) => this.modules.get(scope.moduleId)?.owner === scope.owner && this.library.workspaces[scope.workspaceId] !== undefined,
+      },
       connectors: this.panelConnectors(record, module, workspace),
       // Counted for the copy the page loaded. Development copies are left out: nobody reports them, and they reload all day.
       onError: (loaded) => {
@@ -3707,6 +3720,8 @@ export class Host {
    * the same id later has its own.
    */
   private panelConnectors(record: InstanceRecord, module: InstalledModule, workspace: TavoraWorkspace): PanelConnectors {
+    // The owner this page runs as: another owner's copy of the module under its id reaches none of these pictures.
+    const pictureScope = { owner: module.owner, moduleId: module.manifest.id, workspaceId: workspace.id };
     return {
       networkHosts: () => this.networkHostsOf(module),
       connectors: () => this.connectorsOf(module),
@@ -3734,6 +3749,8 @@ export class Host {
           this.panelDialogs.close(record.instanceId);
           this.showOverlayPage(null);
         },
+        deletePicture: (id) => this.overlayPictures.delete(pictureScope, id),
+        clearPictures: () => this.overlayPictures.clear(pictureScope),
       },
       clipboard: { writeText: (text) => clipboard.writeText(text) },
       hotkeys: this.streaming.hotkeysFor(module, workspace.id),
@@ -4876,6 +4893,7 @@ export class Host {
     const services = await createOverlayServices({
       options: { userData: options.userData, hidden: !!options.hidden, devServer: options.devServer, devTools: options.devTools, hostPreload: options.hostPreload, modulePreload: options.modulePreload, testGameWindow: options.testGameWindow },
       window: this.window,
+      pictures: this.overlayPictures,
       library: this.library,
       workspaces: new LibraryWorkspaces(this.library),
       installed: this.installed,

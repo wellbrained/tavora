@@ -1,6 +1,6 @@
 // SDK, pack, UI kit and host versions used by the module starter.
 export const VERSIONS = {
-  sdk: "0.5.5",
+  sdk: "0.5.6",
   pack: "0.4.3",
   kit: "0.5.6",
   minTavora: "0.21.43",
