@@ -30,298 +30,48 @@ export const PATCH_NOTES: readonly PatchNote[] = [
   {
     version: "1.0.68",
     date: "2026-12-09",
-    title: "Pictures on overlays",
+    title: "Twitch accounts and better overlays",
     notes: [
-      "Overlays can show bigger pictures now, animated GIFs too, when their module supports it.",
-    ],
-    prs: [
-      { number: 1195, title: "Overlay pictures: modules hand pictures to Tavora for their overlay pages" },
-    ],
-    tags: ["calculator", "clock-counter", "modules", "notes", "overlays", "pdf-viewer", "privacy", "publishing", "sdk", "system-monitor", "todos", "ui-kit", "website", "whiteboard", "workspace"],
-  },
-  {
-    version: "1.0.67",
-    date: "2026-12-08",
-    title: "Names stay on one line",
-    notes: [
-      "Names on tiles and menu rows no longer wrap; hover a cut one to read it whole.",
-    ],
-    prs: [
-      { number: 1194, title: "Kit 0.5.6: names on one line, and a Picker placeholder" },
-    ],
-    tags: ["calculator", "clock-counter", "notes", "pdf-viewer", "publishing", "system-monitor", "todos", "ui-kit", "whiteboard"],
-  },
-  {
-    version: "1.0.66",
-    date: "2026-12-08",
-    title: "One-line choices",
-    notes: [
-      "A choice in module settings stays on one line; hover a cut one to read it all.",
-    ],
-    prs: [
-      { number: 1192, title: "Kit 0.5.5: picker labels stay on one line" },
-    ],
-    tags: ["calculator", "clock-counter", "notes", "pdf-viewer", "publishing", "system-monitor", "todos", "ui-kit", "website", "whiteboard"],
-  },
-  {
-    version: "1.0.65",
-    date: "2026-12-08",
-    title: "Panels keep their full smallest size",
-    notes: [
-      "A panel dragged as small as it goes is no longer a few pixels smaller than its module needs.",
-    ],
-    prs: [
-      { number: 1191, title: "Panels are no longer drawn below their minimum because of the gaps" },
-    ],
-    tags: ["workspace"],
-  },
-  {
-    version: "1.0.64",
-    date: "2026-12-08",
-    title: "Long choices in module settings",
-    notes: [
-      "A list's button grows to fit long choices, and takes a second line instead of cutting them off.",
-    ],
-    prs: [
-      { number: 1190, title: "Kit 0.5.4: long choices are never cut off on a settings row's button" },
-    ],
-    tags: ["calculator", "clock-counter", "notes", "pdf-viewer", "publishing", "system-monitor", "todos", "ui-kit", "website", "whiteboard"],
-  },
-  {
-    version: "1.0.63",
-    date: "2026-12-08",
-    title: "A smallest panel size",
-    notes: [
-      "Panels in a workspace never get smaller than 200×96, even if a module asks for less.",
-    ],
-    prs: [
-      { number: 1189, title: "Workspace panels keep a minimum size of 200×96" },
-    ],
-    tags: ["website", "workspace"],
-  },
-  {
-    version: "1.0.62",
-    date: "2026-12-07",
-    title: "Frames stay readable",
-    notes: [
-      "Overlay frames can't be shrunk too far any more. Smaller ones you already have stay as they are.",
-      "The frame toolbar no longer covers another frame's \"Sample\" tag.",
-    ],
-    prs: [
-      { number: 1188, title: "Overlay frames keep a minimum size; the toolbar no longer covers a Sample tag" },
-    ],
-    tags: ["overlays", "website"],
-  },
-  {
-    version: "1.0.61",
-    date: "2026-12-07",
-    title: "A clearer Sources list",
-    notes: [
-      "On the Overlay page, lines now show what belongs to each module.",
-      "Panel names like \"Live\" only show when you need to tell two apart.",
-    ],
-    prs: [
-      { number: 1187, title: "Overlay Sources list: tree lines, and panel names only where needed" },
-    ],
-    tags: ["overlays"],
-  },
-  {
-    version: "1.0.60",
-    date: "2026-12-07",
-    title: "Long choices in full",
-    notes: [
-      "Lists and menus no longer cut off long entries.",
-      "A switched-off menu entry shows its whole reason.",
-    ],
-    prs: [
-      { number: 1186, title: "Kit 0.5.3: long choices in lists and menus are never cut off" },
-    ],
-    tags: ["calculator", "clock-counter", "notes", "pdf-viewer", "publishing", "system-monitor", "todos", "ui-kit", "whiteboard"],
-  },
-  {
-    version: "1.0.59",
-    date: "2026-12-07",
-    title: "A shorter workspace menu",
-    notes: [
+      "Modules can now use your Twitch account or an API key. You sign in in Tavora's own window, see first in plain words what the module may do, and the module never sees your password or key.",
+      "Modules can show your Twitch chat and alerts live, through a connection Tavora keeps for them. Your sign-in only ever goes to Twitch.",
+      "See your accounts and sign out in Settings > Connections > Accounts. Signing out or removing a module ends its sign-in, and the module deletes what it kept for that account.",
+      "Overlays can show bigger pictures, animated GIFs too, when their module supports it.",
+      "On the Overlay page, a frame shows a sample of its overlay while you arrange it, marked \"Sample\". Turn Samples off beside Sources to see your frames empty. Samples never show over your game or on stream.",
+      "The Overlay page's Sources list is tidier: modules open and close, lines show what belongs to each, and panel names only show when you need to tell two apart.",
+      "Overlay frames can't be shrunk too far, and the frame toolbar no longer covers another frame's \"Sample\" tag. Frames you already have stay as they are.",
+      "Edit overlay opens the Overlay page on that game, with a button next to Start overlays too. Delete a game's overlay there with the trash button.",
+      "Give a personal workspace the logo of OBS Studio, Twitch, Discord, Steam and more: right-click it, Change icon, Service logo. A new one named \"Twitch\" or \"OBS\" starts with that logo.",
       "Right-click a workspace: moving is now in Move, and Share icon is in Change icon.",
-      "Edit overlay opens the Overlay page on that game. There's also a button next to Start overlays.",
-      "Delete a game's overlay on the Overlay page, with the trash button.",
-    ],
-    prs: [
-      { number: 1184, title: "Tidy the workspace menu and add a button to a game's overlay" },
-    ],
-    tags: ["overlays", "privacy", "rail", "website", "workspace"],
-  },
-  {
-    version: "1.0.58",
-    date: "2026-12-07",
-    title: "Settings page names in full",
-    notes: [
-      "Long page names in a module's settings are no longer cut off.",
-    ],
-    prs: [
+      "Long names stay on one line in choices, lists, tiles, menus and settings pages. Hover a cut one to read it whole.",
+      "Check for updates says on its button what it found, and an update that needs a newer Tavora says which one.",
+      "Settings > Modules shows the modules that have something for you, in their own card. \"Small changes behind the scenes\" no longer marks a module New.",
+      "Panels in a workspace never get smaller than 200×96, and no longer end up a few pixels below their minimum.",
+    ],    prs: [
+      { number: 1195, title: "Overlay pictures: modules hand pictures to Tavora for their overlay pages" },
+      { number: 1194, title: "Kit 0.5.6: names on one line, and a Picker placeholder" },
+      { number: 1192, title: "Kit 0.5.5: picker labels stay on one line" },
+      { number: 1191, title: "Panels are no longer drawn below their minimum because of the gaps" },
+      { number: 1190, title: "Kit 0.5.4: long choices are never cut off on a settings row's button" },
+      { number: 1189, title: "Workspace panels keep a minimum size of 200×96" },
+      { number: 1188, title: "Overlay frames keep a minimum size; the toolbar no longer covers a Sample tag" },
+      { number: 1187, title: "Overlay Sources list: tree lines, and panel names only where needed" },
+      { number: 1186, title: "Kit 0.5.3: long choices in lists and menus are never cut off" },
       { number: 1185, title: "Kit 0.5.2: settings page names are never cut off" },
-    ],
-    tags: ["calculator", "clock-counter", "notes", "pdf-viewer", "publishing", "system-monitor", "todos", "ui-kit", "website", "whiteboard"],
-  },
-  {
-    version: "1.0.57",
-    date: "2026-12-07",
-    title: "Samples on and off",
-    notes: [
-      "Turn Samples off beside Sources on the Overlay page to see your frames empty.",
-      "A frame with a hidden sample has a button to show it again.",
-    ],
-    prs: [
+      { number: 1184, title: "Tidy the workspace menu and add a button to a game's overlay" },
       { number: 1183, title: "Overlay page: a Samples switch" },
-    ],
-    tags: ["overlays", "website"],
-  },
-  {
-    version: "1.0.56",
-    date: "2026-12-07",
-    title: "Samples on small frames",
-    notes: [
-      "On a small frame, \"Sample\" now sits just below or above it, so you see the whole card.",
-    ],
-    prs: [
       { number: 1182, title: "Overlay page: Sample tag outside small frames" },
-    ],
-  },
-  {
-    version: "1.0.55",
-    date: "2026-12-07",
-    title: "Fold the Sources list",
-    notes: [
-      "On the Overlay page, modules in Sources open and close. They start closed unless something of theirs is in the overlay.",
-      "The \"Panel\" word after names is gone.",
-    ],
-    prs: [
       { number: 1181, title: "Overlay Sources: modules fold, no \"Panel\" word" },
-    ],
-    tags: ["overlays"],
-  },
-  {
-    version: "1.0.54",
-    date: "2026-12-07",
-    title: "Samples on the Overlay page",
-    notes: [
-      "A frame shows a sample of its overlay while you arrange it, when its module offers one. It's marked \"Sample\".",
-      "Samples only show on the Overlay page, never over your game or on stream.",
-    ],
-    prs: [
       { number: 1180, title: "Overlay page: samples for overlay sources" },
-    ],
-    tags: ["calculator", "clock-counter", "notes", "overlays", "pdf-viewer", "privacy", "publishing", "sdk", "system-monitor", "todos", "ui-kit", "website", "whiteboard"],
-  },
-  {
-    version: "1.0.53",
-    date: "2026-12-07",
-    title: "Lists near the edge",
-    notes: [
-      "A list near the edge of a window now lines up with its button.",
-    ],
-    prs: [
       { number: 1179, title: "Kit 0.5.1: lists at the window's edge line up with their button" },
-    ],
-    tags: ["calculator", "clock-counter", "notes", "pdf-viewer", "publishing", "system-monitor", "todos", "ui-kit", "whiteboard"],
-  },
-  {
-    version: "1.0.52",
-    date: "2026-12-07",
-    title: "Twitch sign-ins that end",
-    notes: [
-      "When Twitch ends a module's sign-in (you took its access back, or it went unused for a long time), the module deletes what it kept for that account, as when you sign out.",
-    ],
-    prs: [
       { number: 1178, title: "Connected accounts: a sign-in Twitch ended asks the module to forget" },
-    ],
-    tags: ["accounts", "calculator", "clock-counter", "notes", "pdf-viewer", "privacy", "publishing", "sdk", "system-monitor", "todos", "ui-kit", "website", "whiteboard"],
-  },
-  {
-    version: "1.0.51",
-    date: "2026-12-07",
-    title: "Logos for your personal workspaces",
-    notes: [
-      "Right-click a personal workspace, choose Change icon, then Service logo, to give it the logo of OBS Studio, Twitch, Discord, Steam and other popular services.",
-      "Name a new personal workspace \"Twitch\" or \"OBS\" and it starts with that logo.",
-      "Show the logos plain, in the brands' colours or in your theme colour.",
-    ],
-    prs: [
       { number: 1177, title: "Service logos for personal workspaces" },
-    ],
-    tags: ["games", "icons", "rail"],
-  },
-  {
-    version: "1.0.50",
-    date: "2026-12-06",
-    title: "Settings > Modules shows what needs you",
-    notes: [
-      "The Installed list shows the modules with an update, new patch notes or something else for you. Show all lists every one.",
-      "Patch notes that only say \"Small changes behind the scenes\" no longer mark a module New.",
-      "A run of those versions shows as one line in the patch notes.",
-    ],
-    prs: [
       { number: 1176, title: "Settings > Modules shows what needs you; behind-the-scenes patch notes fold and don't mark New" },
-    ],
-    tags: ["modules", "settings", "website"],
-  },
-  {
-    version: "1.0.49",
-    date: "2026-12-06",
-    title: "Check for updates says what it found",
-    notes: [
-      "Check for updates in Settings > Modules now says on its button what it found: updates found, updated, needs a newer Tavora, or up to date.",
-      "No more \"Waiting for you: 0\" after a module updated itself.",
-      "An update that needs a newer Tavora is no longer called up to date, and its module says which Tavora it needs.",
-      "The Updates page in the module library has its own Check for updates button.",
-      "Settings > Modules shows the installed modules in their own card.",
-    ],
-    prs: [
       { number: 1173, title: "Check for updates says what it found on its button" },
-    ],
-    tags: ["modules", "settings"],
-  },
-  {
-    version: "1.0.48",
-    date: "2026-12-06",
-    title: "Signing out reaches every workspace",
-    notes: [
-      "After you sign out, Settings shows a module as still deleting until it has cleared what it kept in each of your workspaces.",
-    ],
-    prs: [
       { number: 1166, title: "Connected accounts: forget requests per workspace" },
-    ],
-    tags: ["accounts", "calculator", "clock-counter", "modules", "notes", "pdf-viewer", "privacy", "publishing", "sdk", "system-monitor", "todos", "ui-kit", "website", "whiteboard"],
-  },
-  {
-    version: "1.0.47",
-    date: "2026-12-06",
-    title: "Live Twitch chat and alerts in modules",
-    notes: [
-      "Modules can now show your Twitch chat and alerts as they happen, through a connection Tavora keeps for them.",
-      "Your sign-in never goes over that connection, and it only goes to Twitch.",
-      "Signing out, or removing the module, ends it at once.",
-    ],
-    prs: [
       { number: 1165, title: "Connected accounts: live connections" },
-    ],
-    tags: ["accounts", "calculator", "clock-counter", "modules", "notes", "pdf-viewer", "privacy", "publishing", "sdk", "system-monitor", "todos", "ui-kit", "website", "whiteboard", "workspace"],
-  },
-  {
-    version: "1.0.46",
-    date: "2026-12-05",
-    title: "Sign in to Twitch from a module",
-    notes: [
-      "Modules can now use your Twitch account, or an API key you got from a service. You sign in in Tavora's own window, and the module never sees your password, sign-in or key.",
-      "Before you sign in, Tavora shows what the module may do with your account, in plain words.",
-      "See your accounts and sign out in Settings > Connections > Accounts. When a module signs you out, Tavora asks you first.",
-      "Removing a module signs you out of its accounts too.",
-    ],
-    prs: [
       { number: 1163, title: "Connected accounts: SDK and bridge" },
     ],
-    tags: ["accounts", "calculator", "clock-counter", "modules", "notes", "pdf-viewer", "privacy", "publishing", "sdk", "settings", "system-monitor", "todos", "ui-kit", "website", "whiteboard", "workspace"],
+    tags: ["accounts", "calculator", "clock-counter", "games", "icons", "modules", "notes", "overlays", "pdf-viewer", "privacy", "publishing", "rail", "sdk", "settings", "system-monitor", "todos", "ui-kit", "website", "whiteboard", "workspace"],
   },
   {
     version: "1.0.45",
