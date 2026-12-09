@@ -28,6 +28,18 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    version: "1.0.68",
+    date: "2026-12-09",
+    title: "Pictures on overlays",
+    notes: [
+      "Overlays can show bigger pictures now, animated GIFs too, when their module supports it.",
+    ],
+    prs: [
+      { number: 1195, title: "Overlay pictures: modules hand pictures to Tavora for their overlay pages" },
+    ],
+    tags: ["calculator", "clock-counter", "modules", "notes", "overlays", "pdf-viewer", "privacy", "publishing", "sdk", "system-monitor", "todos", "ui-kit", "website", "whiteboard", "workspace"],
+  },
+  {
     version: "1.0.67",
     date: "2026-12-08",
     title: "Names stay on one line",
