@@ -46,7 +46,8 @@ export const PATCH_NOTES: readonly PatchNote[] = [
       "Check for updates says on its button what it found, and an update that needs a newer Tavora says which one.",
       "Settings > Modules shows the modules that have something for you, in their own card. \"Small changes behind the scenes\" no longer marks a module New.",
       "Panels in a workspace never get smaller than 200×96, and no longer end up a few pixels below their minimum.",
-    ],    prs: [
+    ],
+    prs: [
       { number: 1195, title: "Overlay pictures: modules hand pictures to Tavora for their overlay pages" },
       { number: 1194, title: "Kit 0.5.6: names on one line, and a Picker placeholder" },
       { number: 1192, title: "Kit 0.5.5: picker labels stay on one line" },
