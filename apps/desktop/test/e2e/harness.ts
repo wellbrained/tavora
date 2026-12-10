@@ -74,7 +74,7 @@ export function seedLibrary() {
 }
 
 /** An address nothing answers on: the harness's Tavora service unless a test passes its own. */
-export const UNREACHABLE = "http://127.0.0.1:9";
+const UNREACHABLE = "http://127.0.0.1:9";
 
 export interface LaunchOptions {
   /** Write the two-workspace library before the first start (default true). */
@@ -101,10 +101,12 @@ export async function launch(
     () => false,
   );
   if (seed && !exists) await writeFile(libraryFile, JSON.stringify(seedLibrary()));
+  // An account service set in the shell would win over the API below: a test that wants one passes it in `env`.
+  const { TAVORA_ACCOUNT_URL: _shellAccountUrl, ...shell } = process.env;
   const app = await electron.launch({
     args: [desktopDir, ...args],
     env: {
-      ...process.env,
+      ...shell,
       TAVORA_USER_DATA: dir,
       // Pictures a module saves land here, never in the Pictures folder of the PC the tests run on.
       TAVORA_PICTURES_DIR: path.join(dir, "Pictures"),
