@@ -2,8 +2,10 @@ import { access, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { AccountKey } from "./account-key";
-import { cleanUp, pc, service } from "./cloud-copy.test-helper";
+import { cleanUp, loadServiceFirst, pc, service } from "./cloud-copy.test-helper";
 import { newCopyKey, openVault, recoveryKey, sealVault } from "./copy-crypto";
+
+loadServiceFirst();
 
 afterEach(cleanUp);
 

@@ -2,6 +2,7 @@
 import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { beforeAll } from "vitest";
 import { CloudCopy, copyRoots, ServiceStorage } from "./cloud-copy";
 
 export const OWNER = "0123456789abcdef0123456789abcdef";
@@ -31,12 +32,20 @@ export async function pc(files: Record<string, string> = {}) {
  * The real account service (apps/api), in memory. Loaded by a path the desktop typecheck does not follow:
  * the service is checked with its own settings (Node's types, no DOM).
  */
-export async function loadService() {
+async function loadService() {
   const api = (file: string) => import(/* @vite-ignore */ new URL(`../../../api/src/${file}`, import.meta.url).href);
   const [{ AccountStore }, { createApp }, { CopyStore }, { buildDataset, writeDatabase }, { createTestInbox }, { createRateLimiter }] = await Promise.all(
     ["account-store.ts", "app.ts", "cloud-copy.ts", "dataset.ts", "mail.ts", "rate-limit.ts"].map(api),
   );
   return { AccountStore, createApp, CopyStore, buildDataset, writeDatabase, createTestInbox, createRateLimiter };
+}
+
+/**
+ * Call once at the top of a test file that uses service(). The first import of the service compiles all of apps/api,
+ * which a busy full run can't always do inside one test's 5 s: this does it before the file's tests start.
+ */
+export function loadServiceFirst(): void {
+  beforeAll(loadService, 60_000);
 }
 
 export async function service() {

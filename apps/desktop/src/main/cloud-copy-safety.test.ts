@@ -7,8 +7,10 @@ import { BATCH_BYTES, CloudCopy, EMPTY_STATE, swapInCopy, type CopyStorage, type
 import { CopySync } from "./cloud-copy-sync";
 import { FolderStorage } from "./copy-folder";
 import { newCopyKey } from "./copy-crypto";
-import { cleanUp, pc, service } from "./cloud-copy.test-helper";
+import { cleanUp, loadServiceFirst, pc, service } from "./cloud-copy.test-helper";
 import { readSavedFile } from "./json";
+
+loadServiceFirst();
 
 afterEach(cleanUp);
 

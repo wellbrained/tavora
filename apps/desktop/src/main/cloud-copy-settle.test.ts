@@ -4,7 +4,9 @@ import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/p
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CopySync } from "./cloud-copy-sync";
-import { cleanUp, pc, service } from "./cloud-copy.test-helper";
+import { cleanUp, loadServiceFirst, pc, service } from "./cloud-copy.test-helper";
+
+loadServiceFirst();
 
 // Each test sets up two or three PCs and the account service on real files (1-2.5 s alone): past the default 5 s on a busy machine.
 vi.setConfig({ testTimeout: 30_000, hookTimeout: 30_000 });

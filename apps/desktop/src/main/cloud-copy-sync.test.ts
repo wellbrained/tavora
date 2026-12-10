@@ -7,9 +7,11 @@ import type { CloudCopyView } from "../shared/host-api";
 import { CloudCopy, ServiceStorage } from "./cloud-copy";
 import { copyKeys, parseRecoveryKey, seal } from "./copy-crypto";
 import { FOLDER_NAME } from "./copy-folder";
-import { cleanUp, pc, service } from "./cloud-copy.test-helper";
+import { cleanUp, loadServiceFirst, pc, service } from "./cloud-copy.test-helper";
 import { CLOSE_QUIET_MS, CopySync, questionsView, type Question } from "./cloud-copy-sync";
 import { FolderPairing, Pairing } from "./pairing";
+
+loadServiceFirst();
 
 afterEach(cleanUp);
 

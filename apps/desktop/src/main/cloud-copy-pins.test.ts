@@ -15,10 +15,12 @@ import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vites
 import { CloudCopy, copyRoots, EMPTY_STATE, lookCopyState, saveCopyState, type CopyState } from "./cloud-copy";
 import { lookSwapStatus, writeSwapStatus, type SwapStatus } from "./cloud-copy-swap";
 import { CopySync, loadPlace } from "./cloud-copy-sync";
-import { cleanUp, pc, service } from "./cloud-copy.test-helper";
+import { cleanUp, loadServiceFirst, pc, service } from "./cloud-copy.test-helper";
 import { newCopyKey } from "./copy-crypto";
 import { FolderStorage } from "./copy-folder";
 import { onUnreadableFileKept, unreadableFilesKept } from "./json";
+
+loadServiceFirst();
 
 /** The cloud copy's own files, and the copies set aside next to them. */
 const OWN = /(?:^|[\\/])(?:cloud-copy|cloud-copy-swapping|cloud-copy-place|cloud-copy-status|cloud-copy-unused|copy-list|staged|incoming-lists|swap-plan|cloud-copy-lost)\.json(?:\.[^\\/]*)?$/;

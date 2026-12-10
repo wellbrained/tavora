@@ -3,8 +3,10 @@ import path from "node:path";
 import { fingerprint } from "@tavora/pack";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AccountKey } from "./account-key";
-import { cleanUp, pc, service } from "./cloud-copy.test-helper";
+import { cleanUp, loadServiceFirst, pc, service } from "./cloud-copy.test-helper";
 import { DeveloperKeys } from "./developer-keys";
+
+loadServiceFirst();
 
 afterEach(async () => {
   await cleanUp();
