@@ -28,6 +28,18 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    version: "1.0.69",
+    date: "2026-12-10",
+    title: "More service logos",
+    notes: [
+      "40 more logos for your workspaces, from Instagram and WhatsApp to PlayStation and Firefox.",
+      "The logos come in groups, so you find the one you want faster.",
+    ],
+    prs: [
+      { number: 1197, title: "More service logos, in groups" },
+    ],
+  },
+  {
     version: "1.0.68",
     date: "2026-12-09",
     title: "Twitch accounts and better overlays",
