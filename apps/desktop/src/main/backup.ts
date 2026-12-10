@@ -5,7 +5,7 @@ import { isOwnerId } from "@tavora/module-schema";
 import { pathExists } from "./fsutil";
 import { FILES_DIR } from "./module-files";
 import { DATA_FILES, hasLibrary, LIBRARY_FILE, WORKSPACE_FILE } from "./saved-data";
-import { holdKeepsBackups, type HoldBackups } from "./module-data";
+import { holdPruning, type HoldBackups } from "./module-data";
 
 /** How often a running Tavora looks whether today's snapshot is made yet. */
 export const BACKUP_CHECK_MS = 60 * 60_000;
@@ -168,7 +168,8 @@ async function makeBackup(options: BackupOptions, target: string): Promise<Backu
 
   // While a start holds storage back for a lost library (sweep-hold.json), the older backups may hold the only good copy:
   // none is pruned until the user's data is back or the hold's days are up. The one from just before it is kept for good.
-  if (!(await holdKeepsBackups(userData, options.now))) await pruneBackups(root, options.keep ?? BACKUP_KEEP);
+  const hold = await holdPruning(userData, options.now);
+  if (hold.prune) await pruneBackups(root, options.keep ?? BACKUP_KEEP, hold.spare === null ? [] : [hold.spare]);
   log(`backup ${day} made${withPictures ? "" : " (without pictures)"}`);
   return { status: "made", dir: target, withPictures };
 }
@@ -199,28 +200,61 @@ export function holdBackups(userData: string): HoldBackups {
   const days = async () => (await readdir(root).catch(() => [] as string[])).filter((name) => DAY.test(name)).sort();
   return {
     newest: async () => (await days()).at(-1) ?? null,
-    // The lost files listed the held ones and the files saved since don't: the newest snapshot naming one is from before.
     listing: async (ids) => {
-      const quoted = ids.map((id) => JSON.stringify(id.toLowerCase()));
+      const wanted = new Set(ids.map((id) => id.toLowerCase()));
       for (const day of (await days()).reverse()) {
-        for (const name of [LIBRARY_FILE, WORKSPACE_FILE]) {
-          const text = (await readFile(path.join(root, day, name), "utf8").catch(() => "")).toLowerCase();
-          if (quoted.some((id) => text.includes(id))) return day;
+        // Only what the snapshot's library lists counts: its workspace file also keeps the panels of workspaces the
+        // library no longer lists (workspace.ts unlisted), which snapshots made after the loss have too.
+        const listed = Object.keys(savedRecord(await readJson(path.join(root, day, LIBRARY_FILE)), "workspaces"));
+        if (listed.some((id) => wanted.has(id.toLowerCase()))) return day;
+        const spaces = savedRecord(await readJson(path.join(root, day, WORKSPACE_FILE)), "workspaces");
+        for (const id of listed) {
+          const instances = (spaces[id] as { instances?: unknown } | undefined)?.instances;
+          if (!Array.isArray(instances)) continue;
+          if (instances.some((item) => typeof (item as { instanceId?: unknown } | null)?.instanceId === "string" && wanted.has((item as { instanceId: string }).instanceId.toLowerCase()))) return day;
         }
       }
       return null;
     },
+    // Renamed, or copied when the rename is refused (another program has a file in it open).
     keep: async (day) => {
       const target = path.join(root, `${KEPT_BEFORE_HOLD}${day}`);
       const from = path.join(root, day);
       if ((await pathExists(target)) || !(await pathExists(from))) return;
-      await rename(from, target);
+      try {
+        await rename(from, target);
+      } catch (error) {
+        const partial = `${target}.partial`;
+        try {
+          await cp(from, partial, { recursive: true });
+          await rename(partial, target);
+        } catch {
+          await rm(partial, { recursive: true, force: true });
+          throw error;
+        }
+      }
     },
   };
 }
 
-/** Deletes snapshots older than the newest `keep`, and leftovers of an interrupted one. */
-export async function pruneBackups(root: string, keep: number): Promise<string[]> {
+/** Parsed JSON of a snapshot's file, or null when it is missing or damaged. */
+async function readJson(file: string): Promise<unknown> {
+  try {
+    return JSON.parse(await readFile(file, "utf8")) as unknown;
+  } catch {
+    return null;
+  }
+}
+
+/** The record under `key` of a saved file (or `games`, its name before the Game → Workspace rename), else empty. */
+function savedRecord(saved: unknown, key: "workspaces"): Record<string, unknown> {
+  const record = (value: unknown) => (typeof value === "object" && value !== null && !Array.isArray(value) ? (value as Record<string, unknown>) : null);
+  const top = record(saved);
+  return record(top?.[key]) ?? record(top?.games) ?? {};
+}
+
+/** Deletes snapshots older than the newest `keep`, and leftovers of an interrupted one. `spare`: days never deleted. */
+export async function pruneBackups(root: string, keep: number, spare: readonly string[] = []): Promise<string[]> {
   let names: string[];
   try {
     names = await readdir(root);
@@ -228,7 +262,7 @@ export async function pruneBackups(root: string, keep: number): Promise<string[]
     return [];
   }
   const removed: string[] = [];
-  const days = names.filter((name) => DAY.test(name)).sort().reverse();
+  const days = names.filter((name) => DAY.test(name) && !spare.includes(name)).sort().reverse();
   for (const name of [...days.slice(keep), ...names.filter((name) => name.endsWith(".partial"))]) {
     await rm(path.join(root, name), { recursive: true, force: true });
     removed.push(name);
