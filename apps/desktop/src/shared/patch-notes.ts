@@ -28,6 +28,30 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    version: "1.0.77",
+    date: "2026-12-10",
+    title: "Long frame names",
+    notes: [
+      "On the Overlay page, a long frame name now ends in \"…\" before its keys instead of running under them.",
+      "Hover a cut name to see it whole.",
+    ],
+    prs: [
+      { number: 1206, title: "Overlay page: a long frame name ends before its keys" },
+    ],
+  },
+  {
+    version: "1.0.76",
+    date: "2026-12-10",
+    title: "Even settings lists",
+    notes: [
+      "Lists in one group of settings are now all the same width, so they line up.",
+    ],
+    prs: [
+      { number: 1205, title: "Kit 0.5.7: pickers in a settings section share one width" },
+    ],
+    tags: ["calculator", "clock-counter", "notes", "pdf-viewer", "publishing", "system-monitor", "todos", "ui-kit", "website", "whiteboard"],
+  },
+  {
     version: "1.0.75",
     date: "2026-12-10",
     title: "Overlays in your cloud copy",
