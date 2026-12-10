@@ -428,6 +428,8 @@ const setEl = (id: string, el: unknown) => (el instanceof HTMLElement ? frameEls
 /** A right-click selects the frame when it isn't selected already, then the menu opens (the kit's trigger does that, next to the frame). */
 function aim(item: LayoutItemView) {
   menuId.value = item.id;
+  // This right-click opens the frame's menu: a menu still closing on another frame no longer counts, so the layer stays grown.
+  menuOpen.value = item.id;
   if (!(view.value?.selected ?? []).includes(item.id)) send({ type: "select", id: item.id });
 }
 
@@ -450,15 +452,19 @@ function customize() {
 
 /** The menu closed: the keyboard goes back to the layer, or to the popover that was asked for. */
 function menuClosed(id: string) {
-  if (menuOpen.value === id) menuOpen.value = null;
+  const gone = () => menuOpen.value === id && (menuOpen.value = null);
   if (!customizeNext) {
+    gone();
     root.value?.focus();
     return;
   }
   customizeNext = false;
+  // The layer stays grown from the menu to the popover: the popover is shown before the menu counts as gone.
   requestAnimationFrame(() => {
     customAnchor.value = customizeAnchor();
     customizing.value = customAnchor.value !== null;
+    popoverShown.value = customizing.value;
+    gone();
   });
 }
 
@@ -474,39 +480,33 @@ watch(
 
 // ── The layer grows while a menu of its own is open ────────────────
 
-/** The frame whose menu is open, until it has gone (its closing motion too, which would be cut off at the canvas). */
+/**
+ * The frame whose menu is shown: from its opening (`update:open`) until it has gone, closing motion included, which
+ * the menu says with `closed` (its close-auto-focus). No timer decides it.
+ */
 const menuOpen = ref<string | null>(null);
-let openings = 0;
+/** The Customize toolbar popover is shown: from its opening until it has gone (its close-auto-focus). */
+const popoverShown = ref(false);
 function menuOpened(id: string, open: boolean) {
-  if (open) {
-    openings++;
-    menuOpen.value = id;
-    return;
-  }
-  // The menu says it has gone (`closed`); this is in case it never does, as when its frame goes with it.
-  const opening = openings;
-  setTimeout(() => {
-    if (opening === openings && menuOpen.value === id) menuOpen.value = null;
-  }, 500);
+  if (open) menuOpen.value = id;
 }
-// Another setup: its frames are other ones, and a menu that was open has gone with its frame.
+// A frame that goes takes its menu with it, and another setup has other frames.
+watch(shown, (items) => {
+  if (menuOpen.value !== null && !items.some((item) => item.id === menuOpen.value)) menuOpen.value = null;
+});
 watch(
   () => view.value?.gameId,
   () => (menuOpen.value = null),
 );
-/** A menu or the Customize toolbar popover is open: the layer needs the whole window. */
-const growing = computed(() => (menuOpen.value !== null && shown.value.some((item) => item.id === menuOpen.value)) || customizing.value);
+/** A menu or the Customize toolbar popover is shown: the layer needs the whole window. */
+const growing = computed(() => menuOpen.value !== null || popoverShown.value);
 let grown = false;
 function tellGrown(open: boolean) {
   if (open === grown) return;
   grown = open;
   send({ type: "menu", open });
 }
-watch(growing, (now) => {
-  if (now) return tellGrown(true);
-  // Customize toolbar opens one animation frame after the menu has gone: the layer stays grown in between, or it would flicker.
-  requestAnimationFrame(() => requestAnimationFrame(() => growing.value || tellGrown(false)));
-});
+watch(growing, tellGrown);
 
 /** The menu key and Shift+F10 open the menu for the selected frames, next to the first of them. */
 function menuKey(event: KeyboardEvent) {
@@ -637,7 +637,7 @@ const keyOf = (item: LayoutItemView) => (item.mode === "toggle" && item.hotkey ?
     <FrameToolbar v-if="toolbar" :items="toolbar.items" :side="toolbar.side" :style="toolbar.style" @done="root?.focus()" />
     <Popover v-model:open="customizing">
       <PopoverAnchor v-if="customAnchor" :reference="customAnchor" />
-      <PopoverContent :side="toolbar && view?.toolbar.show ? toolbar.side : 'right'" align="end" class="max-h-(--reka-popover-content-available-height) w-64 overflow-y-auto" data-testid="layout-customize" @close-auto-focus="(event: Event) => (event.preventDefault(), root?.focus())">
+      <PopoverContent :side="toolbar && view?.toolbar.show ? toolbar.side : 'right'" align="end" class="max-h-(--reka-popover-content-available-height) w-64 overflow-y-auto" data-testid="layout-customize" @close-auto-focus="(event: Event) => (event.preventDefault(), (popoverShown = false), root?.focus())">
         <ToolbarCustomize :items="menuItems" />
       </PopoverContent>
     </Popover>
