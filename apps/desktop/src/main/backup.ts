@@ -25,8 +25,9 @@ const DAY = /^\d{4}-\d{2}-\d{2}$/;
 /** With DATA_FILES (saved-data.ts), the user's own data: every module's settings and documents. Also in the cloud copy. */
 export const DATA_DIRS = ["module-data"];
 /**
- * More of the user's own, backed up but not part of the cloud copy: the hotkeys (hotkeys.ts), the game overlay setups
- * (game-overlays.ts), the stream overlay links (overlays.ts) and what each panel keeps of its own (panel-state).
+ * More of the user's own: the hotkeys (hotkeys.ts), the game overlay setups (game-overlays.ts) and the stream overlay
+ * links (overlays.ts), which the cloud copy carries inside module-data (cloud-copy-overlays.ts), and what each panel keeps
+ * of its own (panel-state), which it leaves out.
  */
 export const MORE_DATA_FILES = ["hotkeys.json", "game-overlays.json", "overlays.json"];
 export const MORE_DATA_DIRS = ["panel-state"];
