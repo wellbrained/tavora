@@ -163,7 +163,12 @@ export function partitionWorkspace(dir: string): string | null {
 
 /** In the data folder while some left-over browser storage and panel state is kept (holdLeftovers). */
 export const SWEEP_HOLD_FILE = "sweep-hold.json";
-const SWEEP_HOLD_VERSION = 1;
+/** 2: the hold notes when it began (`since`) and the daily backup it keeps for good (`backup`). */
+const SWEEP_HOLD_VERSION = 2;
+/** How long a hold lasts after the last start that couldn't trust the user's files (Nik, 2026-12-10). */
+export const SWEEP_HOLD_DAYS = 30;
+const HOLD_MS = SWEEP_HOLD_DAYS * 24 * 60 * 60_000;
+const DAY_NAME = /^\d{4}-\d{2}-\d{2}$/;
 
 /** What the start sweep would delete: browser storage of workspaces not in the library, state of panels in no workspace. */
 export interface Leftovers {
@@ -171,53 +176,168 @@ export interface Leftovers {
   panels: ReadonlySet<string>;
 }
 
+/** The daily backups as a hold sees them (backup.ts holdBackups). */
+export interface HoldBackups {
+  /** The newest daily backup's day, or null when there is none. */
+  newest(): Promise<string | null>;
+  /** For a hold from before it noted its start: the newest daily backup whose files list one of `ids`, or null. */
+  listing(ids: string[]): Promise<string | null>;
+  /** Takes that day's backup out of the daily ones, so pruning never touches it. Done already, or gone: nothing. */
+  keep(day: string): Promise<void>;
+}
+
+export interface HoldOptions {
+  /** The cloud copy can't trust the data this start (cloud-copy-sync.ts dataHeld): everything is kept and the hold never ends meanwhile. */
+  dataHeld?: boolean;
+  now?: Date;
+  /** Without it no backup is kept for good (tests of the rest). */
+  backups?: HoldBackups;
+  log?: (line: string) => void;
+}
+
+/** What the user hears of the hold at this start: it began as their files couldn't be read, or it ended and swept. */
+export type HoldNews = "started" | "ended" | null;
+
+export interface HoldResult {
+  /** The leftovers this start keeps; the sweep deletes the rest. */
+  keep: Leftovers;
+  news: HoldNews;
+}
+
+interface SavedHold {
+  version: number;
+  /** When the hold began, in ms; null in a file of version 1 or with a damaged date. */
+  since: number | null;
+  /** The day of the daily backup kept for good, or null. */
+  backup: string | null;
+  workspaces: string[] | null;
+  panels: string[] | null;
+}
+
+/** The hold file's content, or null when it isn't JSON with an object in it. */
+function parseHold(bytes: Buffer): SavedHold | null {
+  let saved: unknown;
+  try {
+    saved = JSON.parse(bytes.toString("utf8"));
+  } catch {
+    return null;
+  }
+  if (typeof saved !== "object" || saved === null) return null;
+  const { version, since, backup, workspaces, panels } = saved as Record<string, unknown>;
+  const strings = (value: unknown) => (Array.isArray(value) && value.every((item) => typeof item === "string") ? (value as string[]) : null);
+  const time = typeof since === "string" ? Date.parse(since) : NaN;
+  return {
+    version: typeof version === "number" ? version : 1,
+    since: Number.isFinite(time) ? time : null,
+    backup: typeof backup === "string" && DAY_NAME.test(backup) ? backup : null,
+    workspaces: strings(workspaces),
+    panels: strings(panels),
+  };
+}
+
+/**
+ * Whether a hold keeps the daily backups from being pruned now: one that can't be read, is damaged, is a newer
+ * Tavora's or has no start yet keeps them as before (the next start settles it); one of ours ends SWEEP_HOLD_DAYS after
+ * its start, even while Tavora runs on past that without a start.
+ */
+export async function holdKeepsBackups(userData: string, now = new Date()): Promise<boolean> {
+  let bytes: Buffer;
+  try {
+    bytes = await readFile(path.join(userData, SWEEP_HOLD_FILE));
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code !== "ENOENT";
+  }
+  const saved = parseHold(bytes);
+  if (saved === null || saved.version > SWEEP_HOLD_VERSION || saved.since === null) return true;
+  return now.getTime() < saved.since + HOLD_MS;
+}
+
 /**
  * Which leftovers this start keeps; the sweep deletes the rest. When library.json or workspace.json was missing or
  * unreadable this start (`filesRead` false), every leftover is most likely the user's, back once they restore the file:
  * all are kept, and the hold file names them, so later starts keep them too while Tavora saves new files meanwhile.
  * A later start keeps those that are still left over and sweeps everything else; once none is, the hold file goes.
+ *
+ * A hold ends SWEEP_HOLD_DAYS after it began: the next start then sweeps what it held the normal way, and the daily
+ * backups are pruned again (holdKeepsBackups). Every start that keeps everything (files not read, the cloud copy's data
+ * held, a damaged or newer hold file) begins its days again, so what such a start adds gets the whole time too. A hold
+ * from before it noted its start (version 1), or one dated ahead of now (the clock was set back), begins its days at
+ * this start, never ends at once and never lasts for good. While the cloud copy's data is held it never ends.
+ *
+ * The daily backup from just before a hold began still has the lost file: it is kept for good (`backups.keep`, tried
+ * again at each start until it worked). A version 1 hold finds it by the held ids its files list.
+ *
  * A hold file that can't be read right now keeps everything this start. One that is damaged is set aside, and one a
  * newer Tavora wrote is copied aside; either way this start keeps everything and writes a fresh hold, which clears
  * the normal way later (so cleanup never stops for good).
  */
-export async function holdLeftovers(userData: string, filesRead: boolean, leftovers: Leftovers): Promise<Leftovers> {
+export async function holdLeftovers(userData: string, filesRead: boolean, leftovers: Leftovers, options: HoldOptions = {}): Promise<HoldResult> {
   const file = path.join(userData, SWEEP_HOLD_FILE);
+  const now = (options.now ?? new Date()).getTime();
+  const log = options.log ?? (() => undefined);
   let held: { workspaces: string[]; panels: string[] } = { workspaces: [], panels: [] };
-  let keepAll = !filesRead;
+  let keepAll = !filesRead || options.dataHeld === true;
+  let since: number | null = null;
+  let backup: string | null = null;
+  let holding = false;
+  let undated = false;
   let bytes: Buffer | null;
   try {
     bytes = await readFile(file);
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== "ENOENT") return leftovers;
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") return { keep: leftovers, news: null };
     bytes = null;
   }
   if (bytes) {
-    const text = bytes.toString("utf8");
-    const saved = ((): { version?: unknown; workspaces?: unknown; panels?: unknown } | null => {
-      try {
-        return JSON.parse(text) as { version?: unknown; workspaces?: unknown; panels?: unknown } | null;
-      } catch {
-        return null;
-      }
-    })();
-    const strings = (value: unknown) => (Array.isArray(value) && value.every((item) => typeof item === "string") ? (value as string[]) : null);
-    const workspaces = strings(saved?.workspaces);
-    const panels = strings(saved?.panels);
-    if (typeof saved?.version === "number" && saved.version > SWEEP_HOLD_VERSION) {
+    holding = true;
+    const saved = parseHold(bytes);
+    const newer = saved !== null && saved.version > SWEEP_HOLD_VERSION;
+    if (newer) {
       await keepNewerCopy(file, saved.version, bytes);
       keepAll = true;
     }
-    if (workspaces && panels) held = { workspaces, panels };
-    else {
+    if (saved?.workspaces && saved.panels) {
+      held = { workspaces: saved.workspaces, panels: saved.panels };
+      if (!newer) {
+        // Dated ahead of now: the clock was set back since, so the days begin again now.
+        since = saved.since !== null && saved.since <= now ? saved.since : null;
+        backup = saved.backup;
+        undated = saved.since === null;
+      }
+    } else {
       await setAside(file);
       keepAll = true;
     }
   }
+  const still = (ids: string[], left: ReadonlySet<string>) => ids.some((id) => left.has(id));
+  let news: HoldNews = null;
+  if (since !== null && now - since >= HOLD_MS && !options.dataHeld) {
+    // The days are up: what it held is swept like any other leftover, unless this start keeps everything again.
+    if (!keepAll && (still(held.workspaces, leftovers.workspaces) || still(held.panels, leftovers.panels))) news = "ended";
+    held = { workspaces: [], panels: [] };
+    holding = false;
+    since = null;
+    backup = null;
+    undated = false;
+  }
   const keep = (old: string[], now: ReadonlySet<string>) => new Set(keepAll ? [...old, ...now] : old.filter((id) => now.has(id)));
   const result = { workspaces: keep(held.workspaces, leftovers.workspaces), panels: keep(held.panels, leftovers.panels) };
-  if (result.workspaces.size === 0 && result.panels.size === 0) await rm(file, { force: true });
-  else await writeFileAtomic(file, JSON.stringify({ version: SWEEP_HOLD_VERSION, workspaces: [...result.workspaces], panels: [...result.panels] }));
-  return result;
+  if (result.workspaces.size === 0 && result.panels.size === 0) {
+    await rm(file, { force: true });
+    return { keep: result, news };
+  }
+  if (keepAll || since === null) since = now;
+  if (!filesRead && !options.dataHeld) news = "started";
+  if (options.backups && backup === null) {
+    // A hold that begins now keeps the newest daily backup: this start's own is only made after it.
+    const found = !holding ? await options.backups.newest().catch(() => null) : undated ? await options.backups.listing([...held.workspaces, ...held.panels]).catch(() => null) : null;
+    backup = found;
+  }
+  await writeFileAtomic(file, JSON.stringify({ version: SWEEP_HOLD_VERSION, since: new Date(since).toISOString(), backup, workspaces: [...result.workspaces], panels: [...result.panels] }));
+  if (options.backups && backup !== null) {
+    await options.backups.keep(backup).catch((error: unknown) => log(`keeping the backup ${backup} for good failed; tried again at the next start: ${String(error)}`));
+  }
+  return { keep: result, news };
 }
 
 /**

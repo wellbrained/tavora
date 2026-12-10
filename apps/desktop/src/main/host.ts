@@ -60,7 +60,7 @@ import { COMMUNITY_LINKS, legalPageUrl, SUPPORT_URL, type CommunityLink } from "
 import { gridTemplate, layoutTemplate } from "../shared/layout-templates";
 import { parseAction, runAction, type ActionHandlers } from "./actions";
 import { contentTypeFor, HOST_CSP, HOST_SCHEME, resolveAsset } from "./assets";
-import { migrateModuleData, holdLeftovers, orphanedPartitions, partitionWorkspace, workspacesWithModuleData } from "./module-data";
+import { migrateModuleData, holdLeftovers, orphanedPartitions, partitionWorkspace, workspacesWithModuleData, type HoldNews } from "./module-data";
 import { AI_USAGE_MODULE_ID, DISCORD_MODULE_ID, movedModule, MOVED_MODULES_OWNER, moveOfficialModules } from "./moved-modules";
 import { checkZipData, recoverInstalls } from "./installer";
 import { Installed, loadInstalledModules, type InstalledModules } from "./installed-modules";
@@ -129,7 +129,7 @@ import { fontStylesheet } from "./module-fonts";
 import type { PendingUpdate } from "./catalog-updates";
 import { setOverlayFont } from "./overlay-font";
 import { moduleBaseCss } from "./module-style";
-import { BACKUP_CHECK_MS, backupData, backupDueOnQuit, backupsDir } from "./backup";
+import { BACKUP_CHECK_MS, backupData, backupDueOnQuit, backupsDir, holdBackups } from "./backup";
 import { hasLibrary, loadLibrary, SavedData, WORKSPACE_FILE } from "./saved-data";
 import { CatalogClient, MAX_TAKE_BACK_REASON, shownTexts } from "./catalog-client";
 import { newModulesOn } from "./new-modules";
@@ -559,6 +559,8 @@ export class Host {
   private readonly gameNames: GameNames;
   private screen: Screen = "welcome";
   private notice: string | null = null;
+  /** What this start's sweep hold has to tell the user (module-data.ts holdLeftovers): shown once, as a toast. */
+  private sweepHold: HoldNews = null;
   /** The library, the workspaces or the window can't be saved right now and is tried again (saved-data.ts); null when all landed. */
   private saveFailing: SaveFailing = null;
   /** The data modules keep, by owner: what uninstalled ones left, an unsigned copy's for its signed version (module-leftovers.ts). */
@@ -1485,7 +1487,12 @@ export class Host {
     }
     const stalePanels = (await readdir(path.join(userData, "panel-state")).catch(() => [] as string[])).filter((name) => name.endsWith(".json") && !livePanels.has(name.slice(0, -".json".length))).map((name) => name.slice(0, -".json".length));
     const leftovers = { workspaces: new Set(orphaned.map((dir) => partitionWorkspace(dir)!)), panels: new Set(stalePanels) };
-    const held = await holdLeftovers(userData, libraryRead && workspaceRead && !copySync.dataHeld, leftovers).catch(() => leftovers);
+    const hold = await holdLeftovers(userData, libraryRead && workspaceRead, leftovers, { dataHeld: copySync.dataHeld, backups: holdBackups(userData), log: (line) => console.warn(`[tavora] ${line}`) }).catch((error: unknown) => {
+      console.warn("[tavora] the sweep's hold failed; everything is kept this start", error);
+      return { keep: leftovers, news: null };
+    });
+    const held = hold.keep;
+    host.sweepHold = hold.news;
     for (const dir of orphaned) {
       if (held.workspaces.has(partitionWorkspace(dir)!)) continue;
       // One folder another program holds is left for the next start; it never stops this one.
@@ -4750,6 +4757,7 @@ export class Host {
       notice: this.notice,
       saveFailing: this.saveFailing,
       keptAside: unreadableFilesKept(),
+      sweepHold: this.sweepHold,
       sealedHeld: sealedFilesHeld(),
       profile: this.userProfile.view(),
       restartPending: library.grayscaleText !== this.options.grayscaleText,

@@ -1,11 +1,11 @@
 import { randomBytes } from "node:crypto";
-import { copyFile, cp, lstat, mkdir, readdir, rename, rm, stat } from "node:fs/promises";
+import { copyFile, cp, lstat, mkdir, readdir, readFile, rename, rm, stat } from "node:fs/promises";
 import path from "node:path";
 import { isOwnerId } from "@tavora/module-schema";
 import { pathExists } from "./fsutil";
 import { FILES_DIR } from "./module-files";
-import { DATA_FILES, hasLibrary } from "./saved-data";
-import { SWEEP_HOLD_FILE } from "./module-data";
+import { DATA_FILES, hasLibrary, LIBRARY_FILE, WORKSPACE_FILE } from "./saved-data";
+import { holdKeepsBackups, type HoldBackups } from "./module-data";
 
 /** How often a running Tavora looks whether today's snapshot is made yet. */
 export const BACKUP_CHECK_MS = 60 * 60_000;
@@ -166,9 +166,9 @@ async function makeBackup(options: BackupOptions, target: string): Promise<Backu
     throw error;
   }
 
-  // While a start held storage back for a lost library (sweep-hold.json), the older backups may hold the only good copy:
-  // none is pruned until the user's data is back.
-  if (!(await pathExists(path.join(userData, SWEEP_HOLD_FILE)))) await pruneBackups(root, options.keep ?? BACKUP_KEEP);
+  // While a start holds storage back for a lost library (sweep-hold.json), the older backups may hold the only good copy:
+  // none is pruned until the user's data is back or the hold's days are up. The one from just before it is kept for good.
+  if (!(await holdKeepsBackups(userData, options.now))) await pruneBackups(root, options.keep ?? BACKUP_KEEP);
   log(`backup ${day} made${withPictures ? "" : " (without pictures)"}`);
   return { status: "made", dir: target, withPictures };
 }
@@ -185,6 +185,38 @@ export async function lastBackupAt(userData: string): Promise<number | null> {
 export async function backupDueOnQuit(userData: string, now = Date.now()): Promise<boolean> {
   const last = await lastBackupAt(userData);
   return last === null || now - last > BACKUP_ON_QUIT_AFTER_MS;
+}
+
+/**
+ * The folder in backups/ (with the day after it) that keeps, for good, the daily snapshot from just before a hold began
+ * (module-data.ts holdLeftovers): it still has the lost file. It isn't a day's name, so pruning never touches it.
+ */
+export const KEPT_BEFORE_HOLD = "before-missing-list-";
+
+/** The daily snapshots as a hold sees them: which to keep for good, and keeping it. */
+export function holdBackups(userData: string): HoldBackups {
+  const root = backupsDir(userData);
+  const days = async () => (await readdir(root).catch(() => [] as string[])).filter((name) => DAY.test(name)).sort();
+  return {
+    newest: async () => (await days()).at(-1) ?? null,
+    // The lost files listed the held ones and the files saved since don't: the newest snapshot naming one is from before.
+    listing: async (ids) => {
+      const quoted = ids.map((id) => JSON.stringify(id.toLowerCase()));
+      for (const day of (await days()).reverse()) {
+        for (const name of [LIBRARY_FILE, WORKSPACE_FILE]) {
+          const text = (await readFile(path.join(root, day, name), "utf8").catch(() => "")).toLowerCase();
+          if (quoted.some((id) => text.includes(id))) return day;
+        }
+      }
+      return null;
+    },
+    keep: async (day) => {
+      const target = path.join(root, `${KEPT_BEFORE_HOLD}${day}`);
+      const from = path.join(root, day);
+      if ((await pathExists(target)) || !(await pathExists(from))) return;
+      await rename(from, target);
+    },
+  };
 }
 
 /** Deletes snapshots older than the newest `keep`, and leftovers of an interrupted one. */

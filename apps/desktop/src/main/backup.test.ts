@@ -2,7 +2,8 @@ import { mkdir, mkdtemp, readdir, readFile, rm, symlink, utimes, writeFile } fro
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { BACKUP_ON_QUIT_AFTER_MS, backupData, backupDueOnQuit, backupsDir, dayName, lastBackupAt, MORE_DATA_FILES, pruneBackups } from "./backup";
+import { BACKUP_ON_QUIT_AFTER_MS, backupData, backupDueOnQuit, backupsDir, dayName, holdBackups, KEPT_BEFORE_HOLD, lastBackupAt, MORE_DATA_FILES, pruneBackups } from "./backup";
+import { holdLeftovers, SWEEP_HOLD_DAYS } from "./module-data";
 import { GAME_OVERLAYS_FILE } from "./game-overlays";
 import { HOTKEYS_FILE } from "./hotkeys";
 import { OVERLAYS_FILE } from "./overlays";
@@ -83,6 +84,21 @@ describe("backupData", () => {
     await write("library.json", '{"version":1,"games":{}}');
     for (let d = 1; d <= 9; d++) await backupData({ userData: dir, now: at(2026, 10, d) });
     expect(await list("backups")).toEqual(["2026-10-03", "2026-10-04", "2026-10-05", "2026-10-06", "2026-10-07", "2026-10-08", "2026-10-09"]);
+  });
+
+  it("prunes nothing while a sweep hold runs, again once its days are up, and never the backup kept from before it", async () => {
+    await write("library.json", '{"version":1,"games":{}}');
+    for (let d = 1; d <= 3; d++) await backupData({ userData: dir, now: at(2026, 10, d) });
+    // The library is lost on the 4th: the hold keeps the 3rd's snapshot for good.
+    const lost = { workspaces: new Set(["old"]), panels: new Set<string>() };
+    await holdLeftovers(dir, false, lost, { now: at(2026, 10, 4), backups: holdBackups(dir) });
+    for (let d = 4; d <= 12; d++) await backupData({ userData: dir, now: at(2026, 10, d), keep: 3 });
+    expect((await list("backups")).length).toBe(12 - 3 + 3);
+    // Its days are up while Tavora runs on: the next snapshot prunes again.
+    const end = new Date(at(2026, 10, 4).getTime() + SWEEP_HOLD_DAYS * 24 * 60 * 60_000);
+    await backupData({ userData: dir, now: end, keep: 3 });
+    expect(await list("backups")).toEqual(["2026-10-11", "2026-10-12", dayName(end), `${KEPT_BEFORE_HOLD}2026-10-03`].sort());
+    expect(await lastBackupAt(dir)).not.toBeNull();
   });
 
   it("leaves out pictures when the data is too big, and skips entirely when even that is", async () => {
