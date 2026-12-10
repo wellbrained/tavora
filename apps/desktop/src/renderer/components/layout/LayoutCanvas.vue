@@ -248,6 +248,8 @@ function end() {
   frame = 0;
   pending = null;
   if (!current.moved) {
+    // A drop answered while the button was down shows where the main process put it.
+    if (awaiting === null) local.value = {};
     // A click on one of several selected frames: only that one stays selected.
     if (current.only) send({ type: "select", id: current.only });
     return;
