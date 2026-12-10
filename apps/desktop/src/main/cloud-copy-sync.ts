@@ -688,6 +688,7 @@ export class CopySync {
         // Moved into place or set aside by a start cut off before it saved the state.
         state.files[root.name] = synced;
         delete state.files[root.carried];
+        touched = true;
         continue;
       }
       const own = await lookJson(root.path);
@@ -720,7 +721,8 @@ export class CopySync {
     }
     const changed = Object.keys(state.files).length !== Object.keys(this.state.files).length || Object.keys(state.files).some((name) => state.files[name] !== this.state.files[name]);
     if (changed) {
-      await saveCopyState(this.stateFile, state);
+      // While lost files are asked about, the state stays parked: no cloud-copy.json an older Tavora would upload from.
+      await saveCopyState(parksState(this.swap) ? this.parkedFile : this.stateFile, state);
       this.state = state;
     }
     for (const file of [...settled, ...leftovers]) await rm(file, { force: true });

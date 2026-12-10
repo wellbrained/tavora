@@ -10,6 +10,7 @@ import { CloudCopy, copyPathIn, hasLocalChanges, loadCopyState, localCopyPath, s
 import { carriedPath, holdsNothing, pcPartsOf, putPcParts, sameData } from "./cloud-copy-overlays";
 import { CopySync } from "./cloud-copy-sync";
 import { writeCopyFile } from "./copy-files";
+import { readSavedFile } from "./json";
 import { cleanUp, pc, service } from "./cloud-copy.test-helper";
 
 vi.mock("node:fs/promises", async (original) => {
@@ -378,6 +379,29 @@ describe("the overlay files, as Tavora runs the copy", () => {
       expect(offline.sync.view()).toMatchObject({ conflict: true });
       await expect(offline.sync.sync(true)).rejects.toMatchObject({ key: "cloudCopy.error.conflict" });
       expect(await remoteVersion(cloud)).toBe(1);
+    });
+
+    it("settles them while lost files are asked about, keeping the state parked", async () => {
+      const { cloud, b } = await twoPcs(await aFiles(), { "library.json": "{}" });
+      await asOlderLeftIt(b, { "hotkeys.json": "{damaged" });
+      await writeFile(path.join(b.userData, "library.json"), "{damaged");
+      // The first start: both damaged files are set aside, and the library is lost.
+      const first = tavora(cloud, b, { offline: true });
+      await first.sync.beforeLoad();
+      await readSavedFile(path.join(b.userData, "library.json"), { version: 2 }).catch(() => undefined);
+      await first.sync.checkDataFiles();
+      expect(first.sync.view()).toMatchObject({ conflict: true, conflictKind: "lost" });
+      await expect(stat(path.join(b.userData, "cloud-copy.json"))).rejects.toMatchObject({ code: "ENOENT" });
+
+      // The next start puts the copy's hotkeys in place; the state stays parked until the user answers.
+      const next = tavora(cloud, b, { offline: true });
+      await next.sync.beforeLoad();
+      expect(next.sync.view()).toMatchObject({ conflict: true, conflictKind: "lost" });
+      expect(await read(b.userData, "hotkeys.json")).toBe(await sample("hotkeys.v2.json"));
+      await expect(stat(path.join(b.userData, "cloud-copy.json"))).rejects.toMatchObject({ code: "ENOENT" });
+      const parked = await loadCopyState(path.join(b.userData, "cloud-copy-swapping.json"));
+      expect(parked.files["hotkeys.json"]).toBeDefined();
+      expect(parked.files[carriedPath("hotkeys.json")]).toBeUndefined();
     });
 
     it("takes a newer copy that older Tavora staged before the update, without asking, and notes the files by their names", async () => {
