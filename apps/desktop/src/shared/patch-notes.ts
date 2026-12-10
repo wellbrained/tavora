@@ -28,6 +28,18 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    version: "1.0.72",
+    date: "2026-12-10",
+    title: "Logo picker fits the window",
+    notes: [
+      "The logo picker grows with the window, up to the size of Settings.",
+      "Only the list of logos scrolls, so Save always stays in view.",
+    ],
+    prs: [
+      { number: 1200, title: "Logo picker fits the window" },
+    ],
+  },
+  {
     version: "1.0.71",
     date: "2026-12-10",
     title: "Small fixes",
