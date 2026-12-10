@@ -48,7 +48,7 @@ function set(service: string | null) {
     content-scrolls
     @close="dialog = null"
   >
-    <ServiceLogoGrid v-model="selected" />
+    <ServiceLogoGrid v-model="selected" scrolls />
     <DialogFooter>
       <DialogButton v-if="workspace?.serviceIcon" type="button" variant="ghost" class="mr-auto" :disabled="saver.busy.value" data-testid="service-logo-none" @click="set(null)">{{ t("serviceLogo.none") }}</DialogButton>
       <DialogButton type="button" close variant="secondary" @click="dialog = null">{{ t("common.cancel") }}</DialogButton>
