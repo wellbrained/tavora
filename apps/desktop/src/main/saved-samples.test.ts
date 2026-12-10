@@ -156,6 +156,12 @@ const SAMPLE_TESTS: Record<string, () => Promise<void>> = {
     await place("overlays.v2.json", "overlays.json");
     expect((await OverlayStore.load(dir)).find("0afd3377dcfeb531c32f3d13bc68569a")).toMatchObject({ link: { workspaceId: "poe2", key: "deaths" }, state: { count: 12 } });
   },
+  "overlay-states.v1.json": async () => {
+    await place("overlays.v2.json", "overlays.json");
+    await place("overlay-states.v1.json", "overlay-states.json");
+    // This PC's own file wins over what an older overlays.json still holds.
+    expect((await OverlayStore.load(dir)).find("0afd3377dcfeb531c32f3d13bc68569a")).toMatchObject({ link: { key: "deaths" }, state: { count: 14, label: "Deaths" } });
+  },
   "overlays.v1.json": async () => {
     await place("overlays.v1.json", "overlays.json");
     await start();

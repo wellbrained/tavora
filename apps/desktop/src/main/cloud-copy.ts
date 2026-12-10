@@ -5,9 +5,10 @@ import { cp, mkdir, open as openFile, rm, rmdir, writeFile } from "node:fs/promi
 import path from "node:path";
 import { isOwnerId } from "@tavora/module-schema";
 import { DATA_DIRS, PICTURE_DIRS } from "./backup";
+import { CARRIED_FILES, carriedPath, holdsNothing } from "./cloud-copy-overlays";
 import { copyKeys, keyFingerprint, lineMark, manifestMark, open, PART_ID_BYTES, partId, SEAL_OVERHEAD, seal, type CopyKeys } from "./copy-crypto";
 import { lookCopyFile, removeCopyFile, writeCopyFile } from "./copy-files";
-import { look, lookBytes, lookNames, lookStat, unlessHeld, type Looked } from "./file-look";
+import { isDamaged, look, lookBytes, lookJson, lookNames, lookStat, unlessHeld, type Looked } from "./file-look";
 import type { SavedRecord } from "./json";
 import { renameHeld } from "./rename-held";
 import { SAVED_FILES } from "./saved-file";
@@ -86,6 +87,11 @@ export interface CopyRoot {
   picture: boolean;
   /** For a folder: which top-level entries belong to Tavora (the module files folder may be the user's own). */
   keep?: (name: string) => boolean;
+  /**
+   * For a file the copy carries inside another place (cloud-copy-overlays.ts): its path in the copy's list. Everywhere
+   * else, in the state, the staging folder and the backups, it goes by `name`, as any other file of the data folder.
+   */
+  carried?: string;
 }
 
 /** Installed modules and who publishes them; without them the other PC would drop their panels. */
@@ -93,11 +99,13 @@ export const MODULE_ROOTS = { dir: "modules", records: OWNER_RECORDS_FILE } as c
 
 /**
  * What the copy holds: what the daily backup holds (backup.ts), plus the installed modules, so a
- * layout arrives with the modules its panels need. The module files folder may be anywhere.
+ * layout arrives with the modules its panels need. The module files folder may be anywhere. The overlay files go in
+ * carried inside module-data (cloud-copy-overlays.ts); what each panel keeps of its own stays out.
  */
 export function copyRoots(userData: string, moduleFiles: string): CopyRoot[] {
   return [
     ...[...DATA_FILES, MODULE_ROOTS.records].map((name) => ({ name, path: path.join(userData, name), dir: false, picture: false })),
+    ...CARRIED_FILES.map((name) => ({ name, path: path.join(userData, name), dir: false, picture: false, carried: carriedPath(name) })),
     ...[...DATA_DIRS, MODULE_ROOTS.dir].map((name) => ({ name, path: path.join(userData, name), dir: true, picture: false })),
     ...PICTURE_DIRS.map((name) =>
       name === FILES_DIR ? { name, path: moduleFiles, dir: true, picture: true, keep: (entry: string) => isOwnerId(entry) } : { name, path: path.join(userData, name), dir: true, picture: true },
@@ -325,9 +333,21 @@ export function safeCopyPath(value: unknown, roots: CopyRoot[]): string | null {
   const segments = value.split("/");
   if (segments.some((segment) => segment === "" || segment === "." || segment === ".." || !SAFE_SEGMENT.test(segment))) return null;
   const root = roots.find((candidate) => candidate.name === segments[0]);
-  if (!root || root.dir !== segments.length > 1) return null;
+  // A carried file is named in the list only by where it is carried (copyPathIn).
+  if (!root || root.carried !== undefined || root.dir !== segments.length > 1) return null;
   if (root.keep && !root.keep(segments[1]!)) return null;
   return value;
+}
+
+/** Where a file of the copy goes on this PC, by its name here (a carried one by its own name): null when it may go nowhere. */
+export function localCopyPath(value: unknown, roots: CopyRoot[]): string | null {
+  const carried = roots.find((root) => root.carried !== undefined && root.carried === value);
+  return carried ? carried.name : safeCopyPath(value, roots);
+}
+
+/** The path a file of this PC (by its name here) has in the copy's list. */
+export function copyPathIn(name: string, roots: CopyRoot[]): string {
+  return roots.find((root) => root.carried !== undefined && root.name === name)?.carried ?? name;
 }
 
 interface Found {
@@ -358,6 +378,8 @@ export async function fileSha256(file: string): Promise<string> {
 /** Every file the copy would hold right now, by its path in the copy. Temp files of a write in progress are left out. */
 export async function scanCopy(roots: CopyRoot[]): Promise<Found[]> {
   const found: Found[] = [];
+  // What an older Tavora carried for a file this one keeps in its own place (settleCarried): never a file of its own.
+  const carried = new Set(roots.flatMap((root) => (root.carried !== undefined ? [root.carried] : [])));
   const walk = async (root: CopyRoot, dir: string, prefix: string, top: boolean) => {
     // What can't be read right now stops the scan: left out, it would be gone from the copy on every PC.
     for (const name of (await namesIn(dir)).sort()) {
@@ -367,7 +389,7 @@ export async function scanCopy(roots: CopyRoot[]): Promise<Found[]> {
       const info = unlessHeld(await lookStat(file));
       if (!info) continue;
       if (info.isDirectory()) await walk(root, file, `${prefix}/${name}`, false);
-      else if (info.isFile()) found.push({ path: `${prefix}/${name}`, file, size: info.size, mtimeMs: info.mtimeMs, picture: root.picture });
+      else if (info.isFile() && !carried.has(`${prefix}/${name}`)) found.push({ path: `${prefix}/${name}`, file, size: info.size, mtimeMs: info.mtimeMs, picture: root.picture });
     }
   };
   for (const root of roots) {
@@ -380,10 +402,34 @@ export async function scanCopy(roots: CopyRoot[]): Promise<Found[]> {
   return found;
 }
 
-/** Whether anything in the copy's files changed since this PC last synced (by size and date; cheap enough to run often). */
+/**
+ * Whether anything in the copy's files changed since this PC last synced (by size and date; cheap enough to run often),
+ * so a newer copy isn't taken without asking. A carried file this PC never synced that holds nothing the user made (only
+ * a game window size, say) doesn't count: the copy's takes its place, with this PC's own parts kept.
+ */
 export async function hasLocalChanges(roots: CopyRoot[], state: CopyState): Promise<boolean> {
   // A copy that left the pictures out does not count them as changes.
-  return !sameAsSynced((await scanCopy(roots)).filter((file) => state.pictures || !file.picture), state);
+  const found = (await scanCopy(roots)).filter((file) => state.pictures || !file.picture);
+  const counted: Found[] = [];
+  for (const file of found) if (!(await unsyncedAndEmpty(file, roots, state))) counted.push(file);
+  // A state an older Tavora saved names the carried files where it kept them, in module-data (until settleCarried): they
+  // are compared there.
+  for (const root of roots) {
+    if (root.carried === undefined || state.files[root.carried] === undefined) continue;
+    const file = path.join(path.dirname(root.path), ...root.carried.split("/"));
+    const info = unlessHeld(await lookStat(file));
+    if (info?.isFile()) counted.push({ path: root.carried, file, size: info.size, mtimeMs: info.mtimeMs, picture: false });
+  }
+  return !sameAsSynced(counted, state);
+}
+
+/** A carried file this PC never synced that holds nothing the user made. One that is busy stops the work; a damaged one counts. */
+async function unsyncedAndEmpty(file: Found, roots: CopyRoot[], state: CopyState): Promise<boolean> {
+  if (state.files[file.path] !== undefined || !roots.some((root) => root.carried !== undefined && root.name === file.path)) return false;
+  const saved = await lookJson(file.file);
+  if (isDamaged(saved)) return false;
+  const value = unlessHeld(saved);
+  return value !== null && holdsNothing(file.path, value);
 }
 
 /** Whether these files are, by size and date, exactly the ones this PC last synced. */
@@ -702,7 +748,7 @@ export class CloudCopy {
         v: 1,
         ...(version !== null ? { version, parent: state.version } : { base: state.version }),
         pictures,
-        files: Object.entries(files).map(([name, file]) => ({ path: name, size: file.size, sha256: file.sha256, parts: file.parts })),
+        files: Object.entries(files).map(([name, file]) => ({ path: copyPathIn(name, roots), size: file.size, sha256: file.sha256, parts: file.parts })),
       };
       manifest.mark = manifestMark(keys, markedFields(manifest));
       if (version !== null) {
@@ -907,8 +953,9 @@ export class CloudCopy {
     // file names only for a list of an older Tavora, as before (`current.follows`).
     if (current.base !== undefined && synced > 0 && version !== synced && seen.chosen !== true && !(await this.grewFrom(keys, opened, synced, current.follows, seen)))
       throw new CopyError("older", "the copy didn't grow out of the version this PC last synced");
-    const { files } = manifest;
-    if (!files.every((file) => safeCopyPath(file.path, roots))) throw new CopyError("damaged", "the copy's list is off");
+    // By their names on this PC from here on: a carried file by its own (cloud-copy-overlays.ts).
+    const files = manifest.files.map((file) => ({ ...file, path: localCopyPath(file.path, roots) }));
+    if (!files.every((file): file is typeof file & { path: string } => file.path !== null)) throw new CopyError("damaged", "the copy's list is off");
 
     // The parts, checked against their names, then the files, checked against their hashes. Parts wait on disk, next to
     // the staging folder: a copy in a folder has no size limit, so it may not fit in memory.
@@ -1057,11 +1104,17 @@ async function swapPlaces(staging: string, roots: CopyRoot[], keepIn: string, co
   }
   const places: SwapPlace[] = [];
   for (const root of roots.filter((candidate) => copy.pictures || !candidate.picture)) {
-    const staged = path.join(staging, root.name);
+    // A list an older Tavora staged names a carried file where it carried it: it waits there in the staging folder, and
+    // goes in from there, before module-data does.
+    const listedCarried = root.carried !== undefined && !held.has(root.name) && copy.files[root.carried] !== undefined;
+    // A copy without a carried file (an older Tavora's, or one saved before it carried them) says nothing about it: this
+    // PC's stays, and goes up with its next save.
+    if (root.carried !== undefined && !held.has(root.name) && !listedCarried) continue;
+    const staged = listedCarried ? path.join(staging, ...root.carried!.split("/")) : path.join(staging, root.name);
     const kept = path.join(keepIn, root.name);
     const since = path.join(keepIn, WRITTEN_SINCE, root.name);
     if (!root.keep) {
-      places.push({ place: root.path, staged, kept, since, inCopy: held.has(root.name) });
+      places.push({ place: root.path, staged, kept, since, inCopy: held.has(root.name) || listedCarried });
       continue;
     }
     // Only Tavora's own entries of a folder the user may share (the module files folder). One a later start moved into
@@ -1230,7 +1283,8 @@ export async function swapInCopy(staging: string, roots: CopyRoot[], keepIn: str
   await rm(staging, { recursive: true, force: true });
   const files: Record<string, SyncedFile> = {};
   for (const found of await scanCopy(taking)) {
-    const synced = copy.files[found.path];
+    // A carried file by its own name, or (in a list an older Tavora staged) where it was carried.
+    const synced = copy.files[found.path] ?? copy.files[copyPathIn(found.path, roots)];
     if (!synced) continue;
     const same = !resumed || (found.size === synced.size && (await fileSha256(found.file)) === synced.sha256);
     files[found.path] = { ...synced, mtimeMs: same ? found.mtimeMs : CHANGED_SINCE };

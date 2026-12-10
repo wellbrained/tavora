@@ -4,7 +4,9 @@
 // it can't read right now. saved-pins/ holds what that Tavora's own code wrote; a later Tavora must write the same, so
 // the files it writes open in the previous version, and it must read that version's files to the same result.
 // `UPDATE_SAVED_PINS=1` writes the pins again: only for a store whose saved format changes on purpose (its version
-// goes up), never to make a test pass.
+// goes up), never to make a test pass. One exception: a store that stops writing an optional field the previous version
+// already reads as optional keeps its version (a higher one would make that version set the file aside) and is pinned
+// again; cloud-copy-older.test.ts shows the last release reads what it writes (overlays.json's `state`, 2026-12-10).
 import { mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";

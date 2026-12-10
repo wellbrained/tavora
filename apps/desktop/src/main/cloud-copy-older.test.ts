@@ -12,6 +12,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { CloudCopy, EMPTY_STATE, openManifest, saveCopyState, type CopyState } from "./cloud-copy";
 import { cleanUp, pc } from "./cloud-copy.test-helper";
+import { OverlayStore } from "./overlays";
 import { copyKeys, newCopyKey } from "./copy-crypto";
 import { FolderStorage } from "./copy-folder";
 
@@ -46,6 +47,8 @@ type Older = {
     manifest?(known?: number): Promise<{ version: number; follows?: boolean } | null>;
   };
   loadCopyState(file: string): Promise<{ version: number; marked?: boolean; files: object }>;
+  copyRoots(userData: string, moduleFiles: string): unknown;
+  swapInCopy(staging: string, roots: unknown, keepIn: string, copy: unknown): Promise<{ version: number; files: Record<string, unknown> }>;
 };
 
 describe.skipIf(!ref)(`the cloud copy code of ${ref ?? "an older Tavora"}`, () => {
@@ -141,6 +144,60 @@ describe.skipIf(!ref)(`the cloud copy code of ${ref ?? "an older Tavora"}`, () =
     const last = await newestList(dir, key);
     expect(last.manifest.version).toBe(after.version);
     expect(last.manifest.line!.slice(0, 2)).toEqual([fromOlder.state!.version, newest.version]);
+  });
+
+  it("carries the overlay files this Tavora puts in the copy, and sends them back unchanged", { timeout: 60_000 }, async () => {
+    const key = newCopyKey();
+    const dir = await folder();
+    const samples = path.join(desktop, "src", "main", "saved-samples");
+    const hotkeys = await readFile(path.join(samples, "hotkeys.v2.json"), "utf8");
+    const links = await readFile(path.join(samples, "overlays.v2.json"), "utf8");
+    const setups = await readFile(path.join(samples, "game-overlays.v5.json"), "utf8");
+    const a = await pc({ "library.json": "{}", "hotkeys.json": hotkeys, "overlays.json": links, "game-overlays.json": setups });
+    const first = await new CloudCopy(new FolderStorage(dir)).upload(key, a.roots, EMPTY_STATE);
+    if (first.status !== "uploaded") throw new Error(first.status);
+
+    // The older Tavora takes the copy: the overlay files land in its module-data, its own hotkeys.json is left alone.
+    const b = await pc({ "library.json": "{}", "hotkeys.json": "older's own", "game-overlays.json": "older's own setups" });
+    const roots = older.copyRoots(b.userData, b.moduleFiles);
+    const staging = path.join(b.root, "staging");
+    const copy = await new older.CloudCopy(new older.FolderStorage(dir)).download(key, roots, staging, 0, { sealed: true, marked: true });
+    expect(copy).not.toBeNull();
+    const state = await older.swapInCopy(staging, roots, path.join(b.root, "kept"), copy);
+    expect(await readFile(path.join(b.userData, "module-data", "$tavora", "hotkeys.json"), "utf8")).toBe(hotkeys);
+    expect(await readFile(path.join(b.userData, "module-data", "$tavora", "game-overlays.json"), "utf8")).toBe(setups);
+    expect(await readFile(path.join(b.userData, "hotkeys.json"), "utf8")).toBe("older's own");
+    expect(await readFile(path.join(b.userData, "game-overlays.json"), "utf8")).toBe("older's own setups");
+
+    // It saves a change of its own; what it carried goes up with it.
+    await writeFile(path.join(b.userData, "library.json"), '{"older":1}');
+    const second = await new older.CloudCopy(new older.FolderStorage(dir)).upload(key, roots, state);
+    expect(second.status).toBe("uploaded");
+
+    // This Tavora takes that copy: the overlay files come down in their own places, as A had them.
+    const c = await pc();
+    const down = await new CloudCopy(new FolderStorage(dir)).download(key, c.roots, path.join(c.root, "staging"), first.state.version, first.state);
+    expect(down).toMatchObject({ version: second.state!.version });
+    expect(await readFile(path.join(c.root, "staging", "hotkeys.json"), "utf8")).toBe(hotkeys);
+    expect(await readFile(path.join(c.root, "staging", "overlays.json"), "utf8")).toBe(links);
+    expect(await readFile(path.join(c.root, "staging", "game-overlays.json"), "utf8")).toBe(setups);
+    expect(await readFile(path.join(c.root, "staging", "library.json"), "utf8")).toBe('{"older":1}');
+  });
+
+  it("reads the stream overlay links this Tavora saves, without the live values it keeps apart now", { timeout: 60_000 }, async () => {
+    const { OverlayStore: OlderStore } = (await import(/* @vite-ignore */ pathToFileURL(path.join(tree, "src", "main", "overlays.ts")).href)) as {
+      OverlayStore: { load(dir: string): Promise<{ find(token: string): { link: object; state: unknown } | null; all(): object[] }> };
+    };
+    const at = await pc();
+    const store = await OverlayStore.load(at.userData);
+    const subject = { owner: "official", moduleId: "tavora.clock-counter", workspaceId: "poe2", key: "deaths" };
+    store.publish(subject, { count: 5 });
+    await store.save();
+    const token = store.peek(subject)!.link.token;
+    const older = await OlderStore.load(at.userData);
+    expect(older.all()).toEqual([{ ...subject, token }]);
+    // It shows nothing until the module publishes again.
+    expect(older.find(token)).toMatchObject({ link: { ...subject, token }, state: null });
   });
 
   it("reads the state this Tavora saves", async () => {

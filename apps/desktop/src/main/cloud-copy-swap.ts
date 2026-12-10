@@ -4,6 +4,7 @@ import path from "node:path";
 import { lookCopyFile, removeCopyFile, writeCopyFile } from "./copy-files";
 import { DamagedFile, lookJson, type Looked } from "./file-look";
 import { writeFileAtomic } from "./fsutil";
+import type { PcParts } from "./cloud-copy-overlays";
 
 export const COPY_STATUS_FILE = "cloud-copy-status.json";
 
@@ -15,6 +16,11 @@ export interface SwapPlan {
   moduleFiles: string;
   /** This PC's own settings from before the swap (PC_SETTINGS). */
   own: Record<string, unknown> | null;
+  /**
+   * This PC's own parts of the overlay files from before the swap, by file name (cloud-copy-overlays.ts). Missing in a
+   * plan of an older Tavora: then the copy's stay.
+   */
+  pcParts?: Record<string, PcParts | null>;
   /** Places the copy fills that held nothing before it: taking the swap back empties them again. */
   empty: string[];
   /**
@@ -103,7 +109,7 @@ export function stepSwap(status: SwapStatus, event: SwapEvent): SwapStatus {
 
 function parsePlan(value: unknown, backups: string): SwapPlan | null {
   if (typeof value !== "object" || value === null) return null;
-  const { keepIn, moduleFiles, own, empty, place, account, earlierIn } = value as Record<string, unknown>;
+  const { keepIn, moduleFiles, own, pcParts, empty, place, account, earlierIn } = value as Record<string, unknown>;
   if (typeof keepIn !== "string" || path.dirname(keepIn) !== backups || typeof moduleFiles !== "string" || !path.isAbsolute(moduleFiles)) return null;
   if (!Array.isArray(empty) || !empty.every((item) => typeof item === "string")) return null;
   const plan: SwapPlan = { keepIn, moduleFiles, own: typeof own === "object" && own !== null && !Array.isArray(own) ? (own as Record<string, unknown>) : null, empty: empty as string[] };
@@ -112,6 +118,10 @@ function parsePlan(value: unknown, backups: string): SwapPlan | null {
   if (account === null || (typeof account === "string" && account.length > 0 && account.length <= 200)) plan.account = account;
   // Something odd here counts as none: then nothing is taken for an earlier copy's.
   if (Array.isArray(earlierIn) && earlierIn.every((name) => typeof name === "string")) plan.earlierIn = earlierIn as string[];
+  // Something odd here counts as none too: the copy's parts stay then.
+  if (typeof pcParts === "object" && pcParts !== null && !Array.isArray(pcParts)) {
+    plan.pcParts = Object.fromEntries(Object.entries(pcParts).map(([name, parts]) => [name, typeof parts === "object" && parts !== null && !Array.isArray(parts) ? (parts as PcParts) : null]));
+  }
   return plan;
 }
 

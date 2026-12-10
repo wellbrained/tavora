@@ -68,50 +68,92 @@ export interface OverlayLink extends OverlaySubject {
   token: string;
 }
 
+/**
+ * What a module published to a link: this PC's own, kept in overlay-states.json, which the cloud copy leaves out, so a
+ * publish never changes the links the copy carries. Kept by the link's key, not its token: links another PC reset still
+ * show what this PC last published.
+ */
+export const OVERLAY_STATES_FILE = "overlay-states.json";
+
+/**
+ * overlays.json: the links and their tokens, which go along in the cloud copy. Tavoras before the copy carried it kept
+ * each link's `state` here as well; it is read only while this PC has no overlay-states.json yet, and no longer written.
+ */
 type OverlayFile = { version: number; links: (OverlayLink & { state?: JsonValue })[] };
+type StatesFile = { version: number; states: (OverlaySubject & { state: JsonValue })[] };
 
 const sameSubject = (a: OverlaySubject, b: OverlaySubject) => a.owner === b.owner && a.moduleId === b.moduleId && a.workspaceId === b.workspaceId && a.key === b.key;
+const subjectKey = (subject: OverlaySubject) => JSON.stringify([subject.owner, subject.moduleId, subject.workspaceId, subject.key]);
 
 function isSubjectField(value: unknown): value is string {
   return typeof value === "string" && value.length > 0 && value.length <= 128;
 }
 
-/** The overlay links and what each one shows, kept in overlays.json in the data folder. */
+/** The overlay links (overlays.json) and what each one shows on this PC (overlay-states.json), in the data folder. */
 export class OverlayStore {
   private saveTimer: ReturnType<typeof setTimeout> | undefined;
   private readonly watchers = new Map<string, Set<(state: JsonValue | null | undefined) => void>>();
+  /** What waits to be written: the links only when they changed, so a publish leaves overlays.json as it is. */
+  private linksChanged: boolean;
+  private statesChanged: boolean;
+  /** overlays.json on disk still holds what its links show (an older Tavora's): written only once this PC's file is. */
+  private linksHoldStates: boolean;
+  /** The save running now: the next one waits for it, so a save on quit ends only once everything is on disk. */
+  private saving: Promise<void> = Promise.resolve();
 
   private constructor(
     private readonly file: SavedFile,
+    private readonly statesFile: SavedFile,
     private readonly links: Map<string, OverlayLink>,
+    /** By the link's key (subjectKey). */
     private readonly states: Map<string, JsonValue>,
-  ) {}
+    { holdsStates, statesMissing }: { holdsStates: boolean; statesMissing: boolean },
+  ) {
+    // An older overlays.json: what its links show goes to this PC's own file, then the links go without it, so it never
+    // reaches the cloud copy (which saves every store before it looks for changes). This PC's own file is made at once
+    // too, so a later overlays.json with values in it is never read for them again.
+    this.linksHoldStates = holdsStates;
+    this.linksChanged = holdsStates;
+    this.statesChanged = statesMissing;
+  }
 
   static async load(userData: string): Promise<OverlayStore> {
     const file = new SavedFile(path.join(userData, OVERLAYS_FILE), SAVED_FILES[OVERLAYS_FILE]);
+    const statesFile = new SavedFile(path.join(userData, OVERLAY_STATES_FILE), SAVED_FILES[OVERLAY_STATES_FILE]);
     const raw = (await file.read()) as Partial<OverlayFile> | null;
+    const saved = (await statesFile.read()) as Partial<StatesFile> | null;
     const links = new Map<string, OverlayLink>();
     const states = new Map<string, JsonValue>();
+    const older = new Map<string, JsonValue>();
     for (const entry of Array.isArray(raw?.links) ? raw.links : []) {
       if (typeof entry !== "object" || entry === null) continue;
       const { token, owner, moduleId, workspaceId, key, state } = entry as Partial<OverlayLink & { state: unknown }>;
       if (typeof token !== "string" || !TOKEN.test(token) || ![owner, moduleId, workspaceId, key].every(isSubjectField)) continue;
-      links.set(token, { token, owner: owner!, moduleId: moduleId!, workspaceId: workspaceId!, key: key! });
-      if (state !== undefined && isJsonValue(state)) states.set(token, state);
+      const link = { token, owner: owner!, moduleId: moduleId!, workspaceId: workspaceId!, key: key! };
+      links.set(token, link);
+      if (state !== undefined && isJsonValue(state)) older.set(subjectKey(link), state);
     }
-    return new OverlayStore(file, links, states);
+    for (const entry of Array.isArray(saved?.states) ? saved.states : []) {
+      if (typeof entry !== "object" || entry === null) continue;
+      const { owner, moduleId, workspaceId, key, state } = entry as Partial<OverlaySubject & { state: unknown }>;
+      if (![owner, moduleId, workspaceId, key].every(isSubjectField) || state === undefined || !isJsonValue(state)) continue;
+      states.set(subjectKey({ owner: owner!, moduleId: moduleId!, workspaceId: workspaceId!, key: key! }), state);
+    }
+    // No file of this PC's own yet (a Tavora from before it, or a new PC): what an older overlays.json still holds shows.
+    const statesMissing = saved === null;
+    return new OverlayStore(file, statesFile, links, statesMissing ? older : states, { holdsStates: older.size > 0, statesMissing });
   }
 
   /** The link with this token, and what it shows now (null for nothing). */
   find(token: string): { link: OverlayLink; state: JsonValue | null } | null {
     const link = TOKEN.test(token) ? this.links.get(token) : undefined;
-    return link ? { link, state: this.states.get(token) ?? null } : null;
+    return link ? { link, state: this.states.get(subjectKey(link)) ?? null } : null;
   }
 
   /** The link a key has now, without making one. */
   peek(subject: OverlaySubject): { link: OverlayLink; state: JsonValue | null } | null {
     const link = this.linkOf(subject);
-    return link ? { link, state: this.states.get(link.token) ?? null } : null;
+    return link ? { link, state: this.states.get(subjectKey(link)) ?? null } : null;
   }
 
   private linkOf(subject: OverlaySubject): OverlayLink | undefined {
@@ -128,22 +170,26 @@ export class OverlayStore {
     if (count >= LIMITS.maxOverlays) throw new HostError("QUOTA_EXCEEDED", `at most ${LIMITS.maxOverlays} overlays per module and workspace`);
     const link = { ...subject, token: randomBytes(16).toString("hex") };
     this.links.set(link.token, link);
+    this.linksChanged = true;
     this.saveSoon();
     return link;
   }
 
+  /** What the key's link shows now: this PC's alone, so it never changes overlays.json (unless the link is new). */
   publish(subject: OverlaySubject, state: JsonValue): void {
     const link = this.link(subject);
-    this.states.set(link.token, state);
+    this.states.set(subjectKey(link), state);
     this.tell(link.token, state);
+    this.statesChanged = true;
     this.saveSoon();
   }
 
   /** Shows nothing until published again; the link stays. */
   remove(subject: OverlaySubject): void {
     const link = this.linkOf(subject);
-    if (!link || !this.states.delete(link.token)) return;
+    if (!link || !this.states.delete(subjectKey(link))) return;
     this.tell(link.token, null);
+    this.statesChanged = true;
     this.saveSoon();
   }
 
@@ -152,12 +198,14 @@ export class OverlayStore {
     const link = this.linkOf(subject);
     if (!link) return;
     this.replace(link);
+    this.linksChanged = true;
     this.saveSoon();
   }
 
   /** New tokens for every link, so every link handed out so far stops working. */
   resetAll(): void {
     for (const link of [...this.links.values()]) this.replace(link);
+    this.linksChanged = true;
     this.saveSoon();
   }
 
@@ -172,22 +220,23 @@ export class OverlayStore {
     for (const link of [...this.links.values()]) {
       if (!test(link)) continue;
       this.drop(link.token);
+      if (this.states.delete(subjectKey(link))) this.statesChanged = true;
       changed = true;
     }
-    if (changed) this.saveSoon();
+    if (!changed) return;
+    this.linksChanged = true;
+    this.saveSoon();
   }
 
+  /** The same link under a new token; what it shows stays, kept by its key. */
   private replace(link: OverlayLink): void {
-    const state = this.states.get(link.token);
     this.drop(link.token);
     const next = { ...link, token: randomBytes(16).toString("hex") };
     this.links.set(next.token, next);
-    if (state !== undefined) this.states.set(next.token, state);
   }
 
   private drop(token: string): void {
     this.links.delete(token);
-    this.states.delete(token);
     // Closing tells each open stream to end; reconnecting with the old token finds nothing.
     for (const fn of this.watchers.get(token) ?? []) fn(undefined);
     this.watchers.delete(token);
@@ -213,12 +262,47 @@ export class OverlayStore {
     this.saveTimer = setTimeout(() => void this.save(), SAVE_DELAY_MS);
   }
 
-  /** Writes overlays.json now; also called on quit so the last change is not lost. */
+  /**
+   * Writes what changed now; also called on quit so the last change is not lost. overlays.json only when the links
+   * changed: rewritten, it would count as a change for the cloud copy. What each link shows is written first, so the
+   * links never go without it.
+   */
   save(): Promise<void> {
     clearTimeout(this.saveTimer);
     this.saveTimer = undefined;
-    const links: OverlayFile["links"] = [...this.links.values()].map((link) => (this.states.has(link.token) ? { ...link, state: this.states.get(link.token)! } : { ...link }));
-    return this.file.write({ links }).catch((error: unknown) => console.error("[tavora] saving overlays failed", error));
+    const run = this.saving.then(() => this.saveNow());
+    this.saving = run;
+    return run;
+  }
+
+  private async saveNow(): Promise<void> {
+    if (this.statesChanged) {
+      this.statesChanged = false;
+      const states: StatesFile["states"] = [];
+      for (const link of this.links.values()) {
+        const state = this.states.get(subjectKey(link));
+        if (state !== undefined) states.push({ owner: link.owner, moduleId: link.moduleId, workspaceId: link.workspaceId, key: link.key, state });
+      }
+      try {
+        await this.statesFile.write({ states });
+      } catch (error) {
+        // Tried again with the next save.
+        this.statesChanged = true;
+        console.error("[tavora] saving overlay states failed", error);
+      }
+    }
+    // Links still holding what they show wait for this PC's own file, or that would be lost.
+    if (this.linksChanged && !(this.linksHoldStates && this.statesChanged)) {
+      this.linksChanged = false;
+      const links: OverlayFile["links"] = [...this.links.values()].map((link) => ({ ...link }));
+      try {
+        await this.file.write({ links });
+        this.linksHoldStates = false;
+      } catch (error) {
+        this.linksChanged = true;
+        console.error("[tavora] saving overlays failed", error);
+      }
+    }
   }
 }
 

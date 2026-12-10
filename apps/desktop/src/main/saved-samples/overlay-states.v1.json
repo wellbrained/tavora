@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "states": [
+    {
+      "owner": "official",
+      "moduleId": "tavora.clock-counter",
+      "workspaceId": "poe2",
+      "key": "deaths",
+      "state": {
+        "count": 14,
+        "label": "Deaths"
+      }
+    }
+  ]
+}
