@@ -28,6 +28,20 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    version: "1.0.78",
+    date: "2026-12-10",
+    title: "Data of missing workspaces is kept for 30 days",
+    notes: [
+      "When Tavora can't read your workspace list, it keeps what belongs to missing workspaces for 30 days, and tells you.",
+      "After that it cleans up, and old backups are removed again so they don't fill your disk.",
+      "The backup from just before is kept for good, so you can still restore the list.",
+    ],
+    prs: [
+      { number: 1207, title: "End the sweep hold after 30 days and keep the backup from before it" },
+    ],
+    tags: ["cloud-copy", "modules"],
+  },
+  {
     version: "1.0.77",
     date: "2026-12-10",
     title: "Long frame names",
