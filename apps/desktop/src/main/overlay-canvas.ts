@@ -17,7 +17,6 @@ import type { LayoutCanvasPlace, LayoutStills, LayoutView } from "../shared/layo
 import { pageZoom } from "../shared/overlay-anchor";
 import { isOpen, noPopups, panelStep, popupsStep, type PopupsEvent, type PopupsOverPanels } from "../shared/popups-over-panels";
 import { sha256Hex } from "./hash";
-import { TITLE_BAR_HEIGHT } from "./window-frame";
 
 export interface OverlayCanvasOptions {
   /** Tavora's main window: the page is its host UI, and the views are added to it. */
@@ -27,6 +26,8 @@ export interface OverlayCanvasOptions {
   devTools: boolean;
   /** The address of the layer's page. */
   address(): string;
+  /** The height of the window's title bar (window-frame.ts): the layer never grows over it, where the window's buttons are. */
+  titleBar: number;
 }
 
 /** How long a page gets to give its still picture before the canvas goes on without it. */
@@ -184,7 +185,7 @@ export class OverlayCanvas implements LayoutWindow {
    */
   private growArea(canvas: Rect): Rect {
     const [width = canvas.width, height = canvas.height] = this.window.getContentSize();
-    const top = Math.min(TITLE_BAR_HEIGHT, canvas.y);
+    const top = Math.min(this.options.titleBar, canvas.y);
     return { x: 0, y: top, width, height: Math.max(canvas.height, height - top) };
   }
 

@@ -93,7 +93,8 @@ function openMenu(item: string, from: HTMLElement) {
 function rowContextMenu(event: MouseEvent, item: string) {
   if (!event.isTrusted) return;
   if (performance.now() - keyOpened < 1000) {
-    // The same key press, already handled: the menu is open.
+    // The same key press, already handled: the menu is open. Only this one is let go; a right-click after it opens as usual.
+    keyOpened = -Infinity;
     event.preventDefault();
     event.stopPropagation();
     return;

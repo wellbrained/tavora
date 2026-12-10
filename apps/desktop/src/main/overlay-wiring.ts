@@ -75,6 +75,8 @@ export interface OverlayWiringOptions {
   devServer?: string | undefined;
   devTools: boolean;
   hostPreload: string;
+  /** The height of the main window's title bar, which the Overlay page's layer never grows over. */
+  titleBar: number;
   modulePreload: string;
   /** Tests only: the library workspace whose game a window of the test's own stands in for (game-stand-in.ts). */
   testGameWindow?: string | undefined;
@@ -218,7 +220,7 @@ function overlayLayout(wiring: OverlayWiring, gameOverlays: GameOverlays): Overl
     askKey: ports.page.askKey,
     openWindow: () => {
       const page = options.devServer ? new URL("layout.html", options.devServer) : new URL("layout.html", `${HOST_SCHEME}://app/`);
-      return new OverlayCanvas({ window: wiring.window, preload: options.hostPreload, devTools: options.devTools, address: () => `${page.href.split("#")[0]}#layer` });
+      return new OverlayCanvas({ window: wiring.window, preload: options.hostPreload, devTools: options.devTools, titleBar: options.titleBar, address: () => `${page.href.split("#")[0]}#layer` });
     },
     // Only on the user's click, only the game's own window, with the OS's window capture (as OBS's Window Capture does).
     capture: async (handle, size) => {

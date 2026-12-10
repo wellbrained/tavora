@@ -247,7 +247,7 @@ import type { PanelContent, PanelLaunch } from "./panel-content";
 import type { PanelOpenManyResult, PanelOpenResult } from "@tavora/sdk/protocol";
 import { openManySlots } from "../shared/panel-layout";
 import { initialBounds, MIN_SIZE, type WindowState } from "./window-state";
-import { WindowFrame } from "./window-frame";
+import { TITLE_BAR_HEIGHT, WindowFrame } from "./window-frame";
 import { openingPlan, OpenTimes, PanelCover } from "./panel-cover";
 import { clampRect, PanelViews, type PanelViewAdapter } from "./panel-views";
 import { LeftWorkspace, lowOnMemory } from "./left-workspace";
@@ -4484,14 +4484,6 @@ export class Host {
     }
   }
 
-  // ── Settings over the Overlay page ───────────────────────────────────
-
-  /**
-   * The Overlay page's Settings button: the panel behind the item comes up in its dialog over the page, which stays where it is
-   * (the panel runs in the background while the page is open; one that does not is started quietly), and hears which thing
-   * the user means (panel.onOpenSettings). A page without a handler shows the panel as it is. Closing the dialog leaves the
-   * user on the Overlay page. An overlay names no panel, so the first panel of its module in that workspace is used.
-   */
   /**
    * Opens the dialog that sets an overlay's key (`overlay`), or the in-game layer's own (null). It is answered by
    * hotkey-answer. The set-overlay-key action and the Key row of a frame's menu on the Overlay page (which the layer on
@@ -4504,6 +4496,14 @@ export class Host {
     void this.streaming.askOverlayKey(binding, names.label, { module: names.module, action: names.action });
   }
 
+  // ── Settings over the Overlay page ───────────────────────────────────
+
+  /**
+   * The Overlay page's Settings button: the panel behind the item comes up in its dialog over the page, which stays where it is
+   * (the panel runs in the background while the page is open; one that does not is started quietly), and hears which thing
+   * the user means (panel.onOpenSettings). A page without a handler shows the panel as it is. Closing the dialog leaves the
+   * user on the Overlay page. An overlay names no panel, so the first panel of its module in that workspace is used.
+   */
   private openSettingsOverOverlayPage(item: { workspaceId: string; moduleId: string; instanceId: string | null; key: string | null }): void {
     const entry = this.library.workspaces[item.workspaceId];
     if (this.window.isDestroyed() || !entry || entry.trashedAt) return;
@@ -4898,7 +4898,7 @@ export class Host {
   private async startOverlays(): Promise<void> {
     const { options } = this;
     const services = await createOverlayServices({
-      options: { userData: options.userData, hidden: !!options.hidden, devServer: options.devServer, devTools: options.devTools, hostPreload: options.hostPreload, modulePreload: options.modulePreload, testGameWindow: options.testGameWindow },
+      options: { userData: options.userData, hidden: !!options.hidden, devServer: options.devServer, devTools: options.devTools, hostPreload: options.hostPreload, titleBar: TITLE_BAR_HEIGHT, modulePreload: options.modulePreload, testGameWindow: options.testGameWindow },
       window: this.window,
       pictures: this.overlayPictures,
       library: this.library,

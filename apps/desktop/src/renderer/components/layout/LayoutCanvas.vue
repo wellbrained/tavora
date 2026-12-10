@@ -72,6 +72,8 @@ function placeRoot() {
   if (!element) return;
   const grown = place !== null && Math.abs(innerWidth - place.area.width) <= 1 && Math.abs(innerHeight - place.area.height) <= 1;
   const box = grown ? place.canvas : null;
+  // What the flow is in, for tests and docs/state-machines.md: on the canvas, or grown over the window.
+  element.dataset.status = box ? "grown" : "canvas";
   element.style.position = box ? "fixed" : "";
   element.style.left = box ? `${box.x - place!.area.x}px` : "";
   element.style.top = box ? `${box.y - place!.area.y}px` : "";

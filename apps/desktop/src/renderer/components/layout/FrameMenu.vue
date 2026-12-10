@@ -21,6 +21,7 @@ import {
   ContextMenuSubTrigger,
 } from "@tavora/official-ui/components/ui/context-menu";
 import { Kbd } from "@tavora/official-ui/components/ui/kbd";
+import { Tooltip, isTruncated, useTooltip } from "@tavora/official-ui/components/tooltip";
 import { cn } from "@tavora/official-ui/lib/utils";
 import { hotkeyKeys } from "../../../shared/hotkey-keys";
 import type { LayoutItemChange, LayoutItemView } from "../../../shared/layout-view";
@@ -28,6 +29,7 @@ import { offered, selectionOf, type FrameActionId } from "../../../shared/layout
 import { t } from "../../i18n";
 import { frameActions, type FrameAction } from "./frame-actions";
 import { send, view } from "./layout-state";
+import { MAC } from "../../shortcuts";
 
 const props = withDefaults(
   defineProps<{
@@ -44,7 +46,6 @@ const props = withDefaults(
   { place: "canvas", side: "right" },
 );
 const emit = defineEmits<{ closed: []; customize: [] }>();
-const mac = navigator.platform.startsWith("Mac");
 
 const actions = computed(() => frameActions(props.items));
 const selection = computed(() => selectionOf(props.items));
@@ -55,6 +56,15 @@ const row = (id: FrameActionId): FrameAction => actions.value[id];
 const shown = (id: FrameActionId) => offered(id, selection.value);
 /** Rows written left to right in a menu that opens left (see `side`). */
 const flow = computed(() => (props.side === "left" ? "[direction:ltr]" : ""));
+/** Their submenus open left too, so the arrows on the rows that open them point left. */
+const toward = computed(() => (props.side === "left" ? "[&>svg:last-child]:-scale-x-100" : ""));
+
+/** A game's or setup's name cut short in Copy to or Move to shows whole in a tooltip, above its row (beside it are the submenus). */
+const nameTip = useTooltip<string>({ side: "top" });
+const cut = (row: Element) => {
+  const name = row.querySelector("[data-name]");
+  return name !== null && isTruncated(name);
+};
 
 /** Copy to… games with frames of their own ask what to do: both ways are rows, Replace is the one to be careful with. */
 // Only the frames the menu is for go; Copy to above the canvas copies the whole setup.
@@ -80,7 +90,7 @@ function pickMode(value: unknown) {
   if (value === "always" || value === "toggle") set({ mode: value });
 }
 function pickOpacity(value: unknown) {
-  const picked = OPACITIES.find((one) => String(one) === value);
+  const picked = OPACITIES.find((level) => String(level) === value);
   if (picked) set({ opacity: picked });
 }
 </script>
@@ -101,7 +111,7 @@ function pickOpacity(value: unknown) {
 
     <!-- Show: when it is on screen in game, each choice with its hint, and the key of the one frame that shows on a key. -->
     <ContextMenuSub>
-      <ContextMenuSubTrigger data-testid="layout-menu-show">
+      <ContextMenuSubTrigger :class="toward" data-testid="layout-menu-show">
         <Monitor />
         <span class="min-w-0 flex-1 truncate">{{ t("overlays.mode.label") }}</span>
         <span class="text-muted-foreground max-w-28 flex-none truncate text-xs" data-testid="layout-menu-show-value">{{ modeText }}</span>
@@ -124,7 +134,7 @@ function pickOpacity(value: unknown) {
             <span class="flex min-w-0 flex-1 flex-col gap-0.5">
               <span class="flex min-w-0 items-center gap-2">
                 <span class="min-w-0 flex-1 truncate">{{ one.hotkey ? t("overlays.key.label") : t("overlays.key.set") }}</span>
-                <span v-if="one.hotkey" class="flex flex-none items-center gap-1"><Kbd v-for="key in hotkeyKeys(one.hotkey.accelerator, mac)" :key="key">{{ key }}</Kbd></span>
+                <span v-if="one.hotkey" class="flex flex-none items-center gap-1"><Kbd v-for="key in hotkeyKeys(one.hotkey.accelerator, MAC)" :key="key">{{ key }}</Kbd></span>
               </span>
               <span v-if="one.hotkey?.taken" class="text-destructive truncate text-xs" data-testid="layout-menu-key-taken">{{ t("overlays.key.taken") }}</span>
             </span>
@@ -134,7 +144,7 @@ function pickOpacity(value: unknown) {
     </ContextMenuSub>
 
     <ContextMenuSub>
-      <ContextMenuSubTrigger data-testid="layout-menu-opacity">
+      <ContextMenuSubTrigger :class="toward" data-testid="layout-menu-opacity">
         <Blend />
         <span class="min-w-0 flex-1 truncate">{{ t("overlays.opacity.label") }}</span>
         <span class="text-muted-foreground flex-none text-xs" data-testid="layout-menu-opacity-value">{{ opacityText }}</span>
@@ -148,20 +158,20 @@ function pickOpacity(value: unknown) {
     <ContextMenuSeparator />
 
     <ContextMenuSub>
-      <ContextMenuSubTrigger :disabled="copyTargets.length === 0" data-testid="layout-menu-copy">
+      <ContextMenuSubTrigger :class="toward" :disabled="copyTargets.length === 0" data-testid="layout-menu-copy">
         <Copy />
         <span class="min-w-0 flex-1 truncate">{{ t("overlays.copy.button") }}</span>
       </ContextMenuSubTrigger>
       <ContextMenuSubContent :class="cn('max-h-[min(20rem,var(--reka-context-menu-content-available-height))] max-w-72 min-w-52', flow)" data-testid="layout-menu-copy-list">
         <template v-for="game in copyTargets" :key="game.id">
           <!-- A game without frames takes the copy at once; one with frames asks how, in a submenu. -->
-          <ContextMenuItem v-if="game.frames === 0" :data-testid="`layout-menu-copy-${game.id}`" @select="copy(game.id, 'replace')">
-            <span class="min-w-0 flex-1 truncate">{{ game.name }}</span>
+          <ContextMenuItem v-if="game.frames === 0" v-bind="nameTip.on(game.name, { when: cut })" :data-testid="`layout-menu-copy-${game.id}`" @select="copy(game.id, 'replace')">
+            <span class="min-w-0 flex-1 truncate" data-name>{{ game.name }}</span>
             <span class="text-muted-foreground flex-none text-xs">{{ t("overlays.copy.noFrames") }}</span>
           </ContextMenuItem>
           <ContextMenuSub v-else>
-            <ContextMenuSubTrigger :data-testid="`layout-menu-copy-${game.id}`">
-              <span class="min-w-0 flex-1 truncate">{{ game.name }}</span>
+            <ContextMenuSubTrigger :class="toward" v-bind="nameTip.on(game.name, { when: cut })" :data-testid="`layout-menu-copy-${game.id}`">
+              <span class="min-w-0 flex-1 truncate" data-name>{{ game.name }}</span>
               <span class="text-muted-foreground flex-none text-xs">{{ t("overlays.copy.frames", { count: game.frames }) }}</span>
             </ContextMenuSubTrigger>
             <ContextMenuSubContent :class="flow">
@@ -174,13 +184,19 @@ function pickOpacity(value: unknown) {
     </ContextMenuSub>
     <!-- Move to: one frame, to another setup its workspace may be in. -->
     <ContextMenuSub v-if="one && one.moveTargets.length">
-      <ContextMenuSubTrigger data-testid="layout-menu-move">
+      <ContextMenuSubTrigger :class="toward" data-testid="layout-menu-move">
         <SquareArrowRight />
         <span class="min-w-0 flex-1 truncate">{{ t("overlays.layout.moveTo") }}</span>
       </ContextMenuSubTrigger>
       <ContextMenuSubContent :class="cn('max-h-[min(20rem,var(--reka-context-menu-content-available-height))] max-w-72 min-w-48', flow)" data-testid="layout-menu-move-list">
-        <ContextMenuItem v-for="target in one.moveTargets" :key="target.id" :data-testid="`layout-menu-move-to-${target.id}`" @select="send({ type: 'move', id: one.id, to: target.id })">
-          <span class="min-w-0 flex-1 truncate">{{ target.name }}</span>
+        <ContextMenuItem
+          v-for="target in one.moveTargets"
+          :key="target.id"
+          v-bind="nameTip.on(target.name, { when: cut })"
+          :data-testid="`layout-menu-move-to-${target.id}`"
+          @select="send({ type: 'move', id: one.id, to: target.id })"
+        >
+          <span class="min-w-0 flex-1 truncate" data-name>{{ target.name }}</span>
         </ContextMenuItem>
       </ContextMenuSubContent>
     </ContextMenuSub>
@@ -188,7 +204,7 @@ function pickOpacity(value: unknown) {
 
     <template v-for="group in ['arrange', 'align'] as const" :key="group">
       <ContextMenuSub>
-        <ContextMenuSubTrigger :disabled="row(group).disabled" :data-testid="`layout-menu-${group}`">
+        <ContextMenuSubTrigger :class="toward" :disabled="row(group).disabled" :data-testid="`layout-menu-${group}`">
           <component :is="row(group).icon" />
           <span class="min-w-0 flex-1 truncate">{{ row(group).label }}</span>
         </ContextMenuSubTrigger>
@@ -229,5 +245,6 @@ function pickOpacity(value: unknown) {
       <span class="min-w-0 flex-1 truncate">{{ row("remove").label }}</span>
       <ContextMenuShortcut>{{ t("common.deleteKey") }}</ContextMenuShortcut>
     </ContextMenuItem>
+    <Tooltip v-bind="nameTip.props" compact :description="nameTip.content ?? undefined" />
   </ContextMenuContent>
 </template>

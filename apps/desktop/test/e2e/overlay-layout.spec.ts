@@ -44,8 +44,8 @@ const addedRow = (page: Page, id: string) => page.getByTestId(`layout-added-${id
  * While a menu of its own is open the layer takes the whole window and draws the canvas where it was (its root is then
  * placed `fixed`): wait for that before using the menu, and for the layer to be back on the canvas before pointing at a frame.
  */
-const layerGrown = (layer: Page) => expect(layer.locator(".canvas-layer")).toHaveCSS("position", "fixed");
-const layerOnCanvas = (layer: Page) => expect(layer.locator(".canvas-layer")).not.toHaveCSS("position", "fixed");
+const layerGrown = (layer: Page) => expect(layer.locator(".canvas-layer")).toHaveAttribute("data-status", "grown");
+const layerOnCanvas = (layer: Page) => expect(layer.locator(".canvas-layer")).toHaveAttribute("data-status", "canvas");
 
 test("The old file moves to setups once, each setup keeps its own place and opacity for an item, and opacity menus keep a preview", async () => {
   const userData = await newUserData();

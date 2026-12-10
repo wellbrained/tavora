@@ -146,7 +146,7 @@ describe("WebRTC on overlay pages (G4)", () => {
 
   it("every overlay page on the Overlay page's canvas keeps WebRTC to the proxy", () => {
     const window = new BrowserWindow() as never;
-    const canvas = new OverlayCanvas({ window, preload: "x", devTools: false, address: () => "http://layer" });
+    const canvas = new OverlayCanvas({ window, preload: "x", devTools: false, titleBar: 47, address: () => "http://layer" });
     world.contents.length = 0;
     const frame = (id: string) => ({ id, source, bounds: { x: 0, y: 0, width: 100, height: 50 }, zoom: 1, opacity: 1, visible: true });
     canvas.place([frame("a"), frame("b")], { x: 0, y: 0, width: 400, height: 300 }, false);

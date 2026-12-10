@@ -106,7 +106,7 @@ const frame = (id: string): LayoutFrame => ({ id, bounds: BOUNDS, visible: true,
 async function rig() {
   const { BrowserWindow } = await import("electron");
   const window = new BrowserWindow() as unknown as FakeWindow;
-  const canvas = new OverlayCanvas({ window: window as never, preload: "p", devTools: false, address: () => "tavora://layer" });
+  const canvas = new OverlayCanvas({ window: window as never, preload: "p", devTools: false, titleBar: 47, address: () => "tavora://layer" });
   // The layer was made first, then one view per frame.
   const layer = world.views[0] as FakeView;
   const stills = () => window.webContents.sent.filter(([channel]) => channel === "layout:stills").map(([, payload]) => payload as { items: { id: string }[]; layer: unknown });
