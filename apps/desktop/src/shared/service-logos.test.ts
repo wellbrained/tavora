@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { de } from "./locales/de";
+import { en } from "./locales/en";
 import { isServiceId, LOGO_GROUPS, SERVICE_LOGOS, serviceLogo, suggestLogo } from "./service-logos";
 
 describe("service logos", () => {
@@ -12,7 +14,24 @@ describe("service logos", () => {
     for (const logo of SERVICE_LOGOS) expect(LOGO_GROUPS).toContain(logo.group);
     const order = SERVICE_LOGOS.map((logo) => LOGO_GROUPS.indexOf(logo.group));
     expect(order).toEqual([...order].sort((a, b) => a - b));
-    for (const group of LOGO_GROUPS) expect(SERVICE_LOGOS.some((logo) => logo.group === group)).toBe(true);
+    const members = Object.fromEntries(LOGO_GROUPS.map((group) => [group, SERVICE_LOGOS.filter((logo) => logo.group === group).map((logo) => logo.id).join(" ")]));
+    expect(members).toEqual({
+      streaming: "obs twitch youtube kick streamlabs elgato",
+      social: "discord reddit x bluesky instagram facebook tiktok threads mastodon pinterest snapchat",
+      chat: "whatsapp telegram signal messenger teamspeak zoom",
+      support: "patreon kofi paypal",
+      media: "spotify netflix crunchyroll applemusic soundcloud deezer tidal",
+      games: "steam epic playstation gog ubisoft ea riot rockstar itch curseforge modrinth",
+      browsers: "chrome firefox brave opera operagx arc zen duckduckgo",
+      tools: "github notion google",
+    });
+  });
+
+  it("names every group in English and German", () => {
+    for (const group of LOGO_GROUPS) {
+      expect(en[`serviceLogo.group.${group}`]).toBeTruthy();
+      expect(de[`serviceLogo.group.${group}`]).toBeTruthy();
+    }
   });
 
   it("lets no name or alias point at two logos", () => {

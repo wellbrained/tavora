@@ -3,8 +3,8 @@
 // colour). The look is one setting for every logo, so changing it here changes the rail at once. The caller keeps the pick.
 // The logos come in groups, each under its small label; a search shows only the groups with a match. A name that is cut
 // short ends in "…" and says itself whole in the tile's tooltip.
-import { useResizeObserver } from "@vueuse/core";
-import { computed, nextTick, onMounted, ref, useTemplateRef, watch } from "vue";
+import { computed, ref } from "vue";
+import { isTruncated, Tooltip, useTooltip } from "@tavora/official-ui/components/tooltip";
 import { Button } from "@tavora/official-ui/components/ui/button";
 import { SearchInput } from "@tavora/official-ui/components/ui/search-input";
 import { SegmentedControl } from "@tavora/official-ui/components/ui/segmented-control";
@@ -27,16 +27,16 @@ const sections = computed(() =>
   LOGO_GROUPS.map((group) => ({ group, logos: shown.value.filter((logo) => logo.group === group) })).filter((section) => section.logos.length),
 );
 
-// Which names don't fit their tile, measured again when the grid changes size, the fonts arrive or the search changes.
-const root = useTemplateRef<HTMLElement>("root");
-const cut = ref<ReadonlySet<string>>(new Set());
-function measure() {
-  const names = root.value?.querySelectorAll<HTMLElement>("[data-logo-name]") ?? [];
-  cut.value = new Set([...names].filter((name) => name.scrollWidth > name.clientWidth).map((name) => name.dataset.logoName!));
+// The whole name, in a tooltip only while it is cut short. Measured to the fraction of a pixel: "WhatsApp" can be 0.3 px
+// too wide, already ends in "…", and still passes the kit's whole-pixel `isTruncated`.
+const tip = useTooltip<string>();
+function nameCut(tile: Element): boolean {
+  const name = tile.querySelector("[data-logo-name]");
+  if (!name) return false;
+  const text = document.createRange();
+  text.selectNodeContents(name);
+  return isTruncated(name) || text.getBoundingClientRect().width > name.getBoundingClientRect().width + 0.01;
 }
-useResizeObserver(root, measure);
-watch(shown, () => void nextTick(measure));
-onMounted(() => void document.fonts?.ready.then(measure));
 
 const look = computed({
   get: () => state.value!.library.logoLook,
@@ -46,7 +46,7 @@ const looks = computed(() => LOGO_LOOKS.map((value) => ({ value, label: t(`servi
 </script>
 
 <template>
-  <div ref="root" class="flex flex-col gap-3" data-testid="service-logo-grid">
+  <div class="flex flex-col gap-3" data-testid="service-logo-grid">
     <SearchInput v-model="query" :placeholder="t('serviceLogo.search')" :aria-label="t('serviceLogo.search')" data-testid="service-logo-search" />
     <div class="flex flex-wrap items-center justify-between gap-2">
       <!-- rules-allow: all-caps a small label naming the logo groups, as in the approved preview -->
@@ -65,17 +65,18 @@ const looks = computed(() => LOGO_LOOKS.map((value) => ({ value, label: t(`servi
             variant="bare"
             role="radio"
             :aria-checked="selected === logo.id"
-            :title="cut.has(logo.id) ? logo.name : undefined"
+            v-bind="tip.on(logo.name, { when: nameCut })"
             :class="['flex min-w-0 flex-col items-center gap-1.5 rounded-lg px-1 py-2.5 text-xs font-medium', selected === logo.id ? 'bg-primary/15 ring-primary ring-2 ring-inset' : 'hover:bg-secondary']"
             :data-testid="`service-logo-${logo.id}`"
             @click="selected = logo.id"
           >
             <span class="flex size-12 shrink-0 overflow-hidden rounded-lg"><ServiceLogoTile :logo="logo" /></span>
-            <span class="max-w-full truncate" :data-logo-name="logo.id">{{ logo.name }}</span>
+            <span class="max-w-full truncate" data-logo-name>{{ logo.name }}</span>
           </Button>
         </div>
       </section>
     </div>
     <p v-else class="text-muted-foreground py-6 text-center text-sm" data-testid="service-logo-empty">{{ t("serviceLogo.empty") }}</p>
+    <Tooltip v-bind="tip.props" compact :description="tip.content ?? undefined" />
   </div>
 </template>

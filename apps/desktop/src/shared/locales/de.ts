@@ -1750,7 +1750,7 @@ export const de: Record<keyof typeof en, string> = {
   "serviceLogo.group.streaming": "Streaming",
   "serviceLogo.group.social": "Social Media",
   "serviceLogo.group.chat": "Chat",
-  "serviceLogo.group.support": "Unterstützen",
+  "serviceLogo.group.support": "Unterstützung",
   "serviceLogo.group.media": "Musik und Video",
   "serviceLogo.group.games": "Spiele",
   "serviceLogo.group.browsers": "Browser",
