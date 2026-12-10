@@ -302,7 +302,7 @@ function removeToken(token: AccountPublishToken) {
                     {{ t("account.developer.replace") }}
                   </Button>
                 </template>
-                <Button v-if="!waiting.has(row.fingerprint)" variant="ghost" size="sm" :disabled="busy" :aria-label="t('account.developer.unlinkLabel', { key: row.fingerprint.slice(0, 16) })" @click="unlinkKey(row.fingerprint)">
+                <Button v-if="!waiting.has(row.fingerprint)" variant="danger" size="sm" :disabled="busy" :aria-label="t('account.developer.unlinkLabel', { key: row.fingerprint.slice(0, 16) })" @click="unlinkKey(row.fingerprint)">
                   {{ t("account.developer.unlink") }}
                 </Button>
               </template>
@@ -318,7 +318,7 @@ function removeToken(token: AccountPublishToken) {
                     {{ t("account.developer.replace") }}
                   </Button>
                 </template>
-                <Button v-if="!waiting.has(row.fingerprint)" variant="ghost" size="sm" :disabled="busy" :aria-label="t('account.developer.unlinkLabel', { key: row.fingerprint.slice(0, 16) })" @click="unlinkKey(row.fingerprint)">
+                <Button v-if="!waiting.has(row.fingerprint)" variant="danger" size="sm" :disabled="busy" :aria-label="t('account.developer.unlinkLabel', { key: row.fingerprint.slice(0, 16) })" @click="unlinkKey(row.fingerprint)">
                   {{ t("account.developer.unlink") }}
                 </Button>
               </template>

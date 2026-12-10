@@ -423,3 +423,35 @@ describe("the gaps between cards", () => {
     expect(drop(8)).toBe(false);
   });
 });
+
+describe("dropAllowed at the dock's outer edge", () => {
+  const sizes: Record<string, number> = { a: 300, b: 300, c: 500 };
+  const info = (id: string) => ({ title: id, minWidth: sizes[id] ?? 200, minHeight: 100 });
+  const dock = (width: number, groups: Record<string, string[]>) => {
+    const found = Object.fromEntries(Object.entries(groups).map(([id, views]) => [id, { id, width: 400, height: 500, panels: views.map((view) => ({ id: view })) }]));
+    const leaves = Object.entries(groups).map(([id, views]) => ({ type: "leaf", data: { id, views }, size: 400 }));
+    // dockview's own minimum: the groups' minimums side by side, with the gaps between them.
+    const minimumWidth = Object.values(groups).reduce((sum, views) => sum + Math.max(...views.map((view) => info(view).minWidth)), DOCK_GAP * (leaves.length - 1));
+    return {
+      width,
+      height: 500,
+      minimumWidth,
+      minimumHeight: 100 + TAB_HEIGHT,
+      toJSON: () => ({ grid: { root: { type: "branch", data: leaves }, width, height: 500, orientation: Orientation.HORIZONTAL } }),
+      getGroup: (id: string) => found[id],
+    } as unknown as DockviewApi;
+  };
+
+  it("counts the room a group gives back when its only panel leaves it", () => {
+    // a and b side by side take 608 px; with a moved to the right edge they still do.
+    const api = dock(700, { g1: ["a"], g2: ["b"] });
+    expect(dropAllowed(api, info, { groupId: "g1", panelId: "a" } as never, undefined, "right")).toBe(true);
+    expect(dropAllowed(api, info, { groupId: "g1" } as never, undefined, "right")).toBe(true);
+  });
+
+  it("counts the room a group gives back when a wide tab leaves it", () => {
+    // g2 needs 500 for c; without it, 300. a, b and c then take 300 + 300 + 500 + 2 gaps = 1116 px.
+    expect(dropAllowed(dock(1200, { g1: ["a"], g2: ["b", "c"] }), info, { groupId: "g2", panelId: "c" } as never, undefined, "right")).toBe(true);
+    expect(dropAllowed(dock(1100, { g1: ["a"], g2: ["b", "c"] }), info, { groupId: "g2", panelId: "c" } as never, undefined, "right")).toBe(false);
+  });
+});

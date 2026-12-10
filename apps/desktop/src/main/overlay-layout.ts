@@ -190,6 +190,8 @@ export class OverlayLayout<W extends LayoutWindow = LayoutWindow> {
   private copied: { gameId: string; text: string } | null = null;
   /** Where an item is while it is dragged, in canvas units. */
   private readonly dragging = new Map<string, Rect>();
+  /** The `drop` of the last commit that had one, said back in the view (LayoutView.dropped). */
+  private dropped: number | null = null;
   private picture: string | null = null;
   /** The shape each setup is previewed in, for this session. A preview only: saved positions never depend on it. */
   private readonly previews = new Map<string, string>();
@@ -495,6 +497,7 @@ export class OverlayLayout<W extends LayoutWindow = LayoutWindow> {
       pictureHint: canTakePicture ? null : isGameSetup(gameId) && this.options.source.gameRunning(gameId) ? "switch" : "start",
       canUndo: history.canUndo,
       canRedo: history.canRedo,
+      dropped: this.dropped,
       removals: this.removals(),
       undone: this.undone,
       enabled: this.options.settings.gameOverlays,
@@ -648,6 +651,7 @@ export class OverlayLayout<W extends LayoutWindow = LayoutWindow> {
       case "commit": {
         const rects = rectsOf(message);
         for (const { id } of rects) this.dragging.delete(id);
+        if (message.drop !== undefined) this.dropped = message.drop;
         this.commit(rects);
         break;
       }

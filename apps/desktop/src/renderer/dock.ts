@@ -477,6 +477,28 @@ function fits(api: DockviewApi, group: DockviewGroupPanel, side: Side, ids: read
 }
 
 /**
+ * How much less room the whole dock needs along one side (width when `horizontal`) once panels `ids` leave group
+ * `from`: that group then holds only its other tabs, and goes, with its gap, when none are left.
+ */
+function freedBy(api: DockviewApi, from: string, ids: readonly string[], horizontal: boolean, info: Info, gap: number): number {
+  const { root, orientation } = api.toJSON().grid;
+  const strip = (node: GridNode): GridNode | null => {
+    if (node.type === "leaf") {
+      const group = node.data as GroupState;
+      if (group.id !== from) return node;
+      const views = group.views.filter((view) => !ids.includes(view));
+      return views.length ? ({ ...node, data: { ...group, views } } as GridNode) : null;
+    }
+    const children = (node.data as GridNode[]).map(strip).filter((child) => child !== null);
+    return { ...node, data: children } as GridNode;
+  };
+  const left = strip(root);
+  const before = nodeMinimum(api, root, orientation, horizontal, info, gap);
+  const after = left ? nodeMinimum(api, left, orientation, horizontal, info, gap) : 0;
+  return Math.max(0, before - after);
+}
+
+/**
  * Whether dropping what is dragged (`data`) at `position` of `target` (null
  * for the dock's outer edge) leaves every panel at least its minimum size.
  * Dropping onto the middle (as a tab) is always fine.
@@ -494,10 +516,12 @@ export function dropAllowed(
   const dragged = data.panelId ? [data.panelId] : (source?.panels.map((panel) => panel.id) ?? []);
   const sideways = position === "left" || position === "right";
   if (!target) {
-    // An outer edge: the new column or row runs the dock's full height or width, beside everything else.
+    // An outer edge: the new column or row runs the dock's full height or width, beside everything else, which
+    // needs less once the dragged panels have left their group.
+    const freed = source ? freedBy(api, source.id, dragged, sideways, info, gap) : 0;
     return sideways
-      ? api.width - api.minimumWidth - gap >= leastAlong(dragged, true, api.height, info)
-      : api.height - api.minimumHeight - gap >= leastAlong(dragged, false, api.width, info);
+      ? api.width - (api.minimumWidth - freed) - gap >= leastAlong(dragged, true, api.height, info)
+      : api.height - (api.minimumHeight - freed) - gap >= leastAlong(dragged, false, api.width, info);
   }
   // Moving a group's only panel to its own edge changes nothing.
   if (target === source && target.panels.length === 1) return true;

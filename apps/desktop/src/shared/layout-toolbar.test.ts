@@ -53,6 +53,15 @@ describe("the messages", () => {
     expect(parseLayoutMessage({ type: "lock", id: "a", locked: true })).toEqual({ type: "lock", id: "a", locked: true });
     expect(parseLayoutMessage({ type: "lock", id: "a" })).toBeNull();
   });
+  it("a commit may name its drop", () => {
+    const rect = { x: 1, y: 2, width: 30, height: 40 };
+    expect(parseLayoutMessage({ type: "commit", id: "a", rect, drop: 5 })).toEqual({ type: "commit", id: "a", rect, drop: 5 });
+    expect(parseLayoutMessage({ type: "commit", rects: [{ id: "a", rect }], drop: 5 })).toEqual({ type: "commit", rects: [{ id: "a", rect }], drop: 5 });
+    expect(parseLayoutMessage({ type: "commit", id: "a", rect })).toEqual({ type: "commit", id: "a", rect });
+    expect(parseLayoutMessage({ type: "commit", id: "a", rect, drop: 1.5 })).toBeNull();
+    expect(parseLayoutMessage({ type: "commit", id: "a", rect, drop: "5" })).toBeNull();
+    expect(parseLayoutMessage({ type: "drag", id: "a", rect, drop: 5 })).toEqual({ type: "drag", id: "a", rect });
+  });
   it("toolbar carries show and/or buttons, and only known buttons", () => {
     expect(parseLayoutMessage({ type: "toolbar", show: false })).toEqual({ type: "toolbar", show: false });
     expect(parseLayoutMessage({ type: "toolbar", buttons: ["remove", "bogus", "lock"] })).toEqual({ type: "toolbar", buttons: ["lock", "remove"] });

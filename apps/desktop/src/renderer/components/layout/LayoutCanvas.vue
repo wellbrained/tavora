@@ -82,10 +82,15 @@ const local = shallowRef<Record<string, Rect>>({});
 const guides = ref<Guide[]>([]);
 let frame = 0;
 let pending: { id: string; rect: Rect }[] | null = null;
+/** Numbers each drop (LayoutMessage commit `drop`), from the time the page loaded so a page loaded again never repeats one. */
+let drops = Date.now();
+/** The last drop the main process has not answered yet: until a view names it, what was dropped stays where it was let go. */
+let awaiting: number | null = null;
 
-// A new view from the main process carries the result of what was dropped.
-watch(view, () => {
-  if (!drag.value) local.value = {};
+// A view that answers the last drop has the frames where the main process put them; one sent before that still has the old places.
+watch(view, (next) => {
+  if (awaiting !== null && next?.dropped === awaiting) awaiting = null;
+  if (!drag.value && awaiting === null) local.value = {};
 });
 
 const shown = computed(() => (view.value?.items ?? []).filter((item) => !item.hiddenOnCanvas));
@@ -243,28 +248,31 @@ function end() {
   frame = 0;
   pending = null;
   if (!current.moved) {
+    // A drop answered while the button was down shows where the main process put it.
+    if (awaiting === null) local.value = {};
     // A click on one of several selected frames: only that one stays selected.
     if (current.only) send({ type: "select", id: current.only });
     return;
   }
   const rects = current.ids.flatMap((id) => (local.value[id] ? [{ id, rect: local.value[id]! }] : []));
-  if (rects.length === 1) send({ type: "commit", ...rects[0]! });
-  else if (rects.length) send({ type: "commit", rects });
-  // The new view normally replaces this at once; if nothing changed there is none, so it is dropped anyway.
-  setTimeout(() => {
-    if (!drag.value) local.value = {};
-  }, 400);
+  if (!rects.length) return;
+  // The view that answers it always comes, as it names this drop.
+  awaiting = ++drops;
+  if (rects.length === 1) send({ type: "commit", ...rects[0]!, drop: awaiting });
+  else send({ type: "commit", rects, drop: awaiting });
 }
 
 /** The pointer was lost (cancelled, the window lost the focus): the drag ends without a drop, and the items stay where they were. */
 function abort() {
-  if (!drag.value) return;
+  const current = drag.value;
+  if (!current) return;
   drag.value = null;
   guides.value = [];
   cancelAnimationFrame(frame);
   frame = 0;
   pending = null;
-  local.value = {};
+  // A drop not answered yet keeps its frames where they were let go; these go back to where this drag took them from.
+  local.value = awaiting === null ? {} : { ...local.value, ...current.origins };
   send({ type: "drag-end" });
 }
 

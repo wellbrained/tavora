@@ -64,9 +64,9 @@ function previewOf(theme: ThemeView): ThemeVariationView {
   return theme.variations.find((item) => item.id === appearance.value.variationId) ?? theme.variations[0]!;
 }
 
-/** The colours a style shows in the list: its own first theme (what it starts with), in the variation shown now. */
+/** The colours a style shows in the list: the first of its own themes that is installed (what it starts with), in the variation shown now. */
 function styleVariation(style: StyleView): ThemeVariationView | undefined {
-  const own = appearance.value.themes.find((theme) => style.themes.includes(theme.id));
+  const own = style.themes.map((id) => appearance.value.themes.find((theme) => theme.id === id)).find((theme) => theme !== undefined);
   return own ? previewOf(own) : undefined;
 }
 
