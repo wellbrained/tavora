@@ -2,8 +2,10 @@ import { mkdir, readFile, utimes, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { CloudCopy, CopyError, EMPTY_STATE, hasLocalChanges, loadCopyState, safeCopyPath, saveCopyState, ServiceStorage, swapInCopy, type CopyState } from "./cloud-copy";
-import { cleanUp, OWNER, pc, service } from "./cloud-copy.test-helper";
+import { cleanUp, loadServiceFirst, OWNER, pc, service } from "./cloud-copy.test-helper";
 import { copyKeys, newCopyKey, open, parseRecoveryKey, partId, recoveryKey, seal } from "./copy-crypto";
+
+loadServiceFirst();
 
 describe("the copy's encryption", () => {
   it("opens what it sealed, and nothing sealed with another key", () => {

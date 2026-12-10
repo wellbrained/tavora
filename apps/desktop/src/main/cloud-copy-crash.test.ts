@@ -3,13 +3,15 @@
 import { link, mkdir, mkdtemp, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, describe, expect, it, vi } from "vitest";
 import { CloudCopy, copyRoots, EMPTY_STATE, hasLocalChanges, scanCopy, type CopyState } from "./cloud-copy";
 import { CopySync } from "./cloud-copy-sync";
 import { stepSwap, SWAP_IDLE, type SwapEvent, type SwapPlan, type SwapStatus } from "./cloud-copy-swap";
-import { cleanUp, loadService, pc, service } from "./cloud-copy.test-helper";
+import { cleanUp, loadServiceFirst, pc, service } from "./cloud-copy.test-helper";
 import { FolderStorage } from "./copy-folder";
 import { readSavedFile } from "./json";
+
+loadServiceFirst();
 
 const power = vi.hoisted(() => ({
   at: null as number | null,
@@ -266,8 +268,6 @@ describe("every status the swap can reach", () => {
 });
 
 describe("a power cut, and a second one", () => {
-  // The first import of the service compiles all of apps/api: done here, not in the first test's 5 s, which a busy full run overran.
-  beforeAll(loadService, 60_000);
   it("works on snapshots that keep every file's date and content", async () => {
     const { b, snapshot } = await chosen();
     const file = path.join(b.userData, "workspace.json");

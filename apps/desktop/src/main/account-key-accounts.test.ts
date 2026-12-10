@@ -5,11 +5,13 @@ import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { AccountKey } from "./account-key";
 import { CloudCopy, EMPTY_STATE, ServiceStorage } from "./cloud-copy";
-import { cleanUp, pc, service } from "./cloud-copy.test-helper";
+import { cleanUp, loadServiceFirst, pc, service } from "./cloud-copy.test-helper";
 import { newCopyKey, openVault, recoveryKey, sealVault } from "./copy-crypto";
 import { CopySync } from "./cloud-copy-sync";
 import { DeveloperKeys } from "./developer-keys";
 import { accountIdOf } from "./sign-in";
+
+loadServiceFirst();
 
 // The account's key and the vault this PC last read belong to one account (security audit 2026-11-20, run 2): a
 // sign-in the service ended by itself (a 401) leaves them on the PC, and another account signed in later never gets
