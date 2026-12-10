@@ -28,6 +28,20 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    version: "1.0.74",
+    date: "2026-12-10",
+    title: "Frame settings in the menu",
+    notes: [
+      "The Settings box under Sources is gone. Show, Opacity and Move to are now in a frame's right-click menu.",
+      "Each frame under In this overlay has a ··· menu with the same choices, also for frames hidden on the canvas.",
+      "The menu fits even when the canvas is small.",
+    ],
+    prs: [
+      { number: 1203, title: "Overlay page: frame settings in the frame menu" },
+    ],
+    tags: ["overlays"],
+  },
+  {
     version: "1.0.73",
     date: "2026-12-10",
     title: "New projects load after their first build",
