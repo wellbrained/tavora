@@ -312,6 +312,18 @@ describe("opening", () => {
     expect(layout.view().items.map((item) => item.name)).toEqual(["general"]);
   });
 
+  it("answers every drop with a view that names it, also one that moved nothing", () => {
+    const { layout, sent } = setup([clock("a")]);
+    layout.open("elden");
+    const item = layout.view().items[0]!;
+    expect(layout.view().dropped).toBeNull();
+    const before = sent.length;
+    layout.handle({ type: "commit", id: item.id, rect: item.placed, drop: 7 }, false);
+    expect(sent.length).toBe(before + 1);
+    expect(sent.at(-1)!.dropped).toBe(7);
+    expect(sent.at(-1)!.items[0]!.placed).toEqual(item.placed);
+  });
+
   it("moves an item in the setup shown only, and undoes it there", () => {
     const general = { ...clock("general", "personal"), scope: "all" as const };
     const { layout, world } = setup([general, { ...general, rect: { ...general.rect }, setup: "elden" }]);

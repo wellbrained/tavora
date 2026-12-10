@@ -18,12 +18,15 @@ const mac = navigator.platform.startsWith("Mac");
 const picked = ref<string | null>(null);
 /** Why the keys pressed last can't be a hotkey (said here, before Save). */
 const problem = ref<string | null>(null);
+/** The keys sent with the last Save: the host's error is about these, so it hides once other keys are picked. */
+const sent = ref<string | null>(null);
 
 watch(
   () => request.value?.id,
   () => {
     picked.value = null;
     problem.value = null;
+    sent.value = null;
   },
 );
 
@@ -50,13 +53,15 @@ onMounted(() => addEventListener("keydown", onKey, true));
 onBeforeUnmount(() => removeEventListener("keydown", onKey, true));
 
 const shown = computed(() => picked.value ?? request.value?.current ?? null);
-const error = computed(() => problem.value ?? request.value?.error ?? null);
+const error = computed(() => problem.value ?? (picked.value === sent.value ? request.value?.error : null) ?? null);
 
 function answer(choice: "set" | "remove" | "cancel") {
   const asked = request.value;
   if (!asked) return;
-  if (choice === "set" && picked.value) void act({ type: "hotkey-answer", id: asked.id, choice, accelerator: picked.value });
-  else if (choice !== "set") void act({ type: "hotkey-answer", id: asked.id, choice });
+  if (choice === "set" && picked.value) {
+    sent.value = picked.value;
+    void act({ type: "hotkey-answer", id: asked.id, choice, accelerator: picked.value });
+  } else if (choice !== "set") void act({ type: "hotkey-answer", id: asked.id, choice });
 }
 </script>
 

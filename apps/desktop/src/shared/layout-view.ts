@@ -162,6 +162,8 @@ export interface LayoutView {
   pictureHint: "start" | "switch" | null;
   canUndo: boolean;
   canRedo: boolean;
+  /** The `drop` of the last commit that had one: the canvas holds what it dropped where it was let go until this names it. Null before the first. */
+  dropped: number | null;
   /**
    * Removes that can still be undone, in any setup, newest last (a few at most): `step` names one for `undo-removal`,
    * `count` is how many frames it took out. The page offers Undo on a toast for each new one, and takes the toast away
@@ -222,9 +224,12 @@ export type LayoutMessage =
   | { type: "drag"; rects: PlacedRect[] }
   /** The drag stopped without a drop (pointer lost, focus lost, page loaded again): nothing was moved. */
   | { type: "drag-end" }
-  /** Items were dropped (or nudged): where they are, in canvas units. Several move as one undo step, each keeping its anchors. */
-  | { type: "commit"; id: string; rect: Rect }
-  | { type: "commit"; rects: PlacedRect[] }
+  /**
+   * Items were dropped (or nudged): where they are, in canvas units. Several move as one undo step, each keeping its anchors.
+   * A drop on the canvas names itself with `drop`, which the view then carries as `dropped`.
+   */
+  | { type: "commit"; id: string; rect: Rect; drop?: number }
+  | { type: "commit"; rects: PlacedRect[]; drop?: number }
   | { type: "undo" }
   | { type: "redo" }
   /** The Undo on a remove's toast: takes back that remove (one of `removals`) only, wherever it was made. */
@@ -344,6 +349,12 @@ export function parseLayoutMessage(raw: unknown): LayoutMessage | null {
       return typeof raw.covered === "boolean" ? { type: "cover", covered: raw.covered } : null;
     case "drag":
     case "commit": {
+      if (raw.type === "commit" && raw.drop !== undefined) {
+        if (typeof raw.drop !== "number" || !Number.isSafeInteger(raw.drop) || raw.drop <= 0) return null;
+        const { drop, ...rest } = raw;
+        const message = parseLayoutMessage(rest);
+        return message?.type === "commit" ? { ...message, drop } : null;
+      }
       if (raw.rects !== undefined) {
         if (!Array.isArray(raw.rects) || raw.rects.length === 0 || raw.rects.length > MAX_IDS) return null;
         const rects: PlacedRect[] = [];
