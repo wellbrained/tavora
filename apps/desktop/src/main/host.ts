@@ -151,7 +151,7 @@ import { CATALOGUE_PUBLIC_KEY, SAFETY_REFRESH_MS, SafetyLists } from "./safety-l
 import { fetchSteamLibrary, MAX_IMPORT_GAMES, steamLibraryView } from "./steam-import";
 import { readSteamKinds } from "./steam-appinfo";
 import { GameOverlays, layerBinding, startStopBinding, toggleBinding, type PanelInfo } from "./game-overlay-service";
-import { scopeForKind } from "./game-overlays";
+import { scopeForKind, type GameOverlaySubject } from "./game-overlays";
 import { panelMinimum } from "../shared/overlay-minimum";
 import { OverlayLayout, type SourcePanel } from "./overlay-layout";
 import { OverlayFeeders, applyOverlayPlan, overlayPanelPlan, type FedKey } from "./overlay-feeders";
@@ -247,7 +247,7 @@ import type { PanelContent, PanelLaunch } from "./panel-content";
 import type { PanelOpenManyResult, PanelOpenResult } from "@tavora/sdk/protocol";
 import { openManySlots } from "../shared/panel-layout";
 import { initialBounds, MIN_SIZE, type WindowState } from "./window-state";
-import { WindowFrame } from "./window-frame";
+import { TITLE_BAR_HEIGHT, WindowFrame } from "./window-frame";
 import { openingPlan, OpenTimes, PanelCover } from "./panel-cover";
 import { clampRect, PanelViews, type PanelViewAdapter } from "./panel-views";
 import { LeftWorkspace, lowOnMemory } from "./left-workspace";
@@ -2490,12 +2490,7 @@ export class Host {
       "remove-game-overlay": ({ setup, owner, moduleId, workspaceId, key }) => this.gameOverlays.remove({ owner, moduleId, workspaceId, key }, setup),
       "set-overlay-key": (action) => {
         const { workspaceId, owner, moduleId, key } = action;
-        const overlay = owner !== undefined && moduleId !== undefined && workspaceId !== undefined && key !== undefined ? { owner, moduleId, workspaceId, key } : null;
-        if (overlay && !this.gameOverlays.hasKey(overlay)) return;
-        const binding = overlay ? toggleBinding(overlay) : layerBinding();
-        const names = this.gameOverlays.dialogNames(binding);
-        // The dialog is answered by hotkey-answer; this action only opens it.
-        void this.streaming.askOverlayKey(binding, names.label, { module: names.module, action: names.action });
+        this.askOverlayKey(owner !== undefined && moduleId !== undefined && workspaceId !== undefined && key !== undefined ? { owner, moduleId, workspaceId, key } : null);
       },
       "set-overlays-start-key": () => {
         const binding = startStopBinding();
@@ -4489,6 +4484,18 @@ export class Host {
     }
   }
 
+  /**
+   * Opens the dialog that sets an overlay's key (`overlay`), or the in-game layer's own (null). It is answered by
+   * hotkey-answer. The set-overlay-key action and the Key row of a frame's menu on the Overlay page (which the layer on
+   * the canvas can show too, and it can't run host actions) both come here.
+   */
+  private askOverlayKey(overlay: GameOverlaySubject | null): void {
+    if (overlay && !this.gameOverlays.hasKey(overlay)) return;
+    const binding = overlay ? toggleBinding(overlay) : layerBinding();
+    const names = this.gameOverlays.dialogNames(binding);
+    void this.streaming.askOverlayKey(binding, names.label, { module: names.module, action: names.action });
+  }
+
   // ── Settings over the Overlay page ───────────────────────────────────
 
   /**
@@ -4891,7 +4898,7 @@ export class Host {
   private async startOverlays(): Promise<void> {
     const { options } = this;
     const services = await createOverlayServices({
-      options: { userData: options.userData, hidden: !!options.hidden, devServer: options.devServer, devTools: options.devTools, hostPreload: options.hostPreload, modulePreload: options.modulePreload, testGameWindow: options.testGameWindow },
+      options: { userData: options.userData, hidden: !!options.hidden, devServer: options.devServer, devTools: options.devTools, hostPreload: options.hostPreload, titleBar: TITLE_BAR_HEIGHT, modulePreload: options.modulePreload, testGameWindow: options.testGameWindow },
       window: this.window,
       pictures: this.overlayPictures,
       library: this.library,
@@ -4940,6 +4947,7 @@ export class Host {
           keepRunning: (panels) => this.runForOverlayPage(panels),
           leave: () => this.leaveOverlayPage(),
           openSettings: (target) => this.openSettingsOverOverlayPage(target),
+          askKey: (target) => this.askOverlayKey(target),
           choosePicture: () =>
             this.fileDialogs.pick(
               "layout-picture",

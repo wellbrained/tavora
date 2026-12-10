@@ -20,6 +20,7 @@ vi.mock("./layout-state", async () => {
   const view = shallowRef<LayoutView | null>(null);
   return {
     view,
+    canvasPlace: shallowRef(null),
     send: vi.fn(),
     useLayoutKeys: () => {},
     selectedItems: (current: LayoutView | null) => (current ? current.items.filter((item) => current.selected.includes(item.id)) : []),

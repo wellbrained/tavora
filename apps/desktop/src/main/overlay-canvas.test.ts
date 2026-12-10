@@ -9,8 +9,14 @@ vi.mock("electron", () => {
     destroyed = false;
     sent: [string, unknown][] = [];
     id = world.views.length + 100;
+    listeners = new Map<string, (() => void)[]>();
     setWindowOpenHandler() {}
-    on() {}
+    on(event: string, listener: () => void) {
+      this.listeners.set(event, [...(this.listeners.get(event) ?? []), listener]);
+    }
+    emit(event: string) {
+      for (const listener of this.listeners.get(event) ?? []) listener();
+    }
     loadURL() {
       return Promise.resolve();
     }
@@ -71,6 +77,9 @@ vi.mock("electron", () => {
     isDestroyed() {
       return this.gone;
     }
+    getContentSize() {
+      return [1100, 700];
+    }
   }
   return { BrowserWindow, WebContentsView };
 });
@@ -81,8 +90,9 @@ vi.mock("./game-overlay-window", () => ({ lockContents: () => undefined, lockedS
 import { OverlayCanvas } from "./overlay-canvas";
 
 interface FakeView {
-  webContents: { destroyed: boolean; sent: [string, unknown][] };
+  webContents: { destroyed: boolean; sent: [string, unknown][]; emit(event: string): void };
   visible: boolean;
+  bounds: { x: number; y: number; width: number; height: number };
 }
 interface FakeWindow {
   webContents: { sent: [string, unknown][] };
@@ -96,7 +106,7 @@ const frame = (id: string): LayoutFrame => ({ id, bounds: BOUNDS, visible: true,
 async function rig() {
   const { BrowserWindow } = await import("electron");
   const window = new BrowserWindow() as unknown as FakeWindow;
-  const canvas = new OverlayCanvas({ window: window as never, preload: "p", devTools: false, address: () => "tavora://layer" });
+  const canvas = new OverlayCanvas({ window: window as never, preload: "p", devTools: false, titleBar: 47, address: () => "tavora://layer" });
   // The layer was made first, then one view per frame.
   const layer = world.views[0] as FakeView;
   const stills = () => window.webContents.sent.filter(([channel]) => channel === "layout:stills").map(([, payload]) => payload as { items: { id: string }[]; layer: unknown });
@@ -213,5 +223,52 @@ describe("the Overlay page's canvas under a list or menu", () => {
     canvas.place([frame("a")], BOUNDS, false);
     window.gone = true;
     expect(() => canvas.destroy()).not.toThrow();
+  });
+});
+
+describe("the layer while its menu is open", () => {
+  const CANVAS = { x: 16, y: 120, width: 690, height: 388 };
+  // The window's content area below the title bar.
+  const WHOLE = { x: 0, y: 47, width: 1100, height: 653 };
+  const told = (layer: FakeView) => layer.webContents.sent.filter(([channel]) => channel === "layout:canvas").map(([, place]) => place);
+
+  it("tells the layer where the canvas is in the window, before it is ever grown, and only when that changed", async () => {
+    const { canvas, layer } = await rig();
+    canvas.place([], CANVAS, false);
+    canvas.place([], CANVAS, false);
+    expect(told(layer)).toEqual([{ canvas: CANVAS, area: WHOLE }]);
+    expect(layer.bounds).toEqual(CANVAS);
+  });
+
+  it("grows over the window's content area, stays grown when placed again, and goes back on the canvas", async () => {
+    const { canvas, layer } = await rig();
+    canvas.place([], CANVAS, false);
+    canvas.growLayer(true);
+    expect(layer.bounds).toEqual(WHOLE);
+    canvas.place([frame("a")], CANVAS, false);
+    expect(layer.bounds).toEqual(WHOLE);
+    canvas.growLayer(false);
+    expect(layer.bounds).toEqual(CANVAS);
+  });
+
+  it("doesn't grow without a canvas, and stops growing when the canvas goes or the layer loads again", async () => {
+    const { canvas, layer } = await rig();
+    canvas.growLayer(true);
+    canvas.place([], CANVAS, false);
+    expect(layer.bounds).toEqual(CANVAS);
+    canvas.growLayer(true);
+    canvas.place([], null, false);
+    canvas.place([], CANVAS, false);
+    expect(layer.bounds).toEqual(CANVAS);
+    canvas.growLayer(true);
+    layer.webContents.emit("did-start-loading");
+    expect(layer.bounds).toEqual(CANVAS);
+  });
+
+  it("tells a layer that loaded again where the canvas is", async () => {
+    const { canvas, layer } = await rig();
+    canvas.place([], CANVAS, false);
+    layer.webContents.emit("did-finish-load");
+    expect(told(layer)).toHaveLength(2);
   });
 });

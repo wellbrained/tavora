@@ -40,6 +40,12 @@ const state = (page: Page) => page.evaluate(() => (window as unknown as Host).ta
 const row = (page: Page, id: string) => page.getByTestId(`layout-source-${id}`);
 /** A row under "In this overlay", by the item's id. */
 const addedRow = (page: Page, id: string) => page.getByTestId(`layout-added-${id}`);
+/**
+ * While a menu of its own is open the layer takes the whole window and draws the canvas where it was (its root is then
+ * placed `fixed`): wait for that before using the menu, and for the layer to be back on the canvas before pointing at a frame.
+ */
+const layerGrown = (layer: Page) => expect(layer.locator(".canvas-layer")).toHaveAttribute("data-status", "grown");
+const layerOnCanvas = (layer: Page) => expect(layer.locator(".canvas-layer")).toHaveAttribute("data-status", "canvas");
 
 test("The old file moves to setups once, each setup keeps its own place and opacity for an item, and opacity menus keep a preview", async () => {
   const userData = await newUserData();
@@ -77,10 +83,15 @@ test("The old file moves to setups once, each setup keeps its own place and opac
 
     await addedRow(page, general.id).getByRole("button").first().click();
     await expect(page.getByTestId("layout-stills").locator("img")).toHaveCount(0);
-    await page.getByTestId(`layout-opacity-${general.id}`).click();
+    // The row's ··· opens the frame's menu over the canvas: the live pages step aside behind their stills.
+    await page.getByTestId(`layout-more-${general.id}`).click();
+    await expect(page.getByTestId("layout-frame-menu")).toBeVisible();
     await expect.poll(() => page.getByTestId("layout-stills").locator("img").count()).toBeGreaterThan(0);
-    await page.getByRole("option", { name: "50%", exact: true }).click();
+    await expect(page.getByTestId("layout-menu-opacity-value")).toHaveText("100%");
+    await page.getByTestId("layout-menu-opacity").click();
+    await page.getByTestId("layout-menu-opacity-50").click();
     await expect.poll(async () => (await itemOf()).opacity).toBe(50);
+    await expect(page.getByTestId("layout-frame-menu")).toHaveCount(0);
     await choose("$all");
     expect((await itemOf()).opacity).toBe(100);
     expect((await itemOf()).placed.x).toBe(200);
@@ -108,7 +119,7 @@ test("Reset position and Reset size work from the page, Take picture says why it
     const id: string = first.id;
     await addedRow(page, id).getByRole("button").first().click();
     await expect.poll(async () => (await state(page)).selection).toBe(id);
-    await expect(page.getByTestId("layout-settings")).toContainText("Clock & Counter");
+    await expect(addedRow(page, id).getByRole("button", { pressed: true })).toHaveCount(1);
 
     // Drag it with the mouse on the layer, as the user does.
     const layer = layerOf(app);
@@ -283,7 +294,6 @@ test("The page opens on Everywhere, lists every panel with the reason one can't 
     // A game's panel can't go into Everywhere: it isn't listed at all, and there is no folded section for it.
     await expect(row(page, todos.id)).toHaveCount(0);
     await expect(page.getByTestId("layout-unusable-toggle")).toHaveCount(0);
-    await expect(page.getByTestId("layout-pick")).toBeVisible();
 
     // A search that names it says why in one quiet line; one that names nothing says so.
     await page.getByTestId("layout-search").fill("to-do");
@@ -302,11 +312,32 @@ test("The page opens on Everywhere, lists every panel with the reason one can't 
     await expect.poll(async () => (await state(page)).items.length).toBe(1);
     expect((await state(page)).selection).toContain(todos.id);
     await expect(page.getByTestId("layout-count")).toHaveText("1 of 8");
-    await expect(page.getByTestId("layout-settings")).toContainText("To-Dos");
-    // What the setup holds is on top with a gear and an eye; its row below stays, with a check.
-    const added = addedRow(page, (await state(page)).items[0]!.id);
-    await expect(added.getByLabel("Settings of To-Dos")).toBeVisible();
+    // What the setup holds is on top with a ··· and an eye; its row below stays, with a check.
+    const addedId = (await state(page)).items[0]!.id;
+    const added = addedRow(page, addedId);
+    const more = added.getByLabel("Actions for To-Dos");
+    await expect(more).toBeVisible();
+    await expect(more).toHaveAttribute("aria-haspopup", "menu");
     await expect(added.getByTestId(/layout-eye-/)).toBeVisible();
+    // The ··· opens the frame's menu next to the row, toward the canvas (the Sources are on the right), with Settings first
+    // and without the toolbar's rows, which are the canvas's. Closing it gives the ··· the focus back.
+    await more.click();
+    const rowMenu = page.getByTestId("layout-frame-menu");
+    await expect(rowMenu).toBeVisible();
+    await expect(rowMenu.getByRole("menuitem").first()).toHaveAttribute("data-testid", "layout-menu-settings");
+    for (const one of ["show", "opacity", "copy", "arrange", "align", "lock", "hide", "reset", "reset-size", "remove"]) await expect(page.getByTestId(`layout-menu-${one}`)).toHaveCount(1);
+    for (const one of ["toolbar", "customize"]) await expect(page.getByTestId(`layout-menu-${one}`)).toHaveCount(0);
+    const rowBox = (await added.boundingBox())!;
+    const rowMenuBox = (await rowMenu.boundingBox())!;
+    expect(rowMenuBox.x + rowMenuBox.width).toBeLessThanOrEqual(rowBox.x + 1);
+    await page.keyboard.press("Escape");
+    await expect(rowMenu).toHaveCount(0);
+    await expect(more).toBeFocused();
+    // Shift+F10 on the row opens it too.
+    await page.keyboard.press("Shift+F10");
+    await expect(rowMenu).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(more).toBeFocused();
     await expect(added).toContainText("Path of Exile 2 › To-Dos");
     await expect(row(page, todos.id).getByRole("button")).toHaveCount(1);
     await expect(row(page, todos.id).getByRole("button")).toHaveAttribute("aria-pressed", "true");
@@ -667,20 +698,46 @@ test("Ctrl+click and a box select several frames, Del removes them all, and one 
     await expect.poll(async () => (await state(page)).selected).toEqual([a]);
     await frame(b!).click({ modifiers: ["ControlOrMeta"] });
     await expect.poll(async () => (await state(page)).selected).toEqual([a, b]);
-    // For several: Hide, Reset position, Reset size and Remove; the Settings box says how many, with a mixed opacity.
+    // For several: Hide, Reset position, Reset size and Remove; their menu has Show and Opacity for both, a mixed opacity
+    // says Mixed, and there is no Key or Move to (those are one frame's).
     await expect(bar.getByRole("button")).toHaveCount(4);
     await expect(bar.getByTestId("layout-frame-settings")).toHaveCount(0);
-    await expect(page.getByTestId("layout-selected-count")).toHaveText("2 frames selected");
-    await expect(page.getByTestId("layout-opacity-mixed")).toHaveText("Mixed");
+    const menu = layer.getByTestId("layout-frame-menu");
+    const openMenu = async (id: string) => {
+      await layerOnCanvas(layer);
+      await frame(id).click({ button: "right" });
+      await expect(menu).toBeVisible();
+      await layerGrown(layer);
+    };
+    const closeMenu = async () => {
+      await layer.keyboard.press("Escape");
+      await expect(menu).toHaveCount(0);
+      await layerOnCanvas(layer);
+    };
+    const opacities = async () => (await state(page)).items.filter((item) => [a, b].includes(item.id)).map((item) => item.opacity);
+    await openMenu(a!);
+    await expect(layer.getByTestId("layout-menu-opacity-value")).toHaveText("Mixed");
+    await expect(layer.getByTestId("layout-menu-show-value")).toHaveText("Always on");
+    await expect(layer.getByTestId("layout-menu-move")).toHaveCount(0);
+    await expect(layer.getByTestId("layout-menu-settings")).toHaveCount(0);
     // Picking an opacity sets it on both frames, and one undo gives each its own back.
-    await page.getByTestId("layout-opacity-many").click();
-    await page.getByRole("option", { name: "25%", exact: true }).click();
-    await expect.poll(async () => (await state(page)).items.filter((item) => [a, b].includes(item.id)).map((item) => item.opacity)).toEqual([25, 25]);
-    await expect(page.getByTestId("layout-opacity-many")).toContainText("25%");
-    await expect(page.getByTestId("layout-opacity-mixed")).toHaveCount(0);
+    await layer.getByTestId("layout-menu-opacity").click();
+    await expect(layer.getByTestId("layout-menu-opacity-list").getByRole("menuitemradio", { checked: true })).toHaveCount(0);
+    await layer.getByTestId("layout-menu-opacity-25").click();
+    await expect.poll(opacities).toEqual([25, 25]);
+    await expect(menu).toHaveCount(0);
+    await layerOnCanvas(layer);
+    await expect.poll(async () => (await state(page)).selected).toEqual([a, b]);
+    await openMenu(b!);
+    await expect(layer.getByTestId("layout-menu-opacity-value")).toHaveText("25%");
+    await closeMenu();
     await page.getByTestId("layout-undo").click();
-    await expect.poll(async () => (await state(page)).items.filter((item) => [a, b].includes(item.id)).map((item) => item.opacity)).toEqual([100, 50]);
-    await expect(page.getByTestId("layout-opacity-mixed")).toHaveText("Mixed");
+    await expect.poll(opacities).toEqual([100, 50]);
+    // (Undo selected what the step touched, both frames.)
+    await expect.poll(async () => [...(await state(page)).selected].sort()).toEqual([a, b].sort());
+    await openMenu(a!);
+    await expect(layer.getByTestId("layout-menu-opacity-value")).toHaveText("Mixed");
+    await closeMenu();
     // Shift and a click takes one away again.
     await frame(b!).click({ modifiers: ["Shift"] });
     await expect.poll(async () => (await state(page)).selected).toEqual([a]);
@@ -698,7 +755,6 @@ test("Ctrl+click and a box select several frames, Del removes them all, and one 
     await expect(layer.getByTestId("layout-band")).toBeVisible();
     await layer.mouse.up();
     await expect.poll(async () => [...(await state(page)).selected].sort()).toEqual([a, b, c].sort());
-    await expect(page.getByTestId("layout-selected-count")).toHaveText("3 frames selected");
 
     // Dragging one moves them all, as one step.
     const grab = (await frame(b!).boundingBox())!;
@@ -910,11 +966,20 @@ test("A frame has a right-click menu next to it: arrange, align, lock, a customi
     /** Ctrl+Z once the menu has closed and the layer has the keys again. */
     const undo = async () => {
       await expect(menu).toHaveCount(0);
+      await layerOnCanvas(layer);
       await layer.keyboard.press("ControlOrMeta+z");
+    };
+    /** A right-click in the middle of a frame, once the layer is back on the canvas; the layer grows for the menu. */
+    const rightClick = async (id: string) => {
+      await layerOnCanvas(layer);
+      await layer.mouse.click(...(await centre(frame(id))), { button: "right" });
+      await expect(menu).toBeVisible();
+      await layerGrown(layer);
     };
     /** The menu opens next to the frame (right of it, with a small gap) and not on the pointer. */
     const expectNextTo = async (id: string, pointer?: { x: number; y: number }) => {
       await expect(menu).toBeVisible();
+      await layerGrown(layer);
       const frameBox = (await frame(id).boundingBox())!;
       const menuBox = (await menu.boundingBox())!;
       expect(menuBox.x).toBeGreaterThanOrEqual(frameBox.x + frameBox.width - 1);
@@ -923,12 +988,16 @@ test("A frame has a right-click menu next to it: arrange, align, lock, a customi
     };
 
     // A right-click selects the frame and opens the menu next to it.
+    await layerOnCanvas(layer);
     const box = (await frame(first!.id).boundingBox())!;
     const pointer = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
     await layer.mouse.click(pointer.x, pointer.y, { button: "right" });
     await expectNextTo(first!.id, pointer);
     await expect.poll(async () => (await state(page)).selection).toBe(first!.id);
-    for (const row of ["settings", "copy", "arrange", "align", "lock", "hide", "reset", "reset-size", "toolbar", "customize", "remove"]) await expect(layer.getByTestId(`layout-menu-${row}`)).toHaveCount(1);
+    for (const row of ["settings", "show", "opacity", "copy", "arrange", "align", "lock", "hide", "reset", "reset-size", "toolbar", "customize", "remove"]) await expect(layer.getByTestId(`layout-menu-${row}`)).toHaveCount(1);
+    // Show and Opacity say what the frame has.
+    await expect(layer.getByTestId("layout-menu-show-value")).toHaveText("Always on");
+    await expect(layer.getByTestId("layout-menu-opacity-value")).toHaveText("100%");
     await expect(layer.getByTestId("layout-menu-toolbar")).toHaveAttribute("aria-checked", "true");
     await expect(layer.getByTestId("layout-menu-pin")).toHaveCount(0);
     await layer.keyboard.press("Escape");
@@ -942,6 +1011,19 @@ test("A frame has a right-click menu next to it: arrange, align, lock, a customi
     await layer.keyboard.press("ContextMenu");
     await expectNextTo(first!.id);
     await layer.keyboard.press("Escape");
+    await expect(menu).toHaveCount(0);
+    await layerOnCanvas(layer);
+
+    // Show: On a key keeps the menu open, with the Key row under the choices, and is one undo step.
+    await rightClick(first!.id);
+    await layer.getByTestId("layout-menu-show").click();
+    await layer.getByTestId("layout-menu-show-toggle").click();
+    await expect.poll(async () => (await byId(first!.id)).mode).toBe("toggle");
+    await expect(layer.getByTestId("layout-menu-show-value")).toHaveText("On a key");
+    await expect(layer.getByTestId("layout-menu-key")).toBeVisible();
+    await layer.keyboard.press("Escape");
+    await undo();
+    await expect.poll(async () => (await byId(first!.id)).mode).toBe("always");
 
     // The toolbar is at the frame's top right (above it, there is room), with its right edge on the frame's.
     const frameBox = (await frame(first!.id).boundingBox())!;
@@ -949,7 +1031,7 @@ test("A frame has a right-click menu next to it: arrange, align, lock, a customi
     expect(Math.abs(barBox.x + barBox.width - (frameBox.x + frameBox.width))).toBeLessThanOrEqual(2);
 
     // Arrange: one undo step each, no double undo.
-    await layer.mouse.click(pointer.x, pointer.y, { button: "right" });
+    await rightClick(first!.id);
     await layer.getByTestId("layout-menu-arrange").click();
     await layer.getByTestId("layout-menu-front").click();
     await expect.poll(async () => (await byId(first!.id)).z).toBe(1);
@@ -960,7 +1042,7 @@ test("A frame has a right-click menu next to it: arrange, align, lock, a customi
     // Align on screen: the frame goes against the canvas's right, then undo brings it back in one press. (Undo selected what the step touched.)
     await send({ type: "select", id: second!.id });
     const placed = (await byId(second!.id)).placed;
-    await layer.mouse.click(...(await centre(frame(second!.id))), { button: "right" });
+    await rightClick(second!.id);
     await layer.getByTestId("layout-menu-align").click();
     await layer.getByTestId("layout-menu-align-right").click();
     await expect.poll(async () => (await byId(second!.id)).placed.x + (await byId(second!.id)).placed.width).toBe((await state(page)).canvas.width);
@@ -969,9 +1051,10 @@ test("A frame has a right-click menu next to it: arrange, align, lock, a customi
 
     await send({ type: "select", id: first!.id });
     // Lock position: a badge shows, a drag moves nothing, the frame can still be selected, and undo unlocks it.
-    await layer.mouse.click(...(await centre(frame(first!.id))), { button: "right" });
+    await rightClick(first!.id);
     await layer.getByTestId("layout-menu-lock").click();
     await expect.poll(async () => (await byId(first!.id)).locked).toBe(true);
+    await layerOnCanvas(layer);
     await expect(frame(first!.id).getByTestId("layout-frame-lock-badge")).toBeVisible();
     await expect(layer.getByTestId("layout-handle-r")).toHaveCount(0);
     const [cx, cy] = await centre(frame(first!.id));
@@ -992,7 +1075,7 @@ test("A frame has a right-click menu next to it: arrange, align, lock, a customi
 
     // The toolbar: Customize toolbar… lists the buttons; ticking one puts it in at once, one setting for every frame.
     await expect(bar.getByRole("button")).toHaveCount(5);
-    await layer.mouse.click(...(await centre(frame(first!.id))), { button: "right" });
+    await rightClick(first!.id);
     await layer.getByTestId("layout-menu-customize").click();
     const customize = layer.getByTestId("layout-customize");
     await expect(customize).toBeVisible();
@@ -1017,7 +1100,7 @@ test("A frame has a right-click menu next to it: arrange, align, lock, a customi
     // (Undo selected what the step touched, both frames.)
     await send({ type: "select", id: first!.id });
     // Reset to default (the popover closed with the click on the toolbar; the menu opens it again).
-    await layer.mouse.click(...(await centre(frame(first!.id))), { button: "right" });
+    await rightClick(first!.id);
     await layer.getByTestId("layout-menu-customize").click();
     await expect(customize).toBeVisible();
     await expect(layer.getByTestId("layout-customize-lock").getByRole("checkbox")).toBeChecked();
@@ -1028,26 +1111,27 @@ test("A frame has a right-click menu next to it: arrange, align, lock, a customi
     await expect(customize).toHaveCount(0);
 
     // Show toolbar turns it off for good; the menu's check follows.
-    await layer.mouse.click(...(await centre(frame(first!.id))), { button: "right" });
+    await rightClick(first!.id);
     await layer.getByTestId("layout-menu-toolbar").click();
     await expect.poll(async () => (await state(page)).toolbar.show).toBe(false);
     await expect(bar).toHaveCount(0);
-    await layer.mouse.click(...(await centre(frame(first!.id))), { button: "right" });
+    await rightClick(first!.id);
     await expect(layer.getByTestId("layout-menu-toolbar")).toHaveAttribute("aria-checked", "false");
     // Customize still works with the toolbar off: it points at the frame.
     await layer.getByTestId("layout-menu-customize").click();
     await expect(customize).toBeVisible();
     await layer.keyboard.press("Escape");
-    await layer.mouse.click(...(await centre(frame(first!.id))), { button: "right" });
+    await rightClick(first!.id);
     await layer.getByTestId("layout-menu-toolbar").click();
     await expect.poll(async () => (await state(page)).toolbar.show).toBe(true);
 
     // Several frames: the menu holds what works on all of them, with one undo step for an action.
     await send({ type: "select", ids: [first!.id, second!.id] });
-    await layer.mouse.click(...(await centre(frame(second!.id))), { button: "right" });
+    await rightClick(second!.id);
     await expectNextTo(second!.id);
     await expect(layer.getByTestId("layout-menu-settings")).toHaveCount(0);
-    for (const row of ["arrange", "align", "lock", "hide", "reset", "reset-size", "remove"]) await expect(layer.getByTestId(`layout-menu-${row}`)).toHaveCount(1);
+    for (const row of ["show", "opacity", "arrange", "align", "lock", "hide", "reset", "reset-size", "remove"]) await expect(layer.getByTestId(`layout-menu-${row}`)).toHaveCount(1);
+    await expect(layer.getByTestId("layout-menu-move")).toHaveCount(0);
     await layer.getByTestId("layout-menu-lock").click();
     await expect.poll(async () => (await state(page)).items.map((item) => item.locked)).toEqual([true, true]);
     expect((await state(page)).selected).toEqual([first!.id, second!.id]);

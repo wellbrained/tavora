@@ -1,16 +1,17 @@
 <script setup lang="ts">
-// The Overlay page's Sources panel. On top, what the setup holds ("In this overlay"), each with a gear (the item's
-// settings) and an eye (hide on the canvas only). Under it, everything from every workspace that can go in, one section per
-// workspace: a panel added as a whole is one row, and what a panel lists itself (overlay.setSources: Clock & Counter's
+// The Overlay page's Sources panel. On top, what the setup holds ("In this overlay"), each with a ··· (the frame's menu,
+// FrameMenu.vue, as on the canvas: also for frames hidden there) and an eye (hide on the canvas only). Under it,
+// everything from every workspace that can go in, one section per workspace: a panel added as a whole is one row, and what a panel lists itself (overlay.setSources: Clock & Counter's
 // clocks, counters and groups) folds under its module's name, tied to it by tree lines (which ones are open: source-folds.ts). A row that is in the
 // setup shows a check instead of the +. Panels that can't go in aren't listed. The list keeps its order, and adding from
 // it doesn't move the rows under the pointer. A search shows its matches from all workspaces in one list; when it finds
 // nothing but names a panel that can't be used, one quiet line says why. What is listed is worked out in source-list.ts.
 // Beside the heading, the Samples switch: whether frames with nothing live show their module's sample (one setting for all).
-import { Eye, EyeOff, Settings } from "@lucide/vue";
+import { Ellipsis, Eye, EyeOff } from "@lucide/vue";
 import { computed, ref, useTemplateRef, watch, nextTick } from "vue";
 import { Button } from "@tavora/official-ui/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@tavora/official-ui/components/ui/collapsible";
+import { ContextMenu, ContextMenuTrigger } from "@tavora/official-ui/components/ui/context-menu";
 import { CountTo } from "@tavora/official-ui/components/ui/count-to";
 import { SearchInput } from "@tavora/official-ui/components/ui/search-input";
 import { SwitchField } from "@tavora/official-ui/components/ui/switch";
@@ -19,7 +20,8 @@ import { state } from "../../host";
 import { t } from "../../i18n";
 import { normalize } from "../../lib/search";
 import ModuleIcon from "../ModuleIcon.vue";
-import { send, view } from "./layout-state";
+import FrameMenu from "./FrameMenu.vue";
+import { selectedItems, send, view } from "./layout-state";
 import { useSourceFolds } from "./source-folds";
 import SourceItem from "./SourceItem.vue";
 import { addedRows, searchRows, sourceRows, sourceSections, whereLine, type SourceRow } from "./source-list";
@@ -54,6 +56,65 @@ const blockedLine = computed<string | null>(() => {
 
 const selected = (row: SourceRow) => row.item !== null && (current.value?.selected.includes(row.item) ?? false);
 const hidden = (row: SourceRow) => current.value?.items.find((item) => item.id === row.item)?.hiddenOnCanvas ?? false;
+
+// ── The frame's menu on a row of "In this overlay" ─────────────────
+// The ···, a right-click, the menu key and Shift+F10 open it next to the row (the kit's trigger anchors it there), on the
+// side of the canvas, so it and its submenus never cover the list. It is the canvas's menu without the toolbar's rows.
+
+/** The frame the menu was opened on; the menu is for the selected frames when it is one of them, else for it alone. */
+const menuId = ref<string | null>(null);
+const menuItems = computed(() => {
+  const selected = selectedItems(current.value);
+  return selected.some((item) => item.id === menuId.value) ? selected : (current.value?.items ?? []).filter((item) => item.id === menuId.value);
+});
+/** Toward the canvas: away from the side the Sources are on (Settings > Overlays puts them left or right). */
+const menuSide = computed(() => (state.value?.gameOverlays.sidebar === "left" ? "right" : "left"));
+/** What opened the menu, which gets the focus back when it closes. */
+let opener: HTMLElement | null = null;
+/** When the keyboard last opened it: the browser may send its own contextmenu for the same key press, which is let go. */
+let keyOpened = -Infinity;
+
+/** Opening it for a frame that isn't selected selects it first, as a right-click on the canvas does. */
+function aim(id: string) {
+  menuId.value = id;
+  if (!(current.value?.selected ?? []).includes(id)) send({ type: "select", id });
+}
+
+/** Opens the menu of a row from its ··· or the keyboard, by the same event a right-click gives its trigger. */
+function openMenu(item: string, from: HTMLElement) {
+  const row = from.closest("li")?.querySelector<HTMLElement>("[data-menu-row]");
+  if (!row) return;
+  opener = from;
+  aim(item);
+  row.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, button: 2 }));
+}
+
+/** A right-click on the row (or the browser's own event for the menu key): the row's button gets the focus back. */
+function rowContextMenu(event: MouseEvent, item: string) {
+  if (!event.isTrusted) return;
+  if (performance.now() - keyOpened < 1000) {
+    // The same key press, already handled: the menu is open. Only this one is let go; a right-click after it opens as usual.
+    keyOpened = -Infinity;
+    event.preventDefault();
+    event.stopPropagation();
+    return;
+  }
+  opener = (event.currentTarget as Element).querySelector<HTMLElement>("[data-slot=list-row]");
+  aim(item);
+}
+
+function rowKey(event: KeyboardEvent, item: string) {
+  if (event.key !== "ContextMenu" && !(event.key === "F10" && event.shiftKey)) return;
+  event.preventDefault();
+  keyOpened = performance.now();
+  openMenu(item, document.activeElement instanceof HTMLElement ? document.activeElement : (event.currentTarget as HTMLElement));
+}
+
+function menuClosed() {
+  const back = opener;
+  opener = null;
+  if (back?.isConnected) back.focus();
+}
 
 // Adding puts a row into "In this overlay", above the list: the row that was clicked stays where it was.
 const scroller = useTemplateRef<HTMLElement>("scroller");
@@ -119,30 +180,36 @@ watch([query, () => current.value?.gameId], () => {
           <span data-testid="layout-count"><CountTo :value="current?.items.length ?? 0" :format="(shown) => t('overlays.layout.count', { count: shown, max: current?.limit ?? 0 })" /></span>
         </h3>
         <ul v-if="addedShown.length" class="flex flex-col gap-1">
-          <li v-for="row in addedShown" :key="row.item!" :data-testid="`layout-added-${row.item}`">
-            <SourceItem :row="row" :selected="selected(row)" :where="whereLine(row)" @press="press(row, $event)">
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                :aria-label="t('overlays.layout.settingsNamed', { name: row.name })"
-                :title="t('overlays.layout.settings')"
-                :data-testid="`layout-gear-${row.item}`"
-                @click="send({ type: 'select', id: row.item }), send({ type: 'settings', id: row.item! })"
-              >
-                <Settings />
-              </Button>
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                :aria-label="hidden(row) ? t('overlays.layout.showOnCanvas') : t('overlays.layout.hideOnCanvas')"
-                :title="hidden(row) ? t('overlays.layout.showOnCanvas') : t('overlays.layout.hideOnCanvas')"
-                :data-testid="`layout-eye-${row.item}`"
-                @click="send({ type: 'canvas-hidden', id: row.item!, hidden: !hidden(row) })"
-              >
-                <EyeOff v-if="hidden(row)" />
-                <Eye v-else />
-              </Button>
-            </SourceItem>
+          <li v-for="row in addedShown" :key="row.item!" :data-testid="`layout-added-${row.item}`" @contextmenu.capture="rowContextMenu($event, row.item!)" @keydown="rowKey($event, row.item!)">
+            <ContextMenu :dir="menuSide === 'left' ? 'rtl' : 'ltr'">
+              <ContextMenuTrigger as-child>
+                <SourceItem :row="row" :selected="selected(row)" :where="whereLine(row)" data-menu-row @press="press(row, $event)">
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-haspopup="menu"
+                    :aria-label="t('overlays.layout.itemToolsNamed', { name: row.name })"
+                    :title="t('overlays.layout.itemToolsNamed', { name: row.name })"
+                    :data-testid="`layout-more-${row.item}`"
+                    @click="openMenu(row.item!, $event.currentTarget as HTMLElement)"
+                  >
+                    <Ellipsis />
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    :aria-label="hidden(row) ? t('overlays.layout.showOnCanvas') : t('overlays.layout.hideOnCanvas')"
+                    :title="hidden(row) ? t('overlays.layout.showOnCanvas') : t('overlays.layout.hideOnCanvas')"
+                    :data-testid="`layout-eye-${row.item}`"
+                    @click="send({ type: 'canvas-hidden', id: row.item!, hidden: !hidden(row) })"
+                  >
+                    <EyeOff v-if="hidden(row)" />
+                    <Eye v-else />
+                  </Button>
+                </SourceItem>
+              </ContextMenuTrigger>
+              <FrameMenu v-if="menuId === row.item" :items="menuItems" place="list" :side="menuSide" @closed="menuClosed" />
+            </ContextMenu>
           </li>
         </ul>
       </div>

@@ -7,6 +7,8 @@
 // Several can be selected: Ctrl (Cmd on a Mac) or Shift and a click adds or takes one away, and a box drawn on the empty
 // canvas selects every frame it touches. They move together (drag or the arrow keys) and share one toolbar (Hide, Reset
 // position, Reset size, Remove) over the box around them.
+// The canvas can be smaller than the frame menu: while the menu (or Customize toolbar) is open, the layer's view takes the
+// whole window (main/overlay-canvas.ts) and the layer draws the canvas where it was, so nothing moves and the menu fits.
 import { Lock } from "@lucide/vue";
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from "vue";
 import { Badge } from "@tavora/official-ui/components/ui/badge";
@@ -29,11 +31,12 @@ import { isGroupAction, offered, selectionOf } from "../../../shared/layout-tool
 import FrameMenu from "./FrameMenu.vue";
 import FrameToolbar from "./FrameToolbar.vue";
 import ToolbarCustomize from "./ToolbarCustomize.vue";
-import { selectedItems, send, useLayoutKeys, view } from "./layout-state";
+import { canvasPlace, selectedItems, send, useLayoutKeys, view } from "./layout-state";
 
 useLayoutKeys();
 
 const root = ref<HTMLElement>();
+// The canvas's size, from the canvas's own box: while the view is grown that is not the window's.
 const width = ref(1);
 const height = ref(1);
 let observer: ResizeObserver | undefined;
@@ -43,17 +46,48 @@ onMounted(() => {
     height.value = root.value?.clientHeight || 1;
   });
   if (root.value) observer.observe(root.value);
+  placeRoot();
   root.value?.focus();
   // A page that was loaded again knows of no drag; the main process may still hold where the last one was.
   send({ type: "drag-end" });
   addEventListener("blur", gesture.cancel);
   addEventListener("keydown", menuKey);
+  addEventListener("resize", placeRoot);
+  addEventListener("pointerdown", pressed, true);
+  // On the window, so the frame's own handler (`aim`) has run first.
+  addEventListener("contextmenu", letGo);
+  addEventListener("blur", letGo);
 });
 onBeforeUnmount(() => {
   observer?.disconnect();
   removeEventListener("blur", gesture.cancel);
   removeEventListener("keydown", menuKey);
+  removeEventListener("resize", placeRoot);
+  removeEventListener("pointerdown", pressed, true);
+  removeEventListener("contextmenu", letGo);
+  removeEventListener("blur", letGo);
+  tellGrown(false);
 });
+
+/**
+ * While the view is as big as the window (grown for a menu), the canvas is drawn where it is in the window; else it fills
+ * the view. Set on the element at once, in the resize event, so the first frame at the new size is already right.
+ */
+function placeRoot() {
+  const element = root.value;
+  const place = canvasPlace.value;
+  if (!element) return;
+  const grown = place !== null && Math.abs(innerWidth - place.area.width) <= 1 && Math.abs(innerHeight - place.area.height) <= 1;
+  const box = grown ? place.canvas : null;
+  // What the flow is in, for tests and docs/state-machines.md: on the canvas, or grown over the window.
+  element.dataset.status = box ? "grown" : "canvas";
+  element.style.position = box ? "fixed" : "";
+  element.style.left = box ? `${box.x - place!.area.x}px` : "";
+  element.style.top = box ? `${box.y - place!.area.y}px` : "";
+  element.style.width = box ? `${box.width}px` : "";
+  element.style.height = box ? `${box.height}px` : "";
+}
+watch(canvasPlace, placeRoot);
 
 /** Screen pixels per canvas unit. */
 const scale = computed(() => (view.value ? width.value / view.value.canvas.width : 1));
@@ -401,6 +435,8 @@ const setEl = (id: string, el: unknown) => (el instanceof HTMLElement ? frameEls
 /** A right-click selects the frame when it isn't selected already, then the menu opens (the kit's trigger does that, next to the frame). */
 function aim(item: LayoutItemView) {
   menuId.value = item.id;
+  // This right-click opens the frame's menu: a menu still closing on another frame no longer counts, so the layer stays grown.
+  menuOpen.value = item.id;
   if (!(view.value?.selected ?? []).includes(item.id)) send({ type: "select", id: item.id });
 }
 
@@ -422,15 +458,25 @@ function customize() {
 }
 
 /** The menu closed: the keyboard goes back to the layer, or to the popover that was asked for. */
-function menuClosed() {
+function menuClosed(id: string) {
+  // Another frame's menu has opened meanwhile: it has the keyboard, and Customize toolbar was dropped by the right-click.
+  if (menuOpen.value !== null && menuOpen.value !== id) {
+    customizeNext = false;
+    return;
+  }
+  const gone = () => menuOpen.value === id && (menuOpen.value = null);
   if (!customizeNext) {
+    gone();
     root.value?.focus();
     return;
   }
   customizeNext = false;
+  // The layer stays grown from the menu to the popover: the popover is shown before the menu counts as gone.
   requestAnimationFrame(() => {
     customAnchor.value = customizeAnchor();
     customizing.value = customAnchor.value !== null;
+    popoverShown.value = customizing.value;
+    gone();
   });
 }
 
@@ -443,6 +489,46 @@ watch(
     customAnchor.value = customizeAnchor();
   },
 );
+
+// ── The layer grows while a menu of its own is open ────────────────
+
+/**
+ * The frame whose menu is shown: from its opening (`update:open`) until it has gone, closing motion included, which
+ * the menu says with `closed` (its close-auto-focus). No timer decides it.
+ */
+const menuOpen = ref<string | null>(null);
+/** The Customize toolbar popover is shown: from its opening until it has gone (its close-auto-focus). */
+const popoverShown = ref(false);
+function menuOpened(id: string, open: boolean) {
+  if (open) menuOpen.value = id;
+}
+// A frame that goes takes its menu with it, and another setup has other frames.
+watch(shown, (items) => {
+  if (menuOpen.value !== null && !items.some((item) => item.id === menuOpen.value)) menuOpen.value = null;
+});
+watch(
+  () => view.value?.gameId,
+  () => (menuOpen.value = null),
+);
+/**
+ * A right-click while a menu is shown: the press closes that menu, and the next one opens with `contextmenu`, which
+ * Windows sends only when the button is let go. The layer stays grown in between; any other press or leaving the
+ * window ends it too.
+ */
+const pressing = ref(false);
+function pressed(event: PointerEvent) {
+  pressing.value = event.button === 2 && (menuOpen.value !== null || popoverShown.value);
+}
+const letGo = () => (pressing.value = false);
+/** A menu or the Customize toolbar popover is shown, or a right-click may open the next: the layer needs the whole window. */
+const growing = computed(() => menuOpen.value !== null || popoverShown.value || pressing.value);
+let grown = false;
+function tellGrown(open: boolean) {
+  if (open === grown) return;
+  grown = open;
+  send({ type: "menu", open });
+}
+watch(growing, tellGrown);
 
 /** The menu key and Shift+F10 open the menu for the selected frames, next to the first of them. */
 function menuKey(event: KeyboardEvent) {
@@ -480,7 +566,7 @@ const keyOf = (item: LayoutItemView) => (item.mode === "toggle" && item.hotkey ?
     >
       {{ emptyHint }}
     </p>
-    <ContextMenu v-for="item in shown" :key="item.id">
+    <ContextMenu v-for="item in shown" :key="item.id" @update:open="(open: boolean) => menuOpened(item.id, open)">
       <ContextMenuTrigger as-child>
         <div
           :ref="(el) => setEl(item.id, el)"
@@ -568,12 +654,12 @@ const keyOf = (item: LayoutItemView) => (item.mode === "toggle" && item.hotkey ?
           </template>
         </div>
       </ContextMenuTrigger>
-      <FrameMenu v-if="menuId === item.id" :items="menuItems" @closed="menuClosed" @customize="customize" />
+      <FrameMenu v-if="menuId === item.id" :items="menuItems" @closed="menuClosed(item.id)" @customize="customize" />
     </ContextMenu>
     <FrameToolbar v-if="toolbar" :items="toolbar.items" :side="toolbar.side" :style="toolbar.style" @done="root?.focus()" />
     <Popover v-model:open="customizing">
       <PopoverAnchor v-if="customAnchor" :reference="customAnchor" />
-      <PopoverContent :side="toolbar && view?.toolbar.show ? toolbar.side : 'right'" align="end" class="max-h-(--reka-popover-content-available-height) w-64 overflow-y-auto" data-testid="layout-customize" @close-auto-focus="(event: Event) => (event.preventDefault(), root?.focus())">
+      <PopoverContent :side="toolbar && view?.toolbar.show ? toolbar.side : 'right'" align="end" class="max-h-(--reka-popover-content-available-height) w-64 overflow-y-auto" data-testid="layout-customize" @close-auto-focus="(event: Event) => (event.preventDefault(), (popoverShown = false), root?.focus())">
         <ToolbarCustomize :items="menuItems" />
       </PopoverContent>
     </Popover>

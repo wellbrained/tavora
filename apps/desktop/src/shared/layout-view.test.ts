@@ -106,7 +106,7 @@ describe("messages about several frames", () => {
     expect(parseLayoutMessage({ type: "drag", rects: [{ id: "a", rect: { x: "1" } }] })).toBeNull();
   });
 
-  it("takes the Settings box's changes, and nothing else", () => {
+  it("takes the frame menu's Show and Opacity, and nothing else", () => {
     expect(parseLayoutMessage({ type: "set", ids: ["a"], change: { opacity: 50, mode: "toggle" } })).toEqual({ type: "set", ids: ["a"], change: { opacity: 50, mode: "toggle" } });
     // Hide from capture is gone: nothing can ask for it any more.
     expect(parseLayoutMessage({ type: "set", ids: ["a"], change: { hideFromCapture: true } })).toBeNull();
@@ -114,5 +114,19 @@ describe("messages about several frames", () => {
     expect(parseLayoutMessage({ type: "set", ids: ["a"], change: { mode: "sometimes" } })).toBeNull();
     expect(parseLayoutMessage({ type: "set", ids: ["a"], change: {} })).toBeNull();
     expect(parseLayoutMessage({ type: "set", ids: ["a"], change: { rect: { x: 1 } } })).toBeNull();
+  });
+
+  it("takes the frame menu's Key row, for one frame", () => {
+    expect(parseLayoutMessage({ type: "key", id: "a" })).toEqual({ type: "key", id: "a" });
+    expect(parseLayoutMessage({ type: "key", id: "" })).toBeNull();
+    expect(parseLayoutMessage({ type: "key", ids: ["a"] })).toBeNull();
+    expect(parseLayoutMessage({ type: "key", id: "a", accelerator: "Alt+B" })).toEqual({ type: "key", id: "a" });
+  });
+
+  it("takes the layer's menu opening and closing", () => {
+    expect(parseLayoutMessage({ type: "menu", open: true })).toEqual({ type: "menu", open: true });
+    expect(parseLayoutMessage({ type: "menu", open: false })).toEqual({ type: "menu", open: false });
+    expect(parseLayoutMessage({ type: "menu", open: "yes" })).toBeNull();
+    expect(parseLayoutMessage({ type: "menu" })).toBeNull();
   });
 });

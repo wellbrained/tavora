@@ -2,7 +2,7 @@
 // process still checks that every call comes from the host window.
 import { contextBridge, ipcRenderer } from "electron";
 import type { ToastsEvent } from "../shared/host-toasts";
-import type { LayoutStills, LayoutView } from "../shared/layout-view";
+import type { LayoutCanvasPlace, LayoutStills, LayoutView } from "../shared/layout-view";
 import type { ContactDraft, ConversationDetailResult, InboxView } from "../shared/conversations";
 import type { AccountView, AiUsageView, CloudCopyView, ConnectedAccountsView, DeveloperKeysView, DiscordView, PairingView, PublishView, HostShortcut, HostViewState, ModuleMenu, PanelDialog, PanelPicture, TavoraHostApi } from "../shared/host-api";
 
@@ -63,6 +63,9 @@ const api: TavoraHostApi = {
       ipcRenderer.on("layout:stills", (_event, stills: LayoutStills) => listener(stills));
     },
     stillsShown: () => ipcRenderer.send("layout:stills-shown"),
+    onCanvas: (listener) => {
+      ipcRenderer.on("layout:canvas", (_event, place: LayoutCanvasPlace) => listener(place));
+    },
   },
   setDimmed: (dimmed) => ipcRenderer.send("host:dimmed", dimmed),
   setDialogCovered: (covered) => ipcRenderer.send("host:dialog-covered", covered),
