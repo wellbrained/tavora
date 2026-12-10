@@ -2,7 +2,8 @@
 // The service logos to pick from, with a search and the look they are drawn in (plain, brand colours or the theme
 // colour). The look is one setting for every logo, so changing it here changes the rail at once. The caller keeps the pick.
 // The logos come in groups, each under its small label; a search shows only the groups with a match. A name that is cut
-// short ends in "…" and says itself whole in the tile's tooltip.
+// short ends in "…" and says itself whole in the tile's tooltip. Only the list scrolls: the search and the look stay on
+// top, and a dialog around it keeps its buttons in view when it gives the grid `min-h-0`.
 import { computed, ref } from "vue";
 import { isTruncated, Tooltip, useTooltip } from "@tavora/official-ui/components/tooltip";
 import { Button } from "@tavora/official-ui/components/ui/button";
@@ -15,8 +16,8 @@ import ServiceLogoTile from "./ServiceLogoTile.vue";
 
 const selected = defineModel<string | null>({ default: null });
 const query = ref("");
-/** Tiles per row. Six need ServiceLogoDialog's `lg` size, or more names get cut. */
-const COLUMNS = 6;
+/** As many tiles per row as fit, each wide enough for the longest name (DuckDuckGo). */
+const TILE_MIN = "88px";
 
 const normal = (text: string) => text.toLowerCase().replace(/[^a-z0-9]/g, "");
 const shown = computed(() => {
@@ -46,7 +47,7 @@ const looks = computed(() => LOGO_LOOKS.map((value) => ({ value, label: t(`servi
 </script>
 
 <template>
-  <div class="flex flex-col gap-3" data-testid="service-logo-grid">
+  <div class="flex min-h-0 flex-col gap-3" data-testid="service-logo-grid">
     <SearchInput v-model="query" :placeholder="t('serviceLogo.search')" :aria-label="t('serviceLogo.search')" data-testid="service-logo-search" />
     <div class="flex flex-wrap items-center justify-between gap-2">
       <!-- rules-allow: all-caps a small label naming the logo groups, as in the approved preview -->
@@ -54,11 +55,12 @@ const looks = computed(() => LOGO_LOOKS.map((value) => ({ value, label: t(`servi
       <SegmentedControl v-model="look" :label="t('serviceLogo.look')" :options="looks" size="sm" data-testid="service-logo-look" />
     </div>
     <p v-if="look !== 'plain'" class="text-muted-foreground -mt-1 text-xs" data-testid="service-logo-note">{{ t("serviceLogo.look.note") }}</p>
+    <div class="thin-scroll -mx-6 min-h-0 overflow-y-auto border-y px-6 py-3" data-testid="service-logo-list">
     <div v-if="sections.length" class="flex flex-col gap-3" role="radiogroup" :aria-label="t('serviceLogo.group')">
       <section v-for="section in sections" :key="section.group" class="flex flex-col gap-1.5" :aria-labelledby="`service-logo-group-${section.group}`" :data-testid="`service-logo-group-${section.group}`">
         <!-- rules-allow: all-caps a small label naming a group of logos, as in the approved preview -->
         <h3 :id="`service-logo-group-${section.group}`" class="text-muted-foreground text-xs font-medium tracking-wider uppercase">{{ t(`serviceLogo.group.${section.group}`) }}</h3>
-        <div class="grid gap-2" :style="{ gridTemplateColumns: `repeat(${COLUMNS}, minmax(0, 1fr))` }">
+        <div class="grid gap-2" :style="{ gridTemplateColumns: `repeat(auto-fill, minmax(${TILE_MIN}, 1fr))` }">
           <Button
             v-for="logo in section.logos"
             :key="logo.id"
@@ -77,6 +79,7 @@ const looks = computed(() => LOGO_LOOKS.map((value) => ({ value, label: t(`servi
       </section>
     </div>
     <p v-else class="text-muted-foreground py-6 text-center text-sm" data-testid="service-logo-empty">{{ t("serviceLogo.empty") }}</p>
+    </div>
     <Tooltip v-bind="tip.props" compact :description="tip.content ?? undefined" />
   </div>
 </template>
