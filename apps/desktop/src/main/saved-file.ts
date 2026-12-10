@@ -70,6 +70,8 @@ export const SAVED_FILES = {
   "grants.json": { version: SUPPORTED_VERSIONS["grants.json"], format: "lines" },
   "hotkeys.json": { version: SUPPORTED_VERSIONS["hotkeys.json"], format: "lines" },
   "overlays.json": { version: SUPPORTED_VERSIONS["overlays.json"], format: "lines" },
+  // Only what overlays showed last, refreshed with the next publish: a damaged one is set aside without telling the user.
+  "overlay-states.json": { version: SUPPORTED_VERSIONS["overlay-states.json"], format: "lines", notice: false },
   "module-owners.json": { version: SUPPORTED_VERSIONS["module-owners.json"], format: "lines" },
   "official-updates.json": { version: SUPPORTED_VERSIONS["official-updates.json"], format: "lines" },
   "connection.json": { version: SUPPORTED_VERSIONS["connection.json"], format: "lines" },

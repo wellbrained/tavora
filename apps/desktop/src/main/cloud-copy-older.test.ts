@@ -12,6 +12,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { CloudCopy, EMPTY_STATE, openManifest, saveCopyState, type CopyState } from "./cloud-copy";
 import { cleanUp, pc } from "./cloud-copy.test-helper";
+import { OverlayStore } from "./overlays";
 import { copyKeys, newCopyKey } from "./copy-crypto";
 import { FolderStorage } from "./copy-folder";
 
@@ -181,6 +182,22 @@ describe.skipIf(!ref)(`the cloud copy code of ${ref ?? "an older Tavora"}`, () =
     expect(await readFile(path.join(c.root, "staging", "overlays.json"), "utf8")).toBe(links);
     expect(await readFile(path.join(c.root, "staging", "game-overlays.json"), "utf8")).toBe(setups);
     expect(await readFile(path.join(c.root, "staging", "library.json"), "utf8")).toBe('{"older":1}');
+  });
+
+  it("reads the stream overlay links this Tavora saves, without the live values it keeps apart now", { timeout: 60_000 }, async () => {
+    const { OverlayStore: OlderStore } = (await import(/* @vite-ignore */ pathToFileURL(path.join(tree, "src", "main", "overlays.ts")).href)) as {
+      OverlayStore: { load(dir: string): Promise<{ find(token: string): { link: object; state: unknown } | null; all(): object[] }> };
+    };
+    const at = await pc();
+    const store = await OverlayStore.load(at.userData);
+    const subject = { owner: "official", moduleId: "tavora.clock-counter", workspaceId: "poe2", key: "deaths" };
+    store.publish(subject, { count: 5 });
+    await store.save();
+    const token = store.peek(subject)!.link.token;
+    const older = await OlderStore.load(at.userData);
+    expect(older.all()).toEqual([{ ...subject, token }]);
+    // It shows nothing until the module publishes again.
+    expect(older.find(token)).toMatchObject({ link: { ...subject, token }, state: null });
   });
 
   it("reads the state this Tavora saves", async () => {

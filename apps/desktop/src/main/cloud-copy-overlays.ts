@@ -1,7 +1,9 @@
 // The overlay files in the cloud copy (decided 2026-12-10): the hotkeys (hotkeys.ts), the game overlay setups
-// (game-overlays.ts) and the stream overlay links with their tokens and what each shows (overlays.ts). They sync
-// everywhere, with one exception: what game-overlays.json knows about this PC alone (the game window sizes it has seen,
-// and whether the exclusive full screen hint was shown) stays on each PC, as library.json's PC_SETTINGS do.
+// (game-overlays.ts) and the stream overlay links with their tokens (overlays.ts). They sync everywhere, except what
+// each PC has of its own: what game-overlays.json knows about this PC alone (the game window sizes it has seen, and
+// whether the exclusive full screen hint was shown) stays on each PC, as library.json's PC_SETTINGS do; what modules
+// publish to a link is in overlay-states.json, which the copy leaves out (Nik, 2026-12-10), so a publish never makes a
+// change to send. An older Tavora's overlays.json still holds it in each link's `state`: it counts as nothing here.
 //
 // In the copy they travel inside the module-data folder, under a name no module owner can have (CARRIED_DIR), because
 // every Tavora since 1.0 refuses a copy whose list names a file outside its own places (safeCopyPath). An older Tavora
@@ -75,11 +77,15 @@ function canonical(value: unknown): string {
   return JSON.stringify(value) ?? "null";
 }
 
-/** Whether two saves of one of these files hold the same, leaving out the parts of each PC alone. */
+/**
+ * Whether two saves of one of these files hold the same, leaving out the parts of each PC alone, and what an older
+ * Tavora kept of a link's live values in overlays.json.
+ */
 export function sameData(name: string, a: Record<string, unknown>, b: Record<string, unknown>): boolean {
   const strip = (saved: Record<string, unknown>) => {
     const copy = structuredClone(saved);
     putPcParts(name, copy, null);
+    if (name === "overlays.json" && Array.isArray(copy.links)) for (const link of copy.links) if (isRecord(link)) delete link.state;
     return canonical(copy);
   };
   return strip(a) === strip(b);

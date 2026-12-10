@@ -6,7 +6,7 @@ import { modulePartition, ownPath, partitionDirName } from "./module-data";
 import { GAME_OVERLAYS_FILE } from "./game-overlays";
 import { HOTKEYS_FILE } from "./hotkeys";
 import { defaultFilesRoot } from "./module-files";
-import { OVERLAYS_FILE } from "./overlays";
+import { OVERLAY_STATES_FILE, OVERLAYS_FILE } from "./overlays";
 import { WORKSPACE_FILE } from "./saved-data";
 import { APP_DATA_DIR } from "./storage";
 import { DISCORD_MODULE_ID } from "../shared/discord-voice";
@@ -93,7 +93,7 @@ export async function moveOfficialModules(userData: string, log: (line: string) 
     }
   }
   await renameIn(path.join(userData, WORKSPACE_FILE), true);
-  for (const file of [GAME_OVERLAYS_FILE, OVERLAYS_FILE, HOTKEYS_FILE]) await renameIn(path.join(userData, file), false);
+  for (const file of [GAME_OVERLAYS_FILE, OVERLAYS_FILE, OVERLAY_STATES_FILE, HOTKEYS_FILE]) await renameIn(path.join(userData, file), false);
   await writePending(pendingFile, after, before);
 }
 

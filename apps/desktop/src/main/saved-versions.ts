@@ -20,7 +20,8 @@
 //   top level: an older Tavora keeps an unknown top-level field another PC's cloud copy brought, but puts back this
 //   PC's own `pc` as a whole (PC_SETTINGS).
 // - Every other file: raise its version for any new field, and for any change an older Tavora could misread. Never
-//   rename or restructure what is saved in one step: add to it, and read both forms.
+//   rename or restructure what is saved in one step: add to it, and read both forms. Leaving out an optional field the
+//   previous version already reads as optional keeps the version (overlays.json's `state`, 2026-12-10).
 // - saved-samples/ holds each file as Tavora wrote it, at every version still read; saved-samples.test.ts opens them
 //   all. A new format adds its sample, and no later Tavora may stop opening one. saved-pins/ holds what each store
 //   wrote byte for byte (saved-pins.test.ts): a change to it is a change of format.
@@ -36,7 +37,10 @@ export const SUPPORTED_VERSIONS = {
   /** 2 adds `organize` and `organizeOff`: an older Tavora leaves them out, so the module asks again. */
   "grants.json": 2,
   "hotkeys.json": 2,
+  /** 2 since the cloud copy carries it: each link's `state` is no longer written here (overlay-states.json), only read. */
   "overlays.json": 2,
+  /** What modules published to each stream overlay link: this PC's own, never in the cloud copy. */
+  "overlay-states.json": 1,
   "game-overlays.json": 5,
   "module-owners.json": 1,
   "official-updates.json": 1,

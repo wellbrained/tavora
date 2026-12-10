@@ -59,6 +59,7 @@ describe("Discord and AI Usage leaving Tavora", () => {
     );
     await put(path.join(userData, "overlays.json"), JSON.stringify({ version: 1, links: [{ owner: "local", moduleId: "tavora.discord", key: "voice" }] }));
     await put(path.join(userData, "hotkeys.json"), JSON.stringify({ version: 1, hotkeys: [{ owner: "official", moduleId: "tavora.ai-usage", action: "x" }] }));
+    await put(path.join(userData, "overlay-states.json"), JSON.stringify({ version: 1, states: [{ owner: "official", moduleId: "tavora.discord", workspaceId: "valheim", key: "voice", state: { talking: true } }] }));
 
     await moveOfficialModules(userData, () => undefined, path.join(userData, "module-files"));
 
@@ -69,6 +70,8 @@ describe("Discord and AI Usage leaving Tavora", () => {
     // Not the official copy's: left alone.
     expect(JSON.parse(await readFile(path.join(userData, "overlays.json"), "utf8")).links[0]).toMatchObject({ owner: "local", moduleId: "tavora.discord" });
     expect(JSON.parse(await readFile(path.join(userData, "hotkeys.json"), "utf8")).hotkeys[0]).toMatchObject({ owner: OWNER, moduleId: "wellbrained.ai-usage" });
+    // What the official copy last showed on a link goes along with it.
+    expect(JSON.parse(await readFile(path.join(userData, "overlay-states.json"), "utf8")).states[0]).toMatchObject({ owner: OWNER, moduleId: "wellbrained.discord", state: { talking: true } });
   });
 
   it("move every panel, whoever's page ran in it last; one the official copy ran in goes on as the catalog module's", async () => {

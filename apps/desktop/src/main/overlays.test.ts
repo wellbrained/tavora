@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, mkdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { request } from "node:http";
 import os from "node:os";
 import path from "node:path";
@@ -19,6 +19,7 @@ import {
   overlayFrameOrigin,
   overlayPageOrigin,
   overlayUrl,
+  OVERLAY_STATES_FILE,
   OVERLAYS_FILE,
   streamOverlayCsp,
   type OverlayLink,
@@ -530,12 +531,94 @@ describe("OverlayServer", () => {
   });
 });
 
-describe("overlays.json", () => {
-  it("is written in full on save", async () => {
+describe("overlays.json and overlay-states.json", () => {
+  const read = async (name: string) => JSON.parse(await readFile(path.join(dir, name), "utf8")) as { links?: Record<string, unknown>[]; states?: unknown[] };
+
+  it("keeps the links in overlays.json and what they show in this PC's overlay-states.json", async () => {
     const store = await OverlayStore.load(dir);
     store.publish(subject(), { value: 7 });
     await store.save();
-    const saved = JSON.parse(await readFile(path.join(dir, OVERLAYS_FILE), "utf8")) as { links: unknown[] };
-    expect(saved.links).toEqual([expect.objectContaining({ ...subject(), state: { value: 7 } })]);
+    const links = (await read(OVERLAYS_FILE)).links!;
+    expect(links).toEqual([expect.objectContaining(subject())]);
+    expect(links[0]).not.toHaveProperty("state");
+    expect((await read(OVERLAY_STATES_FILE)).states).toEqual([{ ...subject(), state: { value: 7 } }]);
+  });
+
+  it("leaves overlays.json as it is when a module publishes to a link it has", async () => {
+    const first = await OverlayStore.load(dir);
+    first.link(subject());
+    await first.save();
+    const before = await readFile(path.join(dir, OVERLAYS_FILE), "utf8");
+    const { mtimeMs } = await stat(path.join(dir, OVERLAYS_FILE));
+    const store = await OverlayStore.load(dir);
+    for (const value of [1, 2, 3]) store.publish(subject(), { value });
+    store.remove(subject());
+    store.publish(subject(), { value: 4 });
+    await store.save();
+    expect(await readFile(path.join(dir, OVERLAYS_FILE), "utf8")).toBe(before);
+    expect((await stat(path.join(dir, OVERLAYS_FILE))).mtimeMs).toBe(mtimeMs);
+    expect((await OverlayStore.load(dir)).peek(subject())?.state).toEqual({ value: 4 });
+  });
+
+  it("moves what an older overlays.json holds of each link to this PC's own file with the first save", async () => {
+    const token = "b".repeat(32);
+    await writeFile(path.join(dir, OVERLAYS_FILE), JSON.stringify({ version: 2, links: [{ ...subject(), token, state: { value: 9 } }] }));
+    const store = await OverlayStore.load(dir);
+    expect(store.find(token)?.state).toEqual({ value: 9 });
+    // Saved (as before every upload of the cloud copy): the links are written again, without what they show.
+    await store.save();
+    expect((await read(OVERLAYS_FILE)).links).toEqual([{ ...subject(), token }]);
+    expect((await read(OVERLAY_STATES_FILE)).states).toEqual([{ ...subject(), state: { value: 9 } }]);
+    expect((await OverlayStore.load(dir)).find(token)?.state).toEqual({ value: 9 });
+    // From then on, a state an older Tavora puts back in overlays.json doesn't count, and goes with the next save.
+    await writeFile(path.join(dir, OVERLAYS_FILE), JSON.stringify({ version: 2, links: [{ ...subject(), token, state: { value: 1 } }] }));
+    const later = await OverlayStore.load(dir);
+    expect(later.find(token)?.state).toEqual({ value: 9 });
+    await later.save();
+    expect((await read(OVERLAYS_FILE)).links).toEqual([{ ...subject(), token }]);
+  });
+
+  it("makes this PC's own file at the first save, so another PC's older overlays.json never shows its values here", async () => {
+    const store = await OverlayStore.load(dir);
+    await store.save();
+    expect((await read(OVERLAY_STATES_FILE)).states).toEqual([]);
+    const token = "d".repeat(32);
+    await writeFile(path.join(dir, OVERLAYS_FILE), JSON.stringify({ version: 2, links: [{ ...subject(), token, state: { value: 3 } }] }));
+    expect((await OverlayStore.load(dir)).find(token)?.state).toBeNull();
+  });
+
+  it("ends a save only once a save already running is on disk too (as on quit)", async () => {
+    const store = await OverlayStore.load(dir);
+    store.link(subject());
+    const running = store.save();
+    store.publish(subject(), { value: 2 });
+    await store.save();
+    expect((await read(OVERLAYS_FILE)).links).toEqual([expect.objectContaining(subject())]);
+    expect((await read(OVERLAY_STATES_FILE)).states).toEqual([{ ...subject(), state: { value: 2 } }]);
+    await running;
+  });
+
+  it("shows what a key's link showed under a new token, reset here or on another PC", async () => {
+    const store = await OverlayStore.load(dir);
+    store.publish(subject(), { value: 5 });
+    store.reset(subject());
+    await store.save();
+    const token = store.peek(subject())!.link.token;
+    expect(store.find(token)?.state).toEqual({ value: 5 });
+    // Another PC reset it: the copy brings overlays.json with another token for the same key.
+    const other = "c".repeat(32);
+    await writeFile(path.join(dir, OVERLAYS_FILE), JSON.stringify({ version: 2, links: [{ ...subject(), token: other }] }));
+    const next = await OverlayStore.load(dir);
+    expect(next.find(token)).toBeNull();
+    expect(next.find(other)?.state).toEqual({ value: 5 });
+  });
+
+  it("forgets what a forgotten link showed", async () => {
+    const store = await OverlayStore.load(dir);
+    store.publish(subject(), { value: 1 });
+    store.publish(subject("item-2"), { value: 2 });
+    store.forget((link) => link.key === "item-1");
+    await store.save();
+    expect((await read(OVERLAY_STATES_FILE)).states).toEqual([{ ...subject("item-2"), state: { value: 2 } }]);
   });
 });

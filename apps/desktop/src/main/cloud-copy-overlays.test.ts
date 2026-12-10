@@ -11,6 +11,7 @@ import { carriedPath, holdsNothing, pcPartsOf, putPcParts, sameData } from "./cl
 import { CopySync } from "./cloud-copy-sync";
 import { writeCopyFile } from "./copy-files";
 import { readSavedFile } from "./json";
+import { OverlayStore } from "./overlays";
 import { cleanUp, pc, service } from "./cloud-copy.test-helper";
 
 vi.mock("node:fs/promises", async (original) => {
@@ -42,7 +43,7 @@ const encryptor = { ready: async () => true, isAvailable: () => true, encrypt: a
 type Service = Awaited<ReturnType<typeof service>>;
 type Pc = Awaited<ReturnType<typeof pc>>;
 
-function tavora(cloud: Service, at: Pc, { offline = false } = {}) {
+function tavora(cloud: Service, at: Pc, { offline = false, flush = async () => undefined }: { offline?: boolean; flush?: () => Promise<unknown> } = {}) {
   const views: CloudCopyView[] = [];
   const events = { restarts: 0 };
   const sync = new CopySync({
@@ -56,7 +57,7 @@ function tavora(cloud: Service, at: Pc, { offline = false } = {}) {
     encryptor,
     restart: () => void events.restarts++,
   });
-  sync.attach({ flush: async () => undefined, onChange: (view) => views.push(view) });
+  sync.attach({ flush: async () => void (await flush()), onChange: (view) => views.push(view) });
   return { sync, views, events };
 }
 
@@ -114,6 +115,14 @@ describe("what counts as the user's in an overlay file", () => {
     putPcParts("game-overlays.json", again, own);
     expect(sameData("game-overlays.json", Object.fromEntries(Object.entries(again).reverse()), await json("game-overlays.v5.json"))).toBe(true);
     expect(sameData("game-overlays.json", again, JSON.parse(onlySeen({})))).toBe(false);
+  });
+
+  it("counts the live values an older Tavora kept in overlays.json as nothing", async () => {
+    const older = await json("overlays.v2.json");
+    const links = structuredClone(older);
+    for (const link of links.links as Record<string, unknown>[]) delete link.state;
+    expect(sameData("overlays.json", older, links)).toBe(true);
+    expect(sameData("overlays.json", older, { version: 2, links: [] })).toBe(false);
   });
 });
 
@@ -232,6 +241,62 @@ describe("the overlay files, as Tavora runs the copy", () => {
     // B's own window sizes are not a change to send back.
     await atB.sync.sync(true);
     expect(await remoteVersion(cloud)).toBe(1);
+  });
+
+  it("never sends what modules publish to a link, and two PCs publishing at once are no conflict", async () => {
+    const subject = { owner: "official", moduleId: "tavora.clock-counter", workspaceId: "poe2", key: "deaths" };
+    const cloud = await service();
+    // A was on a Tavora from before: its overlays.json still holds what the link showed.
+    const a = await pc({ "library.json": "{}", "overlays.json": await sample("overlays.v2.json") });
+    const aStore = await OverlayStore.load(a.userData);
+    // Every store is saved before the copy looks for changes, as Tavora does.
+    const atA = tavora(cloud, a, { flush: () => aStore.save() });
+    await atA.sync.beforeLoad();
+    await atA.sync.turnOn();
+    const recovery = atA.sync.view().recoveryKey!;
+    const look = await pc();
+    await cloud.client().download(atA.sync.shareableKey()!, look.roots, path.join(look.root, "staging"));
+    const sent = JSON.parse(await read(path.join(look.root, "staging"), "overlays.json")) as { links: Record<string, unknown>[] };
+    expect(sent.links).toHaveLength(1);
+    expect(sent.links[0]).not.toHaveProperty("state");
+    expect(aStore.peek(subject)?.state).toEqual({ count: 12, label: "Deaths" });
+
+    const b = await pc({ "library.json": "{}" });
+    const joining = tavora(cloud, b);
+    await joining.sync.beforeLoad();
+    await joining.sync.turnOn();
+    await joining.sync.enterKey(recovery);
+    if (joining.sync.view().conflict) await joining.sync.keep("cloud");
+    const taking = tavora(cloud, b);
+    await taking.sync.beforeLoad();
+    const bStore = await OverlayStore.load(b.userData);
+    const atB = tavora(cloud, b, { flush: () => bStore.save() });
+    await atB.sync.beforeLoad();
+    const version = await remoteVersion(cloud);
+    // The same link on both PCs, from the copy; B shows nothing until something is published there.
+    expect(bStore.peek(subject)?.link.token).toBe(aStore.peek(subject)?.link.token);
+    expect(bStore.peek(subject)?.state).toBeNull();
+
+    for (const count of [1, 2, 3]) {
+      aStore.publish(subject, { count });
+      bStore.publish(subject, { count: count * 10 });
+      await Promise.all([atA.sync.sync(true), atB.sync.sync(true)]);
+    }
+    expect(await remoteVersion(cloud)).toBe(version);
+    expect(atA.sync.view()).toMatchObject({ conflict: false });
+    expect(atB.sync.view()).toMatchObject({ conflict: false });
+    expect(await hasLocalChanges(b.roots, await loadCopyState(path.join(b.userData, "cloud-copy.json")))).toBe(false);
+    // Each PC shows what it published itself.
+    expect((await OverlayStore.load(a.userData)).peek(subject)?.state).toEqual({ count: 3 });
+    expect((await OverlayStore.load(b.userData)).peek(subject)?.state).toEqual({ count: 30 });
+
+    // A restarted B asks nothing either, and a new link still goes along.
+    const restarted = tavora(cloud, b, { flush: () => bStore.save() });
+    await restarted.sync.beforeLoad();
+    expect(restarted.sync.view()).toMatchObject({ conflict: false });
+    bStore.link({ ...subject, key: "kills" });
+    await restarted.sync.sync(true);
+    expect(await remoteVersion(cloud)).toBe(version! + 1);
   });
 
   it("asks once when this PC made overlays the copy never had and a newer copy has others", async () => {
