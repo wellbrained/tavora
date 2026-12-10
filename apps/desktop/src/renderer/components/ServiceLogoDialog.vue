@@ -1,6 +1,8 @@
 <script setup lang="ts">
 // Change icon > Service logo (rail menu of a personal workspace): the logos of popular services to put on it. Save sets
 // the logo, Use letters takes it off. Work it waits for closes it only through `closeDialog(request)`.
+// It grows with the window from 560 px up to the size of Settings (1304 × 880, SettingsDialog.vue), and only the list
+// of logos scrolls, so Save stays in view.
 import { Image } from "@lucide/vue";
 import { computed, ref, watch } from "vue";
 import { DialogButton, DialogFooter } from "@tavora/official-ui/components/ui/dialog";
@@ -42,10 +44,11 @@ function set(service: string | null) {
     testid="service-logo-dialog"
     :status="saver.state.value.status"
     :busy="saver.busy.value"
-    size="lg"
+    class="max-h-[min(880px,calc(100%-12vh-1rem))] w-[min(1304px,calc(100vw-48px))] max-w-none min-w-[min(560px,calc(100vw-2rem))]"
+    content-scrolls
     @close="dialog = null"
   >
-    <ServiceLogoGrid v-model="selected" />
+    <ServiceLogoGrid v-model="selected" scrolls />
     <DialogFooter>
       <DialogButton v-if="workspace?.serviceIcon" type="button" variant="ghost" class="mr-auto" :disabled="saver.busy.value" data-testid="service-logo-none" @click="set(null)">{{ t("serviceLogo.none") }}</DialogButton>
       <DialogButton type="button" close variant="secondary" @click="dialog = null">{{ t("common.cancel") }}</DialogButton>
