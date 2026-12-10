@@ -15,8 +15,8 @@ import ServiceLogoTile from "./ServiceLogoTile.vue";
 
 const selected = defineModel<string | null>({ default: null });
 const query = ref("");
-/** Tiles per row. For 6, give the dialog (ServiceLogoDialog) the next size up too, so the names keep their room. */
-const COLUMNS = 5;
+/** Tiles per row. Six need ServiceLogoDialog's `lg` size, or more names get cut. */
+const COLUMNS = 6;
 
 const normal = (text: string) => text.toLowerCase().replace(/[^a-z0-9]/g, "");
 const shown = computed(() => {

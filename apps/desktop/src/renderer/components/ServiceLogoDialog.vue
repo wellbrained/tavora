@@ -42,7 +42,7 @@ function set(service: string | null) {
     testid="service-logo-dialog"
     :status="saver.state.value.status"
     :busy="saver.busy.value"
-    size="md"
+    size="lg"
     @close="dialog = null"
   >
     <ServiceLogoGrid v-model="selected" />
