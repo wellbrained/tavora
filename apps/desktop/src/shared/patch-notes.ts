@@ -28,6 +28,18 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    version: "1.0.73",
+    date: "2026-12-10",
+    title: "New projects load after their first build",
+    notes: [
+      "A new project in a development folder now loads once its first build is done, even if you built it right after making it.",
+    ],
+    prs: [
+      { number: 1201, title: "Tests stay off the live API; fix the dev-folder race and two cloud copy timeouts" },
+    ],
+    tags: ["cloud-copy", "development-folders"],
+  },
+  {
     version: "1.0.72",
     date: "2026-12-10",
     title: "Logo picker fits the window",
