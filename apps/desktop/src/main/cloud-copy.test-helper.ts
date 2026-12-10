@@ -17,11 +17,13 @@ export async function pc(files: Record<string, string> = {}) {
   dirs.push(root);
   const userData = path.join(root, "data");
   const moduleFiles = path.join(root, "Pictures", "Tavora");
-  for (const [name, content] of Object.entries(files)) {
-    const file = name.startsWith("module-blobs/") ? path.join(moduleFiles, name.slice("module-blobs/".length)) : path.join(userData, name);
-    await mkdir(path.dirname(file), { recursive: true });
-    await writeFile(file, content);
-  }
+  const written = Object.entries(files).map(([name, content]) => ({
+    file: name.startsWith("module-blobs/") ? path.join(moduleFiles, name.slice("module-blobs/".length)) : path.join(userData, name),
+    content,
+  }));
+  // Each folder made once and the files written side by side: hundreds of files one after the other made tests slow on a busy PC.
+  for (const dir of new Set(written.map(({ file }) => path.dirname(file)))) await mkdir(dir, { recursive: true });
+  await Promise.all(written.map(({ file, content }) => writeFile(file, content)));
   return { root, userData, moduleFiles, roots: copyRoots(userData, moduleFiles) };
 }
 
@@ -29,7 +31,7 @@ export async function pc(files: Record<string, string> = {}) {
  * The real account service (apps/api), in memory. Loaded by a path the desktop typecheck does not follow:
  * the service is checked with its own settings (Node's types, no DOM).
  */
-async function loadService() {
+export async function loadService() {
   const api = (file: string) => import(/* @vite-ignore */ new URL(`../../../api/src/${file}`, import.meta.url).href);
   const [{ AccountStore }, { createApp }, { CopyStore }, { buildDataset, writeDatabase }, { createTestInbox }, { createRateLimiter }] = await Promise.all(
     ["account-store.ts", "app.ts", "cloud-copy.ts", "dataset.ts", "mail.ts", "rate-limit.ts"].map(api),

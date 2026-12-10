@@ -1,5 +1,6 @@
 // The PC counts a copy's size the way the service does (a part counts for at least MIN_PART_BYTES), so the check against
 // the limit and the "leave pictures out" fallback agree with what the service answers.
+import { readFile } from "node:fs/promises";
 import { afterEach, describe, expect, it } from "vitest";
 import { CloudCopy, countedParts, countedSize, MIN_PART_BYTES, PART_BYTES, scanCopy, type CopyStorage } from "./cloud-copy";
 import { SEAL_OVERHEAD } from "./copy-crypto";
@@ -28,8 +29,12 @@ function storage(limit: number, swaps: ((manifest: Uint8Array) => unknown)[] = [
 
 describe("the size a copy counts for", () => {
   it("counts every part for at least what the service counts", async () => {
-    const api = await import(/* @vite-ignore */ new URL("../../../api/src/cloud-copy.ts", import.meta.url).href);
-    expect(MIN_PART_BYTES).toBe(api.MIN_PART_BYTES);
+    // Read from the service's source, not imported: importing it compiles the whole service (Hono, sqlite, accounts),
+    // which took over the 5 s limit when the full suite kept the compiler busy.
+    const source = await readFile(new URL("../../../api/src/cloud-copy.ts", import.meta.url), "utf8");
+    const service = /^export const MIN_PART_BYTES = ([\d_]+);$/m.exec(source)?.[1];
+    expect(service, "MIN_PART_BYTES in apps/api/src/cloud-copy.ts").toBeDefined();
+    expect(MIN_PART_BYTES).toBe(Number(service!.replaceAll("_", "")));
     expect(PART_BYTES).toBeGreaterThan(MIN_PART_BYTES);
   });
 
@@ -40,7 +45,8 @@ describe("the size a copy counts for", () => {
   });
 
   it("counts the sealed list on top, never less than the real one", async () => {
-    const files = Object.fromEntries(Array.from({ length: 300 }, (_, index) => [`module-data/x/note-${index}.json`, `{"n":${index}}`]));
+    // 50 files make a list of many entries; more add work, not strictness (the gap to the real list grows with each file).
+    const files = Object.fromEntries(Array.from({ length: 50 }, (_, index) => [`module-data/x/note-${index}.json`, `{"n":${index}}`]));
     const at = await pc({ ...files, "module-blobs/official/a.png": "p".repeat(5000) });
     let sealed = 0;
     const answer = await new CloudCopy(storage(10_000_000, [(manifest) => void (sealed = manifest.length)])).upload(new Uint8Array(32).fill(7), at.roots, { version: 0, pictures: true, files: {} });
