@@ -177,11 +177,6 @@ export class CopySync {
   private keptAside: string | null = null;
   /** The backup holding this PC's data from before a swap an older Tavora settled, when this start found one: the user is told. */
   private dataAside: string | null = null;
-  /**
-   * An older Tavora carried the overlay files of the copy here, and they differ from this PC's own, which the user made
-   * too (settleCarried): the user chooses a side before anything goes up, also when no newer copy is there.
-   */
-  private carriedDiffers = false;
   /** One thing at a time: an upload, a download, a check. */
   private running: Promise<unknown> = Promise.resolve();
   /**
@@ -498,7 +493,12 @@ export class CopySync {
       // well, so the user is asked too, and Keep this PC's lets go of it.
       if (this.swap.phase === "asking" || this.swap.phase === "chosen") this.ask("conflict");
       if (!this.on) return;
-      if (this.swap.phase === "idle") await this.settleCarried();
+      // The overlays an older Tavora carried here differ from this PC's own: the user chooses before anything goes up,
+      // also with no newer copy, and offline.
+      if (this.swap.phase === "idle" && (await this.settleCarried())) {
+        this.unreadable = false;
+        this.ask("conflict");
+      }
       let late = false;
       let swapping = false;
       const turn = this.turn;
@@ -665,11 +665,10 @@ export class CopySync {
    * module-data/$tavora, and its state names them there; this PC's own, which it never synced, are in their places
    * (cloud-copy-overlays.ts). Once, at the first start of this Tavora: the copy's take the place of this PC's when those
    * are missing or hold nothing the user made (this PC's own parts kept), or are the same; this PC's stay when the copy's
-   * hold nothing; otherwise the user chooses a side before anything goes up (`carriedDiffers`), and both stay until they
-   * do. The state then names them by their own names. What is carried with no state naming it is left from an earlier
+   * hold nothing; otherwise both stay, and true says the user chooses a side before anything goes up. The state then names them by their own names. What is carried with no state naming it is left from an earlier
    * start (an answer since, or the copy turned off) and goes. Each step can be cut off and run again.
    */
-  private async settleCarried(): Promise<void> {
+  private async settleCarried(): Promise<boolean> {
     const state: CopyState = { ...this.state, files: { ...this.state.files } };
     const settled: string[] = [];
     const leftovers: string[] = [];
@@ -716,7 +715,6 @@ export class CopySync {
       if (info) state.files[root.name] = { ...synced, size: info.size, mtimeMs: info.mtimeMs };
       delete state.files[root.carried];
     }
-    this.carriedDiffers = differs;
     const changed = Object.keys(state.files).length !== Object.keys(this.state.files).length || Object.keys(state.files).some((name) => state.files[name] !== this.state.files[name]);
     if (changed) {
       await saveCopyState(this.stateFile, state);
@@ -724,6 +722,7 @@ export class CopySync {
     }
     for (const file of [...settled, ...leftovers]) await rm(file, { force: true });
     if (settled.length > 0 || leftovers.length > 0) await rmdir(path.dirname(settled[0] ?? leftovers[0]!)).catch(() => undefined);
+    return differs;
   }
 
   /**
@@ -740,14 +739,6 @@ export class CopySync {
       return false;
     }
     this.copy = { size: remote.size, savedAt: remote.updatedAt };
-    // The overlays an older Tavora carried here differ from this PC's own: the user chooses, also at the same version.
-    if (this.carriedDiffers) {
-      if (turn !== this.turn) return false;
-      this.unreadable = false;
-      this.ask("conflict");
-      this.changed();
-      return false;
-    }
     if (remote.version === this.state.version) {
       // Parts of this PC's own last save that went missing go back, or every other PC waits for them.
       if (cloud.storage.arrivesLate) {
@@ -1146,8 +1137,6 @@ export class CopySync {
     const taken = await swapInCopy(this.stagedData, roots, plan.keepIn, staged, resumed);
     // Once seen, a sealed (or marked, or listed) copy stays seen, also after taking an older Tavora's copy.
     const state = { ...taken, ...(before.sealed === true ? { sealed: true } : {}), ...(before.marked === true ? { marked: true } : {}), ...(before.listed === true ? { listed: true } : {}) };
-    // A list staged by an older Tavora names the overlay files where it carried them: they came in with module-data.
-    await takeCarried(this.options.userData, roots, staged, plan.keepIn, state);
     await keepPcSettings(libraryFile(this.options.userData), plan.own, state);
     // A plan of an older Tavora has none: the copy's stay then.
     if (plan.pcParts !== undefined) for (const name of FILES_WITH_PC_PARTS) await keepPcParts(path.join(this.options.userData, name), name, plan.pcParts[name] ?? null, state);
@@ -1666,7 +1655,6 @@ export class CopySync {
       }
       if (this.copyOn) await this.repairState(false);
       this.clear("conflict");
-      this.carriedDiffers = false;
       return this.changed();
     }
     if (side === "cloud") return this.takeCopy(swap);
@@ -1724,7 +1712,6 @@ export class CopySync {
       return this.changed();
     }
     this.clear("conflict");
-    this.carriedDiffers = false;
     this.clear("restartToTake");
     await this.sync(true);
   }
@@ -2119,7 +2106,6 @@ export class CopySync {
     this.unreadable = false;
     this.clear("askKey");
     this.clear("conflict");
-    this.carriedDiffers = false;
     this.clear("restartToTake");
     this.problem = problem;
     // Any other forget goes on in memory when a file stays busy, and says so here.
@@ -2336,29 +2322,6 @@ async function keepPcParts(file: string, name: string, own: PcParts | null, stat
   if (putPcParts(name, taken, own)) await writeFileAtomic(file, JSON.stringify(taken, null, 2));
   const info = unlessHeld(await lookStat(file));
   if (info) state.files[name] = { ...synced, size: info.size, mtimeMs: info.mtimeMs };
-}
-
-/**
- * After taking a list an older Tavora staged, which names the overlay files where it carried them: they came in with
- * module-data (in module-data/$tavora), and this PC's own stayed where they are. The copy's take their place, this PC's go
- * into the swap's backup, and the state notes them by their own names. Run again after being cut off, it finds them moved.
- */
-async function takeCarried(userData: string, roots: CopyRoot[], staged: Staged, keepIn: string, state: CopyState): Promise<void> {
-  for (const root of roots) {
-    if (root.carried === undefined) continue;
-    const synced = staged.files[root.carried];
-    const carried = path.join(userData, ...root.carried.split("/"));
-    if (!synced || unlessHeld(await lookStat(carried)) === null) continue;
-    if (unlessHeld(await lookStat(root.path)) !== null) {
-      await mkdir(keepIn, { recursive: true });
-      let kept = path.join(keepIn, root.name);
-      for (let n = 2; unlessHeld(await lookStat(kept)) !== null; n++) kept = path.join(keepIn, `${root.name}.${n}`);
-      await renameHeld(root.path, kept);
-    }
-    await renameHeld(carried, root.path);
-    const info = unlessHeld(await lookStat(root.path));
-    if (info) state.files[root.name] = { ...synced, size: info.size, mtimeMs: info.mtimeMs };
-  }
 }
 
 /** The copy was sealed with a key that doesn't open the account's vault: another PC started over, or the service changed it. */

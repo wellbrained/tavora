@@ -9,6 +9,7 @@ import type { CloudCopyView } from "../shared/host-api";
 import { CloudCopy, copyPathIn, hasLocalChanges, loadCopyState, localCopyPath, safeCopyPath, saveCopyState, scanCopy, ServiceStorage, swapInCopy, type CopyRoot } from "./cloud-copy";
 import { carriedPath, holdsNothing, pcPartsOf, putPcParts, sameData } from "./cloud-copy-overlays";
 import { CopySync } from "./cloud-copy-sync";
+import { writeCopyFile } from "./copy-files";
 import { cleanUp, pc, service } from "./cloud-copy.test-helper";
 
 afterEach(cleanUp);
@@ -25,7 +26,7 @@ const encryptor = { ready: async () => true, isAvailable: () => true, encrypt: a
 type Service = Awaited<ReturnType<typeof service>>;
 type Pc = Awaited<ReturnType<typeof pc>>;
 
-function tavora(cloud: Service, at: Pc) {
+function tavora(cloud: Service, at: Pc, { offline = false } = {}) {
   const views: CloudCopyView[] = [];
   const events = { restarts: 0 };
   const sync = new CopySync({
@@ -35,7 +36,7 @@ function tavora(cloud: Service, at: Pc) {
     files: { root: () => at.moduleFiles },
     account: { token: () => cloud.token, id: () => "me" },
     serviceUrl: "http://tavora.test/v1/account",
-    fetch: cloud.fetch,
+    fetch: offline ? ((async () => Promise.reject(new TypeError("fetch failed"))) as typeof fetch) : cloud.fetch,
     encryptor,
     restart: () => void events.restarts++,
   });
@@ -313,6 +314,46 @@ describe("the overlay files, as Tavora runs the copy", () => {
       expect(state.version).toBe(2);
       expect(state.files["hotkeys.json"]?.sha256).toBe(createHash("sha256").update(mine).digest("hex"));
       expect(state.files[carriedPath("hotkeys.json")]).toBeUndefined();
+    });
+
+    it("asks at an offline start too, and sends nothing meanwhile", async () => {
+      const { cloud, b } = await twoPcs(await aFiles(), { "library.json": "{}" });
+      await asOlderLeftIt(b, { "hotkeys.json": '{"version":2,"hotkeys":[{"owner":"official","moduleId":"tavora.clock-counter","workspaceId":"poe2","action":"increment","target":"kills","label":"Kills","accelerator":"Ctrl+Shift+K"}]}' });
+      const offline = tavora(cloud, b, { offline: true });
+      await offline.sync.beforeLoad();
+      expect(offline.sync.view()).toMatchObject({ conflict: true });
+      await expect(offline.sync.sync(true)).rejects.toMatchObject({ key: "cloudCopy.error.conflict" });
+      expect(await remoteVersion(cloud)).toBe(1);
+    });
+
+    it("takes a newer copy that older Tavora staged before the update, without asking, and notes the files by their names", async () => {
+      const { cloud, a, b, atA } = await twoPcs(await aFiles(), { "library.json": "{}" });
+      const key = atA.sync.shareableKey()!;
+      await asOlderLeftIt(b, { "hotkeys.json": null, "game-overlays.json": null });
+      const changed = JSON.stringify({ version: 2, hotkeys: [] });
+      await writeFile(path.join(a.userData, "hotkeys.json"), changed);
+      await atA.sync.sync(true);
+      // The older Tavora downloaded it, too late to take it at that start: it waits staged, its list naming the carried paths.
+      const staging = path.join(b.userData, "cloud-copy-staging");
+      const copy = await cloud.client().download(key, olderRoots(b.roots), path.join(staging, "data"));
+      expect(Object.keys(copy!.files)).toContain(carriedPath("hotkeys.json"));
+      await writeCopyFile(path.join(staging, "copy-list.json"), "list", { v: 1, ...copy! });
+
+      // Offline, so only the staged list can be what is taken.
+      const updated = tavora(cloud, b, { offline: true });
+      await updated.sync.beforeLoad();
+      expect(updated.sync.view()).toMatchObject({ conflict: false });
+      expect(await read(b.userData, "hotkeys.json")).toBe(changed);
+      expect(JSON.parse(await read(b.userData, "game-overlays.json")).setups).toEqual((await json("game-overlays.v5.json")).setups);
+      await expect(stat(path.join(b.userData, ...carriedPath("hotkeys.json").split("/")))).rejects.toMatchObject({ code: "ENOENT" });
+      const state = await loadCopyState(path.join(b.userData, "cloud-copy.json"));
+      expect(state.version).toBe(2);
+      expect(Object.keys(state.files).sort()).toEqual(["game-overlays.json", "hotkeys.json", "library.json"]);
+      // Nothing of it is a change to send.
+      const online = tavora(cloud, b);
+      await online.sync.beforeLoad();
+      await online.sync.sync(true);
+      expect(await remoteVersion(cloud)).toBe(2);
     });
 
     it("asks when this PC made its own, and Use the cloud copy puts the copy's in place", async () => {

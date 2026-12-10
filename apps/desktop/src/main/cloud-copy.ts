@@ -412,6 +412,14 @@ export async function hasLocalChanges(roots: CopyRoot[], state: CopyState): Prom
   const found = (await scanCopy(roots)).filter((file) => state.pictures || !file.picture);
   const counted: Found[] = [];
   for (const file of found) if (!(await unsyncedAndEmpty(file, roots, state))) counted.push(file);
+  // A state an older Tavora saved names the carried files where it kept them, in module-data (until settleCarried): they
+  // are compared there.
+  for (const root of roots) {
+    if (root.carried === undefined || state.files[root.carried] === undefined) continue;
+    const file = path.join(path.dirname(root.path), ...root.carried.split("/"));
+    const info = unlessHeld(await lookStat(file));
+    if (info?.isFile()) counted.push({ path: root.carried, file, size: info.size, mtimeMs: info.mtimeMs, picture: false });
+  }
   return !sameAsSynced(counted, state);
 }
 
@@ -1096,14 +1104,17 @@ async function swapPlaces(staging: string, roots: CopyRoot[], keepIn: string, co
   }
   const places: SwapPlace[] = [];
   for (const root of roots.filter((candidate) => copy.pictures || !candidate.picture)) {
+    // A list an older Tavora staged names a carried file where it carried it: it waits there in the staging folder, and
+    // goes in from there, before module-data does.
+    const listedCarried = root.carried !== undefined && !held.has(root.name) && copy.files[root.carried] !== undefined;
     // A copy without a carried file (an older Tavora's, or one saved before it carried them) says nothing about it: this
     // PC's stays, and goes up with its next save.
-    if (root.carried !== undefined && !held.has(root.name)) continue;
-    const staged = path.join(staging, root.name);
+    if (root.carried !== undefined && !held.has(root.name) && !listedCarried) continue;
+    const staged = listedCarried ? path.join(staging, ...root.carried!.split("/")) : path.join(staging, root.name);
     const kept = path.join(keepIn, root.name);
     const since = path.join(keepIn, WRITTEN_SINCE, root.name);
     if (!root.keep) {
-      places.push({ place: root.path, staged, kept, since, inCopy: held.has(root.name) });
+      places.push({ place: root.path, staged, kept, since, inCopy: held.has(root.name) || listedCarried });
       continue;
     }
     // Only Tavora's own entries of a folder the user may share (the module files folder). One a later start moved into
@@ -1272,7 +1283,8 @@ export async function swapInCopy(staging: string, roots: CopyRoot[], keepIn: str
   await rm(staging, { recursive: true, force: true });
   const files: Record<string, SyncedFile> = {};
   for (const found of await scanCopy(taking)) {
-    const synced = copy.files[found.path];
+    // A carried file by its own name, or (in a list an older Tavora staged) where it was carried.
+    const synced = copy.files[found.path] ?? copy.files[copyPathIn(found.path, roots)];
     if (!synced) continue;
     const same = !resumed || (found.size === synced.size && (await fileSha256(found.file)) === synced.sha256);
     files[found.path] = { ...synced, mtimeMs: same ? found.mtimeMs : CHANGED_SINCE };
