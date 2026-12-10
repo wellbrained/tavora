@@ -53,12 +53,19 @@ onMounted(() => {
   addEventListener("blur", gesture.cancel);
   addEventListener("keydown", menuKey);
   addEventListener("resize", placeRoot);
+  addEventListener("pointerdown", pressed, true);
+  // On the window, so the frame's own handler (`aim`) has run first.
+  addEventListener("contextmenu", letGo);
+  addEventListener("blur", letGo);
 });
 onBeforeUnmount(() => {
   observer?.disconnect();
   removeEventListener("blur", gesture.cancel);
   removeEventListener("keydown", menuKey);
   removeEventListener("resize", placeRoot);
+  removeEventListener("pointerdown", pressed, true);
+  removeEventListener("contextmenu", letGo);
+  removeEventListener("blur", letGo);
   tellGrown(false);
 });
 
@@ -452,6 +459,11 @@ function customize() {
 
 /** The menu closed: the keyboard goes back to the layer, or to the popover that was asked for. */
 function menuClosed(id: string) {
+  // Another frame's menu has opened meanwhile: it has the keyboard, and Customize toolbar was dropped by the right-click.
+  if (menuOpen.value !== null && menuOpen.value !== id) {
+    customizeNext = false;
+    return;
+  }
   const gone = () => menuOpen.value === id && (menuOpen.value = null);
   if (!customizeNext) {
     gone();
@@ -498,8 +510,18 @@ watch(
   () => view.value?.gameId,
   () => (menuOpen.value = null),
 );
-/** A menu or the Customize toolbar popover is shown: the layer needs the whole window. */
-const growing = computed(() => menuOpen.value !== null || popoverShown.value);
+/**
+ * A right-click while a menu is shown: the press closes that menu, and the next one opens with `contextmenu`, which
+ * Windows sends only when the button is let go. The layer stays grown in between; any other press or leaving the
+ * window ends it too.
+ */
+const pressing = ref(false);
+function pressed(event: PointerEvent) {
+  pressing.value = event.button === 2 && (menuOpen.value !== null || popoverShown.value);
+}
+const letGo = () => (pressing.value = false);
+/** A menu or the Customize toolbar popover is shown, or a right-click may open the next: the layer needs the whole window. */
+const growing = computed(() => menuOpen.value !== null || popoverShown.value || pressing.value);
 let grown = false;
 function tellGrown(open: boolean) {
   if (open === grown) return;
