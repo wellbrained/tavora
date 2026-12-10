@@ -73,6 +73,9 @@ export function seedLibrary() {
   };
 }
 
+/** An address nothing answers on: the harness's Tavora service unless a test passes its own. */
+const UNREACHABLE = "http://127.0.0.1:9";
+
 export interface LaunchOptions {
   /** Write the two-workspace library before the first start (default true). */
   seed?: boolean;
@@ -98,13 +101,20 @@ export async function launch(
     () => false,
   );
   if (seed && !exists) await writeFile(libraryFile, JSON.stringify(seedLibrary()));
+  // An account service set in the shell would win over the API below: a test that wants one passes it in `env`.
+  const { TAVORA_ACCOUNT_URL: _shellAccountUrl, ...shell } = process.env;
   const app = await electron.launch({
     args: [desktopDir, ...args],
     env: {
-      ...process.env,
+      ...shell,
       TAVORA_USER_DATA: dir,
       // Pictures a module saves land here, never in the Pictures folder of the PC the tests run on.
       TAVORA_PICTURES_DIR: path.join(dir, "Pictures"),
+      // Tests never reach api.mytavora.app (catalog, game search, icons, counts, accounts): nothing listens on port 9, so
+      // the service is offline unless a test passes its own fake server in `env`.
+      TAVORA_API_URL: UNREACHABLE,
+      // Nor open Discord's sign-in page in the PC's browser; a test of it passes its own fake.
+      TAVORA_DISCORD_AUTHORIZE_URL: `${UNREACHABLE}/oauth2/authorize`,
       // Tests never look at the Steam client on this machine or ask Steam for icons.
       TAVORA_STEAM_ICONS_URL: "off",
       // Tests never see the games installed on this PC; a test that wants some sets TAVORA_TEST_INSTALLED.

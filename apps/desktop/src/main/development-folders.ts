@@ -7,7 +7,7 @@ import { copyExample, slugOf } from "./example-copy";
 import type { FileDialogs } from "./file-dialogs";
 import type { Installed } from "./installed-modules";
 import { cleanDevelopmentFolders, LibraryError, MAX_DEVELOPMENT_FOLDERS, moveDevelopmentFolder, setDevelopmentFolderCollapsed, type Library } from "./library";
-import { buildFolderName, developmentProjects, isExampleModule, MANIFEST, mayHoldProject, projectEntry, type InstalledModule } from "./registry";
+import { buildFolderName, developmentProjects, isExampleModule, MANIFEST, mayHoldProject, projectEntry, type InstalledModule, type ModuleProblem } from "./registry";
 
 /** How long a development folder's build must be quiet before its panels reload. */
 export const DEVELOPMENT_RELOAD_MS = 300;
@@ -94,6 +94,8 @@ export class DevelopmentFolders {
   private readonly watched = new Map<string, Watched>();
   /** Raised by every watch() and close(): a look that a newer one replaced acts on nothing. */
   private watchTurn = 0;
+  /** Projects looked at once more because their build came after the modules' look, with the file that look missed. */
+  private readonly caughtUp = new Map<string, string>();
 
   constructor(private readonly options: DevelopmentFoldersOptions) {}
 
@@ -161,6 +163,16 @@ export class DevelopmentFolders {
       }
       return { folder, holder, others, projects };
     };
+    // What the last look at the modules knew of each project it didn't load. A build that finished after that look, or a
+    // project made after it, is on disk now while no module has it: it counts as unbuilt here, so the last look below finds it.
+    const problems = new Map<string, ModuleProblem>();
+    for (const problem of this.options.installed.problems) if (problem.developmentProject) problems.set(problem.developmentProject, problem);
+    /** The file the modules' look missed in a project it found unbuilt; "" when it didn't see the project at all; undefined for another problem. */
+    const missedBy = (project: string): string | undefined => {
+      const problem = problems.get(project);
+      if (!problem) return "";
+      return problem.kind === "not-built" ? (problem.values?.file ?? "") : undefined;
+    };
     const folders = await Promise.all(
       this.options.library.developmentFolders.map(async (folder) => {
         const seen = await look(folder);
@@ -170,12 +182,15 @@ export class DevelopmentFolders {
             seen.projects.map(async (project) => {
               const module = [...this.options.installed.modules.values()].find((item) => item.developmentProject === project);
               const entry = module?.manifest.entry ?? (await projectEntry(project));
-              return { project, module, entry, built: builtAlready(module?.root ?? project, entry) };
+              const missed = module ? undefined : missedBy(project);
+              return { project, module, entry, missed, built: missed === undefined && builtAlready(module?.root ?? project, entry) };
             }),
           ),
         };
       }),
     );
+    const stillMissed = new Set(folders.flatMap(({ projects }) => projects.filter((item) => item.missed !== undefined).map((item) => item.project)));
+    for (const project of this.caughtUp.keys()) if (!stillMissed.has(project)) this.caughtUp.delete(project);
     this.close();
     // Its own close above raised the turn: a later watch() or close() raises it again, and this one's last look acts on nothing.
     const turn = this.watchTurn;
@@ -223,10 +238,22 @@ export class DevelopmentFolders {
           });
         }
       }
-      for (const { project, module, entry, built: wasBuilt } of projects) {
+      for (const { project, module, entry, missed, built: wasBuilt } of projects) {
         const { changed, watchOne } = watched(project);
         // A project that wasn't built at the look and is now: its build came while the watchers started.
-        if (!module) lookAgain.set(project, async () => ((await projectEntry(project).then((now) => builtAlready(project, now))) && !wasBuilt && turn === this.watchTurn ? changed(true) : undefined));
+        if (!module) {
+          lookAgain.set(project, async () => {
+            if (wasBuilt || turn !== this.watchTurn) return;
+            const there = missed ? existsSync(path.join(project, missed)) : builtAlready(project, await projectEntry(project));
+            if (!there || turn !== this.watchTurn) return;
+            // Once for each missed file: a build the modules' look still can't load (another entry missing) doesn't reload forever.
+            if (missed !== undefined) {
+              if (this.caughtUp.get(project) === missed) return;
+              this.caughtUp.set(project, missed);
+            }
+            changed(true);
+          });
+        }
         const root = module?.root ?? project;
         const built = entry === undefined ? undefined : buildFolderName(entry);
         watchOne(root, false, (name) => {
