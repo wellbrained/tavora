@@ -4,7 +4,7 @@
 import { createHash } from "node:crypto";
 import { mkdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { CloudCopyView } from "../shared/host-api";
 import { CloudCopy, copyPathIn, hasLocalChanges, loadCopyState, localCopyPath, safeCopyPath, saveCopyState, scanCopy, ServiceStorage, swapInCopy, type CopyRoot } from "./cloud-copy";
 import { carriedPath, holdsNothing, pcPartsOf, putPcParts, sameData } from "./cloud-copy-overlays";
@@ -12,7 +12,22 @@ import { CopySync } from "./cloud-copy-sync";
 import { writeCopyFile } from "./copy-files";
 import { cleanUp, pc, service } from "./cloud-copy.test-helper";
 
-afterEach(cleanUp);
+vi.mock("node:fs/promises", async (original) => {
+  const real = await original<typeof import("node:fs/promises")>();
+  return { ...real, rename: vi.fn(real.rename) };
+});
+const realRename = vi.mocked(rename).getMockImplementation()!;
+/** A file a virus scan holds while a swap moves it: the swap stops there, halfway. */
+let held: (from: string) => boolean = () => false;
+vi.mocked(rename).mockImplementation(async (from, to) => {
+  if (held(String(from))) throw Object.assign(new Error("held"), { code: "EPERM" });
+  return realRename(from, to);
+});
+
+afterEach(async () => {
+  held = () => false;
+  await cleanUp();
+});
 
 const SAMPLES = path.join(__dirname, "saved-samples");
 const sample = (name: string) => readFile(path.join(SAMPLES, name), "utf8");
@@ -253,6 +268,45 @@ describe("the overlay files, as Tavora runs the copy", () => {
     await expect(restarted.sync.sync(true)).rejects.toMatchObject({ key: "cloudCopy.error.conflict" });
   });
 
+  it("go back to this PC's own when the user keeps this PC's side after a swap stopped halfway", async () => {
+    const notes = "module-data/official/tavora.notes";
+    const cloud = await service();
+    const a = await pc({ "library.json": '{"version":2,"workspaces":{"poe2":{}}}', "hotkeys.json": await sample("hotkeys.v2.json"), "overlays.json": await sample("overlays.v2.json"), "game-overlays.json": await sample("game-overlays.v5.json"), [`${notes}/a.json`]: "a" });
+    const atA = tavora(cloud, a);
+    await atA.sync.beforeLoad();
+    await atA.sync.turnOn();
+    const key = atA.sync.view().recoveryKey!;
+    const mine = JSON.stringify({ version: 2, hotkeys: [{ owner: "official", moduleId: "tavora.clock-counter", workspaceId: "poe2", action: "increment", target: "kills", label: "Kills", accelerator: "Ctrl+Shift+K" }] });
+    const mySetups = onlySeen({ "elden-ring": { width: 800, height: 600 } });
+    const b = await pc({ "library.json": '{"version":2,"workspaces":{}}', "hotkeys.json": mine, "game-overlays.json": mySetups, [`${notes}/b.json`]: "b" });
+    const joining = tavora(cloud, b);
+    await joining.sync.beforeLoad();
+    await joining.sync.turnOn();
+    await joining.sync.enterKey(key);
+    expect(joining.sync.view()).toMatchObject({ conflict: true });
+    await joining.sync.keep("cloud");
+
+    // The overlay files go in first; module-data after them is held, and the swap stops there.
+    held = (from) => from === path.join(b.userData, "cloud-copy-staging", "data", "module-data");
+    const stopped = tavora(cloud, b);
+    await stopped.sync.beforeLoad();
+    held = () => false;
+    expect(await read(b.userData, "hotkeys.json")).toBe(await sample("hotkeys.v2.json"));
+    expect(await read(b.userData, "overlays.json")).toBe(await sample("overlays.v2.json"));
+    expect(stopped.sync.view()).toMatchObject({ conflict: true });
+
+    await stopped.sync.keep("pc");
+    const back = tavora(cloud, b);
+    await back.sync.beforeLoad();
+    // Going back sticks: the user still chooses a side.
+    expect(back.sync.view()).toMatchObject({ conflict: true });
+    expect(await read(b.userData, "hotkeys.json")).toBe(mine);
+    expect(await read(b.userData, "game-overlays.json")).toBe(mySetups);
+    // B had no links: the copy's go again.
+    await expect(stat(path.join(b.userData, "overlays.json"))).rejects.toMatchObject({ code: "ENOENT" });
+    expect(await read(b.userData, `${notes}/b.json`)).toBe("b");
+  });
+
   describe("on a PC that ran an older Tavora with the copy on", () => {
     /**
      * B as an older Tavora leaves it: the copy's overlay files carried in module-data/$tavora and named there in its
@@ -354,6 +408,50 @@ describe("the overlay files, as Tavora runs the copy", () => {
       await online.sync.beforeLoad();
       await online.sync.sync(true);
       expect(await remoteVersion(cloud)).toBe(2);
+    });
+
+    it("goes back to the copy this PC had when a staged older list stopped halfway and the user keeps this PC's side", async () => {
+      const notes = "module-data/official/tavora.notes";
+      const { cloud, a, b, atA } = await twoPcs({ ...(await aFiles()), [`${notes}/a.json`]: "a" }, { "library.json": "{}" });
+      const key = atA.sync.shareableKey()!;
+      await asOlderLeftIt(b, { "hotkeys.json": null, "game-overlays.json": null });
+      await writeFile(path.join(a.userData, "hotkeys.json"), JSON.stringify({ version: 2, hotkeys: [] }));
+      await writeFile(path.join(a.userData, `${notes}/a.json`), "a2");
+      await atA.sync.sync(true);
+      const staging = path.join(b.userData, "cloud-copy-staging");
+      const copy = await cloud.client().download(key, olderRoots(b.roots), path.join(staging, "data"));
+      await writeCopyFile(path.join(staging, "copy-list.json"), "list", { v: 1, ...copy! });
+
+      held = (from) => from === path.join(staging, "data", "module-data");
+      const stopped = tavora(cloud, b, { offline: true });
+      await stopped.sync.beforeLoad();
+      held = () => false;
+      expect(JSON.parse(await read(b.userData, "hotkeys.json")).hotkeys).toEqual([]);
+      expect(stopped.sync.view()).toMatchObject({ conflict: true });
+
+      await stopped.sync.keep("pc");
+      const back = tavora(cloud, b, { offline: true });
+      await back.sync.beforeLoad();
+      // Going back sticks: the user still chooses a side.
+      expect(back.sync.view()).toMatchObject({ conflict: true });
+      // The copy B had before, version 1, in place under its own names.
+      expect(await read(b.userData, "hotkeys.json")).toBe(await sample("hotkeys.v2.json"));
+      expect(await read(b.userData, "game-overlays.json")).toBe(await sample("game-overlays.v5.json"));
+      expect(await read(b.userData, `${notes}/a.json`)).toBe("a");
+      await expect(stat(path.join(b.userData, "module-data", "$tavora"))).rejects.toMatchObject({ code: "ENOENT" });
+      const state = await loadCopyState(path.join(b.userData, "cloud-copy.json"));
+      expect(state.version).toBe(1);
+      expect(Object.keys(state.files).filter((name) => !name.startsWith("module-data/")).sort()).toEqual(["game-overlays.json", "hotkeys.json", "library.json"]);
+
+      // Keep this PC's: its side goes up with the overlay files it had.
+      const online = tavora(cloud, b);
+      await online.sync.beforeLoad();
+      await online.sync.keep("pc");
+      expect(await remoteVersion(cloud)).toBe(3);
+      const look = await pc();
+      await cloud.client().download(key, look.roots, path.join(look.root, "staging"));
+      expect(await read(path.join(look.root, "staging"), "hotkeys.json")).toBe(await sample("hotkeys.v2.json"));
+      expect(await read(path.join(look.root, "staging"), "game-overlays.json")).toBe(await sample("game-overlays.v5.json"));
     });
 
     it("asks when this PC made its own, and Use the cloud copy puts the copy's in place", async () => {

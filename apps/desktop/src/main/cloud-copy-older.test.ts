@@ -151,19 +151,22 @@ describe.skipIf(!ref)(`the cloud copy code of ${ref ?? "an older Tavora"}`, () =
     const samples = path.join(desktop, "src", "main", "saved-samples");
     const hotkeys = await readFile(path.join(samples, "hotkeys.v2.json"), "utf8");
     const links = await readFile(path.join(samples, "overlays.v2.json"), "utf8");
-    const a = await pc({ "library.json": "{}", "hotkeys.json": hotkeys, "overlays.json": links });
+    const setups = await readFile(path.join(samples, "game-overlays.v5.json"), "utf8");
+    const a = await pc({ "library.json": "{}", "hotkeys.json": hotkeys, "overlays.json": links, "game-overlays.json": setups });
     const first = await new CloudCopy(new FolderStorage(dir)).upload(key, a.roots, EMPTY_STATE);
     if (first.status !== "uploaded") throw new Error(first.status);
 
     // The older Tavora takes the copy: the overlay files land in its module-data, its own hotkeys.json is left alone.
-    const b = await pc({ "library.json": "{}", "hotkeys.json": "older's own" });
+    const b = await pc({ "library.json": "{}", "hotkeys.json": "older's own", "game-overlays.json": "older's own setups" });
     const roots = older.copyRoots(b.userData, b.moduleFiles);
     const staging = path.join(b.root, "staging");
     const copy = await new older.CloudCopy(new older.FolderStorage(dir)).download(key, roots, staging, 0, { sealed: true, marked: true });
     expect(copy).not.toBeNull();
     const state = await older.swapInCopy(staging, roots, path.join(b.root, "kept"), copy);
     expect(await readFile(path.join(b.userData, "module-data", "$tavora", "hotkeys.json"), "utf8")).toBe(hotkeys);
+    expect(await readFile(path.join(b.userData, "module-data", "$tavora", "game-overlays.json"), "utf8")).toBe(setups);
     expect(await readFile(path.join(b.userData, "hotkeys.json"), "utf8")).toBe("older's own");
+    expect(await readFile(path.join(b.userData, "game-overlays.json"), "utf8")).toBe("older's own setups");
 
     // It saves a change of its own; what it carried goes up with it.
     await writeFile(path.join(b.userData, "library.json"), '{"older":1}');
@@ -176,6 +179,7 @@ describe.skipIf(!ref)(`the cloud copy code of ${ref ?? "an older Tavora"}`, () =
     expect(down).toMatchObject({ version: second.state!.version });
     expect(await readFile(path.join(c.root, "staging", "hotkeys.json"), "utf8")).toBe(hotkeys);
     expect(await readFile(path.join(c.root, "staging", "overlays.json"), "utf8")).toBe(links);
+    expect(await readFile(path.join(c.root, "staging", "game-overlays.json"), "utf8")).toBe(setups);
     expect(await readFile(path.join(c.root, "staging", "library.json"), "utf8")).toBe('{"older":1}');
   });
 

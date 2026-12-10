@@ -42,7 +42,7 @@ import { renameHeld, retryHeld } from "./rename-held";
 import { wasSetAside, type SavedRecord } from "./json";
 import { UserError } from "./messages";
 import { DATA_FILES, LIBRARY_FILE, libraryFile, PC_SETTINGS } from "./saved-data";
-import { CARRIED_FILES, FILES_WITH_PC_PARTS, holdsNothing, pcPartsOf, putPcParts, sameData, type PcParts } from "./cloud-copy-overlays";
+import { CARRIED_DIR, CARRIED_FILES, FILES_WITH_PC_PARTS, holdsNothing, pcPartsOf, putPcParts, sameData, type PcParts } from "./cloud-copy-overlays";
 import { SAVED_FILES, SavedFile } from "./saved-file";
 
 // When the cloud copy syncs (decided 2026-10-19), using the engine in cloud-copy.ts:
@@ -494,8 +494,9 @@ export class CopySync {
       if (this.swap.phase === "asking" || this.swap.phase === "chosen") this.ask("conflict");
       if (!this.on) return;
       // The overlays an older Tavora carried here differ from this PC's own: the user chooses before anything goes up,
-      // also with no newer copy, and offline.
-      if (this.swap.phase === "idle" && (await this.settleCarried())) {
+      // also with no newer copy, and offline. Also while a question waits (after going back from a copy, say): this
+      // PC's side, if kept, goes up with them in their own places.
+      if ((this.swap.phase === "idle" || this.swap.phase === "asking") && (await this.settleCarried())) {
         this.unreadable = false;
         this.ask("conflict");
       }
@@ -673,6 +674,7 @@ export class CopySync {
     const settled: string[] = [];
     const leftovers: string[] = [];
     let differs = false;
+    let touched = false;
     for (const root of this.roots()) {
       if (root.carried === undefined) continue;
       const carried = path.join(this.options.userData, ...root.carried.split("/"));
@@ -696,6 +698,7 @@ export class CopySync {
       const theirs = copy.status === "present" ? copy.value : null;
       if (own.status === "missing") {
         await renameHeld(carried, root.path);
+        touched = true;
       } else if (mine && theirs && sameData(root.name, mine, theirs)) {
         settled.push(carried);
       } else if (mine && theirs && holdsNothing(root.name, mine)) {
@@ -721,7 +724,9 @@ export class CopySync {
       this.state = state;
     }
     for (const file of [...settled, ...leftovers]) await rm(file, { force: true });
-    if (settled.length > 0 || leftovers.length > 0) await rmdir(path.dirname(settled[0] ?? leftovers[0]!)).catch(() => undefined);
+    touched ||= settled.length > 0 || leftovers.length > 0;
+    // Gone once nothing is left in it (a file moved into its place too); one a later Tavora carries more in stays.
+    if (touched) await rmdir(path.join(this.options.userData, "module-data", CARRIED_DIR)).catch(() => undefined);
     return differs;
   }
 
