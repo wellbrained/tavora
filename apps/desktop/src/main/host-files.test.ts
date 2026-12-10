@@ -3,7 +3,8 @@ import { mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from "node:
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import { deleteModuleData, deleteModuleDataOf, listModuleData, migrateModuleData, modulePartition, orphanedPartitions, holdLeftovers, partitionsOf, partitionWorkspace, queueLocalDataMove, SWEEP_HOLD_FILE } from "./module-data";
+import { deleteModuleData, deleteModuleDataOf, listModuleData, migrateModuleData, modulePartition, orphanedPartitions, holdLeftovers, holdPruning, partitionsOf, partitionWorkspace, queueLocalDataMove, SWEEP_HOLD_DAYS, SWEEP_HOLD_FILE, type HoldBackups } from "./module-data";
+import { holdBackups, KEPT_BEFORE_HOLD } from "./backup";
 import { IconError, imageType, importIcon, MAX_ICON_BYTES } from "./icons";
 import { initialBounds } from "./window-state";
 
@@ -177,41 +178,276 @@ describe("holdLeftovers", () => {
 
   it("keeps nothing when the files were read and nothing was held", async () => {
     const userData = await tempDir();
-    expect(await holdLeftovers(userData, true, leftovers(["gone"], ["p1"]))).toEqual(leftovers([]));
+    expect((await holdLeftovers(userData, true, leftovers(["gone"], ["p1"]))).keep).toEqual(leftovers([]));
     expect(await held(userData)).toBe(false);
   });
 
   it("keeps what a lost library or workspace file may have listed, at later starts too, and sweeps the rest", async () => {
     const userData = await tempDir();
     // A fresh install: nothing left over, nothing held.
-    expect(await holdLeftovers(userData, false, leftovers([]))).toEqual(leftovers([]));
+    expect((await holdLeftovers(userData, false, leftovers([]))).keep).toEqual(leftovers([]));
     expect(await held(userData)).toBe(false);
     // The library was set aside: everything left over is kept.
-    expect(await holdLeftovers(userData, false, leftovers(["old-a", "old-b"], ["p1", "p2"]))).toEqual(leftovers(["old-a", "old-b"], ["p1", "p2"]));
+    expect((await holdLeftovers(userData, false, leftovers(["old-a", "old-b"], ["p1", "p2"]))).keep).toEqual(leftovers(["old-a", "old-b"], ["p1", "p2"]));
     expect(await held(userData)).toBe(true);
     // The next start reads its new library: the held ones stay kept, a workspace deleted since is swept.
-    expect(await holdLeftovers(userData, true, leftovers(["old-a", "old-b", "deleted-since"], ["p1", "p2", "p3"]))).toEqual(leftovers(["old-a", "old-b"], ["p1", "p2"]));
+    expect((await holdLeftovers(userData, true, leftovers(["old-a", "old-b", "deleted-since"], ["p1", "p2", "p3"]))).keep).toEqual(leftovers(["old-a", "old-b"], ["p1", "p2"]));
     // The user brought the library back: none is left over, so the hold goes.
-    expect(await holdLeftovers(userData, true, leftovers([]))).toEqual(leftovers([]));
+    expect((await holdLeftovers(userData, true, leftovers([]))).keep).toEqual(leftovers([]));
     expect(await held(userData)).toBe(false);
-    expect(await holdLeftovers(userData, true, leftovers(["gone"]))).toEqual(leftovers([]));
+    expect((await holdLeftovers(userData, true, leftovers(["gone"]))).keep).toEqual(leftovers([]));
   });
 
   it("sets a damaged hold file aside, keeps everything this start and clears the fresh hold later", async () => {
     const userData = await tempDir();
     await writeFile(path.join(userData, SWEEP_HOLD_FILE), "{not json");
-    expect(await holdLeftovers(userData, true, leftovers(["a"], ["p"]))).toEqual(leftovers(["a"], ["p"]));
+    expect((await holdLeftovers(userData, true, leftovers(["a"], ["p"]))).keep).toEqual(leftovers(["a"], ["p"]));
     expect((await readdir(userData)).some((name) => name.startsWith(`${SWEEP_HOLD_FILE}.corrupt-`))).toBe(true);
-    expect(JSON.parse(await readFile(path.join(userData, SWEEP_HOLD_FILE), "utf8"))).toMatchObject({ version: 1, workspaces: ["a"], panels: ["p"] });
-    expect(await holdLeftovers(userData, true, leftovers([]))).toEqual(leftovers([]));
+    expect(JSON.parse(await readFile(path.join(userData, SWEEP_HOLD_FILE), "utf8"))).toMatchObject({ version: 2, workspaces: ["a"], panels: ["p"] });
+    expect((await holdLeftovers(userData, true, leftovers([]))).keep).toEqual(leftovers([]));
     expect(await held(userData)).toBe(false);
   });
 
   it("copies a newer Tavora's hold file aside and keeps everything this start", async () => {
     const userData = await tempDir();
-    await writeFile(path.join(userData, SWEEP_HOLD_FILE), JSON.stringify({ version: 2, workspaces: [], panels: [] }));
-    expect(await holdLeftovers(userData, true, leftovers(["a"]))).toEqual(leftovers(["a"]));
-    expect((await readdir(userData)).some((name) => name.startsWith(`${SWEEP_HOLD_FILE}.from-version-2`))).toBe(true);
+    await writeFile(path.join(userData, SWEEP_HOLD_FILE), JSON.stringify({ version: 3, workspaces: [], panels: [] }));
+    expect((await holdLeftovers(userData, true, leftovers(["a"]))).keep).toEqual(leftovers(["a"]));
+    expect((await readdir(userData)).some((name) => name.startsWith(`${SWEEP_HOLD_FILE}.from-version-3`))).toBe(true);
+  });
+
+  describe("its days", () => {
+    const DAY_MS = 24 * 60 * 60_000;
+    const T0 = Date.UTC(2026, 11, 10, 12);
+    const day = (n: number) => new Date(T0 + n * DAY_MS);
+    const hold = async (userData: string) => JSON.parse(await readFile(path.join(userData, SWEEP_HOLD_FILE), "utf8")) as { version: number; since: string; backup: string | null };
+
+    it("notes when it began and ends after its days: the next start sweeps what it held, and says so once", async () => {
+      const userData = await tempDir();
+      const lost = leftovers(["old"], ["p"]);
+      expect(await holdLeftovers(userData, false, lost, { now: day(0) })).toEqual({ keep: lost, news: "started" });
+      expect(await hold(userData)).toMatchObject({ version: 2, since: day(0).toISOString() });
+      expect(await holdLeftovers(userData, true, lost, { now: day(SWEEP_HOLD_DAYS - 1) })).toEqual({ keep: lost, news: null });
+      expect(await holdLeftovers(userData, true, lost, { now: day(SWEEP_HOLD_DAYS) })).toEqual({ keep: leftovers([]), news: "ended-without-backup" });
+      expect(await held(userData)).toBe(false);
+      expect(await holdLeftovers(userData, true, lost, { now: day(SWEEP_HOLD_DAYS + 1) })).toEqual({ keep: leftovers([]), news: null });
+    });
+
+    it("ends quietly once nothing it held is left over (the user restored the list)", async () => {
+      const userData = await tempDir();
+      await holdLeftovers(userData, false, leftovers(["old"]), { now: day(0) });
+      expect(await holdLeftovers(userData, true, leftovers([]), { now: day(3) })).toEqual({ keep: leftovers([]), news: null });
+      expect(await held(userData)).toBe(false);
+    });
+
+    it("begins its days again at every start that keeps everything", async () => {
+      const userData = await tempDir();
+      await holdLeftovers(userData, false, leftovers(["old"]), { now: day(0) });
+      // Lost again on day 20: what that start finds is kept the whole time too, and so is the rest.
+      expect(await holdLeftovers(userData, false, leftovers(["old", "newer"]), { now: day(20) })).toEqual({ keep: leftovers(["old", "newer"]), news: "started" });
+      expect((await holdLeftovers(userData, true, leftovers(["old", "newer"]), { now: day(35) })).keep).toEqual(leftovers(["old", "newer"]));
+      expect(await holdLeftovers(userData, true, leftovers(["old", "newer"]), { now: day(50) })).toEqual({ keep: leftovers([]), news: "ended-without-backup" });
+    });
+
+    it("an older hold without a date begins its days at the first start that reads it, never at once", async () => {
+      const userData = await tempDir();
+      await writeFile(path.join(userData, SWEEP_HOLD_FILE), JSON.stringify({ version: 1, workspaces: ["old"], panels: [] }));
+      expect(await holdLeftovers(userData, true, leftovers(["old", "gone"]), { now: day(400) })).toEqual({ keep: leftovers(["old"]), news: null });
+      expect(await hold(userData)).toMatchObject({ version: 2, since: day(400).toISOString() });
+      expect((await holdLeftovers(userData, true, leftovers(["old"]), { now: day(429) })).keep).toEqual(leftovers(["old"]));
+      expect((await holdLeftovers(userData, true, leftovers(["old"]), { now: day(430) })).keep).toEqual(leftovers([]));
+    });
+
+    it("a hold dated ahead of now (the clock was set back) begins its days now instead of lasting for good", async () => {
+      const userData = await tempDir();
+      await holdLeftovers(userData, false, leftovers(["old"]), { now: day(1000) });
+      expect((await holdLeftovers(userData, true, leftovers(["old"]), { now: day(0) })).keep).toEqual(leftovers(["old"]));
+      expect(await hold(userData)).toMatchObject({ since: day(0).toISOString() });
+      expect((await holdLeftovers(userData, true, leftovers(["old"]), { now: day(SWEEP_HOLD_DAYS) })).keep).toEqual(leftovers([]));
+    });
+
+    it("never ends while the cloud copy's data is held, and says nothing of its own then", async () => {
+      const userData = await tempDir();
+      await holdLeftovers(userData, false, leftovers(["old"]), { now: day(0) });
+      expect(await holdLeftovers(userData, true, leftovers(["old", "other"]), { now: day(40), dataHeld: true })).toEqual({ keep: leftovers(["old", "other"]), news: null });
+      // A start with the data held and none before it holds too, quietly.
+      const fresh = await tempDir();
+      expect(await holdLeftovers(fresh, true, leftovers(["x"]), { now: day(0), dataHeld: true })).toEqual({ keep: leftovers(["x"]), news: null });
+      // Its days run from the last start that held the data.
+      expect((await holdLeftovers(userData, true, leftovers(["old", "other"]), { now: day(69) })).keep).toEqual(leftovers(["old", "other"]));
+      expect(await holdLeftovers(userData, true, leftovers(["old", "other"]), { now: day(70) })).toEqual({ keep: leftovers([]), news: "ended-without-backup" });
+    });
+
+    it("a damaged hold file starts a fresh hold dated now", async () => {
+      const userData = await tempDir();
+      await writeFile(path.join(userData, SWEEP_HOLD_FILE), JSON.stringify({ version: 2, since: day(0).toISOString(), workspaces: "broken" }));
+      expect(await holdLeftovers(userData, true, leftovers(["a"]), { now: day(45) })).toEqual({ keep: leftovers(["a"]), news: null });
+      expect(await hold(userData)).toMatchObject({ since: day(45).toISOString(), backup: null });
+    });
+
+    it("a newer Tavora's hold starts a fresh one dated now", async () => {
+      const userData = await tempDir();
+      await writeFile(path.join(userData, SWEEP_HOLD_FILE), JSON.stringify({ version: 3, since: day(0).toISOString(), workspaces: ["a"], panels: [] }));
+      expect((await holdLeftovers(userData, true, leftovers(["a", "b"]), { now: day(45) })).keep).toEqual(leftovers(["a", "b"]));
+      expect(await hold(userData)).toMatchObject({ version: 2, since: day(45).toISOString() });
+    });
+
+    it("whether the daily backups are pruned, and which day they spare", async () => {
+      const userData = await tempDir();
+      expect(await holdPruning(userData, day(0))).toEqual({ prune: true, spare: null });
+      await holdLeftovers(userData, false, leftovers(["old"]), { now: day(0) });
+      expect((await holdPruning(userData, day(SWEEP_HOLD_DAYS - 1))).prune).toBe(false);
+      // Tavora ran on past the days without a start: pruning comes back anyway.
+      expect((await holdPruning(userData, day(SWEEP_HOLD_DAYS))).prune).toBe(true);
+      await writeFile(path.join(userData, SWEEP_HOLD_FILE), JSON.stringify({ version: 2, since: day(0).toISOString(), backup: "2026-12-09", lost: true, workspaces: ["old"], panels: [] }));
+      expect(await holdPruning(userData, day(SWEEP_HOLD_DAYS))).toEqual({ prune: true, spare: "2026-12-09" });
+      for (const text of [JSON.stringify({ version: 1, workspaces: [], panels: [] }), JSON.stringify({ version: 3, since: day(0).toISOString() }), "{not json"]) {
+        await writeFile(path.join(userData, SWEEP_HOLD_FILE), text);
+        expect((await holdPruning(userData, day(400))).prune).toBe(false);
+      }
+    });
+
+    it("ends after its days even while the lost file stays missing, holding again only what is new", async () => {
+      const userData = await tempDir();
+      await holdLeftovers(userData, false, leftovers(["old"], ["p"]), { now: day(0) });
+      // Still missing at every start: nothing new, so the days aren't begun again.
+      expect(await holdLeftovers(userData, false, leftovers(["old"], ["p"]), { now: day(10) })).toEqual({ keep: leftovers(["old"], ["p"]), news: null });
+      expect(await holdLeftovers(userData, false, leftovers(["old", "new"], ["p"]), { now: day(SWEEP_HOLD_DAYS) })).toEqual({ keep: leftovers(["new"]), news: "started" });
+      expect(await hold(userData)).toMatchObject({ since: day(SWEEP_HOLD_DAYS).toISOString() });
+      expect(await holdLeftovers(userData, false, leftovers(["new"]), { now: day(2 * SWEEP_HOLD_DAYS) })).toEqual({ keep: leftovers([]), news: "ended-without-backup" });
+      expect(await held(userData)).toBe(false);
+    });
+
+    it("a date a little ahead stays (the clock may run behind for now); one more than the days ahead begins again", async () => {
+      const userData = await tempDir();
+      await holdLeftovers(userData, false, leftovers(["old"]), { now: day(10) });
+      expect((await holdLeftovers(userData, true, leftovers(["old"]), { now: day(0) })).keep).toEqual(leftovers(["old"]));
+      expect(await hold(userData)).toMatchObject({ since: day(10).toISOString() });
+      expect((await holdLeftovers(userData, true, leftovers(["old"]), { now: day(10 + SWEEP_HOLD_DAYS) })).keep).toEqual(leftovers([]));
+    });
+
+    it("a hold the cloud copy began tells nothing and keeps no backup, also when it ends", async () => {
+      const userData = await tempDir();
+      const backups: HoldBackups = { newest: async () => "2026-12-09", listing: async () => "2026-12-08", keep: async () => undefined };
+      expect(await holdLeftovers(userData, true, leftovers(["x"]), { now: day(0), dataHeld: true, backups })).toEqual({ keep: leftovers(["x"]), news: null });
+      expect(await hold(userData)).toMatchObject({ backup: null, lost: false });
+      expect(await holdLeftovers(userData, true, leftovers(["x"]), { now: day(SWEEP_HOLD_DAYS), backups })).toEqual({ keep: leftovers([]), news: null });
+    });
+  });
+
+  describe("the backup from before it", () => {
+    it("is kept for a lost file while the cloud copy holds the data too, which asks on its own", async () => {
+      const userData = await tempDir();
+      const kept: string[] = [];
+      const backups: HoldBackups = { newest: async () => "2026-12-09", listing: async () => null, keep: async (name) => void kept.push(name) };
+      const start = new Date(Date.UTC(2026, 11, 10, 12));
+      expect(await holdLeftovers(userData, false, leftovers(["old"]), { now: start, dataHeld: true, backups })).toEqual({ keep: leftovers(["old"]), news: null });
+      expect(kept).toEqual(["2026-12-09"]);
+      const end = new Date(start.getTime() + SWEEP_HOLD_DAYS * 24 * 60 * 60_000);
+      expect((await holdLeftovers(userData, true, leftovers(["old"]), { now: end, backups })).news).toBe("ended");
+    });
+
+    it("stays noted when it still can't be kept as the hold ends, sparing that day from pruning until it is", async () => {
+      const userData = await tempDir();
+      let fail = true;
+      const backups: HoldBackups = {
+        newest: async () => "2026-12-09",
+        listing: async () => null,
+        keep: async () => {
+          if (fail) throw new Error("busy");
+        },
+      };
+      const start = new Date(Date.UTC(2026, 11, 10, 12));
+      const end = new Date(start.getTime() + SWEEP_HOLD_DAYS * 24 * 60 * 60_000);
+      await holdLeftovers(userData, false, leftovers(["old"]), { now: start, backups });
+      expect(await holdLeftovers(userData, true, leftovers(["old"]), { now: end, backups })).toEqual({ keep: leftovers([]), news: "ended" });
+      expect(await holdPruning(userData, end)).toEqual({ prune: true, spare: "2026-12-09" });
+      fail = false;
+      expect((await holdLeftovers(userData, true, leftovers([]), { now: end, backups })).keep).toEqual(leftovers([]));
+      expect(await held(userData)).toBe(false);
+    });
+
+    const at = (iso: string) => new Date(`${iso}T12:00:00`);
+    async function withBackups(days: Record<string, Record<string, string>>) {
+      const userData = await tempDir();
+      for (const [name, files] of Object.entries(days)) {
+        await mkdir(path.join(userData, "backups", name), { recursive: true });
+        for (const [file, text] of Object.entries(files)) await writeFile(path.join(userData, "backups", name, file), text);
+      }
+      return userData;
+    }
+    const names = async (userData: string) => (await readdir(path.join(userData, "backups"))).sort();
+
+    it("a hold that begins keeps the newest daily backup for good, once", async () => {
+      const userData = await withBackups({ "2026-12-08": {}, "2026-12-09": {} });
+      await holdLeftovers(userData, false, leftovers(["old"]), { now: at("2026-12-10"), backups: holdBackups(userData) });
+      expect(await names(userData)).toEqual(["2026-12-08", `${KEPT_BEFORE_HOLD}2026-12-09`]);
+      // Later starts mark no other: today's new snapshot is from after the loss.
+      await mkdir(path.join(userData, "backups", "2026-12-10"));
+      await holdLeftovers(userData, true, leftovers(["old"]), { now: at("2026-12-11"), backups: holdBackups(userData) });
+      // Nor does a start that keeps everything again while it runs.
+      await holdLeftovers(userData, false, leftovers(["old"]), { now: at("2026-12-12"), backups: holdBackups(userData) });
+      expect(await names(userData)).toEqual(["2026-12-08", "2026-12-10", `${KEPT_BEFORE_HOLD}2026-12-09`]);
+    });
+
+    it("keeps nothing when no hold is written, or when there is no backup yet", async () => {
+      const userData = await withBackups({ "2026-12-09": {} });
+      await holdLeftovers(userData, false, leftovers([]), { now: at("2026-12-10"), backups: holdBackups(userData) });
+      expect(await names(userData)).toEqual(["2026-12-09"]);
+      const empty = await tempDir();
+      expect((await holdLeftovers(empty, false, leftovers(["old"]), { now: at("2026-12-10"), backups: holdBackups(empty) })).keep).toEqual(leftovers(["old"]));
+    });
+
+    it("an older hold without a date finds it by the held ids its saved lists name", async () => {
+      const userData = await withBackups({
+        "2026-11-19": { "library.json": '{"workspaces":{"x":{}}}', "workspace.json": '{"workspaces":{"x":{"instances":[{"instanceId":"Panel-1"}]}}}' },
+        "2026-11-20": { "library.json": '{"workspaces":{"old":{}}}' },
+        // After the loss: the new library lists only a fresh workspace, while its workspace file keeps the lost ones aside.
+        "2026-11-21": { "library.json": '{"workspaces":{"fresh":{}}}', "workspace.json": '{"workspaces":{"old":{"instances":[{"instanceId":"Panel-1"}]}}}' },
+        "2026-11-22": { "library.json": "{damaged" },
+      });
+      await writeFile(path.join(userData, SWEEP_HOLD_FILE), JSON.stringify({ version: 1, workspaces: ["old"], panels: ["panel-1"] }));
+      await holdLeftovers(userData, true, leftovers(["old"], ["panel-1"]), { now: at("2026-12-10"), backups: holdBackups(userData) });
+      expect(await names(userData)).toEqual(["2026-11-19", "2026-11-21", "2026-11-22", `${KEPT_BEFORE_HOLD}2026-11-20`]);
+    });
+
+    it("finds a panel by the workspace the snapshot's library lists, and looks again at later starts", async () => {
+      const userData = await withBackups({ "2026-11-21": { "library.json": '{"workspaces":{"fresh":{}}}' } });
+      await writeFile(path.join(userData, SWEEP_HOLD_FILE), JSON.stringify({ version: 1, workspaces: [], panels: ["panel-1"] }));
+      await holdLeftovers(userData, true, leftovers([], ["panel-1"]), { now: at("2026-12-10"), backups: holdBackups(userData) });
+      expect(await names(userData)).toEqual(["2026-11-21"]);
+      // The backups folder couldn't be read at that start: the next one finds it.
+      await mkdir(path.join(userData, "backups", "2026-11-19"));
+      await writeFile(path.join(userData, "backups", "2026-11-19", "library.json"), '{"workspaces":{"x":{}}}');
+      await writeFile(path.join(userData, "backups", "2026-11-19", "workspace.json"), '{"workspaces":{"x":{"instances":[{"instanceId":"Panel-1"}]}}}');
+      await holdLeftovers(userData, true, leftovers([], ["panel-1"]), { now: at("2026-12-11"), backups: holdBackups(userData) });
+      expect(await names(userData)).toEqual(["2026-11-21", `${KEPT_BEFORE_HOLD}2026-11-19`]);
+    });
+
+    it("a new hold keeps the snapshot that still lists what it holds over a newer one with the damaged file", async () => {
+      const userData = await withBackups({ "2026-12-08": { "library.json": '{"workspaces":{"old":{}}}' }, "2026-12-09": { "library.json": "{damaged" } });
+      await holdLeftovers(userData, false, leftovers(["old"]), { now: at("2026-12-10"), backups: holdBackups(userData) });
+      expect(await names(userData)).toEqual(["2026-12-09", `${KEPT_BEFORE_HOLD}2026-12-08`]);
+    });
+
+    it("tries again at the next start when keeping it failed", async () => {
+      const userData = await tempDir();
+      const kept: string[] = [];
+      let fail = true;
+      const backups: HoldBackups = {
+        newest: async () => "2026-12-09",
+        listing: async () => null,
+        keep: async (name) => {
+          if (fail) throw new Error("busy");
+          kept.push(name);
+        },
+      };
+      const lines: string[] = [];
+      await holdLeftovers(userData, false, leftovers(["old"]), { now: at("2026-12-10"), backups, log: (line) => lines.push(line) });
+      expect(lines.join()).toContain("2026-12-09");
+      fail = false;
+      await holdLeftovers(userData, true, leftovers(["old"]), { now: at("2026-12-11"), backups: { ...backups, newest: async () => "2026-12-10" } });
+      expect(kept).toEqual(["2026-12-09"]);
+    });
   });
 
   it("reads a partition's workspace", () => {

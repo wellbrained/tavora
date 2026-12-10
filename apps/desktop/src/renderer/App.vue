@@ -125,6 +125,25 @@ watch(
   },
   { immediate: true },
 );
+// The start kept what a lost workspace list may have listed, or removed it once its 30 days were up (main/module-data.ts
+// holdLeftovers): said once a start, until closed, with a way to the backups.
+watch(
+  () => state.value?.sweepHold ?? null,
+  (news) => {
+    if (!news) return;
+    const started = news === "started";
+    toast({
+      title: t(started ? "sweepHold.started.title" : "sweepHold.ended.title"),
+      description: t(started ? "sweepHold.started.body" : news === "ended" ? "sweepHold.ended.body" : "sweepHold.ended.bodyWithoutBackup"),
+      variant: started ? "warning" : "info",
+      duration: Infinity,
+      action: { label: t("sweepHold.openBackups"), onClick: () => void act({ type: "open-backups" }) },
+      testid: `toast-sweep-hold-${started ? "started" : "ended"}`,
+      actionTestid: "toast-sweep-hold-action",
+    });
+  },
+  { immediate: true },
+);
 // A PC asked while this one answers no more for now (main/pairing.ts MAX_OPEN_ANSWERS): say so each time. The count
 // the window first sees is from before it was there, so only a rise after that shows the notice.
 watch(
