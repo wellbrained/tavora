@@ -146,6 +146,7 @@ function pick(value: unknown) {
         :aria-label="label"
         aria-haspopup="listbox"
         data-choice
+        :data-own-label="slots.current ? '' : undefined"
       >
         <span v-if="slots.current" class="flex min-w-0 flex-1 items-center gap-2 text-left"><slot name="current" :option="current" /></span>
         <!-- The same trick with `value`: every choice is laid out, only the picked one shows. -->
