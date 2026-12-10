@@ -37,6 +37,8 @@ import { canvasPlace, selectedItems, send, useLayoutKeys, view } from "./layout-
 useLayoutKeys();
 
 const root = ref<HTMLElement>();
+/** A frame's name cut short says itself whole in this tooltip, and only then. */
+const tip = useTooltip<string>();
 // The canvas's size, from the canvas's own box: while the view is grown that is not the window's.
 const width = ref(1);
 const height = ref(1);
@@ -195,6 +197,8 @@ const adds = (event: PointerEvent | MouseEvent) => event.shiftKey || (mac ? even
 function begin(event: PointerEvent, item: LayoutItemView, edges: Edges | null) {
   if (event.button !== 0) return;
   event.stopPropagation();
+  // The layer takes the pointer for the drag, so the name's own leave never comes: its tooltip goes now.
+  tip.hide();
   root.value?.focus();
   const selected = view.value?.selected ?? [];
   let ids: string[];
@@ -548,9 +552,6 @@ const emptyHint = computed(() => t(state.value?.gameOverlays.sidebar === "left" 
 /** The frames being moved lift a little (scale only: they sit over a running game, so no shadow or blur) and settle when let go. */
 const lifted = computed(() => new Set(drag.value?.moved && !drag.value.edges ? drag.value.ids : []));
 
-/** A frame's name cut short says itself whole in this tooltip, and only then. */
-const tip = useTooltip<string>();
-
 const keyOf = (item: LayoutItemView) => (item.mode === "toggle" && item.hotkey ? hotkeyKeys(item.hotkey.accelerator, mac) : []);
 </script>
 
@@ -596,7 +597,7 @@ const keyOf = (item: LayoutItemView) => (item.mode === "toggle" && item.hotkey ?
             <span
               class="text-foreground min-w-0 flex-1 truncate px-2 py-1 text-xs font-medium"
               data-testid="layout-frame-name"
-              v-bind="tip.on(item.name, { when: isTruncated })"
+              v-bind="tip.on(item.name, { when: isTruncated, side: 'top', align: 'start' })"
             >{{ item.name }}</span>
             <span v-if="keyOf(item).length" class="pointer-events-none mt-1 mr-1 flex flex-none items-center gap-0.5" :class="item.off && 'opacity-60'" data-testid="layout-frame-keys">
               <Kbd v-for="key in keyOf(item)" :key="key">{{ key }}</Kbd>
