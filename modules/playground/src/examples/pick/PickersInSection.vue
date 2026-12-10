@@ -30,7 +30,7 @@ const labels = ref(true);
   <div class="w-full max-w-2xl">
     <SettingsSection title="Reward picks">
       <SettingsRow v-for="row in ROWS" :key="row.id" :label="row.label" :hint="row.hint">
-        <Picker v-model="picks[row.id]" :label="row.label" :options="row.options" placeholder="Not picked yet" />
+        <Picker :model-value="picks[row.id] ?? ''" :label="row.label" :options="row.options" placeholder="Not picked yet" @update:model-value="picks[row.id] = $event" />
       </SettingsRow>
     </SettingsSection>
     <SettingsSection title="Map">
