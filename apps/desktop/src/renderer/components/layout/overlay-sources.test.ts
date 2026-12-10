@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // The Sources panel's folding modules: closed until something of theirs is in the overlay, open from then on while the
 // page is up, and what the user opened or closed kept per overlay.
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createApp, nextTick, type App } from "vue";
 import type { LayoutView } from "../../../shared/layout-view";
 
@@ -10,11 +10,11 @@ vi.mock("./layout-state", async () => {
   const { shallowRef } = await import("vue");
   const view = shallowRef(null);
   layout.view = view;
-  return { view, send: layout.send };
+  return { view, send: layout.send, selectedItems: () => [] };
 });
 vi.mock("../../host", async () => {
   const { ref } = await import("vue");
-  return { state: ref({ modules: [{ id: "clock", name: "Clock & Counter" }] }) };
+  return { state: ref({ modules: [{ id: "clock", name: "Clock & Counter" }], gameOverlays: { sidebar: "right" } }) };
 });
 vi.mock("../ModuleIcon.vue", async () => {
   const { defineComponent, h } = await import("vue");
@@ -32,8 +32,10 @@ function show(gameId: string, used: string[] = []): void {
     limit: 8,
     selected: [],
     selection: null,
+    copyTargets: [],
+    toolbar: { show: true, buttons: [] },
     sources: [panel("todos", "todos", "To-Dos", null), panel("cc", "clock", "Clock & Counter", [child("a", "Stopwatch"), child("b", "Countdown")])],
-    items: used.map((key) => ({ id: `item-${key}`, name: key, moduleId: "clock", from: "Personal", hiddenOnCanvas: false, target: { kind: "overlay" }, keyTarget: { workspaceId: "w" } })),
+    items: used.map((key) => ({ id: `item-${key}`, name: key, moduleId: "clock", from: "Personal", hiddenOnCanvas: false, locked: false, mode: "always", opacity: 100, hotkey: null, moveTargets: [], target: { kind: "overlay" }, keyTarget: { workspaceId: "w" } })),
   } as unknown as LayoutView;
 }
 
@@ -114,5 +116,51 @@ describe("the Sources panel's modules", () => {
     show("$everywhere");
     mount();
     expect(root.querySelector('[data-testid="layout-source-todos"]')?.textContent?.trim()).toBe("To-Dos");
+  });
+});
+
+describe("a frame's ··· under In this overlay", () => {
+  beforeAll(() => {
+    globalThis.ResizeObserver ??= class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    } as unknown as typeof ResizeObserver;
+  });
+  const settle = async () => {
+    for (let tick = 0; tick < 6; tick++) await nextTick();
+  };
+  const inMenu = (id: string) => document.querySelector(`[data-testid="layout-frame-menu"] [data-testid="${id}"]`);
+
+  it("opens the frame's menu, for that frame, selected first, without the toolbar's rows, and gives the ··· the focus back", async () => {
+    layout.send.mockClear();
+    show("$everywhere", ["a"]);
+    mount();
+    const more = root.querySelector<HTMLButtonElement>('[data-testid="layout-more-item-a"]')!;
+    expect(more.getAttribute("aria-label")).toBe("Actions for Stopwatch");
+    expect(more.getAttribute("aria-haspopup")).toBe("menu");
+    more.click();
+    await settle();
+    expect(layout.send).toHaveBeenCalledWith({ type: "select", id: "item-a" });
+    expect(inMenu("layout-menu-settings")).not.toBeNull();
+    expect(inMenu("layout-menu-show-value")?.textContent).toBe("Always on");
+    expect(inMenu("layout-menu-opacity-value")?.textContent).toBe("100%");
+    expect(inMenu("layout-menu-toolbar")).toBeNull();
+    expect(inMenu("layout-menu-customize")).toBeNull();
+    expect(inMenu("layout-menu-move")).toBeNull();
+    document.querySelector<HTMLElement>('[data-testid="layout-frame-menu"]')!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    await settle();
+    expect(document.querySelector('[data-testid="layout-frame-menu"]')).toBeNull();
+    expect(document.activeElement).toBe(more);
+  });
+
+  it("opens it from the menu key on the row too", async () => {
+    show("$everywhere", ["a"]);
+    mount();
+    const row = root.querySelector<HTMLElement>('[data-testid="layout-added-item-a"] [data-slot="list-row"]')!;
+    row.focus();
+    row.dispatchEvent(new KeyboardEvent("keydown", { key: "ContextMenu", bubbles: true, cancelable: true }));
+    await settle();
+    expect(inMenu("layout-menu-settings")).not.toBeNull();
   });
 });

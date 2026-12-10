@@ -130,7 +130,8 @@ test("a text that grows: its frame is as big as the text, scales from a corner, 
     await expect.poll(async () => (await box(app)).font).toBeGreaterThan(90);
 
     // A bigger step for words and number: the text gets bigger, the frame with it, and the scale stays.
-    await page.getByTestId(`layout-gear-${id}`).click();
+    await page.getByTestId(`layout-more-${id}`).click();
+    await page.getByTestId("layout-menu-settings").click();
     await expect(page.getByTestId("panel-dialog")).toBeVisible();
     await click(app, "page-look");
     await click(app, "number-size-xl");
@@ -218,7 +219,8 @@ test("a fixed box keeps the text at its step: a long text scrolls in a loop, goe
     expect((await box(app)).moving).toBe(1);
 
     // Shrink: smaller until it fits, never bigger than its step. Cut off: ends with "…" at its step.
-    await page.getByTestId(`layout-gear-${id}`).click();
+    await page.getByTestId(`layout-more-${id}`).click();
+    await page.getByTestId("layout-menu-settings").click();
     await click(app, "page-look");
     await click(app, "too-long-shrink");
     await expect.poll(async () => (await box(app)).font).toBeLessThan(40);

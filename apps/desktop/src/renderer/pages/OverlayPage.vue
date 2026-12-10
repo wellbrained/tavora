@@ -1,8 +1,9 @@
 <script setup lang="ts">
 // The Overlay page (docs/features/overlay-setups.md): the setup dropdown and toolbar above, the canvas on the left (the
-// game window's shape with a soft square grid and the game's picture dimmed under it), the Sources and the Settings of the
-// selected item on the right. The live pages and the layer that takes the mouse are separate native views over the canvas
-// (main/overlay-canvas.ts); this page only tells the main process where the canvas is.
+// game window's shape with a soft square grid and the game's picture dimmed under it), the Sources on the right. What is
+// set for a frame (Show, Opacity, Move to) is in its menu, on the canvas and on its row in the Sources. The live pages and
+// the layer that takes the mouse are separate native views over the canvas (main/overlay-canvas.ts); this page only tells
+// the main process where the canvas is.
 import { Camera, Image as ImageIcon, Layers, Redo2, Trash2, Undo2 } from "@lucide/vue";
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { Button } from "@tavora/official-ui/components/ui/button";
@@ -22,9 +23,8 @@ import OverlayCopy from "../components/layout/OverlayCopy.vue";
 import OverlayKeyLine from "../components/layout/OverlayKeyLine.vue";
 import OverlayPreviewAs from "../components/layout/OverlayPreviewAs.vue";
 import { selectLook } from "../components/layout/select-look";
-import OverlaySettings from "../components/layout/OverlaySettings.vue";
 import OverlaySources from "../components/layout/OverlaySources.vue";
-import { selectedItems, send, stills, useLayoutKeys, view } from "../components/layout/layout-state";
+import { send, stills, useLayoutKeys, view } from "../components/layout/layout-state";
 import { watchRemovals } from "../components/layout/removal-undo";
 import { keyshortcuts } from "../shortcuts";
 
@@ -145,7 +145,6 @@ function showSetupList(open: boolean) {
   setupTip.hide();
 }
 const setupName = computed(() => view.value?.games.find((item) => item.id === view.value?.gameId)?.name ?? "");
-const selected = computed(() => selectedItems(view.value));
 
 /** The background picture goes at once; Undo on the toast puts it back. */
 function removePicture() {
@@ -296,7 +295,6 @@ const stayDetails = computed<Record<string, string>>(() => ({ stay: t("overlays.
       </section>
       <aside class="flex w-[22rem] flex-none flex-col gap-2" :aria-label="setupName">
         <OverlaySources />
-        <OverlaySettings :items="selected" :setup-name="setupName" />
       </aside>
     </div>
     <div class="pointer-events-none fixed inset-0 z-10" aria-hidden="true" data-testid="layout-stills">

@@ -65,6 +65,9 @@ vi.mock("electron", () => {
     getContentBounds() {
       return { x: 0, y: 0, width: 400, height: 300 };
     }
+    getContentSize() {
+      return [400, 300];
+    }
     show() {}
   }
   return {

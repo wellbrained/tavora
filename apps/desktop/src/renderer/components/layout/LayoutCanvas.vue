@@ -7,6 +7,8 @@
 // Several can be selected: Ctrl (Cmd on a Mac) or Shift and a click adds or takes one away, and a box drawn on the empty
 // canvas selects every frame it touches. They move together (drag or the arrow keys) and share one toolbar (Hide, Reset
 // position, Reset size, Remove) over the box around them.
+// The canvas can be smaller than the frame menu: while the menu (or Customize toolbar) is open, the layer's view takes the
+// whole window (main/overlay-canvas.ts) and the layer draws the canvas where it was, so nothing moves and the menu fits.
 import { Lock } from "@lucide/vue";
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from "vue";
 import { Badge } from "@tavora/official-ui/components/ui/badge";
@@ -29,11 +31,12 @@ import { isGroupAction, offered, selectionOf } from "../../../shared/layout-tool
 import FrameMenu from "./FrameMenu.vue";
 import FrameToolbar from "./FrameToolbar.vue";
 import ToolbarCustomize from "./ToolbarCustomize.vue";
-import { selectedItems, send, useLayoutKeys, view } from "./layout-state";
+import { canvasPlace, selectedItems, send, useLayoutKeys, view } from "./layout-state";
 
 useLayoutKeys();
 
 const root = ref<HTMLElement>();
+// The canvas's size, from the canvas's own box: while the view is grown that is not the window's.
 const width = ref(1);
 const height = ref(1);
 let observer: ResizeObserver | undefined;
@@ -43,17 +46,39 @@ onMounted(() => {
     height.value = root.value?.clientHeight || 1;
   });
   if (root.value) observer.observe(root.value);
+  placeRoot();
   root.value?.focus();
   // A page that was loaded again knows of no drag; the main process may still hold where the last one was.
   send({ type: "drag-end" });
   addEventListener("blur", gesture.cancel);
   addEventListener("keydown", menuKey);
+  addEventListener("resize", placeRoot);
 });
 onBeforeUnmount(() => {
   observer?.disconnect();
   removeEventListener("blur", gesture.cancel);
   removeEventListener("keydown", menuKey);
+  removeEventListener("resize", placeRoot);
+  tellGrown(false);
 });
+
+/**
+ * While the view is as big as the window (grown for a menu), the canvas is drawn where it is in the window; else it fills
+ * the view. Set on the element at once, in the resize event, so the first frame at the new size is already right.
+ */
+function placeRoot() {
+  const element = root.value;
+  const place = canvasPlace.value;
+  if (!element) return;
+  const grown = place !== null && Math.abs(innerWidth - place.area.width) <= 1 && Math.abs(innerHeight - place.area.height) <= 1;
+  const box = grown ? place.canvas : null;
+  element.style.position = box ? "fixed" : "";
+  element.style.left = box ? `${box.x - place!.area.x}px` : "";
+  element.style.top = box ? `${box.y - place!.area.y}px` : "";
+  element.style.width = box ? `${box.width}px` : "";
+  element.style.height = box ? `${box.height}px` : "";
+}
+watch(canvasPlace, placeRoot);
 
 /** Screen pixels per canvas unit. */
 const scale = computed(() => (view.value ? width.value / view.value.canvas.width : 1));
@@ -422,7 +447,8 @@ function customize() {
 }
 
 /** The menu closed: the keyboard goes back to the layer, or to the popover that was asked for. */
-function menuClosed() {
+function menuClosed(id: string) {
+  if (menuOpen.value === id) menuOpen.value = null;
   if (!customizeNext) {
     root.value?.focus();
     return;
@@ -443,6 +469,42 @@ watch(
     customAnchor.value = customizeAnchor();
   },
 );
+
+// ── The layer grows while a menu of its own is open ────────────────
+
+/** The frame whose menu is open, until it has gone (its closing motion too, which would be cut off at the canvas). */
+const menuOpen = ref<string | null>(null);
+let openings = 0;
+function menuOpened(id: string, open: boolean) {
+  if (open) {
+    openings++;
+    menuOpen.value = id;
+    return;
+  }
+  // The menu says it has gone (`closed`); this is in case it never does, as when its frame goes with it.
+  const opening = openings;
+  setTimeout(() => {
+    if (opening === openings && menuOpen.value === id) menuOpen.value = null;
+  }, 500);
+}
+// Another setup: its frames are other ones, and a menu that was open has gone with its frame.
+watch(
+  () => view.value?.gameId,
+  () => (menuOpen.value = null),
+);
+/** A menu or the Customize toolbar popover is open: the layer needs the whole window. */
+const growing = computed(() => (menuOpen.value !== null && shown.value.some((item) => item.id === menuOpen.value)) || customizing.value);
+let grown = false;
+function tellGrown(open: boolean) {
+  if (open === grown) return;
+  grown = open;
+  send({ type: "menu", open });
+}
+watch(growing, (now) => {
+  if (now) return tellGrown(true);
+  // Customize toolbar opens one animation frame after the menu has gone: the layer stays grown in between, or it would flicker.
+  requestAnimationFrame(() => requestAnimationFrame(() => growing.value || tellGrown(false)));
+});
 
 /** The menu key and Shift+F10 open the menu for the selected frames, next to the first of them. */
 function menuKey(event: KeyboardEvent) {
@@ -480,7 +542,7 @@ const keyOf = (item: LayoutItemView) => (item.mode === "toggle" && item.hotkey ?
     >
       {{ emptyHint }}
     </p>
-    <ContextMenu v-for="item in shown" :key="item.id">
+    <ContextMenu v-for="item in shown" :key="item.id" @update:open="(open: boolean) => menuOpened(item.id, open)">
       <ContextMenuTrigger as-child>
         <div
           :ref="(el) => setEl(item.id, el)"
@@ -568,7 +630,7 @@ const keyOf = (item: LayoutItemView) => (item.mode === "toggle" && item.hotkey ?
           </template>
         </div>
       </ContextMenuTrigger>
-      <FrameMenu v-if="menuId === item.id" :items="menuItems" @closed="menuClosed" @customize="customize" />
+      <FrameMenu v-if="menuId === item.id" :items="menuItems" @closed="menuClosed(item.id)" @customize="customize" />
     </ContextMenu>
     <FrameToolbar v-if="toolbar" :items="toolbar.items" :side="toolbar.side" :style="toolbar.style" @done="root?.focus()" />
     <Popover v-model:open="customizing">

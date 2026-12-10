@@ -7,7 +7,7 @@ import type { ProfileBanner } from "./profile-banner";
 import type { ModuleProblemKind, ModuleProblemValues } from "./module-problem";
 import type { ContactDraft, ConversationDetailResult, InboxView } from "./conversations";
 import type { HostAction } from "./host-actions";
-import type { LayoutMessage, LayoutStills, LayoutView } from "./layout-view";
+import type { LayoutCanvasPlace, LayoutMessage, LayoutStills, LayoutView } from "./layout-view";
 import type { HostToast, ToastsEvent } from "./host-toasts";
 import type { Slots } from "./panel-layout";
 
@@ -1740,6 +1740,8 @@ export interface TavoraHostApi {
     onStills(listener: (stills: LayoutStills) => void): void;
     /** The stills are on screen: the live pages step aside only then. */
     stillsShown(): void;
+    /** For the layer: where the canvas is in the window, to draw it there while its view takes the whole window (its menu is open). */
+    onCanvas(listener: (place: LayoutCanvasPlace) => void): void;
   };
   /** Dims the window buttons along with the page while a dialog backdrop covers it. */
   setDimmed(dimmed: boolean): void;

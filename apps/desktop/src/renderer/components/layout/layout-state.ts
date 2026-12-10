@@ -2,7 +2,7 @@
 // use it), and the keys both share: the arrow keys nudge the selected frames (together), Del and Backspace remove them,
 // Ctrl+Z and Ctrl+Y (or Ctrl+Shift+Z) undo and redo, Esc lets go of the selection.
 import { nextTick, onBeforeUnmount, onMounted, shallowRef } from "vue";
-import type { LayoutItemView, LayoutMessage, LayoutStills, LayoutView } from "../../../shared/layout-view";
+import type { LayoutCanvasPlace, LayoutItemView, LayoutMessage, LayoutStills, LayoutView } from "../../../shared/layout-view";
 import { boundsOf, moveGroup, nudge } from "../../../shared/layout-math";
 import { api } from "../../host";
 import { keyInput, shortcutIn } from "../../../shared/shortcuts";
@@ -35,6 +35,13 @@ api.layout.onStills(async (next) => {
   await nextTick();
   requestAnimationFrame(() => requestAnimationFrame(() => change === stillChanges && api.layout.stillsShown()));
 });
+
+/**
+ * For the layer: where the canvas is in the window and how big the window is (main/overlay-canvas.ts). Listened for as
+ * the page loads, before anything is drawn, so a menu that grows the layer at once already knows where to draw.
+ */
+export const canvasPlace = shallowRef<LayoutCanvasPlace | null>(null);
+api.layout.onCanvas((place) => (canvasPlace.value = place));
 
 /** Where a key press should be left to its field: a list, a text field, a row of choices. */
 function belongsToControl(target: EventTarget | null): boolean {

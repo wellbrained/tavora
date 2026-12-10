@@ -13,10 +13,11 @@ import { GAME_OVERLAY_FRAME_URL, GAME_OVERLAY_ORIGIN, serveGameOverlay, type Gam
 import { lockContents, lockedSession } from "./game-overlay-window";
 import type { LayoutFrame, LayoutWindow } from "./overlay-layout";
 import type { Rect } from "./game-overlays";
-import type { LayoutStills, LayoutView } from "../shared/layout-view";
+import type { LayoutCanvasPlace, LayoutStills, LayoutView } from "../shared/layout-view";
 import { pageZoom } from "../shared/overlay-anchor";
 import { isOpen, noPopups, panelStep, popupsStep, type PopupsEvent, type PopupsOverPanels } from "../shared/popups-over-panels";
 import { sha256Hex } from "./hash";
+import { TITLE_BAR_HEIGHT } from "./window-frame";
 
 export interface OverlayCanvasOptions {
   /** Tavora's main window: the page is its host UI, and the views are added to it. */
@@ -65,6 +66,15 @@ export class OverlayCanvas implements LayoutWindow {
   private popups: PopupsOverPanels<LayoutStills> = noPopups();
   private stillsOnScreen: (() => void) | null = null;
   private layerWanted = false;
+  /** The canvas area in the window, where the layer sits; null while the page has none. */
+  private canvasArea: Rect | null = null;
+  /**
+   * The layer's own menu is open: the layer takes the window's whole content area meanwhile, as the canvas may be too
+   * small for the menu, and draws the canvas where it was (it knows where from `layout:canvas`).
+   */
+  private grown = false;
+  /** What the layer was last told of where the canvas is. */
+  private toldLayer = "";
 
   constructor(private readonly options: OverlayCanvasOptions) {
     this.window = options.window;
@@ -75,6 +85,13 @@ export class OverlayCanvas implements LayoutWindow {
     const contents = this.layer.webContents;
     contents.setWindowOpenHandler(() => ({ action: "deny" }));
     contents.on("will-navigate", (event) => event.preventDefault());
+    // A layer that is loaded again (or crashed) has no menu open, and the new page has to be told where the canvas is.
+    contents.on("did-start-loading", () => this.growLayer(false));
+    contents.on("render-process-gone", () => this.growLayer(false));
+    contents.on("did-finish-load", () => {
+      this.toldLayer = "";
+      this.tellLayer();
+    });
     this.window.contentView.addChildView(this.layer);
     void contents.loadURL(options.address()).catch(() => {});
   }
@@ -130,7 +147,12 @@ export class OverlayCanvas implements LayoutWindow {
       this.zoom(entry, frame.zoom);
       this.fade(entry, frame.opacity);
     }
-    if (layer) this.layer.setBounds(layer);
+    this.canvasArea = layer;
+    // Without a canvas there is no menu on it either.
+    if (!layer) this.grown = false;
+    // Told before it is resized, so its first frame at the new size already draws the canvas in the right place.
+    this.tellLayer();
+    if (layer) this.layer.setBounds(this.layerBounds(layer));
     this.layerWanted = layer !== null;
     this.layer.setVisible(this.layerWanted && !this.frozen);
     this.cover(covered);
@@ -141,6 +163,43 @@ export class OverlayCanvas implements LayoutWindow {
     this.stackOrder = order;
     // Added again, the layer is the topmost: it takes the mouse over every page.
     if (added || restacked) this.window.contentView.addChildView(this.layer);
+  }
+
+  /** The layer's own menu (or popover) opened or closed: it grows to the window's content area meanwhile, and then goes back. */
+  growLayer(open: boolean): void {
+    if (this.isDestroyed || (open && !this.canvasArea) || open === this.grown) return;
+    this.grown = open;
+    this.tellLayer();
+    if (this.canvasArea) this.layer.setBounds(this.layerBounds(this.canvasArea));
+  }
+
+  /** Where the layer goes: on the canvas, or over the content area while its menu is open. */
+  private layerBounds(canvas: Rect): Rect {
+    return this.grown ? this.growArea(canvas) : canvas;
+  }
+
+  /**
+   * The area the layer takes while its menu is open: the window's content area below the title bar, so it never covers the
+   * window's own buttons up there (the canvas is always below it).
+   */
+  private growArea(canvas: Rect): Rect {
+    const [width = canvas.width, height = canvas.height] = this.window.getContentSize();
+    const top = Math.min(TITLE_BAR_HEIGHT, canvas.y);
+    return { x: 0, y: top, width, height: Math.max(canvas.height, height - top) };
+  }
+
+  /**
+   * Tells the layer where the canvas is in the window and which area it takes while grown: while its view is that big, it
+   * draws the canvas at that place, else at its own top left.
+   */
+  private tellLayer(): void {
+    const contents = this.layer.webContents;
+    if (!this.canvasArea || contents.isDestroyed()) return;
+    const place: LayoutCanvasPlace = { canvas: this.canvasArea, area: this.growArea(this.canvasArea) };
+    const text = JSON.stringify(place);
+    if (text === this.toldLayer) return;
+    this.toldLayer = text;
+    contents.send("layout:canvas", place);
   }
 
   /**

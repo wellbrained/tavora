@@ -1,6 +1,8 @@
 <script setup lang="ts">
 // One row of the Sources panel: the name with a quiet word or the linked-group mark after it. A row of the list ends in a
-// + or, once it is in the setup, a check; a row under "In this overlay" takes its buttons from the caller.
+// + or, once it is in the setup, a check; a row under "In this overlay" takes its buttons from the caller. The row's box
+// is the one thing that is filled (hovered, selected), across the whole row and behind its buttons; the button inside it
+// only shows the focus ring. A row with buttons leaves as much room after the last one as there is before its icon.
 import { Check, Link, Plus } from "@lucide/vue";
 import { computed } from "vue";
 import { ListRow } from "@tavora/official-ui/components/ui/list-row";
@@ -38,9 +40,9 @@ const said = computed(() =>
 </script>
 
 <template>
-  <div :class="cn('flex items-center gap-1 rounded-md border', selected ? 'border-primary bg-primary/5' : 'hover:bg-accent border-transparent')">
+  <div :class="cn('flex items-center gap-1 rounded-md border', selected ? 'border-primary bg-primary/5 hover:bg-primary/10' : 'hover:bg-accent border-transparent', $slots.default && 'pr-1')">
     <ListRow
-      class="min-w-0 flex-1 py-1.5"
+      class="min-w-0 flex-1 py-1.5 hover:bg-transparent"
       :aria-pressed="row.item ? selected : undefined"
       :aria-label="row.add ? t('overlays.layout.addSource', { name: row.name }) : undefined"
       :aria-description="said || undefined"

@@ -75,6 +75,16 @@ export interface LayoutStills {
   layer: { bounds: Rect; url: string } | null;
 }
 
+/**
+ * Where the canvas is in the main window (DIPs from its content area's top left), and the area the layer takes while its
+ * menu is open (the window below the title bar, main/overlay-canvas.ts). While its view is that big, the layer draws the
+ * canvas at `canvas` less the area's top left.
+ */
+export interface LayoutCanvasPlace {
+  canvas: Rect;
+  area: Rect;
+}
+
 /** Why a source can't be added to the setup shown (null: it can). */
 export type SourceBlock = "in-setup" | "game-only" | "not-in-game" | "full";
 
@@ -249,10 +259,14 @@ export type LayoutMessage =
   | ({ locked: boolean } & OneOrMany<"lock">)
   /** The toolbar setting: show or hide it, and/or which actions it holds (a preference, not an undo step). */
   | { type: "toolbar"; show?: boolean; buttons?: string[] }
-  /** The Settings box: Show and Opacity for the selected items, as one undo step. */
+  /** Show and Opacity in a frame's menu, for the frames it is for, as one undo step. */
   | { type: "set"; ids: string[]; change: LayoutItemChange }
   /** The toolbar's Settings: the settings of what the item shows (its panel, until a module can be asked for more). */
   | { type: "settings"; id: string }
+  /** The Key row in a frame's menu: the dialog that sets the key the item shows and hides with. */
+  | { type: "key"; id: string }
+  /** The layer's own menu (or popover) opened or closed: the layer takes the whole window meanwhile, so it isn't cut off (layer only). */
+  | { type: "menu"; open: boolean }
   /** Back to the workspace. */
   | { type: "done" }
   | { type: "take-picture" }
@@ -419,7 +433,10 @@ export function parseLayoutMessage(raw: unknown): LayoutMessage | null {
       return ids && change ? { type: "set", ids, change } : null;
     }
     case "settings":
-      return text(raw.id) ? { type: "settings", id: raw.id } : null;
+    case "key":
+      return text(raw.id) ? { type: raw.type, id: raw.id } : null;
+    case "menu":
+      return typeof raw.open === "boolean" ? { type: "menu", open: raw.open } : null;
     default:
       return null;
   }

@@ -121,11 +121,12 @@ test("the Overlay page lists a Clock & Counter's things under its panel, adds th
     expect(item.placed.width).toBeLessThan(420);
     expect(item.placed.height).toBeLessThan(130);
     await expect(page.getByTestId("layout-count")).toHaveText("1 of 8");
-    await expect(page.getByTestId("layout-settings")).toContainText(second.name);
+    await expect(page.getByTestId(`layout-added-${item.id}`).getByRole("button", { pressed: true })).toContainText(second.name);
     if (SHOTS) await page.screenshot({ path: path.join(SHOTS, "sources-added.png") });
 
-    // Settings, from the row's gear: the panel's dialog over the Overlay page, which stays where it is.
-    await page.getByTestId(`layout-gear-${item.id}`).click();
+    // Settings, from the row's ··· menu: the panel's dialog over the Overlay page, which stays where it is.
+    await page.getByTestId(`layout-more-${item.id}`).click();
+    await page.getByTestId("layout-menu-settings").click();
     // Whatever the dialog shows from the first moment is the settings or their placeholder, never the panel's list or an empty page.
     const shown = inModule<string[]>(
       app,

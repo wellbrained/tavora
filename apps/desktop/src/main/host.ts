@@ -151,7 +151,7 @@ import { CATALOGUE_PUBLIC_KEY, SAFETY_REFRESH_MS, SafetyLists } from "./safety-l
 import { fetchSteamLibrary, MAX_IMPORT_GAMES, steamLibraryView } from "./steam-import";
 import { readSteamKinds } from "./steam-appinfo";
 import { GameOverlays, layerBinding, startStopBinding, toggleBinding, type PanelInfo } from "./game-overlay-service";
-import { scopeForKind } from "./game-overlays";
+import { scopeForKind, type GameOverlaySubject } from "./game-overlays";
 import { panelMinimum } from "../shared/overlay-minimum";
 import { OverlayLayout, type SourcePanel } from "./overlay-layout";
 import { OverlayFeeders, applyOverlayPlan, overlayPanelPlan, type FedKey } from "./overlay-feeders";
@@ -2490,12 +2490,7 @@ export class Host {
       "remove-game-overlay": ({ setup, owner, moduleId, workspaceId, key }) => this.gameOverlays.remove({ owner, moduleId, workspaceId, key }, setup),
       "set-overlay-key": (action) => {
         const { workspaceId, owner, moduleId, key } = action;
-        const overlay = owner !== undefined && moduleId !== undefined && workspaceId !== undefined && key !== undefined ? { owner, moduleId, workspaceId, key } : null;
-        if (overlay && !this.gameOverlays.hasKey(overlay)) return;
-        const binding = overlay ? toggleBinding(overlay) : layerBinding();
-        const names = this.gameOverlays.dialogNames(binding);
-        // The dialog is answered by hotkey-answer; this action only opens it.
-        void this.streaming.askOverlayKey(binding, names.label, { module: names.module, action: names.action });
+        this.askOverlayKey(owner !== undefined && moduleId !== undefined && workspaceId !== undefined && key !== undefined ? { owner, moduleId, workspaceId, key } : null);
       },
       "set-overlays-start-key": () => {
         const binding = startStopBinding();
@@ -4497,6 +4492,18 @@ export class Host {
    * the user means (panel.onOpenSettings). A page without a handler shows the panel as it is. Closing the dialog leaves the
    * user on the Overlay page. An overlay names no panel, so the first panel of its module in that workspace is used.
    */
+  /**
+   * Opens the dialog that sets an overlay's key (`overlay`), or the in-game layer's own (null). It is answered by
+   * hotkey-answer. The set-overlay-key action and the Key row of a frame's menu on the Overlay page (which the layer on
+   * the canvas can show too, and it can't run host actions) both come here.
+   */
+  private askOverlayKey(overlay: GameOverlaySubject | null): void {
+    if (overlay && !this.gameOverlays.hasKey(overlay)) return;
+    const binding = overlay ? toggleBinding(overlay) : layerBinding();
+    const names = this.gameOverlays.dialogNames(binding);
+    void this.streaming.askOverlayKey(binding, names.label, { module: names.module, action: names.action });
+  }
+
   private openSettingsOverOverlayPage(item: { workspaceId: string; moduleId: string; instanceId: string | null; key: string | null }): void {
     const entry = this.library.workspaces[item.workspaceId];
     if (this.window.isDestroyed() || !entry || entry.trashedAt) return;
@@ -4940,6 +4947,7 @@ export class Host {
           keepRunning: (panels) => this.runForOverlayPage(panels),
           leave: () => this.leaveOverlayPage(),
           openSettings: (target) => this.openSettingsOverOverlayPage(target),
+          askKey: (target) => this.askOverlayKey(target),
           choosePicture: () =>
             this.fileDialogs.pick(
               "layout-picture",

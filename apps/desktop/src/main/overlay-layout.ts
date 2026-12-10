@@ -59,6 +59,8 @@ export interface LayoutWindow {
    * `covered`: a list or menu is open over it, so the page shows still pictures of them and they step aside.
    */
   place(frames: LayoutFrame[], layer: Rect | null, covered: boolean): void;
+  /** The layer's own menu opened (or closed): the layer takes the whole window meanwhile, so the menu isn't cut off at the canvas. */
+  growLayer(open: boolean): void;
 }
 
 export interface OverlayLayoutOptions<W extends LayoutWindow = LayoutWindow> {
@@ -82,6 +84,8 @@ export interface OverlayLayoutOptions<W extends LayoutWindow = LayoutWindow> {
   leave(): void;
   /** The toolbar's Settings: the panel behind an item shows in its dialog over the page, with the settings of `key` (an overlay's key; null for a panel's own item). */
   openSettings(target: { workspaceId: string; moduleId: string; instanceId: string | null; key: string | null }): void;
+  /** The Key row of a frame's menu: the dialog that sets the key an overlay shows and hides with. */
+  askKey(target: LayoutItemInfo["keyTarget"]): void;
   /** The picture of the window with this handle (physical pixels at most `size`), as PNG bytes; null when it can't be taken. */
   capture(handle: string, size: { width: number; height: number }): Promise<Buffer | null>;
   /** The picture the user picks from a file, as PNG bytes; "cancelled" when they closed the dialog, "bad" when the file isn't a picture. */
@@ -619,7 +623,7 @@ export class OverlayLayout<W extends LayoutWindow = LayoutWindow> {
         this.copySetup(message.to, message.mode, message.ids);
         break;
       case "move":
-        if (!fromShell) return;
+        // From the frame's menu on the canvas too: it names one item, and only a setup it may go to is taken.
         this.moveItem(message.id, message.to);
         break;
       case "grid":
@@ -700,6 +704,15 @@ export class OverlayLayout<W extends LayoutWindow = LayoutWindow> {
         if (info) this.options.openSettings({ workspaceId: info.keyTarget.workspaceId, moduleId: info.moduleId, instanceId: info.ref.kind === "panel" ? info.ref.instanceId : null, key: info.ref.kind === "overlay" ? info.ref.subject.key : null });
         return;
       }
+      case "key": {
+        // The layer can't open the key dialog itself (host actions are the main window's), so both pages ask here.
+        const info = this.info(message.id);
+        if (info) this.options.askKey(info.keyTarget);
+        return;
+      }
+      case "menu":
+        if (!fromShell) this.window.growLayer(message.open);
+        return;
       case "take-picture":
         if (!fromShell) return;
         this.track(this.takePicture());

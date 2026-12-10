@@ -123,11 +123,6 @@
         "item.live ? 'border border-dashed border-white/40' : 'bg-card/85 border-border border',": 1
       }
     },
-    "apps/desktop/src/renderer/components/layout/OverlaySettings.vue": {
-      "all-caps": {
-        "<h2 class=\"text-muted-foreground text-xs font-medium tracking-wide uppercase\">{{ t(\"overlays.layout.settings\") }}</h2>": 1
-      }
-    },
     "apps/desktop/src/renderer/components/menus/ModuleMenu.vue": {
       "dom-query": {
         "const box = document.querySelector(place)?.getBoundingClientRect();": 1

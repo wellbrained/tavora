@@ -12,6 +12,7 @@ import { HOST_SCHEME } from "./assets";
 import type { TavoraTheme } from "@tavora/sdk/protocol";
 import { electronLayerPlatform } from "./game-layer-electron";
 import { GameOverlays, type PanelInfo } from "./game-overlay-service";
+import type { GameOverlaySubject } from "./game-overlays";
 import { standInGames } from "./game-stand-in";
 import type { GameWatcher } from "./game-watch";
 import type { GrantStore } from "./grants";
@@ -61,6 +62,8 @@ export interface OverlayHostPorts {
     keepRunning(panels: { workspaceId: string; moduleId: string; instanceId: string | null; key?: string | null }[]): boolean[];
     leave(): void;
     openSettings(target: { workspaceId: string; moduleId: string; instanceId: string | null; key: string | null }): void;
+    /** The Key row of a frame's menu: the dialog that sets an overlay's key. */
+    askKey(target: GameOverlaySubject): void;
     choosePicture(): Promise<string | undefined>;
     rememberPicture(file: string): void;
   };
@@ -212,6 +215,7 @@ function overlayLayout(wiring: OverlayWiring, gameOverlays: GameOverlays): Overl
     keepRunning: ports.page.keepRunning,
     leave: ports.page.leave,
     openSettings: ports.page.openSettings,
+    askKey: ports.page.askKey,
     openWindow: () => {
       const page = options.devServer ? new URL("layout.html", options.devServer) : new URL("layout.html", `${HOST_SCHEME}://app/`);
       return new OverlayCanvas({ window: wiring.window, preload: options.hostPreload, devTools: options.devTools, address: () => `${page.href.split("#")[0]}#layer` });

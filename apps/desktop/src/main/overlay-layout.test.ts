@@ -66,6 +66,9 @@ function setup(items: Item[], options: { seen?: Record<string, SeenSize>; handle
     destroyed: 0,
     left: 0,
     settingsOpened: [] as { workspaceId: string; moduleId: string; instanceId: string | null; key: string | null }[],
+    keysAsked: [] as { owner: string; moduleId: string; workspaceId: string; key: string }[],
+    /** Each time the layer was told to grow (true) or go back to the canvas (false). */
+    grown: [] as boolean[],
     overlaysAdded: [] as { setup: string; key: string }[],
     added: [] as { setup: string; instanceId: string }[],
     moved: [] as { from: string; to: string }[],
@@ -235,6 +238,7 @@ function setup(items: Item[], options: { seen?: Record<string, SeenSize>; handle
     destroy: () => void world.destroyed++,
     send: (view) => void sent.push(view),
     place: (frames, layer, covered) => void placed.push({ frames, layer, covered }),
+    growLayer: (open) => void world.grown.push(open),
   };
   const pictures = new LayoutPictures(path.join(dir, `pictures-${setups++}`));
   const layout = new OverlayLayout({
@@ -247,6 +251,7 @@ function setup(items: Item[], options: { seen?: Record<string, SeenSize>; handle
     sources: () => options.sources ?? [],
     leave: () => void world.left++,
     openSettings: (target) => void world.settingsOpened.push(target),
+    askKey: (target) => void world.keysAsked.push(target),
     screen: () => ({ x: 0, y: 0, width: 2560, height: 1440 }),
     monitors: () => options.monitors ?? [],
     settings: {
@@ -1049,6 +1054,27 @@ describe("the toolbar and Del", () => {
     layout.handle({ type: "settings", id: "nope" }, false);
     expect(world.settingsOpened).toHaveLength(1);
   });
+  it("asks for an item's key from either page, as the frame's menu is on both", () => {
+    const { layout, world } = setup([clock("a")]);
+    layout.open("elden");
+    const id = layout.view().items[0]!.id;
+    layout.handle({ type: "key", id }, false);
+    layout.handle({ type: "key", id }, true);
+    expect(world.keysAsked).toEqual([
+      { owner: "official", moduleId: "tavora.clock-counter", workspaceId: "elden", key: "a" },
+      { owner: "official", moduleId: "tavora.clock-counter", workspaceId: "elden", key: "a" },
+    ]);
+    layout.handle({ type: "key", id: "nope" }, false);
+    expect(world.keysAsked).toHaveLength(2);
+  });
+  it("lets the layer grow over the window while its menu is open, and only the layer", () => {
+    const { layout, world } = setup([clock("a")]);
+    layout.open("elden");
+    layout.handle({ type: "menu", open: true }, false);
+    layout.handle({ type: "menu", open: true }, true);
+    layout.handle({ type: "menu", open: false }, false);
+    expect(world.grown).toEqual([true, false]);
+  });
 });
 describe("what the pages are told", () => {
   it("sends a view only when it changed", () => {
@@ -1645,15 +1671,22 @@ describe("adding and moving", () => {
     expect(layout.view().selection).toBeNull();
   });
 
-  it("moves nothing that cannot move, or on the layer's word", () => {
+  it("moves nothing that cannot move", () => {
     const { layout, world } = setup([clock("own", "elden"), { key: "p", gameId: "personal", scope: "all", setup: LAYOUT_EVERYWHERE, rect: at(0.1, 0.1, 0.2, 0.2) }]);
     layout.open("elden");
     layout.handle({ type: "move", id: layout.view().items[0]!.id, to: LAYOUT_EVERYWHERE }, true);
     layout.open(LAYOUT_EVERYWHERE);
-    layout.handle({ type: "move", id: layout.view().items[0]!.id, to: LAYOUT_ALL_GAMES }, false);
-    // Nor to a setup it may not go to.
+    // Nor to a setup it may not go to, from either page.
     layout.handle({ type: "move", id: layout.view().items[0]!.id, to: "nowhere" }, true);
+    layout.handle({ type: "move", id: layout.view().items[0]!.id, to: "nowhere" }, false);
     expect(world.moved).toEqual([]);
+  });
+
+  it("moves an item from the frame's menu on the canvas too", () => {
+    const { layout, world } = setup([{ key: "p", gameId: "personal", scope: "all", setup: LAYOUT_EVERYWHERE, rect: at(0.1, 0.1, 0.2, 0.2) }]);
+    layout.open(LAYOUT_EVERYWHERE);
+    layout.handle({ type: "move", id: layout.view().items[0]!.id, to: LAYOUT_ALL_GAMES }, false);
+    expect(world.moved).toEqual([{ from: LAYOUT_EVERYWHERE, to: LAYOUT_ALL_GAMES }]);
   });
 
   it("names the workspace an item comes from", () => {
