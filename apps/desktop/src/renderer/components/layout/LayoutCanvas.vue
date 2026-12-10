@@ -16,6 +16,7 @@ import { Button } from "@tavora/official-ui/components/ui/button";
 import { ContextMenu, ContextMenuTrigger } from "@tavora/official-ui/components/ui/context-menu";
 import { Popover, PopoverAnchor, PopoverContent } from "@tavora/official-ui/components/ui/popover";
 import { Kbd } from "@tavora/official-ui/components/ui/kbd";
+import { Tooltip, isTruncated, useTooltip } from "@tavora/official-ui/components/tooltip";
 import { bindDrag, type DragDelta } from "@tavora/official-ui/lib/bind-drag";
 import { cn } from "@tavora/official-ui/lib/utils";
 import { hotkeyKeys } from "../../../shared/hotkey-keys";
@@ -547,6 +548,9 @@ const emptyHint = computed(() => t(state.value?.gameOverlays.sidebar === "left" 
 /** The frames being moved lift a little (scale only: they sit over a running game, so no shadow or blur) and settle when let go. */
 const lifted = computed(() => new Set(drag.value?.moved && !drag.value.edges ? drag.value.ids : []));
 
+/** A frame's name cut short says itself whole in this tooltip, and only then. */
+const tip = useTooltip<string>();
+
 const keyOf = (item: LayoutItemView) => (item.mode === "toggle" && item.hotkey ? hotkeyKeys(item.hotkey.accelerator, mac) : []);
 </script>
 
@@ -587,7 +591,17 @@ const keyOf = (item: LayoutItemView) => (item.mode === "toggle" && item.hotkey ?
           @pointerdown="begin($event, item, null)"
           @contextmenu="aim(item)"
         >
-          <span v-if="!item.live" class="text-foreground pointer-events-none block truncate px-2 py-1 text-xs font-medium">{{ item.name }}</span>
+          <!-- The name ends in "…" before the keys, which keep their size and place; a cut name says itself whole in the tooltip. -->
+          <div v-if="!item.live" class="flex items-start justify-end" data-testid="layout-frame-head">
+            <span
+              class="text-foreground min-w-0 flex-1 truncate px-2 py-1 text-xs font-medium"
+              data-testid="layout-frame-name"
+              v-bind="tip.on(item.name, { when: isTruncated })"
+            >{{ item.name }}</span>
+            <span v-if="keyOf(item).length" class="pointer-events-none mt-1 mr-1 flex flex-none items-center gap-0.5" :class="item.off && 'opacity-60'" data-testid="layout-frame-keys">
+              <Kbd v-for="key in keyOf(item)" :key="key">{{ key }}</Kbd>
+            </span>
+          </div>
           <!-- Samples are off: the frame says why it is empty, with the way back where there is room. -->
           <span
             v-else-if="item.sample === 'hidden'"
@@ -624,7 +638,7 @@ const keyOf = (item: LayoutItemView) => (item.mode === "toggle" && item.hotkey ?
           >
             {{ t("overlays.layout.sample") }}
           </Badge>
-          <span v-if="keyOf(item).length" class="pointer-events-none absolute top-1 right-1 flex items-center gap-0.5" :class="item.off && 'opacity-60'">
+          <span v-if="item.live && keyOf(item).length" class="pointer-events-none absolute top-1 right-1 flex items-center gap-0.5" :class="item.off && 'opacity-60'">
             <Kbd v-for="key in keyOf(item)" :key="key">{{ key }}</Kbd>
           </span>
           <!-- The lock of the whiteboard's pictures: shown while the frame is locked, and the way to free it. -->
@@ -656,6 +670,7 @@ const keyOf = (item: LayoutItemView) => (item.mode === "toggle" && item.hotkey ?
       </ContextMenuTrigger>
       <FrameMenu v-if="menuId === item.id" :items="menuItems" @closed="menuClosed(item.id)" @customize="customize" />
     </ContextMenu>
+    <Tooltip v-bind="tip.props" compact :description="tip.content ?? undefined" />
     <FrameToolbar v-if="toolbar" :items="toolbar.items" :side="toolbar.side" :style="toolbar.style" @done="root?.focus()" />
     <Popover v-model:open="customizing">
       <PopoverAnchor v-if="customAnchor" :reference="customAnchor" />
