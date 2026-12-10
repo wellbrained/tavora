@@ -28,6 +28,17 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    version: "1.0.70",
+    date: "2026-12-10",
+    title: "Wider logo picker",
+    notes: [
+      "The logo picker is wider and shows six logos per row, so most names fit whole.",
+    ],
+    prs: [
+      { number: 1198, title: "Wider logo picker: six per row" },
+    ],
+  },
+  {
     version: "1.0.69",
     date: "2026-12-10",
     title: "More service logos",
