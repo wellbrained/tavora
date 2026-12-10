@@ -28,8 +28,11 @@ useResizeObserver(section, ([entry]) => {
   frame = requestAnimationFrame(measure);
 });
 onBeforeUnmount(() => frame && cancelAnimationFrame(frame));
-useMutationObserver(section, measure, { childList: true, characterData: true, subtree: true, attributeFilter: ["data-sizer"] });
-useMutationObserver(document.documentElement, again, { attributes: true });
+// A row that shows or hides (`v-show`, `hidden`) counts too; what this sets on the section itself does not.
+useMutationObserver(section, (records) => {
+  if (records.some((record) => record.target !== section.value)) measure();
+}, { childList: true, characterData: true, subtree: true, attributeFilter: ["data-sizer", "style", "hidden"] });
+useMutationObserver(() => (typeof document === "undefined" ? undefined : document.documentElement), again, { attributes: true });
 onMounted(again);
 </script>
 
