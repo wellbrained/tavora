@@ -1,8 +1,8 @@
 <script setup lang="ts">
 // One setting: its name and an optional hint on the left, the control on the right in a column as
 // wide on every page (224px), so controls line up. `stacked` puts a wide control under the name.
-// A Picker or Select right in the column makes it as wide as its longest choice, up to 320px; its label stays on one line
-// (lib/choice-in-row.ts).
+// A Picker or Select right in the column makes it as wide as its longest choice, up to 320px; its label stays on one line.
+// In a SettingsSection they all take the widest one's width (lib/choice-in-row.ts).
 // Controls that wrap onto a second line keep the same room above and below as one-line rows.
 // In a dialog too narrow for the column beside the name (160px of it at least), the control goes under the name,
 // and a name that is one long word breaks.

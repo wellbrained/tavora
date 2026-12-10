@@ -2,6 +2,10 @@
 
 What changed in `@tavora/official-ui`, newest first.
 
+## 0.5.7
+
+- In a `SettingsSection`, every `Picker` and `Select` beside a row's name is as wide as the widest of them, still up to 20rem, so their edges line up. One alone keeps its own width, and each section measures its own.
+
 ## 0.5.6
 
 - `Picker` has a `placeholder`: what the button says, muted, while the value is none of the options. Without it the first option still shows.
