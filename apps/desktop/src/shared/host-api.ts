@@ -1124,10 +1124,10 @@ export interface HostViewState {
   keptAside: number;
   /**
    * What the start's sweep hold has to say (main/module-data.ts holdLeftovers): `started` when the user's workspace list
-   * couldn't be read and what it may have listed is kept for 30 days, `ended` when those days are up and it was removed.
-   * The host UI says so once.
+   * couldn't be read and what it may have listed is kept for 30 days, `ended` when those days are up and it was removed
+   * (`ended-without-backup` when no backup from before was there to keep). The host UI says so once.
    */
-  sweepHold: "started" | "ended" | null;
+  sweepHold: "started" | "ended" | "ended-without-backup" | null;
   /**
    * How many sealed files (a sign-in or a key) couldn't be saved this run, as they couldn't be read (or moved aside):
    * they are kept as they are. The host UI says so once each time it grows.

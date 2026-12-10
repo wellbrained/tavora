@@ -1496,6 +1496,7 @@ export const en = {
   "sweepHold.started.body": "Data of missing workspaces is kept for 30 days, so you can restore the list from a backup.",
   "sweepHold.ended.title": "Removed data of missing workspaces",
   "sweepHold.ended.body": "It was kept for 30 days. The backup from before stays.",
+  "sweepHold.ended.bodyWithoutBackup": "It was kept for 30 days.",
   "sweepHold.openBackups": "Open backups",
   "error.notAllowed": "Not allowed.",
   "error.notUnderstood": "Tavora didn't understand that request.",

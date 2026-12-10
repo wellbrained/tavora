@@ -227,7 +227,7 @@ describe("holdLeftovers", () => {
       expect(await holdLeftovers(userData, false, lost, { now: day(0) })).toEqual({ keep: lost, news: "started" });
       expect(await hold(userData)).toMatchObject({ version: 2, since: day(0).toISOString() });
       expect(await holdLeftovers(userData, true, lost, { now: day(SWEEP_HOLD_DAYS - 1) })).toEqual({ keep: lost, news: null });
-      expect(await holdLeftovers(userData, true, lost, { now: day(SWEEP_HOLD_DAYS) })).toEqual({ keep: leftovers([]), news: "ended" });
+      expect(await holdLeftovers(userData, true, lost, { now: day(SWEEP_HOLD_DAYS) })).toEqual({ keep: leftovers([]), news: "ended-without-backup" });
       expect(await held(userData)).toBe(false);
       expect(await holdLeftovers(userData, true, lost, { now: day(SWEEP_HOLD_DAYS + 1) })).toEqual({ keep: leftovers([]), news: null });
     });
@@ -245,7 +245,7 @@ describe("holdLeftovers", () => {
       // Lost again on day 20: what that start finds is kept the whole time too, and so is the rest.
       expect(await holdLeftovers(userData, false, leftovers(["old", "newer"]), { now: day(20) })).toEqual({ keep: leftovers(["old", "newer"]), news: "started" });
       expect((await holdLeftovers(userData, true, leftovers(["old", "newer"]), { now: day(35) })).keep).toEqual(leftovers(["old", "newer"]));
-      expect(await holdLeftovers(userData, true, leftovers(["old", "newer"]), { now: day(50) })).toEqual({ keep: leftovers([]), news: "ended" });
+      expect(await holdLeftovers(userData, true, leftovers(["old", "newer"]), { now: day(50) })).toEqual({ keep: leftovers([]), news: "ended-without-backup" });
     });
 
     it("an older hold without a date begins its days at the first start that reads it, never at once", async () => {
@@ -274,7 +274,7 @@ describe("holdLeftovers", () => {
       expect(await holdLeftovers(fresh, true, leftovers(["x"]), { now: day(0), dataHeld: true })).toEqual({ keep: leftovers(["x"]), news: null });
       // Its days run from the last start that held the data.
       expect((await holdLeftovers(userData, true, leftovers(["old", "other"]), { now: day(69) })).keep).toEqual(leftovers(["old", "other"]));
-      expect(await holdLeftovers(userData, true, leftovers(["old", "other"]), { now: day(70) })).toEqual({ keep: leftovers([]), news: "ended" });
+      expect(await holdLeftovers(userData, true, leftovers(["old", "other"]), { now: day(70) })).toEqual({ keep: leftovers([]), news: "ended-without-backup" });
     });
 
     it("a damaged hold file starts a fresh hold dated now", async () => {
@@ -298,7 +298,7 @@ describe("holdLeftovers", () => {
       expect((await holdPruning(userData, day(SWEEP_HOLD_DAYS - 1))).prune).toBe(false);
       // Tavora ran on past the days without a start: pruning comes back anyway.
       expect((await holdPruning(userData, day(SWEEP_HOLD_DAYS))).prune).toBe(true);
-      await writeFile(path.join(userData, SWEEP_HOLD_FILE), JSON.stringify({ version: 2, since: day(0).toISOString(), backup: "2026-12-09", told: true, workspaces: ["old"], panels: [] }));
+      await writeFile(path.join(userData, SWEEP_HOLD_FILE), JSON.stringify({ version: 2, since: day(0).toISOString(), backup: "2026-12-09", lost: true, workspaces: ["old"], panels: [] }));
       expect(await holdPruning(userData, day(SWEEP_HOLD_DAYS))).toEqual({ prune: true, spare: "2026-12-09" });
       for (const text of [JSON.stringify({ version: 1, workspaces: [], panels: [] }), JSON.stringify({ version: 3, since: day(0).toISOString() }), "{not json"]) {
         await writeFile(path.join(userData, SWEEP_HOLD_FILE), text);
@@ -313,7 +313,7 @@ describe("holdLeftovers", () => {
       expect(await holdLeftovers(userData, false, leftovers(["old"], ["p"]), { now: day(10) })).toEqual({ keep: leftovers(["old"], ["p"]), news: null });
       expect(await holdLeftovers(userData, false, leftovers(["old", "new"], ["p"]), { now: day(SWEEP_HOLD_DAYS) })).toEqual({ keep: leftovers(["new"]), news: "started" });
       expect(await hold(userData)).toMatchObject({ since: day(SWEEP_HOLD_DAYS).toISOString() });
-      expect(await holdLeftovers(userData, false, leftovers(["new"]), { now: day(2 * SWEEP_HOLD_DAYS) })).toEqual({ keep: leftovers([]), news: "ended" });
+      expect(await holdLeftovers(userData, false, leftovers(["new"]), { now: day(2 * SWEEP_HOLD_DAYS) })).toEqual({ keep: leftovers([]), news: "ended-without-backup" });
       expect(await held(userData)).toBe(false);
     });
 
@@ -329,12 +329,43 @@ describe("holdLeftovers", () => {
       const userData = await tempDir();
       const backups: HoldBackups = { newest: async () => "2026-12-09", listing: async () => "2026-12-08", keep: async () => undefined };
       expect(await holdLeftovers(userData, true, leftovers(["x"]), { now: day(0), dataHeld: true, backups })).toEqual({ keep: leftovers(["x"]), news: null });
-      expect(await hold(userData)).toMatchObject({ backup: null, told: false });
+      expect(await hold(userData)).toMatchObject({ backup: null, lost: false });
       expect(await holdLeftovers(userData, true, leftovers(["x"]), { now: day(SWEEP_HOLD_DAYS), backups })).toEqual({ keep: leftovers([]), news: null });
     });
   });
 
   describe("the backup from before it", () => {
+    it("is kept for a lost file while the cloud copy holds the data too, which asks on its own", async () => {
+      const userData = await tempDir();
+      const kept: string[] = [];
+      const backups: HoldBackups = { newest: async () => "2026-12-09", listing: async () => null, keep: async (name) => void kept.push(name) };
+      const start = new Date(Date.UTC(2026, 11, 10, 12));
+      expect(await holdLeftovers(userData, false, leftovers(["old"]), { now: start, dataHeld: true, backups })).toEqual({ keep: leftovers(["old"]), news: null });
+      expect(kept).toEqual(["2026-12-09"]);
+      const end = new Date(start.getTime() + SWEEP_HOLD_DAYS * 24 * 60 * 60_000);
+      expect((await holdLeftovers(userData, true, leftovers(["old"]), { now: end, backups })).news).toBe("ended");
+    });
+
+    it("stays noted when it still can't be kept as the hold ends, sparing that day from pruning until it is", async () => {
+      const userData = await tempDir();
+      let fail = true;
+      const backups: HoldBackups = {
+        newest: async () => "2026-12-09",
+        listing: async () => null,
+        keep: async () => {
+          if (fail) throw new Error("busy");
+        },
+      };
+      const start = new Date(Date.UTC(2026, 11, 10, 12));
+      const end = new Date(start.getTime() + SWEEP_HOLD_DAYS * 24 * 60 * 60_000);
+      await holdLeftovers(userData, false, leftovers(["old"]), { now: start, backups });
+      expect(await holdLeftovers(userData, true, leftovers(["old"]), { now: end, backups })).toEqual({ keep: leftovers([]), news: "ended" });
+      expect(await holdPruning(userData, end)).toEqual({ prune: true, spare: "2026-12-09" });
+      fail = false;
+      expect((await holdLeftovers(userData, true, leftovers([]), { now: end, backups })).keep).toEqual(leftovers([]));
+      expect(await held(userData)).toBe(false);
+    });
+
     const at = (iso: string) => new Date(`${iso}T12:00:00`);
     async function withBackups(days: Record<string, Record<string, string>>) {
       const userData = await tempDir();

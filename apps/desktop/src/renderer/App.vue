@@ -134,11 +134,11 @@ watch(
     const started = news === "started";
     toast({
       title: t(started ? "sweepHold.started.title" : "sweepHold.ended.title"),
-      description: t(started ? "sweepHold.started.body" : "sweepHold.ended.body"),
+      description: t(started ? "sweepHold.started.body" : news === "ended" ? "sweepHold.ended.body" : "sweepHold.ended.bodyWithoutBackup"),
       variant: started ? "warning" : "info",
       duration: Infinity,
       action: { label: t("sweepHold.openBackups"), onClick: () => void act({ type: "open-backups" }) },
-      testid: `toast-sweep-hold-${news}`,
+      testid: `toast-sweep-hold-${started ? "started" : "ended"}`,
       actionTestid: "toast-sweep-hold-action",
     });
   },

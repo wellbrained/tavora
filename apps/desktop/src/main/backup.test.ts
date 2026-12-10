@@ -104,7 +104,7 @@ describe("backupData", () => {
   it("spares the day a hold keeps when its rename hasn't worked yet", async () => {
     await write("library.json", '{"version":1,"games":{}}');
     for (let d = 1; d <= 3; d++) await backupData({ userData: dir, now: at(2026, 10, d) });
-    await write("sweep-hold.json", JSON.stringify({ version: 2, since: at(2026, 9, 1).toISOString(), backup: "2026-10-01", told: true, workspaces: ["old"], panels: [] }));
+    await write("sweep-hold.json", JSON.stringify({ version: 2, since: at(2026, 9, 1).toISOString(), backup: "2026-10-01", lost: true, workspaces: ["old"], panels: [] }));
     await backupData({ userData: dir, now: at(2026, 10, 4), keep: 1 });
     expect(await list("backups")).toEqual(["2026-10-01", "2026-10-04"]);
     expect(await pruneBackups(backupsDir(dir), 1, ["2026-10-01"])).toEqual([]);

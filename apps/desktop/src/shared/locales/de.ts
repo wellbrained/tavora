@@ -1497,6 +1497,7 @@ export const de: Record<keyof typeof en, string> = {
   "sweepHold.started.body": "Daten fehlender Arbeitsbereiche bleiben 30 Tage, damit du die Liste aus einer Sicherung zurückholen kannst.",
   "sweepHold.ended.title": "Daten fehlender Arbeitsbereiche entfernt",
   "sweepHold.ended.body": "Sie wurden 30 Tage aufbewahrt. Die Sicherung von davor bleibt.",
+  "sweepHold.ended.bodyWithoutBackup": "Sie wurden 30 Tage aufbewahrt.",
   "sweepHold.openBackups": "Sicherungen öffnen",
   "error.generic": "Etwas ist schiefgelaufen. Versuch es noch mal.",
   "error.notAllowed": "Nicht erlaubt.",
