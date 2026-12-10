@@ -28,6 +28,22 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    version: "1.0.75",
+    date: "2026-12-10",
+    title: "Overlays in your cloud copy",
+    notes: [
+      "Your overlay setups, OBS links and hotkeys now come along to your other PCs.",
+      "The same OBS link works on every PC, so you don't paste new links into OBS.",
+      "What an overlay shows live, like a counter, stays on each PC, so two PCs streaming at once don't get in each other's way.",
+      "Each PC keeps its own game window sizes, so overlays fit its screens.",
+      "If two PCs made their own overlays, Tavora asks once which side to keep.",
+    ],
+    prs: [
+      { number: 1202, title: "Cloud copy: overlay setups, OBS links and hotkeys go along" },
+    ],
+    tags: ["cloud-copy", "hotkeys", "modules", "overlays", "privacy", "website"],
+  },
+  {
     version: "1.0.74",
     date: "2026-12-10",
     title: "Frame settings in the menu",
