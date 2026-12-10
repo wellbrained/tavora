@@ -94,6 +94,8 @@ export class DevelopmentFolders {
   private readonly watched = new Map<string, Watched>();
   /** Raised by every watch() and close(): a look that a newer one replaced acts on nothing. */
   private watchTurn = 0;
+  /** Projects looked at once more because their build came after the modules' look, with the file that look missed. */
+  private readonly caughtUp = new Map<string, string>();
 
   constructor(private readonly options: DevelopmentFoldersOptions) {}
 
@@ -161,6 +163,13 @@ export class DevelopmentFolders {
       }
       return { folder, holder, others, projects };
     };
+    // The projects the last look at the modules found unbuilt, with the file it missed. A build that finished after that look
+    // but before this one is on disk now, yet no module loaded it: it counts as unbuilt here, so the last look below finds it.
+    const unbuilt = new Map<string, string>();
+    for (const problem of this.options.installed.problems) {
+      if (problem.kind === "not-built" && problem.developmentProject) unbuilt.set(problem.developmentProject, problem.values?.file ?? "");
+    }
+    for (const project of this.caughtUp.keys()) if (!unbuilt.has(project)) this.caughtUp.delete(project);
     const folders = await Promise.all(
       this.options.library.developmentFolders.map(async (folder) => {
         const seen = await look(folder);
@@ -170,7 +179,8 @@ export class DevelopmentFolders {
             seen.projects.map(async (project) => {
               const module = [...this.options.installed.modules.values()].find((item) => item.developmentProject === project);
               const entry = module?.manifest.entry ?? (await projectEntry(project));
-              return { project, module, entry, built: builtAlready(module?.root ?? project, entry) };
+              const missed = module ? undefined : unbuilt.get(project);
+              return { project, module, entry, missed, built: missed === undefined && builtAlready(module?.root ?? project, entry) };
             }),
           ),
         };
@@ -223,10 +233,20 @@ export class DevelopmentFolders {
           });
         }
       }
-      for (const { project, module, entry, built: wasBuilt } of projects) {
+      for (const { project, module, entry, missed, built: wasBuilt } of projects) {
         const { changed, watchOne } = watched(project);
         // A project that wasn't built at the look and is now: its build came while the watchers started.
-        if (!module) lookAgain.set(project, async () => ((await projectEntry(project).then((now) => builtAlready(project, now))) && !wasBuilt && turn === this.watchTurn ? changed(true) : undefined));
+        if (!module) {
+          lookAgain.set(project, async () => {
+            if (wasBuilt || !builtAlready(project, await projectEntry(project)) || turn !== this.watchTurn) return;
+            // Once per missed file: a build the modules' look still can't load (another entry missing) doesn't reload forever.
+            if (missed !== undefined) {
+              if (this.caughtUp.get(project) === missed) return;
+              this.caughtUp.set(project, missed);
+            }
+            changed(true);
+          });
+        }
         const root = module?.root ?? project;
         const built = entry === undefined ? undefined : buildFolderName(entry);
         watchOne(root, false, (name) => {

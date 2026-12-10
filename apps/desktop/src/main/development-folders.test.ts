@@ -265,6 +265,24 @@ describe("DevelopmentFolders", () => {
     expect(calls).toEqual([]);
   });
 
+  it("finds a project whose build finished after the modules' look found it unbuilt, once for each missed file", async () => {
+    const { folder, project } = await folderWithProject();
+    const library = { ...emptyLibrary(), developmentFolders: [folder] };
+    // The look at the modules saw the manifest but no build; the build was done before the watchers started.
+    const notBuilt: ModuleProblem = { folder: "map", path: project, message: "not built", developmentFolder: folder, developmentProject: project, kind: "not-built", values: { file: "dist/index.html" } };
+    await mkdir(path.join(project, "dist"));
+    await writeFile(path.join(project, "dist", "index.html"), "<p>built</p>");
+    const { folders, calls, quiet } = setup({ library, problems: [notBuilt] });
+    await folders.watch();
+    await quiet();
+    expect(calls).toEqual(["reload", "changed"]);
+    // The look still can't load it (another entry missing, say): looked at again, it doesn't reload for that file again.
+    calls.length = 0;
+    await folders.watch();
+    await quiet();
+    expect(calls).toEqual([]);
+  });
+
   it("adds a folder the user picks and looks for its modules; nothing when the dialog is closed", async () => {
     const closed = setup({ pick: undefined });
     expect(await closed.folders.add()).toBeUndefined();
