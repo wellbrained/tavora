@@ -183,8 +183,8 @@ function draw(data: Data) {
     const c = data.content, card = document.getElementById("card")!;
     card.replaceChildren();
     document.body.classList.remove("compact");
-    // The neutral look (the default) follows the user's theme through its tokens; the PoE look has fixed colours of its own and
-    // only takes the theme's text and background (see tooltip-document.ts).
+    // The neutral look (the default) follows the user's theme through its tokens; the PoE look has fixed colours of its own, dark in a
+    // light theme too (see tooltip-document.ts).
     const poe = c.look === "poe";
     document.body.classList.toggle("poe", poe);
     for (const [name, value] of Object.entries(data.theme.tokens))
@@ -194,10 +194,6 @@ function draw(data: Data) {
     const radius = data.theme.radius;
     if (typeof radius === "number" && Number.isFinite(radius))
         document.documentElement.style.setProperty("--radius", Math.max(0, radius) + "px");
-    card.style.color = poe ? data.theme.colors.text : "";
-    const bg = data.theme.colors.background;
-    if (/^#[a-f0-9]{3,8}$/i.test(bg))
-        card.style.setProperty("--bg", bg);
     const de = data.language === "de";
     const cardLayout = c.layout === "card", unitLayout = c.layout === "unit";
     document.body.classList.toggle("card", cardLayout);

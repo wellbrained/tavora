@@ -9,6 +9,7 @@ const kit = join(import.meta.dirname, "..", "modules", "shared", "src")
 const looks = readFileSync(join(kit, "looks.css"), "utf8")
 const tooltip = readFileSync(join(kit, "components", "tooltip", "tooltip.css"), "utf8")
 const toast = readFileSync(join(kit, "components", "ui", "toast", "toast.css"), "utf8")
+const itemCard = readFileSync(join(kit, "components", "ui", "item-card", "item-card.css"), "utf8")
 const themes = join(import.meta.dirname, "..", "themes")
 
 /** The declarations of every rule whose selector mentions all of `parts`. */
@@ -215,5 +216,21 @@ describe("bar toolbars", () => {
     // The one declaration in the file (comments left out).
     const declarations = css.replace(/\/\*[\s\S]*?\*\//g, "").match(/[a-z-]+(?=\s*:[^:;{}]*;)/g)
     expect(declarations).toEqual(["margin-inline-end"])
+  })
+})
+
+describe("item card", () => {
+  const poe = itemCard.split("\n").filter((line) => line.includes("[data-look=poe]")).join("")
+
+  // The game's cards are dark and their colours are made for that: a light theme must not turn the surface cream or the
+  // text dark. The shared tooltip's page does the same (apps/desktop/src/shared/tooltip-document.test.ts).
+  it("keeps the PoE look dark in every theme: a fixed surface and text, not the theme's", () => {
+    expect(poe).toContain("--ic-surface:#14110d;--ic-text:#dfd9ce;")
+    expect(poe).not.toMatch(/var\(--(?:foreground|background)\)/)
+  })
+
+  it("puts the parts after the rich layout's rows 9px apart, with a list under its heading close", () => {
+    expect(itemCard).toContain(".tavora-item-card[data-layout=rich] .tavora-item-card-rich-details>:is(.tavora-tooltip-text,.tavora-tooltip-tags,.tavora-tooltip-list,.tavora-tooltip-icons,.tavora-tooltip-heading){margin-top:9px}")
+    expect(itemCard).toContain(".tavora-item-card[data-layout=rich] .tavora-item-card-rich-details>.tavora-tooltip-heading+:is(.tavora-tooltip-list,.tavora-tooltip-tags,.tavora-tooltip-icons){margin-top:0}")
   })
 })

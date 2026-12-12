@@ -2,6 +2,11 @@
 
 What changed in `@tavora/official-ui`, newest first.
 
+## 0.6.1
+
+- The Path of Exile 2 look of `ItemCard` stays dark in a light theme too, like the game's own cards: a fixed dark surface and light text instead of the theme's.
+- In `ItemCard`'s rich layout, the parts after the rows (tags, text, a list, a heading) have the same 9px between them as the effect box and the rows, instead of 6px.
+
 ## 0.6.0
 
 - `Listbox` has a `highlight` event: it gives the lit row's option and its element whenever the lit row changes (pointer, ↑ ↓, a new search), and `null` when no row is lit (or the list goes away), so a card can sit beside the row. Nothing else about the list changes.

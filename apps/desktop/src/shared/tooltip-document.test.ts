@@ -53,3 +53,19 @@ describe("tooltip page: a unit", () => {
         expect(unit).not.toMatch(/#[0-9a-f]{3,6}\b(?!\))/i);
     });
 });
+
+describe("tooltip page: the PoE look and the rich layout's blocks", () => {
+    it("is dark in every theme: its surface and text are fixed, not the theme's", () => {
+        const poe = (TOOLTIP_DOCUMENT.match(/body\.poe[^{}]*\{[^}]*\}/g) ?? []).join("");
+        expect(poe).toContain("body.poe #card{background:#14110d;");
+        expect(poe).toContain("body.poe{color:#dfd9ce;");
+        expect(poe).toContain("--tavora-tooltip-text:#dfd9ce;");
+        expect(poe).not.toMatch(/var\(--(?:bg|foreground|background)\b/);
+        expect(poe).toContain("body.poe .card-art{background:color-mix(in srgb,#eee7d9 5%,transparent)}");
+    });
+
+    it("puts the parts after a rich card's rows 9px apart, with a list under its heading staying close", () => {
+        expect(TOOLTIP_DOCUMENT).toContain("#card .details>:is(.tavora-tooltip-text,.tavora-tooltip-tags,.tavora-tooltip-list,.tavora-tooltip-icons,.tavora-tooltip-heading){margin-top:9px}");
+        expect(TOOLTIP_DOCUMENT).toContain("#card .details>.tavora-tooltip-heading+:is(.tavora-tooltip-list,.tavora-tooltip-tags,.tavora-tooltip-icons){margin-top:0}");
+    });
+});
