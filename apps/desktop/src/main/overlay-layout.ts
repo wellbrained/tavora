@@ -1,5 +1,5 @@
 // The Overlay page: the state behind the page in the main window where the user arranges the items of one overlay setup
-// on a canvas shaped like the game's window (a plain screen-sized one for Everywhere and All games)
+// on a canvas shaped like the game's window (a plain screen-sized one for Everywhere, Outside games and All games)
 // (overlay-canvas.ts puts the live pages on the canvas, the renderer's OverlayPage is the page).
 // This file holds what the page shows (the setup, the selection, the grid, undo, the picture, the sources) and does what
 // its messages ask: it moves nothing itself, it writes the new position into the overlays (LayoutSource) so the game
@@ -10,7 +10,7 @@ import { LayoutHistory, type Part } from "../shared/layout-history";
 import { alignRect, canvasFor, gridCell, type AlignEdge, type Canvas } from "../shared/layout-math";
 import { arrange, stackOrder, type ArrangeTo } from "../shared/layout-stack";
 import { monitorPlaces, PREVIEW_DEFAULT, PREVIEW_MONITOR, PREVIEW_RATIOS, previewAspect, ratioLabel, type Monitor, type MonitorPlace } from "../shared/layout-preview";
-import { LAYOUT_ALL_GAMES, LAYOUT_EVERYWHERE, idsOf, rectsOf, type LayoutItemChange, type LayoutItemView, type LayoutMessage, type LayoutPreviewOption, type LayoutSourceChild, type LayoutSourceView, type LayoutView, type PlacedRect, type SourceBlock } from "../shared/layout-view";
+import { LAYOUT_ALL_GAMES, LAYOUT_EVERYWHERE, LAYOUT_OUTSIDE_GAMES, idsOf, rectsOf, type LayoutItemChange, type LayoutItemView, type LayoutMessage, type LayoutPreviewOption, type LayoutSourceChild, type LayoutSourceView, type LayoutView, type PlacedRect, type SourceBlock } from "../shared/layout-view";
 import type { ToolbarSetting } from "../shared/layout-toolbar";
 import { DEFAULT_RECT, MIN_OVERLAY_SIZE, REFERENCE_HEIGHT, anchorIn, anchorOf, contentScale, placeAnchored, placeLegacy, type AnchoredRect, type Rect } from "../shared/overlay-anchor";
 import { contentFrameSize, resizeContentRect, type Size } from "../shared/overlay-content";
@@ -177,7 +177,7 @@ const sameSnapshot = (a: ItemSnapshot, b: ItemSnapshot) => a.hidden === b.hidden
 
 export class OverlayLayout<W extends LayoutWindow = LayoutWindow> {
   private window: W | null = null;
-  /** The setup shown (its id: Everywhere, All games, or a game's). */
+  /** The setup shown (its id: Everywhere, Outside games, All games, or a game's). */
   private gameId = "";
   /** The selected items, in the order they were picked. */
   private selection: string[] = [];
@@ -279,10 +279,15 @@ export class OverlayLayout<W extends LayoutWindow = LayoutWindow> {
 
   // ── What is shown ───────────────────────────────────────────────────
 
-  /** The setups: Everywhere and All games, then the games that have one, in name order. */
+  /** The setups: Everywhere, Outside games and All games, then the games that have one, in name order. */
   private games(): { id: string; name: string }[] {
     const list = this.options.source.setups().filter(isGameSetup).map((id) => ({ id, name: this.options.workspaces.name(id) ?? id })).sort((a, b) => a.name.localeCompare(b.name));
-    return [{ id: LAYOUT_EVERYWHERE, name: this.text("overlays.everywhere") }, { id: LAYOUT_ALL_GAMES, name: this.text("overlays.allGames") }, ...list];
+    return [
+      { id: LAYOUT_EVERYWHERE, name: this.text("overlays.everywhere") },
+      { id: LAYOUT_OUTSIDE_GAMES, name: this.text("overlays.outside") },
+      { id: LAYOUT_ALL_GAMES, name: this.text("overlays.allGames") },
+      ...list,
+    ];
   }
 
   /** The games Copy to… lists, in name order: every game workspace but the setup shown, with the frames its own setup has. */
@@ -362,7 +367,7 @@ export class OverlayLayout<W extends LayoutWindow = LayoutWindow> {
     return games.filter((game) => game.id !== setupId && allowedIn(game.id, info.keyTarget.workspaceId, info.scope));
   }
 
-  /** A game's setup takes the shape of the game's window; Everywhere and All games the main screen's; "Preview as" can show another. */
+  /** A game's setup takes the shape of the game's window; Everywhere, Outside games and All games the main screen's; "Preview as" can show another. */
   private shape(gameId: string): Shape {
     const seen = isGameSetup(gameId) ? this.options.source.seenSize(gameId) : undefined;
     const size = seen ?? this.screenSize();
