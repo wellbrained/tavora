@@ -4,9 +4,9 @@ The Overlay page (a screen of the main window, opened by the Overlay button in t
 
 ## Setups
 
-The page edits one [overlay setup](overlay-setups.md) at a time; its dropdown lists Everywhere, All games and every game setup. The per-game overrides of general positions (Customize for this game, Follow All games) are gone: an item in several setups has its own position and settings in each, so editing one setup never changes another. Hotkeys stay per item, one key for every setup it is in.
+The page edits one [overlay setup](overlay-setups.md) at a time; its dropdown lists Everywhere, Outside games, All games and every game setup. The per-game overrides of general positions (Customize for this game, Follow All games) are gone: an item in several setups has its own position and settings in each, so editing one setup never changes another. Hotkeys stay per item, one key for every setup it is in.
 
-- Game setups and All games are drawn in the game window's shape; Everywhere in the main screen's.
+- Game setups and All games are drawn in the game window's shape; Everywhere and Outside games in the main screen's.
 - Moving an item in the in-game layer writes to the setup it shows from.
 - Removing an item takes it out of the chosen setup only; closing its panel or hiding the overlay from its module takes it out of every setup.
 
@@ -30,7 +30,7 @@ When menus or dialogs cover the canvas, `OverlayCanvas` captures the native page
 
 Take picture requires both a running-game report and a window handle observed since launch. Changes to either refresh the layout. A disabled button distinguishes a stopped game from a running game whose window has not been seen. Capture is click-only and remains disabled in hidden test apps; the public security guide describes the capture boundary.
 
-Every setup can have a picture (`LayoutPictures` keys it by the setup id, hashed, so Everywhere and All games work like a game). Take picture needs one game's window and is shown for game setups only; Choose picture and Remove picture show for all. Preview as is per setup and lives only in `OverlayLayout` (`previews`); `shape()` draws the canvas in that shape, and legacy (unconverted) positions are anchored on the setup's real shape first, so a preview never converts them differently.
+Every setup can have a picture (`LayoutPictures` keys it by the setup id, hashed, so Everywhere, Outside games and All games work like a game). Take picture needs one game's window and is shown for game setups only; Choose picture and Remove picture show for all. Preview as is per setup and lives only in `OverlayLayout` (`previews`); `shape()` draws the canvas in that shape, and legacy (unconverted) positions are anchored on the setup's real shape first, so a preview never converts them differently.
 
 Preview as is a `Select` with groups: the setup's own shape first (Game window, or Main screen when no window was seen), then Screen shapes (16:9, 16:10, 21:9, 32:9), then Your monitors. `previewOf()` builds the choices in main, each with its first line (`label`), an optional second line (`description`) and the screens it draws small in front (`screens`, `active`: the kit's `ScreenLayout`). A monitor row reads "Monitor 1 · 16:9", then "<model> · <place> · Main screen · <pixels>". The numbers are Tavora's own, the main screen first. `OverlayWiring` hands the layout each monitor's id, size, position (physical pixels, `screen.dipToScreenPoint`), primary flag and model (the display's label); `monitorPlaces()` (`shared/layout-preview.ts`) turns the positions into Left/Right, Top/Bottom or Middle, and says nothing for one monitor or an arrangement these words don't fit. The model is Electron's `display.label`, which on Windows is the monitor's own name ("XF272U"); `monitorModel()` leaves it out when it is empty or one of Windows' stand-ins ("Generic PnP Monitor"). The page keeps its live panels paused while the list is open, as for every list.
 

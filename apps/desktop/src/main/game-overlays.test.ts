@@ -12,6 +12,7 @@ import {
   GAME_OVERLAYS_FILE,
   GameOverlayStore,
   MIN_OVERLAY_SIZE,
+  OUTSIDE_GAMES,
   PANEL_ARRANGE_INSET,
   allowedIn,
   dragRect,
@@ -20,6 +21,7 @@ import {
   gestureCounts,
   isGameSetup,
   isLive,
+  isScreenSetup,
   landingSetup,
   looksExclusive,
   overlayVisible,
@@ -28,6 +30,7 @@ import {
   placeItem,
   scopeForKind,
   setupsOnScreen,
+  setupsThatCanShow,
   startRect,
   type GameOverlaySubject,
   type OverlayScope,
@@ -84,7 +87,7 @@ const panelIds = (store: GameOverlayStore, setupId: string) => store.panelsIn(se
 describe("setups", () => {
   it("are Everywhere and All games from the start, each empty", async () => {
     const store = await loadStore(dir);
-    expect(store.setupIds()).toEqual([EVERYWHERE, ALL_GAMES]);
+    expect(store.setupIds()).toEqual([EVERYWHERE, ALL_GAMES, OUTSIDE_GAMES]);
     expect(store.empty).toBe(true);
     expect(store.moved).toBe(false);
     expect(store.migrated).toBe(false);
@@ -100,7 +103,7 @@ describe("setups", () => {
     await store.save();
 
     const again = await loadStore(dir);
-    expect(again.setupIds()).toEqual([EVERYWHERE, ALL_GAMES, "poe2"]);
+    expect(again.setupIds()).toEqual([EVERYWHERE, ALL_GAMES, OUTSIDE_GAMES, "poe2"]);
     expect(again.find(subject(), "poe2")).toEqual({ ...subject(), mode: "toggle", opacity: 50, hideFromCapture: false, rect: at(0.5, 0.25, 0.1, 0.1) });
     expect(again.exclusiveHintShown).toBe(true);
   });
@@ -120,7 +123,7 @@ describe("setups", () => {
 
   it("take a personal workspace's items into any setup, a game workspace's only into its game's", async () => {
     const store = await loadStore(dir);
-    for (const setup of [EVERYWHERE, ALL_GAMES]) expect(store.add(setup, subject("notes", "personal"))).toBe("added");
+    for (const setup of [EVERYWHERE, ALL_GAMES, OUTSIDE_GAMES]) expect(store.add(setup, subject("notes", "personal"))).toBe("added");
     // A new game setup already has it, copied from All games.
     for (const setup of ["poe2", "elden"]) expect(store.add(setup, subject("notes", "personal"))).toBe("exists");
     expect(store.add(EVERYWHERE, subject("own", "poe2"))).toBe("refused");
@@ -128,7 +131,7 @@ describe("setups", () => {
     expect(store.add("elden", subject("own", "poe2"))).toBe("refused");
     expect(store.addPanel(ALL_GAMES, panel(ID, "poe2"))).toBe("refused");
     expect(store.addPanel("poe2", panel(ID, "poe2"))).toBe("added");
-    expect(store.setupsWith({ kind: "overlay", subject: subject("notes", "personal") })).toEqual([EVERYWHERE, ALL_GAMES, "poe2", "elden"]);
+    expect(store.setupsWith({ kind: "overlay", subject: subject("notes", "personal") })).toEqual([EVERYWHERE, ALL_GAMES, OUTSIDE_GAMES, "poe2", "elden"]);
   });
 
   it("make a game's setup when something lands there, starting with copies of All games so nothing stops showing", async () => {
@@ -224,7 +227,7 @@ describe("setups", () => {
     expect(store.removeSetup("poe2")).toBe(true);
     expect(store.removeSetup("poe2")).toBe(false);
     expect(store.removeSetup(ALL_GAMES)).toBe(false);
-    expect(store.setupIds()).toEqual([EVERYWHERE, ALL_GAMES]);
+    expect(store.setupIds()).toEqual([EVERYWHERE, ALL_GAMES, OUTSIDE_GAMES]);
   });
 
   it("put a deleted game's setup back empty in its place, never twice and never as Everywhere or All games", async () => {
@@ -232,14 +235,14 @@ describe("setups", () => {
     store.add("poe2", subject("a"));
     store.add("elden", subject("b", "elden"));
     store.add("other", subject("c", "other"));
-    expect(store.setupIds()).toEqual([EVERYWHERE, ALL_GAMES, "poe2", "elden", "other"]);
+    expect(store.setupIds()).toEqual([EVERYWHERE, ALL_GAMES, OUTSIDE_GAMES, "poe2", "elden", "other"]);
     const index = store.setupIndex("elden");
-    expect(index).toBe(3);
+    expect(index).toBe(4);
     expect(store.setupIndex("missing")).toBe(-1);
     expect(store.removeSetup("elden")).toBe(true);
     expect(store.insertSetup("elden", index)).toBe(true);
     expect(store.insertSetup("elden", index)).toBe(false);
-    expect(store.setupIds()).toEqual([EVERYWHERE, ALL_GAMES, "poe2", "elden", "other"]);
+    expect(store.setupIds()).toEqual([EVERYWHERE, ALL_GAMES, OUTSIDE_GAMES, "poe2", "elden", "other"]);
     expect(store.count("elden")).toBe(0);
     expect(store.insertSetup(ALL_GAMES, 0)).toBe(false);
     // A place that no longer exists puts it last; one in front of the fixed setups puts it after them.
@@ -247,7 +250,7 @@ describe("setups", () => {
     expect(store.insertSetup("other", 99)).toBe(true);
     store.removeSetup("poe2");
     expect(store.insertSetup("poe2", 0)).toBe(true);
-    expect(store.setupIds()).toEqual([EVERYWHERE, ALL_GAMES, "poe2", "elden", "other"]);
+    expect(store.setupIds()).toEqual([EVERYWHERE, ALL_GAMES, OUTSIDE_GAMES, "poe2", "elden", "other"]);
   });
 
   it("start a second item of a setup below the first, so it doesn't hide it", async () => {
@@ -310,7 +313,7 @@ describe("setups", () => {
     );
     const store = await loadStore(dir);
     expect(store.moved).toBe(false);
-    expect(store.setupIds()).toEqual([EVERYWHERE, ALL_GAMES, "poe2"]);
+    expect(store.setupIds()).toEqual([EVERYWHERE, ALL_GAMES, OUTSIDE_GAMES, "poe2"]);
     expect(keys(store, "poe2")).toEqual(["poe2/a"]);
     expect(store.find(subject("a"))).toMatchObject({ mode: "toggle", opacity: 75, hideFromCapture: true, rect: at(0.1, 0.1, 0.2, 0.2) });
     expect(panelIds(store, "poe2")).toEqual([ID]);
@@ -469,7 +472,7 @@ describe("the move to setups", () => {
     const store = await loadStore(dir, MOVED_SCOPES);
     expect(store.moved).toBe(true);
     expect(store.migrated).toBe(false);
-    expect(store.setupIds()).toEqual([EVERYWHERE, ALL_GAMES, "elden-ring", "satisfactory"]);
+    expect(store.setupIds()).toEqual([EVERYWHERE, ALL_GAMES, OUTSIDE_GAMES, "elden-ring", "satisfactory"]);
     // Nothing starts showing anywhere new.
     expect(store.count(EVERYWHERE)).toBe(0);
     expect(keys(store, ALL_GAMES)).toEqual(["personal/timer"]);
@@ -638,6 +641,97 @@ describe("the move to setups", () => {
   });
 });
 
+describe("Outside games", () => {
+  const writeFile5 = (setups: unknown[]) => writeFile(path.join(dir, GAME_OVERLAYS_FILE), JSON.stringify({ version: 5, setups }));
+  const placed = (key: string, workspaceId = "personal") => ({ ...subject(key, workspaceId), mode: "always", opacity: 100, hideFromCapture: false, anchor: at(0.1, 0.1, 0.2, 0.2) });
+
+  it("is there from the start, after Everywhere and All games, and is not a game's", async () => {
+    const store = await loadStore(dir);
+    expect(store.hasSetup(OUTSIDE_GAMES)).toBe(true);
+    expect(store.gameSetups()).toEqual([]);
+    expect(store.removeSetup(OUTSIDE_GAMES)).toBe(false);
+    expect(store.addSetup(OUTSIDE_GAMES)).toBe(false);
+  });
+
+  it("reads a version 5 file from before it as having an empty one, and keeps its version", async () => {
+    await writeFile5([{ id: EVERYWHERE, overlays: [placed("e")], panels: [] }, { id: ALL_GAMES, overlays: [], panels: [] }, { id: "poe2", overlays: [], panels: [] }]);
+    const store = await loadStore(dir);
+    expect(store.moved).toBe(false);
+    expect(store.setupIds()).toEqual([EVERYWHERE, ALL_GAMES, OUTSIDE_GAMES, "poe2"]);
+    expect(store.count(OUTSIDE_GAMES)).toBe(0);
+    await store.save();
+    const saved = await readSaved();
+    expect(saved.version).toBe(5);
+    // Written only while it holds something: the file is what the last Tavora wrote.
+    expect(saved.setups.map((setup: { id: string }) => setup.id)).toEqual([EVERYWHERE, ALL_GAMES, "poe2"]);
+    store.add(OUTSIDE_GAMES, subject("clock", "personal"));
+    await store.save();
+    expect((await readSaved()).setups.map((setup: { id: string }) => setup.id)).toEqual([EVERYWHERE, ALL_GAMES, OUTSIDE_GAMES, "poe2"]);
+    store.forget((overlay) => overlay.key === "clock");
+    await store.save();
+    expect((await readSaved()).setups.map((setup: { id: string }) => setup.id)).toEqual([EVERYWHERE, ALL_GAMES, "poe2"]);
+  });
+
+  it("keeps its items across a restart, in the same `setups` list as the others", async () => {
+    const store = await loadStore(dir);
+    expect(store.add(OUTSIDE_GAMES, subject("clock", "personal"))).toBe("added");
+    expect(store.addPanel(OUTSIDE_GAMES, panel(ID, "personal"))).toBe("added");
+    await store.save();
+    const saved = await readSaved();
+    expect(saved.setups.find((setup: { id: string }) => setup.id === OUTSIDE_GAMES)).toMatchObject({ overlays: [{ key: "clock" }], panels: [{ instanceId: ID }] });
+    const again = await loadStore(dir);
+    expect(keys(again, OUTSIDE_GAMES)).toEqual(["personal/clock"]);
+    expect(panelIds(again, OUTSIDE_GAMES)).toEqual([ID]);
+  });
+
+  it("is found wherever a file puts it, and still comes before the games", async () => {
+    await writeFile5([{ id: "poe2", overlays: [], panels: [] }, { id: OUTSIDE_GAMES, overlays: [placed("o")], panels: [] }]);
+    const store = await loadStore(dir);
+    expect(store.setupIds()).toEqual([EVERYWHERE, ALL_GAMES, OUTSIDE_GAMES, "poe2"]);
+    expect(keys(store, OUTSIDE_GAMES)).toEqual(["personal/o"]);
+  });
+
+  it("takes items of personal workspaces only, never a game workspace's", async () => {
+    const store = await loadStore(dir);
+    expect(store.add(OUTSIDE_GAMES, subject("own", "poe2"))).toBe("refused");
+    expect(store.addPanel(OUTSIDE_GAMES, panel(ID, "poe2"))).toBe("refused");
+    expect(store.count(OUTSIDE_GAMES)).toBe(0);
+  });
+
+  it("holds eight items at most, like any setup", async () => {
+    const store = await loadStore(dir);
+    for (let index = 0; index < LIMITS.maxGameOverlays; index++) expect(store.add(OUTSIDE_GAMES, subject(`k-${index}`, "personal"))).toBe("added");
+    expect(store.add(OUTSIDE_GAMES, subject("one-more", "personal"))).toBe("full");
+  });
+
+  it("moves an item to and from Everywhere with its place and settings, one that is in both staying as the target has it", async () => {
+    const store = await loadStore(dir);
+    store.add(EVERYWHERE, subject("clock", "personal"));
+    store.update(subject("clock", "personal"), { opacity: 50, rect: at(0.5, 0.5, 0.1, 0.1) }, EVERYWHERE);
+    expect(store.moveItem({ kind: "overlay", subject: subject("clock", "personal") }, EVERYWHERE, OUTSIDE_GAMES)).toBe("added");
+    expect(keys(store, EVERYWHERE)).toEqual([]);
+    expect(store.find(subject("clock", "personal"), OUTSIDE_GAMES)).toMatchObject({ opacity: 50, rect: at(0.5, 0.5, 0.1, 0.1) });
+    store.add(EVERYWHERE, subject("clock", "personal"));
+    expect(store.moveItem({ kind: "overlay", subject: subject("clock", "personal") }, EVERYWHERE, OUTSIDE_GAMES)).toBe("exists");
+    expect(store.find(subject("clock", "personal"), OUTSIDE_GAMES)).toMatchObject({ opacity: 50 });
+  });
+
+  it("stays among the first setups when a game's deleted setup is put back", async () => {
+    const store = await loadStore(dir);
+    store.add("poe2", subject("a"));
+    expect(store.insertSetup("elden", 0)).toBe(true);
+    expect(store.setupIds()).toEqual([EVERYWHERE, ALL_GAMES, OUTSIDE_GAMES, "elden", "poe2"]);
+  });
+
+  it("is left alone by a game's setup: it takes no copies of what Outside games has", async () => {
+    const store = await loadStore(dir);
+    store.add(OUTSIDE_GAMES, subject("clock", "personal"));
+    store.add(ALL_GAMES, subject("general", "personal"));
+    store.addSetup("poe2");
+    expect(keys(store, "poe2")).toEqual(["personal/general"]);
+  });
+});
+
 // ── Rules ──────────────────────────────────────────────────────────────
 
 describe("which setup shows", () => {
@@ -646,28 +740,45 @@ describe("which setup shows", () => {
   it("is Everywhere, plus the game's own setup or else All games, never both", () => {
     expect(setupsOnScreen("poe2", false, has)).toEqual([EVERYWHERE, "poe2"]);
     expect(setupsOnScreen("elden", false, has)).toEqual([EVERYWHERE, ALL_GAMES]);
-    expect(setupsOnScreen(null, false, has)).toEqual([EVERYWHERE]);
+    expect(setupsOnScreen(null, false, has)).toEqual([EVERYWHERE, OUTSIDE_GAMES]);
     expect(gameSetupFor("poe2", has)).toBe("poe2");
     expect(gameSetupFor("elden", has)).toBe(ALL_GAMES);
   });
 
-  it("leaves Everywhere out while Tavora's own window is in front", () => {
+  it("leaves Everywhere and Outside games out while Tavora's own window is in front", () => {
     expect(setupsOnScreen(null, true, has)).toEqual([]);
     expect(setupsOnScreen("poe2", true, has)).toEqual(["poe2"]);
   });
 
-  it("knows a game's setup from Everywhere and All games", () => {
-    expect([isGameSetup("poe2"), isGameSetup(EVERYWHERE), isGameSetup(ALL_GAMES)]).toEqual([true, false, false]);
+  it("puts Outside games in the game's place while no game is in front, and takes it out while a game's items stay over its window", () => {
+    expect(setupsOnScreen(null, false, has, false)).toEqual([EVERYWHERE, OUTSIDE_GAMES]);
+    expect(setupsOnScreen(null, false, has, true)).toEqual([EVERYWHERE]);
+    // A game in front always has its own slot, held or not.
+    expect(setupsOnScreen("poe2", false, has, true)).toEqual([EVERYWHERE, "poe2"]);
+  });
+
+  it("can show Outside games unless a game is in front or stayed over, whichever games run", () => {
+    expect([...setupsThatCanShow([], has)].sort()).toEqual([EVERYWHERE, OUTSIDE_GAMES]);
+    // A game running in the background doesn't take it away: it shows over the desktop, so its panels must run.
+    expect([...setupsThatCanShow(["poe2"], has)].sort()).toEqual([EVERYWHERE, OUTSIDE_GAMES, "poe2"]);
+    expect([...setupsThatCanShow(["poe2"], has, false)].sort()).toEqual([EVERYWHERE, "poe2"]);
+    expect([...setupsThatCanShow(["elden"], has, false)].sort()).toEqual([ALL_GAMES, EVERYWHERE]);
+  });
+
+  it("knows a game's setup from Everywhere, All games and Outside games", () => {
+    expect([isGameSetup("poe2"), isGameSetup(EVERYWHERE), isGameSetup(ALL_GAMES), isGameSetup(OUTSIDE_GAMES)]).toEqual([true, false, false, false]);
+    expect([isScreenSetup(EVERYWHERE), isScreenSetup(OUTSIDE_GAMES), isScreenSetup(ALL_GAMES), isScreenSetup("poe2")]).toEqual([true, true, false, false]);
   });
 });
 
 describe("what may go where", () => {
   it("lets a personal workspace's items into any setup, a game workspace's into its own game's only", () => {
-    for (const setup of [EVERYWHERE, ALL_GAMES, "poe2"]) expect(allowedIn(setup, "personal", "all")).toBe(true);
+    for (const setup of [EVERYWHERE, ALL_GAMES, OUTSIDE_GAMES, "poe2"]) expect(allowedIn(setup, "personal", "all")).toBe(true);
     expect(allowedIn("poe2", "poe2", "game")).toBe(true);
     expect(allowedIn("elden", "poe2", "game")).toBe(false);
     expect(allowedIn(ALL_GAMES, "poe2", "game")).toBe(false);
     expect(allowedIn(EVERYWHERE, "poe2", "game")).toBe(false);
+    expect(allowedIn(OUTSIDE_GAMES, "poe2", "game")).toBe(false);
   });
 
   it("lands a module overlay or a panel shown in game in its game's setup, or All games from a personal workspace", () => {

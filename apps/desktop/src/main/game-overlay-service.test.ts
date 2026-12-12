@@ -387,7 +387,7 @@ describe("showOverGame", () => {
     const { service, world } = await setup({ enabled: false });
     expect(show(service)).toBe("off");
     expect(world.opened).toEqual(["game-overlays"]);
-    expect(service.layout.setups()).toEqual(["$everywhere", "$all"]);
+    expect(service.layout.setups()).toEqual(["$everywhere", "$all", "$outside"]);
     expect(world.windows).toHaveLength(0);
   });
 
@@ -647,7 +647,7 @@ describe("modes and settings", () => {
     expect(live()).toHaveLength(0);
     expect(world.removedKeys).toEqual([record]);
     // The game keeps its setup, now empty.
-    expect(service.layout.setups()).toEqual(["$everywhere", "$all", "elden"]);
+    expect(service.layout.setups()).toEqual(["$everywhere", "$all", "$outside", "elden"]);
     expect(service.layout.items("elden")).toEqual([]);
   });
 
@@ -693,7 +693,7 @@ describe("modes and settings", () => {
     show(service);
     show(service, CLOCK, "elden", "item-2");
     expect(service.view()).toEqual({ supported: true, enabled: true, stay: false, sidebar: "right", hidden: false, showing: true, gameSetups: ["elden"], layerKey: null, startKey: null });
-    expect(service.layout.setups()).toEqual(["$everywhere", "$all", "elden"]);
+    expect(service.layout.setups()).toEqual(["$everywhere", "$all", "$outside", "elden"]);
     expect(service.layout.items("elden")).toMatchObject([
       { name: "Clock & Counter · item-1", mode: "always", scope: "game", source: expect.anything() },
       { name: "Clock & Counter · item-2" },
@@ -996,7 +996,7 @@ describe("general overlays", () => {
   it("made in a workspace that is no game land in All games and show over every library game in front", async () => {
     const { service, world, live } = await setup();
     show(service, CLOCK, "personal");
-    expect(service.layout.setups()).toEqual(["$everywhere", "$all"]);
+    expect(service.layout.setups()).toEqual(["$everywhere", "$all", "$outside"]);
     expect(service.layout.items("$all")).toMatchObject([{ scope: "all" }]);
     expect(live()).toHaveLength(1);
     expect(live()[0]!.shown).toBe(true);
@@ -1122,7 +1122,7 @@ describe("what goes with a game or a module", () => {
     show(service, CLOCK, "other", "item-1");
     service.forgetWorkspace("other");
     // The deleted game's setup goes with it.
-    expect(service.layout.setups()).toEqual(["$everywhere", "$all", "elden"]);
+    expect(service.layout.setups()).toEqual(["$everywhere", "$all", "$outside", "elden"]);
     service.forgetModule(CLOCK.manifest.id, "official");
     expect(service.layout.items("elden")).toEqual([]);
     expect(live()).toHaveLength(0);
@@ -1267,7 +1267,7 @@ describe("leftovers", () => {
     expect(() => show(service)).toThrowError(expect.objectContaining({ code: "QUOTA_EXCEEDED" }));
     expect(service.has(subject("item-1"))).toBe(false);
     // Nor the setup made for it.
-    expect(service.layout.setups()).toEqual(["$everywhere", "$all"]);
+    expect(service.layout.setups()).toEqual(["$everywhere", "$all", "$outside"]);
     expect(world.windows).toHaveLength(0);
   });
 
@@ -2280,6 +2280,146 @@ describe("setups on screen", () => {
     expect(panelWindows(world)[0]!.rect).toMatchObject({ x: 540, y: 540 });
   });
 
+  it("shows Outside games over any app and the desktop, on the main screen, and hides it for every game, with or without a setup, and while Tavora's own window is in front", async () => {
+    const { service, world, live } = await setup({
+      file: file([
+        { id: "$everywhere", overlays: [item("everywhere")] },
+        { id: "$outside", overlays: [item("outside")] },
+        { id: "elden", overlays: [item("own", "elden")] },
+      ]),
+    });
+    const shown = () => ["everywhere", "outside", "own"].filter((key) => byKey(live(), key)?.shown);
+    world.foreground = { program: NOTEPAD, bounds: { x: 300, y: 200, width: 800, height: 600 }, notification: 0 };
+    service.tick();
+    expect(shown()).toEqual(["everywhere", "outside"]);
+    // On the screen, not on the app's window.
+    expect(byKey(live(), "outside")).toMatchObject({ rect: { x: 54, y: 54, width: 216, height: 108 } });
+    world.foreground = null;
+    service.tick();
+    expect(shown()).toEqual(["everywhere", "outside"]);
+    // A game with a setup of its own, and one without: Outside games is gone for both.
+    world.foreground = { program: GAME_EXE, bounds: { ...SCREEN }, notification: 0 };
+    service.tick();
+    expect(shown()).toEqual(["everywhere", "own"]);
+    world.foreground = { program: "D:\\Games\\Other\\other.exe", bounds: { ...SCREEN }, notification: 0 };
+    service.tick();
+    expect(shown()).toEqual(["everywhere"]);
+    world.foreground = { program: NOTEPAD, bounds: { ...SCREEN }, notification: 0 };
+    service.tick();
+    expect(shown()).toEqual(["everywhere", "outside"]);
+    world.tavora = true;
+    service.tick();
+    expect(shown()).toEqual([]);
+    world.tavora = false;
+    service.tick();
+    expect(shown()).toEqual(["everywhere", "outside"]);
+  });
+
+  it("needs the game watcher for Outside games, since only the watcher can tell a game came in front", async () => {
+    const { service } = await setup({ file: file([{ id: "$outside", overlays: [item("outside")] }]) });
+    expect(service.needsWatcher()).toBe(true);
+    const none = await setup({ file: file([{ id: "$everywhere", overlays: [item("clock")] }]) });
+    expect(none.service.needsWatcher()).toBe(false);
+  });
+
+  it("hides Outside games for any library game when it is the only setup with items, one without a setup included", async () => {
+    const { service, world, live } = await setup({ file: file([{ id: "$outside", overlays: [item("outside")] }]) });
+    world.foreground = { program: NOTEPAD, bounds: { ...SCREEN }, notification: 0 };
+    service.tick();
+    expect(byKey(live(), "outside")?.shown).toBe(true);
+    world.foreground = { program: GAME_EXE, bounds: { ...SCREEN }, notification: 0 };
+    service.tick();
+    expect(byKey(live(), "outside")?.shown).toBe(false);
+    world.foreground = { program: NOTEPAD, bounds: { ...SCREEN }, notification: 0 };
+    service.tick();
+    expect(byKey(live(), "outside")?.shown).toBe(true);
+  });
+
+  it("shows an item in Everywhere and in Outside games once, as Outside games has it", async () => {
+    const { service, world, live } = await setup({
+      file: file([
+        { id: "$everywhere", overlays: [item("clock")] },
+        { id: "$outside", overlays: [item("clock", "personal", { anchor: anchored(0.5, 0.5), opacity: 50 })] },
+      ]),
+    });
+    world.foreground = { program: NOTEPAD, bounds: { ...SCREEN }, notification: 0 };
+    service.tick();
+    expect(live()).toHaveLength(1);
+    expect(live()[0]).toMatchObject({ shown: true, opacity: 50, rect: { x: 540, y: 540 } });
+    // Over a game only Everywhere has it.
+    world.foreground = { program: GAME_EXE, bounds: { ...SCREEN }, notification: 0 };
+    service.tick();
+    expect(live()[0]).toMatchObject({ shown: true, opacity: 100, rect: { x: 54, y: 54 } });
+  });
+
+  it("keeps Outside games hidden while a game's items stay over its window, and shows it when they don't stay", async () => {
+    const { service, world, live } = await setup({ file: file([{ id: "$outside", overlays: [item("outside")] }, { id: "elden", overlays: [item("own", "elden")] }]) });
+    const shown = () => ["outside", "own"].filter((key) => byKey(live(), key)?.shown);
+    world.stay = true;
+    world.foreground = { program: GAME_EXE, bounds: { ...SCREEN }, notification: 0 };
+    service.tick();
+    expect(shown()).toEqual(["own"]);
+    // Alt-tab to another app: the game's items stay over it, so the two would meet.
+    world.foreground = { program: NOTEPAD, bounds: { x: 300, y: 200, width: 800, height: 600 }, notification: 0 };
+    service.tick();
+    expect(shown()).toEqual(["own"]);
+    // Its keys are not the browser's either: Outside games' key doesn't work while its items are hidden.
+    expect(service.showing()).toBe(false);
+    world.stay = false;
+    world.kept = null;
+    service.tick();
+    expect(shown()).toEqual(["outside"]);
+    expect(service.showing()).toBe(true);
+  });
+
+  it("tells the keys when Outside games comes back after a game's items that stayed are gone, though Everywhere keeps something showing", async () => {
+    const { service, world } = await setup({
+      file: file([
+        { id: "$everywhere", overlays: [item("clock")] },
+        { id: "$outside", overlays: [item("outside", "personal", { mode: "toggle" })] },
+        { id: "elden", overlays: [item("own", "elden")] },
+      ]),
+    });
+    world.stay = true;
+    world.foreground = { program: GAME_EXE, bounds: { ...SCREEN }, notification: 0 };
+    service.tick();
+    world.foreground = { program: NOTEPAD, bounds: { x: 300, y: 200, width: 800, height: 600 }, notification: 0 };
+    service.tick();
+    // The game's items stay over its window: Outside games' keys are not taken, and Everywhere's items still show.
+    expect(service.showing()).toBe(true);
+    const before = world.changes;
+    world.kept = null;
+    service.tick();
+    // Nothing in front changed and something showed before and after, but Outside games' keys are due again.
+    expect(world.changes).toBeGreaterThan(before);
+  });
+
+  it("gives no exclusive full screen hint for a game when only Outside games has items: nothing would show over it", async () => {
+    const { service, world } = await setup({ file: file([{ id: "$outside", overlays: [item("outside")] }]) });
+    world.foreground = { program: GAME_EXE, bounds: { ...SCREEN }, notification: 3 };
+    service.tick();
+    service.tick();
+    expect(world.notices).toEqual([]);
+  });
+
+  it("opens the layer over the screen for Outside games, and not over a game", async () => {
+    const { service, world, key } = await setup({ file: file([{ id: "$outside", overlays: [item("outside")], panels: [panelItem()] }]) });
+    world.foreground = { program: NOTEPAD, handle: "0x1", bounds: { x: 300, y: 200, width: 800, height: 600 }, notification: 0 };
+    service.tick();
+    const layer = layerKey(key);
+    expect(service.wants(layer)).toBe(true);
+    service.pressed(layer);
+    expect(service.layerOpen).toBe(true);
+    expect(world.veils[0]).toMatchObject({ rect: SCREEN });
+    expect(panelWindows(world)).toHaveLength(1);
+    expect(panelWindows(world)[0]).toMatchObject({ shown: true, mode: "use", rect: { x: 54, y: 54 } });
+    // A game coming in front takes both away: Outside games has nothing there.
+    world.foreground = { program: GAME_EXE, bounds: { ...SCREEN }, notification: 0 };
+    service.tick();
+    expect(service.showing()).toBe(false);
+    expect(service.layerOpen).toBe(false);
+  });
+
   it("opens the layer over the screen with only Everywhere, Esc closes it, and the keys rest while Tavora's window is in front", async () => {
     const { service, world, live, key } = await setup({ file: file([{ id: "$everywhere", overlays: [item("clock")], panels: [panelItem()] }]) });
     world.foreground = { program: NOTEPAD, handle: "0x1", bounds: { x: 300, y: 200, width: 800, height: 600 }, notification: 0 };
@@ -2407,7 +2547,7 @@ describe("setups on screen", () => {
     const { service } = await setup();
     show(service, CLOCK, "personal", "general");
     show(service, CLOCK, "elden", "own");
-    expect(service.layout.setups()).toEqual(["$everywhere", "$all", "elden"]);
+    expect(service.layout.setups()).toEqual(["$everywhere", "$all", "$outside", "elden"]);
     expect(service.layout.items("$all").map((info) => info.name)).toEqual(["Clock & Counter"]);
     expect(service.layout.items("elden").map((info) => info.ref)).toEqual([
       { kind: "overlay", subject: { owner: "official", moduleId: CLOCK.manifest.id, workspaceId: "personal", key: "general" } },
@@ -2487,7 +2627,7 @@ describe("which setups can show now", () => {
     { id: "elden", overlays: [item("own", "elden")] },
   ]);
   const setups = (service: GameOverlays) => [...service.liveSetups()].sort();
-  /** Started with no game: only Everywhere can show. */
+  /** Started with no game: only Everywhere and Outside games can show. */
   const idle = async (from = three) => {
     const rig = await setup({ file: from });
     rig.world.foreground = { program: NOTEPAD, bounds: { ...SCREEN }, notification: 0 };
@@ -2496,12 +2636,12 @@ describe("which setups can show now", () => {
     return rig;
   };
 
-  it("is Everywhere alone with no game running, also while Tavora's window is in front", async () => {
+  it("is Everywhere and Outside games with no game running, also while Tavora's window is in front", async () => {
     const { service, world } = await idle();
-    expect(setups(service)).toEqual(["$everywhere"]);
+    expect(setups(service)).toEqual(["$everywhere", "$outside"]);
     world.tavora = true;
     service.tick();
-    expect(setups(service)).toEqual(["$everywhere"]);
+    expect(setups(service)).toEqual(["$everywhere", "$outside"]);
     expect(world.liveTold).toEqual([]);
   });
 
@@ -2522,24 +2662,26 @@ describe("which setups can show now", () => {
   it("keeps the setup of a game that runs while the user is in another window, and lets it go when the game quits", async () => {
     const { service, world } = await idle();
     service.gamesRunning(new Set(["elden"]));
-    expect(setups(service)).toEqual(["$everywhere", "elden"]);
+    // Outside games shows over the desktop while the game runs behind it, so its panels run too.
+    expect(setups(service)).toEqual(["$everywhere", "$outside", "elden"]);
     world.foreground = { program: NOTEPAD, bounds: { ...SCREEN }, notification: 0 };
     service.tick();
-    expect(setups(service)).toEqual(["$everywhere", "elden"]);
+    expect(setups(service)).toEqual(["$everywhere", "$outside", "elden"]);
     service.gamesRunning(new Set());
-    expect(setups(service)).toEqual(["$everywhere"]);
-    expect(world.liveTold.map((told) => told.setups)).toEqual([["$everywhere", "elden"], ["$everywhere"]]);
+    expect(setups(service)).toEqual(["$everywhere", "$outside"]);
+    expect(world.liveTold.map((told) => told.setups)).toEqual([["$everywhere", "$outside", "elden"], ["$everywhere", "$outside"]]);
   });
 
   it("keeps both setups while two games run, whichever is in front", async () => {
     const { service, world } = await idle();
     service.gamesRunning(new Set(["elden", "other"]));
-    expect(setups(service)).toEqual(["$all", "$everywhere", "elden"]);
+    expect(setups(service)).toEqual(["$all", "$everywhere", "$outside", "elden"]);
     for (const program of [GAME_EXE, OTHER, GAME_EXE]) {
       world.foreground = { program, bounds: { ...SCREEN }, notification: 0 };
       service.tick();
     }
-    expect(world.liveTold).toHaveLength(1);
+    // Told when they started, and once more when the first came in front and Outside games rested; not for the switches between them.
+    expect(world.liveTold.map((told) => told.setups)).toEqual([["$all", "$everywhere", "$outside", "elden"], ["$all", "$everywhere", "elden"]]);
     // One quits: All games has nothing to show for the other.
     service.gamesRunning(new Set(["elden"]));
     expect(setups(service)).toEqual(["$everywhere", "elden"]);
@@ -2550,12 +2692,12 @@ describe("which setups can show now", () => {
     service.gamesRunning(new Set(["elden"]));
     expect(setups(service)).not.toContain("$all");
     service.gamesRunning(new Set(["other"]));
-    expect(setups(service)).toEqual(["$all", "$everywhere"]);
+    expect(setups(service)).toEqual(["$all", "$everywhere", "$outside"]);
     // That game gets a setup of its own: All games has nothing to show any more.
     world.liveTold.length = 0;
     service.addSetup("other");
-    expect(setups(service)).toEqual(["$everywhere", "other"]);
-    expect(world.liveTold.map((told) => told.setups)).toEqual([["$everywhere", "other"]]);
+    expect(setups(service)).toEqual(["$everywhere", "$outside", "other"]);
+    expect(world.liveTold.map((told) => told.setups)).toEqual([["$everywhere", "$outside", "other"]]);
   });
 
   it("keeps All games while a game without a setup runs next to one with its own in front", async () => {
@@ -2581,8 +2723,39 @@ describe("which setups can show now", () => {
     fail = false;
     service.tick();
     expect(world.liveTold.length).toBe(told + 1);
-    expect(world.liveTold.at(-1)!.setups).toEqual(["$everywhere", "elden"]);
+    expect(world.liveTold.at(-1)!.setups).toEqual(["$everywhere", "$outside", "elden"]);
     warn.mockRestore();
+  });
+
+  it("lets Outside games' panels rest while a game is in front or its items stay over its window, and run when neither", async () => {
+    const { service, world } = await idle();
+    world.stay = true;
+    world.foreground = { program: GAME_EXE, bounds: { ...SCREEN }, notification: 0 };
+    service.tick();
+    expect(setups(service)).toEqual(["$everywhere", "elden"]);
+    // Alt-tab: the game's items stay over its window, so Outside games stays away.
+    world.foreground = { program: NOTEPAD, bounds: { ...SCREEN }, notification: 0 };
+    service.tick();
+    expect(setups(service)).toEqual(["$everywhere", "elden"]);
+    // The game's window is gone: nothing stays, and Outside games is back.
+    world.kept = null;
+    service.tick();
+    expect(setups(service)).toEqual(["$everywhere", "$outside"]);
+  });
+
+  it("doesn't hold Outside games back for a game that has nothing to show when its items would stay", async () => {
+    // Only Outside games has items: no game has a setup, All games is empty. Alt-tabbing out of a game leaves nothing to stay over it.
+    const { service, world, live } = await setup({ file: file([{ id: "$outside", overlays: [item("outside")] }]) });
+    const byKey = (key: string) => live().find((window) => window.request.id.endsWith(`\n${key}`));
+    world.stay = true;
+    world.foreground = { program: GAME_EXE, bounds: { ...SCREEN }, notification: 0 };
+    service.tick();
+    expect(byKey("outside")?.shown).toBe(false);
+    world.foreground = { program: NOTEPAD, bounds: { x: 300, y: 200, width: 800, height: 600 }, notification: 0 };
+    service.tick();
+    expect(byKey("outside")?.shown).toBe(true);
+    // Its panels run: Outside games is on screen (All games is only along for the game that was left).
+    expect(setups(service)).toContain("$outside");
   });
 
   it("doesn't change with the in-game layer open or closed", async () => {
@@ -2592,7 +2765,7 @@ describe("which setups can show now", () => {
     expect(service.layerOpen).toBe(true);
     service.pressed(layer);
     expect(service.layerOpen).toBe(false);
-    expect(setups(service)).toEqual(["$everywhere"]);
+    expect(setups(service)).toEqual(["$everywhere", "$outside"]);
     world.foreground = { program: GAME_EXE, bounds: { ...SCREEN }, notification: 0 };
     service.tick();
     service.pressed(layer);
@@ -2659,28 +2832,28 @@ describe("the Overlay page", () => {
     expect(service.takeSetup("$everywhere")).toBeNull();
     expect(service.takeSetup("$all")).toBeNull();
     expect(service.takeSetup("elden")).toBeNull();
-    expect(service.layout.setups()).toEqual(["$everywhere", "$all"]);
+    expect(service.layout.setups()).toEqual(["$everywhere", "$all", "$outside"]);
     service.addSetup("elden");
     expect(service.takeSetup("elden")).toBeTypeOf("function");
-    expect(service.layout.setups()).toEqual(["$everywhere", "$all"]);
+    expect(service.layout.setups()).toEqual(["$everywhere", "$all", "$outside"]);
   });
 
   it("puts a deleted setup back exactly: its place in the list, every item with place and settings, and the keys that went", async () => {
     const { service, world, live, record, states } = await deletable();
     const before = states();
     expect(before).toHaveLength(3);
-    expect(service.layout.setups()).toEqual(["$everywhere", "$all", "elden", "other"]);
+    expect(service.layout.setups()).toEqual(["$everywhere", "$all", "$outside", "elden", "other"]);
     const shownWindows = () => live().filter((window) => window.shown).length;
     const windows = shownWindows();
     const restore = service.takeSetup("elden")!;
-    expect(service.layout.setups()).toEqual(["$everywhere", "$all", "other"]);
+    expect(service.layout.setups()).toEqual(["$everywhere", "$all", "$outside", "other"]);
     expect(shownWindows()).toBeLessThan(windows);
     // The overlay is in no other setup, so its key went; the panel is still in All games, so its key stays.
     expect(world.removedKeys).toEqual([record]);
     const changes = world.changes;
 
     expect(restore()).toBe(true);
-    expect(service.layout.setups()).toEqual(["$everywhere", "$all", "elden", "other"]);
+    expect(service.layout.setups()).toEqual(["$everywhere", "$all", "$outside", "elden", "other"]);
     expect(states()).toEqual(before);
     expect(world.restoredKeys).toEqual([record]);
     expect(world.changes).toBeGreaterThan(changes);
@@ -2711,7 +2884,7 @@ describe("the Overlay page", () => {
     expect(byName("item-1")).toMatchObject({ item: { opacity: 50, mode: "toggle" }, key: record });
     expect(byName("panel").item).toEqual(before.find((state) => "instanceId" in state!.item)!.item);
     expect(world.restoredKeys).toContainEqual(record);
-    expect(service.layout.setups()).toEqual(["$everywhere", "$all", "other", "elden"]);
+    expect(service.layout.setups()).toEqual(["$everywhere", "$all", "$outside", "other", "elden"]);
     expect(service.layout.state("elden", { kind: "overlay", subject })).not.toBeNull();
     // Back once: a second go does nothing, so the merge never doubles or overwrites later changes.
     service.update(subject, { opacity: 25 });
@@ -2767,7 +2940,7 @@ describe("the Overlay page", () => {
     const restore = service.takeSetup("elden")!;
     world.goneWorkspaces.add("elden");
     expect(restore()).toBe(false);
-    expect(service.layout.setups()).toEqual(["$everywhere", "$all", "other"]);
+    expect(service.layout.setups()).toEqual(["$everywhere", "$all", "$outside", "other"]);
   });
 
   it("brings back the items that can be shown again", async () => {
@@ -2786,7 +2959,7 @@ describe("the Overlay page", () => {
     world.gone.add(PANEL);
     world.modules.delete(CLOCK.manifest.id);
     expect(restore()).toBe(false);
-    expect(service.layout.setups()).toEqual(["$everywhere", "$all", "other"]);
+    expect(service.layout.setups()).toEqual(["$everywhere", "$all", "$outside", "other"]);
   });
 
   it("starts a new game setup with copies of the items All games has", async () => {

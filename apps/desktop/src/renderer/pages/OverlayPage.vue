@@ -14,7 +14,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Toolbar } from "@tavora/official-ui/components/ui/toolbar";
 import { Tooltip, useTooltip } from "@tavora/official-ui/components/tooltip";
 import { GRID_SETTINGS, type GridSetting } from "../../shared/layout-math";
-import { LAYOUT_ALL_GAMES, LAYOUT_EVERYWHERE } from "../../shared/layout-view";
+import { LAYOUT_ALL_GAMES, LAYOUT_EVERYWHERE, LAYOUT_OUTSIDE_GAMES } from "../../shared/layout-view";
 import { act, deleteWithUndo, state } from "../host";
 import { t } from "../i18n";
 import HeaderTools from "../components/workspace/HeaderTools.vue";
@@ -124,19 +124,19 @@ onBeforeUnmount(() => {
 // The canvas moves when its size does, and the first view brings it.
 watch([size, () => view.value?.gameId], () => requestAnimationFrame(report), { flush: "post" });
 
-const isGame = computed(() => !!view.value && view.value.gameId !== LAYOUT_EVERYWHERE && view.value.gameId !== LAYOUT_ALL_GAMES);
+const isGame = computed(() => !!view.value && view.value.gameId !== LAYOUT_EVERYWHERE && view.value.gameId !== LAYOUT_OUTSIDE_GAMES && view.value.gameId !== LAYOUT_ALL_GAMES);
 const setup = computed({
   get: () => view.value?.gameId ?? "",
   set: (value: string) => send({ type: "game", gameId: value }),
 });
-/** The setups as the list shows them: Everywhere and All games say what they are for under their name, a game in a tooltip. */
-const setupOptions = computed(() =>
-  (view.value?.games ?? []).map((item) => ({
-    value: item.id,
-    label: item.name,
-    description: item.id === LAYOUT_EVERYWHERE ? t("overlays.layout.setup.everywhere") : item.id === LAYOUT_ALL_GAMES ? t("overlays.layout.setup.all") : undefined,
-  })),
-);
+/** The setups as the list shows them: Everywhere, Outside games and All games say what they are for under their name, a game in a tooltip. */
+function setupDescription(id: string): string | undefined {
+  if (id === LAYOUT_EVERYWHERE) return t("overlays.layout.setup.everywhere");
+  if (id === LAYOUT_OUTSIDE_GAMES) return t("overlays.layout.setup.outside");
+  if (id === LAYOUT_ALL_GAMES) return t("overlays.layout.setup.all");
+  return undefined;
+}
+const setupOptions = computed(() => (view.value?.games ?? []).map((item) => ({ value: item.id, label: item.name, description: setupDescription(item.id) })));
 const setupTip = useTooltip<string>({ side: "right" });
 /** A press on "Overlay for" opens the list, as for the Pickers: a Select on its own would only take the focus. */
 const setupOpen = ref(false);
@@ -154,7 +154,7 @@ function removePicture() {
 /**
  * Delete a game's overlay: it goes at once with its frames, and a toast offers Undo (the page's Ctrl+Z stays its own history
  * and never takes it back). The page falls back to All games, which then shows over the game; Undo brings the overlay
- * back as it was, and shows it again when the page is still where the delete left it. Everywhere and All games have no button.
+ * back as it was, and shows it again when the page is still where the delete left it. Everywhere, Outside games and All games have no button.
  */
 function deleteSetup() {
   const current = view.value;
@@ -237,7 +237,7 @@ const stayDetails = computed<Record<string, string>>(() => ({ stay: t("overlays.
               </Select>
               <Tooltip v-bind="setupTip.props" compact :description="setupTip.content ?? undefined" />
             </label>
-            <!-- Only a game's own overlay can go; Everywhere and All games always exist. -->
+            <!-- Only a game's own overlay can go; Everywhere, Outside games and All games always exist. -->
             <Button v-if="isGame" variant="danger" size="icon-sm" :aria-label="t('overlays.layout.deleteSetup', { game: setupName })" :title="t('overlays.layout.deleteSetup', { game: setupName })" data-testid="layout-delete-setup" @click="deleteSetup"><Trash2 /></Button>
           </div>
           <OverlayCopy />
@@ -263,7 +263,7 @@ const stayDetails = computed<Record<string, string>>(() => ({ stay: t("overlays.
                 testid="layout-stay"
               />
             </label>
-            <!-- Off, it still shows why: a disabled button with a title keeps its hint (see the kit's Button). Everywhere and All games have no one window to take. -->
+            <!-- Off, it still shows why: a disabled button with a title keeps its hint (see the kit's Button). Everywhere, Outside games and All games have no one window to take. -->
             <Button v-if="isGame" variant="ghost" size="sm" :disabled="!view.canTakePicture" :title="pictureHint ?? undefined" :aria-description="pictureHint ?? undefined" data-testid="layout-take-picture" @click="send({ type: 'take-picture' })"><Camera />{{ t("overlays.layout.takePicture") }}</Button>
             <Button variant="ghost" size="sm" data-testid="layout-choose-picture" @click="send({ type: 'choose-picture' })"><ImageIcon />{{ t("overlays.layout.choosePicture") }}</Button>
             <Button v-if="view.picture" variant="danger" size="sm" data-testid="layout-remove-picture" @click="removePicture"><Trash2 />{{ t("overlays.layout.removePicture") }}</Button>

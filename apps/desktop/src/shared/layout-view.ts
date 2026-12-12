@@ -8,9 +8,10 @@ import type { AnchoredRect, Rect } from "./overlay-anchor";
 import type { Minimum } from "./overlay-minimum";
 import { isRecord } from "./is-record";
 
-/** The picker entries of the All games and Everywhere setups (the others are games, by their workspace id). */
+/** The picker entries of the All games, Everywhere and Outside games setups (the others are games, by their workspace id). */
 export const LAYOUT_ALL_GAMES = "$all";
 export const LAYOUT_EVERYWHERE = "$everywhere";
+export const LAYOUT_OUTSIDE_GAMES = "$outside";
 
 /** What an item's actions are aimed at: an overlay (by its subject) or a panel in game (by its id). */
 export type LayoutTarget =
@@ -134,7 +135,7 @@ export interface LayoutPreviewOption {
 }
 
 export interface LayoutView {
-  /** The overlay setups: Everywhere, All games, then the games that have one, in name order. */
+  /** The overlay setups: Everywhere, Outside games, All games, then the games that have one, in name order. */
   games: { id: string; name: string }[];
   /** Every panel from every workspace. */
   sources: LayoutSourceView[];

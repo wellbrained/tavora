@@ -5,7 +5,7 @@
 // The windows come from the platform: Electron's (game-layer-electron.ts) or a test's stand-ins.
 import type { JsonValue } from "@tavora/sdk/protocol";
 import type { Minimum } from "../shared/overlay-minimum";
-import { EVERYWHERE, type Opacity, type Rect, type WindowMode } from "./game-overlays";
+import { isScreenSetup, type Opacity, type Rect, type WindowMode } from "./game-overlays";
 import type { ItemKind, LayerScene, LiveItem, OverlayItem, PanelItem, SceneItem } from "./game-layer";
 import type { GameOverlayWindow, OverlayPanel } from "./game-overlay-window";
 import type { LayerCard, LayerCardRequest } from "./game-layer-card";
@@ -166,7 +166,7 @@ export class LayerWindows {
     // and so does everything over a game that is always on top itself (nothing can cover it).
     const handle = scene.awayHandle;
     const awayGame = handle !== 0 && platform.stackAboveGame && !platform.gameOnTop?.(handle) ? handle : 0;
-    const onTop = (setup: string) => awayGame === 0 || setup === EVERYWHERE;
+    const onTop = (setup: string) => awayGame === 0 || isScreenSetup(setup);
     // The game came (back) in front, or is always on top itself: Windows put it over every window of its level when it was
     // activated, a quick alt-tab between two looks too, so the windows shown go on top again. Not while one of the
     // layer's windows has the keyboard: raising would put a clicked panel back under the others. Without it (alt-tab or the
@@ -382,7 +382,7 @@ export class LayerWindows {
     for (const one of stack) one.entry.window.setTopmost?.(onTop(one.entry.setup));
     let stacked = false;
     if (awayGame !== 0) {
-      const overGame = stack.filter((one) => one.entry.setup !== EVERYWHERE);
+      const overGame = stack.filter((one) => !isScreenSetup(one.entry.setup));
       // Top first: the last in the stack is the highest.
       const handles = overGame.flatMap((one) => (one.entry.window.handle ? [one.entry.window.handle] : [])).reverse();
       // (awayGame is a handle only where the platform stacks: see show.)

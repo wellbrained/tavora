@@ -152,8 +152,22 @@ export const EVERYWHERE = "$everywhere";
 /** All games: the setup over a game in front that has no setup of its own. Its id is also the layer key's workspace. */
 export const ALL_GAMES = "$all";
 
+/**
+ * Outside games: the setup over the desktop and other apps while no game is in front. It takes the game-side slot next to
+ * Everywhere when there is no game, so an item in both shows once, as Outside games has it. Kept in the same `setups`
+ * list of file version 5 as one more entry, written only while it holds something: a Tavora from before it reads it
+ * as a game setup whose workspace doesn't exist, keeps it and writes it back (the file's version is the same).
+ */
+export const OUTSIDE_GAMES = "$outside";
+
 /** Whether a setup is one game's own (its id is the game workspace's). */
-export const isGameSetup = (setupId: string) => setupId !== EVERYWHERE && setupId !== ALL_GAMES;
+export const isGameSetup = (setupId: string) => setupId !== EVERYWHERE && setupId !== ALL_GAMES && setupId !== OUTSIDE_GAMES;
+
+/** Whether a setup's items sit on the main screen (Everywhere, Outside games) rather than on a game's window. */
+export const isScreenSetup = (setupId: string) => setupId === EVERYWHERE || setupId === OUTSIDE_GAMES;
+
+/** The setups every file has, in the order the store keeps them (the Overlay page's picker puts Outside games second); a game's follow. */
+const GENERAL_SETUPS = [EVERYWHERE, ALL_GAMES, OUTSIDE_GAMES] as const;
 
 /** The setup that shows next to Everywhere over this game: its own, else All games. They never stack. */
 export const gameSetupFor = (gameId: string, has: (setupId: string) => boolean): string => (has(gameId) ? gameId : ALL_GAMES);
@@ -172,7 +186,7 @@ interface Setup {
 }
 
 /**
- * The file's version now. Version 5 keeps setups: Everywhere, All games and one per game, each with its own items
+ * The file's version now. Version 5 keeps setups: Everywhere, All games, Outside games (only while it holds something) and one per game, each with its own items
  * and their own settings. Versions 4 and before kept items with a scope (one game's, or general) and per-game positions
  * of the general ones; load moves them into setups (moveToSetups) after copying the file to backups/before-overlay-setups.
  * Version 4 is version 3 with the workspace names (workspace-move.ts); a file moved from version 1 or 2 says so in
@@ -322,11 +336,15 @@ export const gestureCounts = (overGame: boolean, takesInput: boolean) => !overGa
 
 /**
  * The setups on screen now: Everywhere, unless Tavora's own window is in front, plus for a game (the one in front, or
- * the one overlays stay over) its own setup or else All games. A game's setup and All games never stack.
+ * the one overlays stay over) its own setup or else All games. A game's setup and All games never stack. With no game,
+ * Outside games takes that slot (and is hidden with Everywhere while Tavora is in front). `held`: a game's items still
+ * hold the place (they stay over its window) though it is not in front, so Outside games doesn't show either; the keys
+ * ask this way (they work only while the game is in front, not while its items stay).
  */
-export function setupsOnScreen(gameId: string | null, tavoraInFront: boolean, has: (setupId: string) => boolean): string[] {
+export function setupsOnScreen(gameId: string | null, tavoraInFront: boolean, has: (setupId: string) => boolean, held = false): string[] {
   const shown = tavoraInFront ? [] : [EVERYWHERE];
   if (gameId !== null) shown.push(gameSetupFor(gameId, has));
+  else if (!tavoraInFront && !held) shown.push(OUTSIDE_GAMES);
   return shown;
 }
 
@@ -334,11 +352,13 @@ export function setupsOnScreen(gameId: string | null, tavoraInFront: boolean, ha
  * The setups whose items can show now: Everywhere always, and for each game that runs (or is in front, or stayed over)
  * its own setup, else All games. All games can show while one of these games has no setup of its own, also while
  * another game with its own setup is in front (switching to that game shows it at once); it can't while every one has.
- * host.ts keeps the panels behind these setups' items running; the panels of the other setups rest (paused).
+ * Outside games can show only while no game is in front and none has its items stay over its window (`outsideFree`, as
+ * on screen): it rests while one does, though a game may run in the background. host.ts keeps the panels behind these setups' items running; the panels of the other setups rest (paused).
  */
-export function setupsThatCanShow(games: Iterable<string>, has: (setupId: string) => boolean): Set<string> {
+export function setupsThatCanShow(games: Iterable<string>, has: (setupId: string) => boolean, outsideFree = true): Set<string> {
   const setups = new Set([EVERYWHERE]);
   for (const game of games) setups.add(gameSetupFor(game, has));
+  if (outsideFree) setups.add(OUTSIDE_GAMES);
   return setups;
 }
 
@@ -484,7 +504,7 @@ export function moveToSetups(overlays: readonly OldItem<GameOverlay>[], panels: 
     for (const overlay of general.overlays) if (room() > 0) setup.overlays.push(copyItem(overlay));
     for (const panel of general.panels) if (room() > 0) setup.panels.push(copyItem(panel));
   }
-  return [{ id: EVERYWHERE, overlays: [], panels: [] }, general, ...games.values()];
+  return [{ id: EVERYWHERE, overlays: [], panels: [] }, general, { id: OUTSIDE_GAMES, overlays: [], panels: [] }, ...games.values()];
 }
 
 export class GameOverlayStore {
@@ -552,12 +572,9 @@ export class GameOverlayStore {
     return store;
   }
 
-  /** The setups of a file of version 5: Everywhere and All games always, a game's at most once; items it can't use are skipped. */
+  /** The setups of a file of version 5: Everywhere, All games and Outside games always (a file from before Outside games has none yet), a game's at most once; items it can't use are skipped. */
   private static readSetups(raw: Partial<GameOverlayFile> | null): Setup[] {
-    const setups: Setup[] = [
-      { id: EVERYWHERE, overlays: [], panels: [] },
-      { id: ALL_GAMES, overlays: [], panels: [] },
-    ];
+    const setups: Setup[] = GENERAL_SETUPS.map((id) => ({ id, overlays: [], panels: [] }));
     const seen = new Set<string>();
     for (const entry of Array.isArray(raw?.setups) ? raw.setups : []) {
       if (!isRecord(entry) || !validField(entry.id) || seen.has(entry.id as string)) continue;
@@ -612,7 +629,7 @@ export class GameOverlayStore {
 
   // ── Setups and their items ───────────────────────────────────────────
 
-  /** Every setup's id: Everywhere, All games, then the games' in the order they were made. */
+  /** Every setup's id: Everywhere, All games, Outside games, then the games' in the order they were made. */
   setupIds(): string[] {
     return this.setupList.map((setup) => setup.id);
   }
@@ -699,7 +716,7 @@ export class GameOverlayStore {
     return true;
   }
 
-  /** A game's setup goes with what it holds (the workspace left the library); false when it had none. Everywhere and All games stay. */
+  /** A game's setup goes with what it holds (the workspace left the library); false when it had none. Everywhere, All games and Outside games stay. */
   removeSetup(gameId: string): boolean {
     if (!isGameSetup(gameId) || !this.hasSetup(gameId)) return false;
     this.setupList = this.setupList.filter((setup) => setup.id !== gameId);
@@ -715,8 +732,8 @@ export class GameOverlayStore {
   /** Puts a deleted game's setup back, empty, at its place in the list; false when the game has one again (or it isn't a game's). */
   insertSetup(gameId: string, index: number): boolean {
     if (!isGameSetup(gameId) || !validField(gameId) || this.hasSetup(gameId)) return false;
-    // Everywhere and All games stay first, whatever the place says.
-    this.setupList.splice(Math.max(2, Math.min(index, this.setupList.length)), 0, { id: gameId, overlays: [], panels: [] });
+    // Everywhere, All games and Outside games stay first, whatever the place says.
+    this.setupList.splice(Math.max(GENERAL_SETUPS.length, Math.min(index, this.setupList.length)), 0, { id: gameId, overlays: [], panels: [] });
     this.saveSoon();
     return true;
   }
@@ -1062,7 +1079,10 @@ export class GameOverlayStore {
     const body: Omit<GameOverlayFile, "version"> = {
       exclusiveHintShown: this.hintShown,
       layout: { grid: this.gridSetting, seen: Object.fromEntries(this.seen), toolbar: this.toolbarSetting, ...(this.samplesSetting ? {} : { samples: false }) },
-      setups: this.setupList.map((setup) => ({
+      // Outside games is written only while it holds something: a file without it is what the last Tavora wrote byte for
+      // byte (saved-pins.test.ts), and a Tavora from before it, which reads the entry as a game's setup, meets it only for
+      // a user who uses it.
+      setups: this.setupList.filter((setup) => setup.id !== OUTSIDE_GAMES || setup.overlays.length + setup.panels.length > 0).map((setup) => ({
         id: setup.id,
         overlays: setup.overlays.map(({ rect, legacy, ...item }) => ({ ...item, ...stored({ rect, ...(legacy ? { legacy } : {}) }) })),
         panels: setup.panels.map(({ rect, legacy, ...item }) => ({ ...item, ...stored({ rect, ...(legacy ? { legacy } : {}) }) })),

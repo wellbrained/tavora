@@ -157,8 +157,8 @@ export function hostActionTable(c: HostChecks) {
   const workspaces = (max: number) => list(c.workspaceId, { min: 1, max, unique: true });
   /** Most workspaces one action may move to Trash, restore or delete; as many as a Steam import adds. */
   const bulkWorkspaces = workspaces(c.maxImportGames);
-  /** An overlay setup: Everywhere, All games, or a game's (by its workspace id). */
-  const setup: Field<string> = (value) => (value === "$everywhere" || value === "$all" ? value : c.workspaceId(value));
+  /** An overlay setup: Everywhere, Outside games, All games, or a game's (by its workspace id). */
+  const setup: Field<string> = (value) => (value === "$everywhere" || value === "$outside" || value === "$all" ? value : c.workspaceId(value));
   const onlineGame: Field<OnlineGame> = (value) => {
     if (typeof value !== "object" || value === null) return BAD;
     const game = value as Record<string, unknown>;

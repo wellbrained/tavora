@@ -41,11 +41,13 @@ import {
   LEGACY_ARRANGE_ACTION,
   OVERLAY_LAYER_ACTION,
   OVERLAY_START_ACTION,
+  OUTSIDE_GAMES,
   OVERLAY_TOGGLE_ACTION,
   RESERVED_KEY_PREFIX,
   gameInFront,
   isGameSetup,
   isLive,
+  isScreenSetup,
   isRealWindow,
   itemId,
   landingSetup,
@@ -57,6 +59,7 @@ import {
   placeItem,
   sameOverlay,
   setupsOnScreen,
+  gameSetupFor,
   setupsThatCanShow,
   type AddResult,
   type CopyOutcome,
@@ -122,7 +125,7 @@ export interface LayoutItemInfo {
 /** The part of the service the Overlay layout works with (a test stands in for it). */
 export interface LayoutSource {
   items(setupId: string): LayoutItemInfo[];
-  /** Every setup's id: Everywhere, All games, then the games that have one. */
+  /** Every setup's id: Everywhere, All games, Outside games, then the games that have one. */
   setups(): string[];
   seenSize(gameId: string): SeenSize | undefined;
   /** The window handle of the game's window, while the game is running and its window was seen in front since it started; else null. */
@@ -147,7 +150,7 @@ export interface LayoutSource {
   addPanel(setupId: string, panel: { owner: string; moduleId: string; workspaceId: string; instanceId: string }): AddResult;
   /** A source of a panel (an overlay for one key of its module) goes into a setup; "exists" when that setup has it. */
   addOverlay(setupId: string, overlay: { owner: string; moduleId: string; workspaceId: string; key: string }): AddResult;
-  /** An item of a personal workspace moves between Everywhere and All games with its place and settings. */
+  /** An item of a personal workspace moves between Everywhere, Outside games and All games with its place and settings. */
   move(ref: LayoutItemRef, from: string, to: string): AddResult | "missing";
   /** `scale`: the new scale of a frame that follows its content; left out, it stays. */
   setRect(setupId: string, ref: LayoutItemRef, rect: AnchoredRect, scale?: number): boolean;
@@ -309,6 +312,8 @@ export class GameOverlays {
   private escape = false;
   /** Whether something showed at the last look: the keys are told when that changes. */
   private wasShowing = false;
+  /** Whether Outside games' keys were among the setups whose keys work, at the last look. */
+  private wasOutside = false;
   /** Whether any window is shown over a game or the screen now (`GameOverlaysView.showing`). */
   private windowsShown = false;
   /** When each overlay's page crashed lately, and the overlays whose page crashed so often they are left alone. */
@@ -725,28 +730,28 @@ export class GameOverlays {
     this.revive(overlayId(overlay));
   }
 
-  /** Whether the game watcher is needed: overlays are on and a setup of games (All games, a game's) has something to show. */
+  /** Whether the game watcher is needed: overlays are on and a setup other than Everywhere (All games, a game's, Outside games: only the watcher can tell a game came in front) has something to show. */
   needsWatcher(): boolean {
     return this.active() && this.store.setupIds().some((id) => id !== EVERYWHERE && this.store.count(id) > 0);
   }
 
   // ── Which setups are on screen ───────────────────────────────────────
 
-  /** The setups on screen now (setupsOnScreen): Everywhere unless Tavora's window is in front, and the game's or All games. */
+  /** The setups on screen now (setupsOnScreen): Everywhere unless Tavora's window is in front, and the game's, All games, or with no game Outside games. */
   private onScreen(): string[] {
     // A layer over the screen holds only what the keys reach, never a game setup staying over the spot of a game left.
     if (this.layer.status === "open" && this.layer.game === null) return this.keySetups();
-    return setupsOnScreen(this.frontGame() ?? awayOf(this.watch)?.game ?? null, this.watch.tavoraFront, (id) => this.store.hasSetup(id));
+    return setupsOnScreen(this.frontGame() ?? this.stayingGame(), this.watch.tavoraFront, (id) => this.store.hasSetup(id));
   }
 
   /** The setups whose keys work now: as on screen, but a game's only while it is in front, not while its items stay over its spot. */
   private keySetups(): string[] {
-    return setupsOnScreen(this.frontGame(), this.watch.tavoraFront, (id) => this.store.hasSetup(id));
+    return setupsOnScreen(this.frontGame(), this.watch.tavoraFront, (id) => this.store.hasSetup(id), this.stayingGame() !== null);
   }
 
-  /** Where the items of a setup sit: Everywhere's on the main screen, the others on the game's window (the one in front, or the one they stay over). */
+  /** Where the items of a setup sit: Everywhere's and Outside games' on the main screen, the others on the game's window (the one in front, or the one they stay over). */
   private areaOf(setupId: string): Rect | null {
-    if (setupId === EVERYWHERE) return this.options.platform.screen?.() ?? null;
+    if (isScreenSetup(setupId)) return this.options.platform.screen?.() ?? null;
     return this.gameWindow() ?? awayOf(this.watch)?.bounds ?? null;
   }
 
@@ -756,8 +761,11 @@ export class GameOverlays {
    */
   liveSetups(): Set<string> {
     const games = new Set(this.running);
-    for (const game of [this.frontGame(), awayOf(this.watch)?.game ?? null]) if (game !== null) games.add(game);
-    return setupsThatCanShow(games, (id) => this.store.hasSetup(id));
+    const front = this.frontGame();
+    const staying = this.stayingGame();
+    for (const game of [front, awayOf(this.watch)?.game ?? null]) if (game !== null) games.add(game);
+    // Outside games can show exactly when it is on screen: with no game in front and none whose items stay over its window.
+    return setupsThatCanShow(games, (id) => this.store.hasSetup(id), front === null && staying === null);
   }
 
   /** Tells the host when the setups that can show changed (a game started or quit, came in front, got or lost its setup). */
@@ -785,9 +793,18 @@ export class GameOverlays {
     return this.active() && this.keySetups().some((id) => this.store.count(id) > 0);
   }
 
-  /** The game in front that has something to show (its own setup, or All games), or null. */
+  /** The game in front: one with something to show (its own setup, or All games), or any library game while Outside games has items (it hides for it); else null. */
   frontGame(): string | null {
     return frontOf(this.watch)?.game ?? null;
+  }
+
+  /**
+   * The game left in another window whose items stay over its window (Stay on the game), or null: none left, or the game
+   * has nothing to show (a game's own setup, or All games), which then holds no place Outside games would meet.
+   */
+  private stayingGame(): string | null {
+    const game = awayOf(this.watch)?.game ?? null;
+    return game !== null && this.store.count(gameSetupFor(game, (id) => this.store.hasSetup(id))) > 0 ? game : null;
   }
 
   /** Where the game window in front is (DIPs), or null. */
@@ -990,7 +1007,8 @@ export class GameOverlays {
     }
     const tavoraFront = (this.options.platform.tavoraInFront?.() ?? false) && !this.ownWindowFocused();
     const withSetups = new Set(this.store.gameSetups());
-    const general = this.store.count(ALL_GAMES) > 0;
+    // Any library game counts as in front when All games or Outside games has something: the first shows over it, the second hides for it.
+    const general = this.store.count(ALL_GAMES) > 0 || this.store.count(OUTSIDE_GAMES) > 0;
     const game = foreground?.program ? gameInFront(this.options.watcher.gamesOf(foreground.program), withSetups, general, (id) => this.options.workspaces.scopeOf(id) === "game") : null;
     const front = game !== null && foreground ? { game, bounds: this.options.platform.toDip(foreground.bounds), window: foreground.handle ?? null, notification: foreground.notification } : null;
     // Overlays stay while the user is in another window: over the game window seen in front last, while it is still open
@@ -1006,7 +1024,8 @@ export class GameOverlays {
     }
     // The game in front is the one overlays stay over once the user leaves it (the probe remembers its window).
     if (front) this.probe?.keep?.();
-    if (front && looksExclusive(front.notification) && !this.store.exclusiveHintShown) {
+    // Only for a game that has something to show: Outside games' items make any game "in front", but show nothing over it.
+    if (front && this.store.count(gameSetupFor(front.game, (id) => this.store.hasSetup(id))) > 0 && looksExclusive(front.notification) && !this.store.exclusiveHintShown) {
       this.store.markExclusiveHintShown();
       this.options.shell.notify(translate(this.options.language(), "overlays.exclusiveHint"));
     }
@@ -1038,8 +1057,11 @@ export class GameOverlays {
   /** The keys work while something shows: when that changed since the last look (Tavora's window came in front, say), they follow. */
   private keysFollow(): void {
     const showing = this.showing();
-    if (showing === this.wasShowing) return;
+    // Outside games' keys come and go with no game in front, with nothing else showing changing (a game's items that stayed over its window are gone, say).
+    const outside = this.keySetups().includes(OUTSIDE_GAMES);
+    if (showing === this.wasShowing && outside === this.wasOutside) return;
     this.wasShowing = showing;
+    this.wasOutside = outside;
     this.options.changed();
   }
 

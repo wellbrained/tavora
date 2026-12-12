@@ -55,7 +55,7 @@ test("The old file moves to setups once, each setup keeps its own place and opac
     await overlayPage(app, page, GAME);
     // The game's own overlay and a copy of the general one, at the All games place: the old per-game place is gone.
     await expect.poll(async () => (await state(page))?.items.length).toBe(2);
-    expect((await state(page)).games.map((game) => game.id)).toEqual(["$everywhere", "$all", GAME]);
+    expect((await state(page)).games.map((game) => game.id)).toEqual(["$everywhere", "$outside", "$all", GAME]);
     const general = (await state(page)).items[1]!;
     expect(general.id).toContain("personal");
     expect(general.placed.x).toBe(39);
@@ -287,7 +287,7 @@ test("The page opens on Everywhere, lists every panel with the reason one can't 
     // An empty canvas says where to find something to add instead of staying blank.
     await expect(layerOf(app).getByTestId("layout-canvas-empty")).toHaveText("Add something from the list on the right");
     const view = await state(page);
-    expect(view.games.map((game) => game.id)).toEqual(["$everywhere", "$all"]);
+    expect(view.games.map((game) => game.id)).toEqual(["$everywhere", "$outside", "$all"]);
     expect(view.sources).toHaveLength(1);
     const todos = view.sources[0]!;
     expect(todos).toMatchObject({ name: "To-Dos", from: "Path of Exile 2", game: "Path of Exile 2", block: "game-only" });
@@ -350,10 +350,10 @@ test("The page opens on Everywhere, lists every panel with the reason one can't 
     };
     await expect(page.getByTestId("rail-workspace-satisfactory")).toBeVisible();
     await page.getByTestId("layout-delete-setup").click();
-    await expect.poll(async () => (await state(page)).games.map((game) => game.id)).toEqual(["$everywhere", "$all"]);
+    await expect.poll(async () => (await state(page)).games.map((game) => game.id)).toEqual(["$everywhere", "$outside", "$all"]);
     expect((await state(page)).gameId).toBe("$all");
     await railMenu(GAME, "menu-add-overlay");
-    await expect.poll(async () => (await state(page)).games.map((game) => game.id)).toEqual(["$everywhere", "$all", GAME]);
+    await expect.poll(async () => (await state(page)).games.map((game) => game.id)).toEqual(["$everywhere", "$outside", "$all", GAME]);
     await expect.poll(async () => (await state(page)).gameId).toBe(GAME);
     await page.evaluate(() => (window as unknown as Host).tavoraHost.layout.send({ type: "game", gameId: "$everywhere" }));
     await expect.poll(async () => (await state(page)).gameId).toBe("$everywhere");
@@ -367,7 +367,7 @@ test("The page opens on Everywhere, lists every panel with the reason one can't 
   expect(saved.setups.map((setup: { id: string }) => setup.id)).toEqual(["$everywhere", "$all", GAME]);
 });
 
-test("A game's overlay is deleted from the page with Undo that brings it back exactly, and Everywhere and All games can't be deleted", async () => {
+test("A game's overlay is deleted from the page with Undo that brings it back exactly, and Everywhere, Outside games and All games can't be deleted", async () => {
   const userData = await newUserData();
   await seed(userData);
   const { app, page } = await launch(userData, [MODULES], { seed: false });
@@ -389,16 +389,16 @@ test("A game's overlay is deleted from the page with Undo that brings it back ex
     await expect(deleteButton).toBeVisible();
     await expect(deleteButton).toHaveAccessibleName("Delete overlay for Path of Exile 2");
     await deleteButton.click();
-    await expect.poll(games).toEqual(["$everywhere", "$all"]);
+    await expect.poll(games).toEqual(["$everywhere", "$outside", "$all"]);
     expect((await state(page)).gameId).toBe("$all");
     await expect(toast).toContainText("Overlay for Path of Exile 2 deleted");
     // Ctrl+Z on the page is the page's own history: it does not take the delete back, and the offer stays.
     await page.keyboard.press("Control+z");
     await expect(toast).toBeVisible();
-    expect(await games()).toEqual(["$everywhere", "$all"]);
+    expect(await games()).toEqual(["$everywhere", "$outside", "$all"]);
     // Undo: back in its place in the dropdown, shown again, with the frame as it was (place, settings).
     await hostToast(page, "undo-toast").getByTestId("undo").last().click();
-    await expect.poll(games).toEqual(["$everywhere", "$all", GAME]);
+    await expect.poll(games).toEqual(["$everywhere", "$outside", "$all", GAME]);
     await expect.poll(async () => (await state(page)).gameId).toBe(GAME);
     const after = (await state(page)).items;
     expect(after).toHaveLength(1);
@@ -406,25 +406,25 @@ test("A game's overlay is deleted from the page with Undo that brings it back ex
 
     // Undo after the page moved on: the setup is back once, the page stays where it is, and no key undoes it a second time.
     await deleteButton.click();
-    await expect.poll(games).toEqual(["$everywhere", "$all"]);
+    await expect.poll(games).toEqual(["$everywhere", "$outside", "$all"]);
     await page.evaluate((gameId) => (window as unknown as Host).tavoraHost.layout.send({ type: "game", gameId }), "$everywhere");
     await expect.poll(async () => (await state(page)).gameId).toBe("$everywhere");
     // The toast of the earlier delete may still be leaving.
     await expect(hostToast(page, "undo-toast")).toHaveCount(1);
     await hostToast(page, "undo-toast").getByTestId("undo").last().click();
-    await expect.poll(games).toEqual(["$everywhere", "$all", GAME]);
+    await expect.poll(games).toEqual(["$everywhere", "$outside", "$all", GAME]);
     expect((await state(page)).gameId).toBe("$everywhere");
     await expect(hostToast(page, "undo-toast")).toHaveCount(0);
     await page.keyboard.press("Control+z");
     await page.keyboard.press("Control+z");
     await page.evaluate((gameId) => (window as unknown as Host).tavoraHost.layout.send({ type: "game", gameId }), GAME);
     await expect.poll(async () => (await state(page)).gameId).toBe(GAME);
-    expect(await games()).toEqual(["$everywhere", "$all", GAME]);
+    expect(await games()).toEqual(["$everywhere", "$outside", "$all", GAME]);
     expect((await state(page)).items).toHaveLength(1);
     expect((await state(page)).items[0]).toMatchObject({ rect: before.rect, opacity: 50, mode: "toggle" });
 
-    // Everywhere and All games have no delete button.
-    for (const setupId of ["$everywhere", "$all"]) {
+    // Everywhere, Outside games and All games have no delete button.
+    for (const setupId of ["$everywhere", "$outside", "$all"]) {
       await page.evaluate((gameId) => (window as unknown as Host).tavoraHost.layout.send({ type: "game", gameId }), setupId);
       await expect.poll(async () => (await state(page)).gameId).toBe(setupId);
       await expect(deleteButton).toHaveCount(0);
@@ -434,7 +434,7 @@ test("A game's overlay is deleted from the page with Undo that brings it back ex
     await page.evaluate((gameId) => (window as unknown as Host).tavoraHost.layout.send({ type: "game", gameId }), GAME);
     await expect.poll(async () => (await state(page)).gameId).toBe(GAME);
     await deleteButton.click();
-    await expect.poll(games).toEqual(["$everywhere", "$all"]);
+    await expect.poll(games).toEqual(["$everywhere", "$outside", "$all"]);
   } finally {
     await app.close();
   }
