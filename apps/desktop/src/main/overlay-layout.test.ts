@@ -4,7 +4,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { GridSetting } from "../shared/layout-math";
 import { normalizeToolbar, type ToolbarSetting } from "../shared/layout-toolbar";
-import { LAYOUT_ALL_GAMES, LAYOUT_EVERYWHERE, type LayoutMessage, type LayoutView } from "../shared/layout-view";
+import { LAYOUT_ALL_GAMES, LAYOUT_EVERYWHERE, LAYOUT_OUTSIDE_GAMES, type LayoutMessage, type LayoutView } from "../shared/layout-view";
 import type { Monitor } from "../shared/layout-preview";
 import { DEFAULT_PANEL_ANCHORED, DEFAULT_RECT, placeAnchored, placeLegacy, type AnchoredRect, type LegacyRect } from "../shared/overlay-anchor";
 import type { LayoutItemInfo, LayoutItemRef, LayoutSource } from "./game-overlay-service";
@@ -60,7 +60,7 @@ function setup(items: Item[], options: { seen?: Record<string, SeenSize>; handle
     samples: true,
     toolbar: { show: true, buttons: ["settings", "hide", "reset", "reset-size", "remove"] } as ToolbarSetting,
     /** The games that have a setup; one stays when its last item goes. */
-    gameSetups: [...new Set(items.map((item) => setupOf(item)).filter((id) => id !== LAYOUT_ALL_GAMES && id !== LAYOUT_EVERYWHERE))],
+    gameSetups: [...new Set(items.map((item) => setupOf(item)).filter((id) => id !== LAYOUT_ALL_GAMES && id !== LAYOUT_EVERYWHERE && id !== LAYOUT_OUTSIDE_GAMES))],
     seen: { ...options.seen },
     opened: 0,
     destroyed: 0,
@@ -118,7 +118,7 @@ function setup(items: Item[], options: { seen?: Record<string, SeenSize>; handle
     world.items.find((item) => setupOf(item) === setupId && (ref.kind === "panel" ? item.panel && item.key === ref.instanceId : !item.panel && item.key === ref.subject.key && item.gameId === ref.subject.workspaceId));
   const source: LayoutSource = {
     items: (setupId) => world.items.filter((item) => setupOf(item) === setupId).map(info),
-    setups: () => [LAYOUT_EVERYWHERE, LAYOUT_ALL_GAMES, ...world.gameSetups],
+    setups: () => [LAYOUT_EVERYWHERE, LAYOUT_ALL_GAMES, LAYOUT_OUTSIDE_GAMES, ...world.gameSetups],
     seenSize: (gameId) => world.seen[gameId],
     handleOf: (gameId) => (world.running.has(gameId) ? (world.handles[gameId] ?? null) : null),
     gameRunning: (gameId) => world.running.has(gameId),
@@ -313,7 +313,7 @@ describe("opening", () => {
     const { layout } = setup([clock("own"), { ...clock("general", "personal"), scope: "all" }]);
     layout.open("elden");
     layout.handle({ type: "game", gameId: LAYOUT_ALL_GAMES }, true);
-    expect(layout.view().games.map((game) => game.id)).toEqual([LAYOUT_EVERYWHERE, LAYOUT_ALL_GAMES, "elden"]);
+    expect(layout.view().games.map((game) => game.id)).toEqual([LAYOUT_EVERYWHERE, LAYOUT_OUTSIDE_GAMES, LAYOUT_ALL_GAMES, "elden"]);
     expect(layout.view().items.map((item) => item.name)).toEqual(["general"]);
   });
 
@@ -410,7 +410,7 @@ describe("the setups of the picker", () => {
     const { layout } = setup([clock("a", "elden"), clock("b", "poe2"), { key: "g", gameId: "personal", scope: "all", rect: at(0.1, 0.1, 0.2, 0.2) }]);
     layout.open("elden");
     const view = layout.view();
-    expect(view.games).toEqual([{ id: LAYOUT_EVERYWHERE, name: "Everywhere" }, { id: LAYOUT_ALL_GAMES, name: "All games" }, { id: "elden", name: "Elden Ring" }, { id: "poe2", name: "Path of Exile 2" }]);
+    expect(view.games).toEqual([{ id: LAYOUT_EVERYWHERE, name: "Everywhere" }, { id: LAYOUT_OUTSIDE_GAMES, name: "Outside games" }, { id: LAYOUT_ALL_GAMES, name: "All games" }, { id: "elden", name: "Elden Ring" }, { id: "poe2", name: "Path of Exile 2" }]);
     expect(view.gameId).toBe("elden");
     expect(view.items.map((item) => item.name)).toEqual(["a"]);
     layout.handle({ type: "game", gameId: "poe2" }, true);
@@ -422,7 +422,7 @@ describe("the setups of the picker", () => {
   it("shows All games for a game that has no setup of its own: that is what shows over it", () => {
     const { layout } = setup([{ key: "g", gameId: "personal", scope: "all", rect: at(0.1, 0.1, 0.2, 0.2) }, clock("b", "poe2")]);
     layout.open("elden");
-    expect(layout.view().games.map((game) => game.id)).toEqual([LAYOUT_EVERYWHERE, LAYOUT_ALL_GAMES, "poe2"]);
+    expect(layout.view().games.map((game) => game.id)).toEqual([LAYOUT_EVERYWHERE, LAYOUT_OUTSIDE_GAMES, LAYOUT_ALL_GAMES, "poe2"]);
     expect(layout.view().gameId).toBe(LAYOUT_ALL_GAMES);
     expect(layout.view().items.map((item) => item.name)).toEqual(["g"]);
   });
@@ -430,17 +430,34 @@ describe("the setups of the picker", () => {
   it("always lists Everywhere, on the main screen's shape", () => {
     const { layout, world } = setup([{ key: "e", gameId: "personal", scope: "all", setup: LAYOUT_EVERYWHERE, rect: at(0.1, 0.1, 0.2, 0.2) }]);
     layout.open(LAYOUT_EVERYWHERE);
-    expect(layout.view().games).toEqual([{ id: LAYOUT_EVERYWHERE, name: "Everywhere" }, { id: LAYOUT_ALL_GAMES, name: "All games" }]);
+    expect(layout.view().games).toEqual([{ id: LAYOUT_EVERYWHERE, name: "Everywhere" }, { id: LAYOUT_OUTSIDE_GAMES, name: "Outside games" }, { id: LAYOUT_ALL_GAMES, name: "All games" }]);
     expect(layout.view()).toMatchObject({ gameId: LAYOUT_EVERYWHERE, canTakePicture: false, seen: false, canvas: { width: 1920, height: 1080 } });
     world.items = [];
     layout.refresh();
-    expect(layout.view().games.map((game) => game.id)).toEqual([LAYOUT_EVERYWHERE, LAYOUT_ALL_GAMES]);
+    expect(layout.view().games.map((game) => game.id)).toEqual([LAYOUT_EVERYWHERE, LAYOUT_OUTSIDE_GAMES, LAYOUT_ALL_GAMES]);
+  });
+
+  it("shows Outside games like Everywhere: on the main screen's shape, no picture to take and no game to delete", () => {
+    const { layout } = setup([{ key: "o", gameId: "personal", scope: "all", setup: LAYOUT_OUTSIDE_GAMES, rect: at(0.1, 0.1, 0.2, 0.2) }, clock("own", "elden")]);
+    layout.open(LAYOUT_OUTSIDE_GAMES);
+    expect(layout.view()).toMatchObject({ gameId: LAYOUT_OUTSIDE_GAMES, canTakePicture: false, seen: false, canvas: { width: 1920, height: 1080 } });
+    expect(layout.view().items.map((item) => item.name)).toEqual(["o"]);
+    expect(layout.view().items[0]!.moveTargets.map((target) => target.id)).toEqual([LAYOUT_EVERYWHERE, LAYOUT_ALL_GAMES, "elden"]);
+    // Its own game-only items never come here.
+    layout.handle({ type: "game", gameId: "elden" }, true);
+    expect(layout.view().items.map((item) => item.name)).toEqual(["own"]);
+  });
+
+  it("lists Outside games second, between Everywhere and All games, whether or not it has items", () => {
+    const { layout } = setup([]);
+    layout.open(LAYOUT_EVERYWHERE);
+    expect(layout.view().games.map((game) => game.id).slice(0, 3)).toEqual([LAYOUT_EVERYWHERE, LAYOUT_OUTSIDE_GAMES, LAYOUT_ALL_GAMES]);
   });
 
   it("shows All games with its general items and no picture to take", () => {
     const { layout } = setup([{ key: "g", gameId: "personal", scope: "all", rect: at(0.1, 0.1, 0.2, 0.2) }]);
     layout.open(LAYOUT_ALL_GAMES);
-    expect(layout.view().games).toEqual([{ id: LAYOUT_EVERYWHERE, name: "Everywhere" }, { id: LAYOUT_ALL_GAMES, name: "All games" }]);
+    expect(layout.view().games).toEqual([{ id: LAYOUT_EVERYWHERE, name: "Everywhere" }, { id: LAYOUT_OUTSIDE_GAMES, name: "Outside games" }, { id: LAYOUT_ALL_GAMES, name: "All games" }]);
     expect(layout.view().gameId).toBe(LAYOUT_ALL_GAMES);
     expect(layout.view().canTakePicture).toBe(false);
   });
@@ -452,7 +469,7 @@ describe("the setups of the picker", () => {
     layout.refresh();
     expect(layout.view().gameId).toBe("elden");
     expect(layout.view().items).toEqual([]);
-    expect(layout.view().games.map((game) => game.id)).toEqual([LAYOUT_EVERYWHERE, LAYOUT_ALL_GAMES, "elden", "poe2"]);
+    expect(layout.view().games.map((game) => game.id)).toEqual([LAYOUT_EVERYWHERE, LAYOUT_OUTSIDE_GAMES, LAYOUT_ALL_GAMES, "elden", "poe2"]);
   });
 
   it("shows All games when the setup asked for is not one it knows", () => {
@@ -470,13 +487,13 @@ describe("the setups of the picker", () => {
     world.items = world.items.filter((item) => item.gameId !== "elden");
     layout.refresh();
     expect(layout.view()).toMatchObject({ gameId: LAYOUT_ALL_GAMES, selected: [] });
-    expect(layout.view().games.map((game) => game.id)).toEqual([LAYOUT_EVERYWHERE, LAYOUT_ALL_GAMES, "poe2"]);
+    expect(layout.view().games.map((game) => game.id)).toEqual([LAYOUT_EVERYWHERE, LAYOUT_OUTSIDE_GAMES, LAYOUT_ALL_GAMES, "poe2"]);
     expect(layout.view().items.map((item) => item.name)).toEqual(["g"]);
     // Its Undo brings it back: the picker lists it again, and the page does not jump by itself.
     world.gameSetups.push("elden");
     world.items.push(clock("a", "elden"));
     layout.refresh();
-    expect(layout.view().games.map((game) => game.id)).toEqual([LAYOUT_EVERYWHERE, LAYOUT_ALL_GAMES, "elden", "poe2"]);
+    expect(layout.view().games.map((game) => game.id)).toEqual([LAYOUT_EVERYWHERE, LAYOUT_OUTSIDE_GAMES, LAYOUT_ALL_GAMES, "elden", "poe2"]);
     expect(layout.view().gameId).toBe(LAYOUT_ALL_GAMES);
     layout.handle({ type: "game", gameId: "elden" }, true);
     expect(layout.view().items.map((item) => item.name)).toEqual(["a"]);
@@ -1485,7 +1502,7 @@ describe("the sources", () => {
 
   it("lets a personal panel go into Everywhere and All games, and a game panel only into its own setup", () => {
     const { layout } = setup([clock("a", "elden")], { sources });
-    for (const setupId of [LAYOUT_EVERYWHERE, LAYOUT_ALL_GAMES]) {
+    for (const setupId of [LAYOUT_EVERYWHERE, LAYOUT_OUTSIDE_GAMES, LAYOUT_ALL_GAMES]) {
       layout.open(setupId);
       const blocks = Object.fromEntries(layout.view().sources.map((source) => [source.id, source.block]));
       expect(blocks).toEqual({ notes: null, map: "game-only", build: "game-only", timer: "not-in-game" });
@@ -1643,11 +1660,12 @@ describe("adding and moving", () => {
     const personal = (setupId: string): Item => ({ key: "p", gameId: "personal", scope: "all", setup: setupId, rect: at(0.1, 0.1, 0.2, 0.2) });
     const everywhere = setup([personal(LAYOUT_EVERYWHERE), clock("own", "elden")]);
     everywhere.layout.open(LAYOUT_EVERYWHERE);
-    expect(everywhere.layout.view().items[0]!.moveTargets.map((target) => target.id)).toEqual([LAYOUT_ALL_GAMES, "elden"]);
-    expect(everywhere.layout.view().items[0]!.moveTargets[1]!.name).toBe("Elden Ring");
+    expect(everywhere.layout.view().items[0]!.moveTargets.map((target) => target.id)).toEqual([LAYOUT_OUTSIDE_GAMES, LAYOUT_ALL_GAMES, "elden"]);
+    expect(everywhere.layout.view().items[0]!.moveTargets[2]!.name).toBe("Elden Ring");
+    expect(everywhere.layout.view().items[0]!.moveTargets[0]!.name).toBe("Outside games");
     const all = setup([personal(LAYOUT_ALL_GAMES), clock("own", "elden")]);
     all.layout.open(LAYOUT_ALL_GAMES);
-    expect(all.layout.view().items[0]!.moveTargets.map((target) => target.id)).toEqual([LAYOUT_EVERYWHERE, "elden"]);
+    expect(all.layout.view().items[0]!.moveTargets.map((target) => target.id)).toEqual([LAYOUT_EVERYWHERE, LAYOUT_OUTSIDE_GAMES, "elden"]);
     all.layout.open("elden");
     expect(all.layout.view().items.map((item) => item.moveTargets)).toEqual([[]]);
   });
@@ -1657,7 +1675,7 @@ describe("adding and moving", () => {
     layout.open("elden");
     const [personal, own] = layout.view().items;
     expect(own!.moveTargets).toEqual([]);
-    expect(personal!.moveTargets.map((target) => target.id)).toEqual([LAYOUT_EVERYWHERE, LAYOUT_ALL_GAMES]);
+    expect(personal!.moveTargets.map((target) => target.id)).toEqual([LAYOUT_EVERYWHERE, LAYOUT_OUTSIDE_GAMES, LAYOUT_ALL_GAMES]);
   });
 
   it("moves an item to the other setup and lets go of the selection", () => {
