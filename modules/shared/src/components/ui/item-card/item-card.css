@@ -107,6 +107,11 @@
 .tavora-item-card[data-layout=rich] .tavora-item-card-effect{margin-top:9px;border-radius:6px}
 .tavora-item-card-props{margin-top:9px;line-height:1.75;color:var(--ic-muted)}
 .tavora-item-card-prop-value{color:var(--ic-text);font-variant-numeric:tabular-nums}
+/* The parts after the effect and the rows (`blocks`: tags, text, a list, a heading) sit 9px apart, as the effect box and the rows do;
+   the tooltip parts' own 6px is for a panel. A list or tags straight under their heading stay close to it. */
+.tavora-item-card[data-layout=rich] .tavora-item-card-rich-details>:is(.tavora-tooltip-text,.tavora-tooltip-tags,.tavora-tooltip-list,.tavora-tooltip-icons,.tavora-tooltip-heading){margin-top:9px}
+.tavora-item-card[data-layout=rich] .tavora-item-card-rich-details>.tavora-tooltip-heading+:is(.tavora-tooltip-list,.tavora-tooltip-tags,.tavora-tooltip-icons){margin-top:0}
+.tavora-item-card[data-layout=rich] .tavora-item-card-rich-details>.tavora-tooltip-heading+.tavora-tooltip-text{margin-top:6px}
 .tavora-item-card[data-layout=rich] .tavora-item-card-section{margin-top:10px;padding-top:9px}
 .tavora-item-card[data-layout=rich] .tavora-item-card-section>p{margin-bottom:5px;font-size:var(--ic-small-size)}
 .tavora-item-card[data-layout=rich] .tavora-item-card-section ul{line-height:1.8;color:var(--ic-text)}
@@ -116,9 +121,9 @@
 
 /* The Path of Exile 2 look (`look: "poe"`), as the shared tooltip draws it: square corners, the game's gold, brown and
    purple, the rarity colour on the title (`tone`), the affix tags in a typewriter face. Like a skin, it stays the same in
-   every theme but for the surface, which is the theme's background, as above the workspace. */
+   every theme, dark in the light ones too: the game's cards are dark, and its colours are made for that. */
 /* rules-allow: color, font-family the Path of Exile 2 tooltip's own colours and faces, the same as the shared tooltip's */
-.tavora-item-card[data-look=poe]{--ic-surface:var(--background);--ic-text:var(--foreground);--ic-muted:#aaa398;--ic-accent:#aaaaff;--ic-line:#3a3229;--ic-box:#221c15;--ic-box-text:#eee7d9;--ic-art:color-mix(in srgb,#eee7d9 5%,transparent);border-color:#81613e;border-radius:0;font-family:"Segoe UI",var(--font-sans,sans-serif)}
+.tavora-item-card[data-look=poe]{--ic-surface:#14110d;--ic-text:#dfd9ce;--ic-muted:#aaa398;--ic-accent:#aaaaff;--ic-line:#3a3229;--ic-box:#221c15;--ic-box-text:#eee7d9;--ic-art:color-mix(in srgb,#eee7d9 5%,transparent);border-color:#81613e;border-radius:0;font-family:"Segoe UI",var(--font-sans,sans-serif)}
 /* rules-allow: color the Path of Exile 2 rarity colours */
 .tavora-item-card[data-look=poe] h3[data-tone=normal]{color:#dfd9ce}.tavora-item-card[data-look=poe] h3[data-tone=magic]{color:#a8a5ff}.tavora-item-card[data-look=poe] h3[data-tone=rare]{color:#f0dd79}.tavora-item-card[data-look=poe] h3[data-tone=unique]{color:#e3a274}
 /* rules-allow: color the Path of Exile 2 tooltip's own colours, the same as the shared tooltip's */
@@ -126,7 +131,7 @@
 /* rules-allow: color, font-family the Path of Exile 2 tooltip's own colours and its typewriter face for affix tags */
 .tavora-item-card[data-look=poe] .tavora-item-card-section>p{color:#9b8b70}.tavora-item-card[data-look=poe] .tavora-item-card-section ul{color:#aaaaff}.tavora-item-card[data-look=poe] .tavora-item-card-section li>span:first-child::before{color:#a08b55}.tavora-item-card[data-look=poe] .tavora-item-card-section li[data-connected]{border-left-color:#9e8550}.tavora-item-card[data-look=poe] .tavora-item-card-section li span+span{color:#b9a67f}.tavora-item-card[data-look=poe] .tavora-item-card-affixes{font-family:Consolas,var(--font-mono,monospace)}.tavora-item-card[data-look=poe] .tavora-item-card-affixes small{font-family:"Segoe UI",var(--font-sans,sans-serif);color:#c9b68c}
 /* rules-allow: color the Path of Exile 2 tooltip's own colours, the same as the shared tooltip's */
-.tavora-item-card[data-look=poe] .tavora-item-card-art-tag{border-color:#5a4d35;background:color-mix(in srgb,var(--background) 82%,transparent)}.tavora-item-card[data-look=poe] .tavora-item-card-effect{border:0;color:#eee7d9}
+.tavora-item-card[data-look=poe] .tavora-item-card-art-tag{border-color:#5a4d35;background:color-mix(in srgb,var(--ic-surface) 82%,transparent)}.tavora-item-card[data-look=poe] .tavora-item-card-effect{border:0;color:#eee7d9}
 
 /* The PoE look's frame: a line in the rarity colour with a soft glow inside, a light diamond on each corner with short
    light ticks along both edges, and each divider a light bar fading out at both ends. The frame is a border picture
