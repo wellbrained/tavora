@@ -1,5 +1,12 @@
 [
   {
+    "version": "0.1.164",
+    "date": "2026-12-12",
+    "notes": [
+      "A new example: a list with a card beside the lit row."
+    ]
+  },
+  {
     "version": "0.1.163",
     "date": "2026-12-10",
     "notes": [

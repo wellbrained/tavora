@@ -230,6 +230,98 @@ describe("Listbox", () => {
     expect(root.querySelector("[role=option] b")).toBeNull()
   })
 
+  describe("highlight", () => {
+    type Seen = [string | null, HTMLElement | null]
+    const seen: Seen[] = []
+    const onHighlight = (option: ListboxOption | null, element: HTMLElement | null) => seen.push([option?.value ?? null, element])
+    const last = () => seen.at(-1)
+    const rowEl = (value: string) => document.querySelector<HTMLElement>(`[data-testid=lb-option-${value}]`)
+
+    afterEach(() => {
+      seen.length = 0
+    })
+
+    it("says which row is lit once the list is drawn, with its element", async () => {
+      await mount({ onHighlight })
+      expect(seen).toHaveLength(1)
+      expect(last()).toEqual(["berlin", rowEl("berlin")])
+    })
+
+    it("follows the arrow keys, after the row is in view", async () => {
+      const scrolled: string[] = []
+      const original = Element.prototype.scrollIntoView
+      Element.prototype.scrollIntoView = function (this: Element) {
+        scrolled.push((this as HTMLElement).dataset.testid!)
+        // The lit row at the time the page is told.
+        expect(last()?.[0]).not.toBe((this as HTMLElement).dataset.testid!.slice("lb-option-".length))
+      }
+      try {
+        await mount({ onHighlight })
+        await press("ArrowDown")
+        expect(scrolled).toEqual(["lb-option-bern"])
+        expect(seen.map(([value]) => value)).toEqual(["berlin", "bern"])
+        expect(last()?.[1]).toBe(rowEl("bern"))
+        await press("End")
+        expect(last()?.[0]).toBe("bermuda")
+      } finally {
+        Element.prototype.scrollIntoView = original
+      }
+    })
+
+    it("follows the pointer, and says nothing when it moves over the lit row again", async () => {
+      await mount({ onHighlight })
+      rowEl("bern")!.dispatchEvent(new Event("pointermove", { bubbles: true }))
+      await settle()
+      expect(last()).toEqual(["bern", rowEl("bern")])
+      rowEl("bern")!.dispatchEvent(new Event("pointermove", { bubbles: true }))
+      rowEl("bergen")!.dispatchEvent(new Event("pointermove", { bubbles: true }))
+      await settle()
+      expect(seen.map(([value]) => value)).toEqual(["berlin", "bern"])
+    })
+
+    it("follows a new search and says null when no row is left to light", async () => {
+      await mount({ onHighlight })
+      await type("mud")
+      expect(last()).toEqual(["bermuda", rowEl("bermuda")])
+      await type("oslo")
+      expect(last()).toEqual([null, null])
+      const count = seen.length
+      await type("zzz")
+      expect(seen).toHaveLength(count)
+      await type("")
+      expect(last()?.[0]).toBe("berlin")
+    })
+
+    it("says nothing for a list with nothing to light from the start, and nothing again for the same row", async () => {
+      await mount({ onHighlight, options: [CITIES[4]!] })
+      expect(seen).toEqual([])
+    })
+
+    it("keeps quiet when the page hands in new option objects for the lit row", async () => {
+      const tick = ref(0)
+      const root = document.createElement("div")
+      document.body.append(root)
+      app = createApp({ render: () => h(Listbox, { label: "Places", options: CITIES.map((option) => ({ ...option, meta: `${tick.value}` })), testid: "lb", autofocus: false, onHighlight }) })
+      app.mount(root)
+      await settle()
+      tick.value++
+      await settle()
+      expect(seen.map(([value]) => value)).toEqual(["berlin"])
+    })
+
+    it("lights a new row when the lit one leaves the options", async () => {
+      const gone = ref(false)
+      const root = document.createElement("div")
+      document.body.append(root)
+      app = createApp({ render: () => h(Listbox, { label: "Places", options: gone.value ? CITIES.slice(1) : CITIES, testid: "lb", autofocus: false, onHighlight }) })
+      app.mount(root)
+      await settle()
+      gone.value = true
+      await settle()
+      expect(seen.map(([value]) => value)).toEqual(["berlin", "bern"])
+    })
+  })
+
   it("takes the focus on its own and sends a typed letter to the search field", async () => {
     vi.spyOn(document, "hasFocus").mockReturnValue(true)
     const button = document.createElement("button")

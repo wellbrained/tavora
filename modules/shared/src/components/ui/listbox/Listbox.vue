@@ -12,8 +12,10 @@
 // Slots, all optional: `option` (a row's label: it sits where the label goes, the second line and end text are left
 // out when it is used), `leading` (a picture in front of a row), `group` (a heading) and
 // `empty` (when nothing is left).
+// `highlight` says which row is lit, for a card beside it (a skill's numbers, an item's stats): it fires with the option and
+// the row's element whenever the lit row changes (pointer, keys, a new search), and with `null` when no row is lit.
 import { Search } from "@lucide/vue"
-import { computed, nextTick, ref, useId, useTemplateRef, watch, type HTMLAttributes } from "vue"
+import { computed, nextTick, onMounted, ref, useId, useTemplateRef, watch, type HTMLAttributes } from "vue"
 import { isComposing } from "../../../lib/keys"
 import { cn } from "../../../lib/utils"
 import { EmptyState } from "../empty-state"
@@ -52,7 +54,15 @@ const props = withDefaults(defineProps<{
   testid?: string
   class?: HTMLAttributes["class"]
 }>(), { filter: true, autofocus: true, size: "default", hints: false })
-const emit = defineEmits<{ pick: [value: T] }>()
+const emit = defineEmits<{
+  pick: [value: T]
+  /**
+   * The lit row changed: its option and its element (to anchor a card to), or `null` and `null` when no row is lit (a
+   * search with no match, or only rows that are off). It fires once per change of row, after a key has scrolled the row into
+   * view, and not for the same row again when the page hands in new option objects.
+   */
+  highlight: [option: ListboxOption<T> | null, element: HTMLElement | null]
+}>()
 const model = defineModel<T>()
 const query = defineModel<string>("query", { default: "" })
 defineSlots<{
@@ -114,11 +124,37 @@ function pageSize(): number {
   return height > 0 ? Math.max(1, Math.floor(list.value!.clientHeight / height) - 1) : 10
 }
 
+/** What `highlight` last said: the lit row's value and element; undefined while it said nothing or `null`. */
+let announced: { value: T, element: HTMLElement } | undefined
+/** A key is moving the lit row: it says so itself once the row is in view, so the watcher below keeps quiet. */
+let moving = false
+
+function announce(): void {
+  const option = rows.value[activeIndex.value]
+  const element = option && list.value?.querySelector<HTMLElement>(`[id="${rowId(activeIndex.value)}"]`)
+  if (!option || !element) {
+    if (announced) emit("highlight", null, null)
+    announced = undefined
+    return
+  }
+  if (announced?.value === option.value && announced.element === element) return
+  announced = { value: option.value, element }
+  emit("highlight", option, element)
+}
+// After the rows are drawn, so the element is there; not while a key moves (it announces after its scroll).
+watch([active, rows], () => {
+  if (!moving) announce()
+}, { flush: "post" })
+onMounted(announce)
+
 async function highlight(index: number | undefined): Promise<void> {
   if (index === undefined) return
+  moving = true
   active.value = rows.value[index]!.value
   await nextTick()
   list.value?.querySelector<HTMLElement>("[data-highlighted]")?.scrollIntoView({ block: "nearest" })
+  moving = false
+  announce()
 }
 
 function pick(option: ListboxOption<T> | undefined): void {
