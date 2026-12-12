@@ -28,6 +28,19 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    version: "1.0.81",
+    date: "2026-12-12",
+    title: "Game cards in light themes",
+    notes: [
+      "Path of Exile 2 cards stay dark in a light theme, in the tooltip and in panels.",
+      "More room between the tags, texts and lists on a card.",
+    ],
+    prs: [
+      { number: 1210, title: "Kit 0.6.1: PoE cards dark in light themes, room between blocks" },
+    ],
+    tags: ["calculator", "clock-counter", "notes", "pdf-viewer", "publishing", "system-monitor", "todos", "ui-kit", "whiteboard"],
+  },
+  {
     version: "1.0.80",
     date: "2026-12-12",
     title: "Cards beside a list",
