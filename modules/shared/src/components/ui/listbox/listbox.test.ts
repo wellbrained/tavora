@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { afterEach, beforeAll, describe, expect, it, vi } from "vitest"
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest"
 import { createApp, h, nextTick, ref, type App } from "vue"
 import { Listbox, type ListboxOption } from "."
 import { setUiLanguage } from "../text"
@@ -237,7 +237,8 @@ describe("Listbox", () => {
     const last = () => seen.at(-1)
     const rowEl = (value: string) => document.querySelector<HTMLElement>(`[data-testid=lb-option-${value}]`)
 
-    afterEach(() => {
+    // Not after: the list of the test before says null as it goes away, after the test's own hooks.
+    beforeEach(() => {
       seen.length = 0
     })
 
@@ -292,9 +293,17 @@ describe("Listbox", () => {
       expect(last()?.[0]).toBe("berlin")
     })
 
-    it("says nothing for a list with nothing to light from the start, and nothing again for the same row", async () => {
+    it("says nothing for a list with nothing to light from the start", async () => {
       await mount({ onHighlight, options: [CITIES[4]!] })
       expect(seen).toEqual([])
+    })
+
+    it("says null when the list goes away, so a card outside it can leave", async () => {
+      await mount({ onHighlight })
+      app?.unmount()
+      app = undefined
+      expect(last()).toEqual([null, null])
+      expect(seen.map(([value]) => value)).toEqual(["berlin", null])
     })
 
     it("keeps quiet when the page hands in new option objects for the lit row", async () => {

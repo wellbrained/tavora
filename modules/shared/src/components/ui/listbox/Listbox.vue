@@ -15,7 +15,7 @@
 // `highlight` says which row is lit, for a card beside it (a skill's numbers, an item's stats): it fires with the option and
 // the row's element whenever the lit row changes (pointer, keys, a new search), and with `null` when no row is lit.
 import { Search } from "@lucide/vue"
-import { computed, nextTick, onMounted, ref, useId, useTemplateRef, watch, type HTMLAttributes } from "vue"
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, useId, useTemplateRef, watch, type HTMLAttributes } from "vue"
 import { isComposing } from "../../../lib/keys"
 import { cn } from "../../../lib/utils"
 import { EmptyState } from "../empty-state"
@@ -58,8 +58,9 @@ const emit = defineEmits<{
   pick: [value: T]
   /**
    * The lit row changed: its option and its element (to anchor a card to), or `null` and `null` when no row is lit (a
-   * search with no match, or only rows that are off). It fires once per change of row, after a key has scrolled the row into
-   * view, and not for the same row again when the page hands in new option objects.
+   * search with no match, or only rows that are off) or the list goes away. It fires once per change of row, after a key has
+   * scrolled the row into view, and not for the same row again when the page hands in new option objects. With the page's
+   * own search (`:filter="false"`), the old top row can be said for a moment before the new options arrive.
    */
   highlight: [option: ListboxOption<T> | null, element: HTMLElement | null]
 }>()
@@ -146,14 +147,24 @@ watch([active, rows], () => {
   if (!moving) announce()
 }, { flush: "post" })
 onMounted(announce)
+// A card outside the list (the shared tooltip) must not stay on a row that is gone with the list.
+onBeforeUnmount(() => {
+  if (!announced) return
+  announced = undefined
+  emit("highlight", null, null)
+})
 
-async function highlight(index: number | undefined): Promise<void> {
+/** Lights the row at `index` (a key moved there) and scrolls it into view. */
+async function moveTo(index: number | undefined): Promise<void> {
   if (index === undefined) return
   moving = true
-  active.value = rows.value[index]!.value
-  await nextTick()
-  list.value?.querySelector<HTMLElement>("[data-highlighted]")?.scrollIntoView({ block: "nearest" })
-  moving = false
+  try {
+    active.value = rows.value[index]!.value
+    await nextTick()
+    list.value?.querySelector<HTMLElement>("[data-highlighted]")?.scrollIntoView({ block: "nearest" })
+  } finally {
+    moving = false
+  }
   announce()
 }
 
@@ -166,7 +177,7 @@ function pick(option: ListboxOption<T> | undefined): void {
 function onKeydown(event: KeyboardEvent): void {
   if (isComposing(event)) return
   const move = moveFor(event.key)
-  if (move) void highlight(moveIndex(rows.value, activeIndex.value, move, pageSize()))
+  if (move) void moveTo(moveIndex(rows.value, activeIndex.value, move, pageSize()))
   else if (event.key === "Enter" && !event.ctrlKey && !event.metaKey && !event.altKey) pick(rows.value[activeIndex.value])
   else return
   event.preventDefault()

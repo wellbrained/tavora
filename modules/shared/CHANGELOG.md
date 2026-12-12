@@ -4,7 +4,7 @@ What changed in `@tavora/official-ui`, newest first.
 
 ## 0.6.0
 
-- `Listbox` has a `highlight` event: it gives the lit row's option and its element whenever the lit row changes (pointer, ↑ ↓, a new search), and `null` when no row is lit, so a card can sit beside the row. Nothing else about the list changes.
+- `Listbox` has a `highlight` event: it gives the lit row's option and its element whenever the lit row changes (pointer, ↑ ↓, a new search), and `null` when no row is lit (or the list goes away), so a card can sit beside the row. Nothing else about the list changes.
 
 ## 0.5.7
 
