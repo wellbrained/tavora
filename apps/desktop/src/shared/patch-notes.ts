@@ -28,6 +28,19 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    version: "1.0.79",
+    date: "2026-12-12",
+    title: "Overlays outside games",
+    notes: [
+      "Overlays has a new setup, Outside games, for what you want on the desktop and in other apps but not in a game.",
+      "It hides as soon as a game is in front. Everywhere keeps showing over games too.",
+    ],
+    prs: [
+      { number: 1208, title: "Outside games: an overlay setup for the desktop and other apps" },
+    ],
+    tags: ["overlays", "privacy", "website"],
+  },
+  {
     version: "1.0.78",
     date: "2026-12-10",
     title: "Data of missing workspaces is kept for 30 days",
