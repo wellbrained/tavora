@@ -28,6 +28,18 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    version: "1.0.80",
+    date: "2026-12-12",
+    title: "Cards beside a list",
+    notes: [
+      "Lists in built-in modules can now show a card next to the row you point at or move to.",
+    ],
+    prs: [
+      { number: 1209, title: "Kit 0.6.0: Listbox highlight event" },
+    ],
+    tags: ["calculator", "clock-counter", "notes", "pdf-viewer", "publishing", "system-monitor", "todos", "ui-kit", "whiteboard"],
+  },
+  {
     version: "1.0.79",
     date: "2026-12-12",
     title: "Overlays outside games",

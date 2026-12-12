@@ -630,12 +630,5 @@
     "notes": [
       "Set and Change next to a hotkey end in … now, since they ask for the key first."
     ]
-  },
-  {
-    "version": "0.1.57",
-    "date": "2026-11-25",
-    "notes": [
-      "Small fixes."
-    ]
   }
 ]

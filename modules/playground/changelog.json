@@ -635,12 +635,5 @@
       "New example: the Share menu.",
       "Copy in Show code now works in Tavora."
     ]
-  },
-  {
-    "version": "0.1.74",
-    "date": "2026-11-25",
-    "notes": [
-      "New Dates page: pick a day, and days with a mark such as solved or missed."
-    ]
   }
 ]
