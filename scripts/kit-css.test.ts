@@ -232,5 +232,6 @@ describe("item card", () => {
   it("puts the parts after the rich layout's rows 9px apart, with a list under its heading close", () => {
     expect(itemCard).toContain(".tavora-item-card[data-layout=rich] .tavora-item-card-rich-details>:is(.tavora-tooltip-text,.tavora-tooltip-tags,.tavora-tooltip-list,.tavora-tooltip-icons,.tavora-tooltip-heading){margin-top:9px}")
     expect(itemCard).toContain(".tavora-item-card[data-layout=rich] .tavora-item-card-rich-details>.tavora-tooltip-heading+:is(.tavora-tooltip-list,.tavora-tooltip-tags,.tavora-tooltip-icons){margin-top:0}")
+    expect(itemCard).toContain(".tavora-item-card[data-layout=rich] .tavora-item-card-rich-details>.tavora-tooltip-heading+.tavora-tooltip-text{margin-top:6px}")
   })
 })

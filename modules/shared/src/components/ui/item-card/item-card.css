@@ -111,6 +111,7 @@
    the tooltip parts' own 6px is for a panel. A list or tags straight under their heading stay close to it. */
 .tavora-item-card[data-layout=rich] .tavora-item-card-rich-details>:is(.tavora-tooltip-text,.tavora-tooltip-tags,.tavora-tooltip-list,.tavora-tooltip-icons,.tavora-tooltip-heading){margin-top:9px}
 .tavora-item-card[data-layout=rich] .tavora-item-card-rich-details>.tavora-tooltip-heading+:is(.tavora-tooltip-list,.tavora-tooltip-tags,.tavora-tooltip-icons){margin-top:0}
+.tavora-item-card[data-layout=rich] .tavora-item-card-rich-details>.tavora-tooltip-heading+.tavora-tooltip-text{margin-top:6px}
 .tavora-item-card[data-layout=rich] .tavora-item-card-section{margin-top:10px;padding-top:9px}
 .tavora-item-card[data-layout=rich] .tavora-item-card-section>p{margin-bottom:5px;font-size:var(--ic-small-size)}
 .tavora-item-card[data-layout=rich] .tavora-item-card-section ul{line-height:1.8;color:var(--ic-text)}
