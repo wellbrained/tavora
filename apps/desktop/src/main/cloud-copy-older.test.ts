@@ -56,6 +56,11 @@ describe.skipIf(!ref)(`the cloud copy code of ${ref ?? "an older Tavora"}`, () =
   let tree: string;
   // A release from before lists were marked (#909) neither says nor keeps `marked`; what this Tavora saves must still open there.
   let marks = true;
+  // A release from before the overlay files went in the copy (#1202) takes them into module-data/$tavora and sends them back
+  // there; one with it puts them in their own places. One that keeps the live values of the links apart (overlay-states.json)
+  // reads them from this Tavora's data folder.
+  let carriesOverlays = true;
+  let keepsStatesApart = true;
   const folders: string[] = [];
 
   beforeAll(async () => {
@@ -69,6 +74,8 @@ describe.skipIf(!ref)(`the cloud copy code of ${ref ?? "an older Tavora"}`, () =
     const load = (file: string) => import(/* @vite-ignore */ pathToFileURL(path.join(tree, "src", "main", file)).href);
     older = { ...(await load("cloud-copy.ts")), ...(await load("copy-folder.ts")) } as Older;
     marks = /\bmarked\b/.test(await readFile(path.join(tree, "src", "main", "cloud-copy.ts"), "utf8"));
+    carriesOverlays = /\bcarriedPath\b/.test(await readFile(path.join(tree, "src", "main", "cloud-copy.ts"), "utf8"));
+    keepsStatesApart = /overlay-states\.json/.test(await readFile(path.join(tree, "src", "main", "overlays.ts"), "utf8"));
   }, 60_000);
 
   afterAll(async () => {
@@ -164,10 +171,18 @@ describe.skipIf(!ref)(`the cloud copy code of ${ref ?? "an older Tavora"}`, () =
     const copy = await new older.CloudCopy(new older.FolderStorage(dir)).download(key, roots, staging, 0, { sealed: true, marked: true });
     expect(copy).not.toBeNull();
     const state = await older.swapInCopy(staging, roots, path.join(b.root, "kept"), copy);
-    expect(await readFile(path.join(b.userData, "module-data", "$tavora", "hotkeys.json"), "utf8")).toBe(hotkeys);
-    expect(await readFile(path.join(b.userData, "module-data", "$tavora", "game-overlays.json"), "utf8")).toBe(setups);
-    expect(await readFile(path.join(b.userData, "hotkeys.json"), "utf8")).toBe("older's own");
-    expect(await readFile(path.join(b.userData, "game-overlays.json"), "utf8")).toBe("older's own setups");
+    if (carriesOverlays) {
+      // A release that has them too puts them in their own places, and nothing waits in module-data.
+      expect(await readFile(path.join(b.userData, "hotkeys.json"), "utf8")).toBe(hotkeys);
+      expect(await readFile(path.join(b.userData, "overlays.json"), "utf8")).toBe(links);
+      expect(JSON.parse(await readFile(path.join(b.userData, "game-overlays.json"), "utf8"))).toMatchObject({ setups: JSON.parse(setups).setups });
+      expect(await readdir(path.join(b.userData, "module-data")).catch(() => [])).not.toContain("$tavora");
+    } else {
+      expect(await readFile(path.join(b.userData, "module-data", "$tavora", "hotkeys.json"), "utf8")).toBe(hotkeys);
+      expect(await readFile(path.join(b.userData, "module-data", "$tavora", "game-overlays.json"), "utf8")).toBe(setups);
+      expect(await readFile(path.join(b.userData, "hotkeys.json"), "utf8")).toBe("older's own");
+      expect(await readFile(path.join(b.userData, "game-overlays.json"), "utf8")).toBe("older's own setups");
+    }
 
     // It saves a change of its own; what it carried goes up with it.
     await writeFile(path.join(b.userData, "library.json"), '{"older":1}');
@@ -196,8 +211,9 @@ describe.skipIf(!ref)(`the cloud copy code of ${ref ?? "an older Tavora"}`, () =
     const token = store.peek(subject)!.link.token;
     const older = await OlderStore.load(at.userData);
     expect(older.all()).toEqual([{ ...subject, token }]);
-    // It shows nothing until the module publishes again.
-    expect(older.find(token)).toMatchObject({ link: { ...subject, token }, state: null });
+    // A release from before the live values were kept apart shows nothing until the module publishes again; one that has them
+    // apart reads them from the same data folder, as this Tavora wrote them.
+    expect(older.find(token)).toMatchObject({ link: { ...subject, token }, state: keepsStatesApart ? { count: 5 } : null });
   });
 
   it("reads the state this Tavora saves", async () => {
