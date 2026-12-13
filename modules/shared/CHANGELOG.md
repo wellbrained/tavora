@@ -2,6 +2,12 @@
 
 What changed in `@tavora/official-ui`, newest first.
 
+## 0.7.0
+
+- A pinned card (`useTooltip` with `pin`) closes when its target leaves the page, however it went (a row deleted from the keyboard, a list drawn by a script), not only when Vue unmounts it.
+- `useTooltip` targets take an optional `pinId` for the shared tooltip: by default a pinned card is named by its title and subtitle, so the same card on two targets (the same gem on two skills) shares one and the second press moves it. Give each target its own `pinId` to keep them apart.
+- The close X of a pinned PoE card, or of one in a skin's colours, follows the card instead of the theme: it no longer shows as a light square on the dark card in a light theme.
+
 ## 0.6.1
 
 - The Path of Exile 2 look of `ItemCard` stays dark in a light theme too, like the game's own cards: a fixed dark surface and light text instead of the theme's.

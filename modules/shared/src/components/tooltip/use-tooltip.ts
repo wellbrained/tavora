@@ -77,6 +77,12 @@ export interface TooltipTargetOptions {
    * on a press is its card (a slot on a board). Off: a press on a target that isn't a control pins.
    */
   pin?: boolean;
+  /**
+   * With the helper's `pin` and `shared`: names this target's pinned card. By default it is named by the card's title and
+   * subtitle, so two targets with the same ones (the same gem on two skills) share one card, and pinning the second
+   * moves the first. Give each its own `pinId` to keep them apart.
+   */
+  pinId?: string;
   /** Shows the card only when this says so when it's about to show, such as `isTruncated` for a name cut short. */
   when?: (element: Element) => boolean;
   /**
@@ -200,8 +206,23 @@ export function useTooltip<T>(options: UseTooltipOptions & Partial<UseSharedTool
     listenOutside(true);
   }
 
+  /**
+   * A pinned card in the panel closes when its target leaves the page, however it went (a row deleted from the keyboard,
+   * a list that changed, a script): a press elsewhere isn't there to close it then, and Vue's unmount hook only knows
+   * the targets it drew itself.
+   */
+  let anchorWatch: MutationObserver | undefined;
+  function watchAnchor(element: Element | null) {
+    anchorWatch?.disconnect();
+    anchorWatch = undefined;
+    if (!element || typeof MutationObserver === 'undefined') return;
+    anchorWatch = new MutationObserver(() => { if (current === element && !element.isConnected) hide(); });
+    anchorWatch.observe(element.ownerDocument, { childList: true, subtree: true });
+  }
+
   /** Back to no card, without telling Tavora (it closed the card itself, or never showed it). */
   function forget() {
+    watchAnchor(null);
     if (pressed) listenOutside(false);
     pressed = false;
     sharedCard = null;
@@ -243,7 +264,7 @@ export function useTooltip<T>(options: UseTooltipOptions & Partial<UseSharedTool
     });
     const pinnable = Boolean(options.pin) && pinsOn(element, target);
     // A card that can be pinned keeps one id per card, so pinning it twice doesn't stack two copies.
-    const cardId = pinnable ? `${id}-${`${card.title}-${card.subtitle ?? ''}`.replace(/[^\w-]+/g, '_').slice(0, 100)}` : `${id}-${++serial}`;
+    const cardId = pinnable ? `${id}-${(target.pinId ?? `${card.title}-${card.subtitle ?? ''}`).replace(/[^\w-]+/g, '_').slice(0, 100)}` : `${id}-${++serial}`;
     sharedCard = { id: cardId, tooltip };
     state.status = 'open';
     // Tavora couldn't show it: show it in the panel (`fallback`), or forget it so the next hover tries again.
@@ -264,6 +285,7 @@ export function useTooltip<T>(options: UseTooltipOptions & Partial<UseSharedTool
   function pinInPanel() {
     state.status = 'pinned';
     holdOpen();
+    watchAnchor(current);
   }
 
   function open(element: Element, target: TooltipTargetOptions, pinned: boolean) {

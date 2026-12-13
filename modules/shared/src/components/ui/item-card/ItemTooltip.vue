@@ -51,10 +51,17 @@ const arrow = computed(() => {
   if (props.content?.look === "poe" && layout !== "unit" && !props.skin) return false
   return layout === "rich" || (layout === "card" && !props.skin?.frame && !skinColored(props.skin))
 })
+// The pinned card's X sits beside the card, so a skin's colours go to the tooltip for it (tooltip.css); the PoE look
+// does the same in item-card.css.
+const closeColors = computed(() => {
+  const c = props.skin?.colors
+  if (!c?.surface || !c.text) return undefined
+  return { "--tavora-close-surface": c.surface, "--tavora-close-text": c.text, "--tavora-close-muted": c.muted ?? c.text }
+})
 </script>
 
 <template>
-  <Tooltip :open="open && !!content" :anchor="anchor" :at="at" :side="side" :id="id" :width="width" :arrow="arrow" :pinned="pinned" :max-height="maxHeight" bare @dismiss="(reason) => emit('dismiss', reason)">
+  <Tooltip :open="open && !!content" :anchor="anchor" :at="at" :side="side" :id="id" :width="width" :arrow="arrow" :pinned="pinned" :max-height="maxHeight" :style="closeColors" bare @dismiss="(reason) => emit('dismiss', reason)">
     <ItemCard v-if="content" :content="content" :skin="skin" :requires-label="requiresLabel"><slot /></ItemCard>
   </Tooltip>
 </template>

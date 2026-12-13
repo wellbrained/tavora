@@ -234,6 +234,36 @@ describe("useTooltip with the shared tooltip", () => {
     expect(calls[0]![0].pinnable).toBe(true)
   })
 
+  it("keeps two cards with the same title apart when each target gives its own `pinId`", async () => {
+    const { shared } = sharedTooltip()
+    let tip!: UseTooltip<TooltipContent>
+    const host = document.createElement("div")
+    document.body.append(host)
+    // The same support gem on two skills: the same title and subtitle.
+    const gem: TooltipContent = { title: "Brutality I", subtitle: "Support gem" }
+    app = createApp(defineComponent({
+      setup() {
+        tip = useTooltip({ shared, pin: true })
+        return () => h("div", [
+          h("span", { "data-index": 0, ...tip.on(gem, { pinId: "skill-a/Brutality I" }) }),
+          h("span", { "data-index": 1, ...tip.on(gem, { pinId: "skill-b/Brutality I" }) }),
+          h("span", { "data-index": 2, ...tip.on(gem) }),
+          h("span", { "data-index": 3, ...tip.on(gem) }),
+        ])
+      },
+    }))
+    app.mount(host)
+    await nextTick()
+    for (const target of host.querySelectorAll("[data-index]")) target.dispatchEvent(new MouseEvent("click"))
+    const ids = (shared.show.mock.calls as unknown as [{ id: string }][]).map(([request]) => request.id)
+    expect(ids).toHaveLength(4)
+    expect(ids[0]).not.toBe(ids[1])
+    expect(ids[0]).toContain("skill-a_Brutality_I")
+    // Without a `pinId` it stays as before: named by the title and subtitle.
+    expect(ids[2]).toBe(ids[3])
+    expect(ids[2]).not.toBe(ids[0])
+  })
+
   it("never pins on a button: a click only does what the button does", async () => {
     const { shared } = sharedTooltip()
     let tip!: UseTooltip<TooltipContent>

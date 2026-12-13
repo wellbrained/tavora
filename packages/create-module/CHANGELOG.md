@@ -2,6 +2,10 @@
 
 What changed in `@tavora/create-module`, newest first.
 
+## 0.1.89
+
+- New modules use `@tavora/official-ui` 0.7.0.
+
 ## 0.1.88
 
 - New modules use `@tavora/official-ui` 0.6.1.
