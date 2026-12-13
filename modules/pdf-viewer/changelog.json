@@ -629,12 +629,5 @@
     "notes": [
       "Save in the rename dialog is plain text now, without an icon."
     ]
-  },
-  {
-    "version": "0.1.46",
-    "date": "2026-11-25",
-    "notes": [
-      "Small fixes."
-    ]
   }
 ]

@@ -634,12 +634,5 @@
       "Chips: tags you can remove or switch on and off, in three sizes.",
       "Tags: a field that turns what you type or pick into tags."
     ]
-  },
-  {
-    "version": "0.1.76",
-    "date": "2026-11-25",
-    "notes": [
-      "Button and dialog examples follow the new icon and label rules; a few titles say plainly what they show."
-    ]
   }
 ]

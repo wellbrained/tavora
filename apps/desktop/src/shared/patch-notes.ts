@@ -28,6 +28,19 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    version: "1.0.82",
+    date: "2026-12-13",
+    title: "Pinned cards",
+    notes: [
+      "The close button on a pinned game card matches the card in a light theme too.",
+      "A pinned card closes when the row it belongs to is removed.",
+    ],
+    prs: [
+      { number: 1211, title: "Kit 0.7.0: Pinned cards, close X on dark cards, pinId, closes with its target" },
+    ],
+    tags: ["calculator", "clock-counter", "notes", "pdf-viewer", "publishing", "system-monitor", "todos", "ui-kit", "whiteboard"],
+  },
+  {
     version: "1.0.81",
     date: "2026-12-12",
     title: "Game cards in light themes",
