@@ -30,27 +30,17 @@ export const PATCH_NOTES: readonly PatchNote[] = [
   {
     version: "1.0.84",
     date: "2026-12-13",
-    title: "Clearer idle panels",
+    title: "Item pictures and clearer panels",
     notes: [
-      "The frame of a panel you aren't working in is easier to see, in dark and light themes.",
-      "In dark themes its tab strip is a step lighter, so it no longer blends into the bar under it.",
+      "Item cards in modules can show more pictures, like the gems in PoE 2 Builds.",
+      "Panels you aren't working in have a frame that's easier to see, in dark and light themes. In dark themes their tab strip no longer blends into the bar under it.",
+      "For module makers: a card picture can be one cell of a larger picture sheet.",
     ],
     prs: [
       { number: 1215, title: "Idle panels: brighter frame, lighter strip in dark" },
-    ],
-    tags: ["workspace"],
-  },
-  {
-    version: "1.0.83",
-    date: "2026-12-13",
-    title: "Pictures from picture sheets",
-    notes: [
-      "Item cards from modules can show pictures cut from a larger picture sheet.",
-    ],
-    prs: [
       { number: 1213, title: "SDK 0.5.7, kit 0.8.0: picture-sheet cells in tooltips" },
     ],
-    tags: ["calculator", "clock-counter", "notes", "pdf-viewer", "publishing", "sdk", "system-monitor", "todos", "ui-kit", "website", "whiteboard"],
+    tags: ["calculator", "clock-counter", "notes", "pdf-viewer", "publishing", "sdk", "system-monitor", "todos", "ui-kit", "website", "whiteboard", "workspace"],
   },
   {
     version: "1.0.82",
