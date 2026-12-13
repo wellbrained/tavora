@@ -124,6 +124,9 @@
    every theme, dark in the light ones too: the game's cards are dark, and its colours are made for that. */
 /* rules-allow: color, font-family the Path of Exile 2 tooltip's own colours and faces, the same as the shared tooltip's */
 .tavora-item-card[data-look=poe]{--ic-surface:#14110d;--ic-text:#dfd9ce;--ic-muted:#aaa398;--ic-accent:#aaaaff;--ic-line:#3a3229;--ic-box:#221c15;--ic-box-text:#eee7d9;--ic-art:color-mix(in srgb,#eee7d9 5%,transparent);border-color:#81613e;border-radius:0;font-family:"Segoe UI",var(--font-sans,sans-serif)}
+/* The pinned card's X (tooltip.css) sits beside the card, not in it, so the PoE look hands it the card's fixed colours. */
+/* rules-allow: color the Path of Exile 2 tooltip's own colours, the same as the card's above */
+.tavora-tooltip[data-bare]:has(>.tavora-item-card[data-look=poe]){--tavora-close-surface:#14110d;--tavora-close-text:#dfd9ce;--tavora-close-muted:#aaa398}
 /* rules-allow: color the Path of Exile 2 rarity colours */
 .tavora-item-card[data-look=poe] h3[data-tone=normal]{color:#dfd9ce}.tavora-item-card[data-look=poe] h3[data-tone=magic]{color:#a8a5ff}.tavora-item-card[data-look=poe] h3[data-tone=rare]{color:#f0dd79}.tavora-item-card[data-look=poe] h3[data-tone=unique]{color:#e3a274}
 /* rules-allow: color the Path of Exile 2 tooltip's own colours, the same as the shared tooltip's */

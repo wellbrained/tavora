@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
-import { createApp, defineComponent, h, nextTick, type App } from "vue"
+import { createApp, defineComponent, h, nextTick, ref, type App } from "vue"
 import Tooltip from "./Tooltip"
 import { useTooltip, type UseTooltip, type UseTooltipOptions } from "./use-tooltip"
 
@@ -115,6 +115,67 @@ describe("a card pinned in the panel", () => {
     click(targets[0]!)
     expect(tip.props.open).toBe(false)
     expect(tip.props.pinned).toBe(false)
+  })
+})
+
+describe("a pinned card whose target goes away", () => {
+  it("closes when the target is deleted from the keyboard", async () => {
+    const names = ref(["Bow", "Axe"])
+    let tip!: UseTooltip<Card>
+    const host = document.createElement("div")
+    document.body.append(host)
+    app = createApp(defineComponent({
+      setup() {
+        tip = useTooltip<Card>({ pin: true })
+        // Delete takes the row out of the list, as a list with a delete key does.
+        const remove = (name: string) => (event: KeyboardEvent) => { if (event.key === "Delete") names.value = names.value.filter((n) => n !== name) }
+        return () => [
+          h("div", names.value.map((name) => h("span", { key: name, "data-index": name, tabindex: 0, ...tip.on({ name }), onKeydown: [tip.on({ name }).onKeydown as (e: KeyboardEvent) => void, remove(name)] }, name))),
+          h(Tooltip, { ...tip.props, title: tip.content?.name ?? "" }),
+        ]
+      },
+    }))
+    app.mount(host)
+    await nextTick()
+    const bow = host.querySelector<HTMLElement>("[data-index=Bow]")!
+    bow.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }))
+    expect(tip.pinned).toBe(true)
+    bow.dispatchEvent(new KeyboardEvent("keydown", { key: "Delete", bubbles: true }))
+    await nextTick()
+    expect(host.contains(bow)).toBe(false)
+    expect(tip.props.open).toBe(false)
+    expect(tip.pinned).toBe(false)
+    expect(tip.pinnedTarget).toBeNull()
+  })
+
+  it("closes when the target leaves the page without Vue knowing", async () => {
+    const { tip, targets } = await mount({ pin: true }, ["Bow", "Axe"])
+    click(targets[0]!)
+    await nextTick()
+    expect(tip.props.pinned).toBe(true)
+    // Taken out by a script (a list drawn by something else): no unmount hook, no press.
+    targets[0]!.remove()
+    await nextTick()
+    expect(tip.props.open).toBe(false)
+    // The card fades out for a moment, then it is gone.
+    await nextTick()
+    vi.advanceTimersByTime(150)
+    await nextTick()
+    expect(document.querySelector("[data-slot^=tooltip]")).toBeNull()
+    // The next card pins as usual.
+    click(targets[1]!)
+    await nextTick()
+    expect(tip.props.pinned).toBe(true)
+  })
+
+  it("stays while its target is still there, even as the page changes around it", async () => {
+    const { tip, targets } = await mount({ pin: true }, ["Bow", "Axe"])
+    click(targets[0]!)
+    await nextTick()
+    targets[1]!.remove()
+    document.body.append(document.createElement("p"))
+    await nextTick()
+    expect(tip.props.open).toBe(true)
   })
 })
 

@@ -229,6 +229,14 @@ describe("item card", () => {
     expect(poe).not.toMatch(/var\(--(?:foreground|background)\)/)
   })
 
+  // The pinned card's X is beside the card, not in it: on a dark card in a light theme it must not take the theme's light
+  // backing and dark icon, so the PoE look hands it its own colours and the X reads them (tooltip.css).
+  it("hands the pinned card's X the PoE look's colours, and the X follows them instead of the theme", () => {
+    expect(itemCard).toContain(".tavora-tooltip[data-bare]:has(>.tavora-item-card[data-look=poe]){--tavora-close-surface:#14110d;--tavora-close-text:#dfd9ce;--tavora-close-muted:#aaa398}")
+    expect(tooltip).toContain("background:color-mix(in srgb,var(--tavora-close-surface,var(--popover)) 75%,transparent);color:var(--tavora-close-muted,var(--tavora-tooltip-muted))")
+    expect(tooltip).toContain(".tavora-tooltip[data-bare] .tavora-tooltip-close:hover{background:color-mix(in srgb,var(--tavora-close-text,var(--tavora-tooltip-text)) 12%,transparent);color:var(--tavora-close-text,var(--tavora-tooltip-text))}")
+  })
+
   it("puts the parts after the rich layout's rows 9px apart, with a list under its heading close", () => {
     expect(itemCard).toContain(".tavora-item-card[data-layout=rich] .tavora-item-card-rich-details>:is(.tavora-tooltip-text,.tavora-tooltip-tags,.tavora-tooltip-list,.tavora-tooltip-icons,.tavora-tooltip-heading){margin-top:9px}")
     expect(itemCard).toContain(".tavora-item-card[data-layout=rich] .tavora-item-card-rich-details>.tavora-tooltip-heading+:is(.tavora-tooltip-list,.tavora-tooltip-tags,.tavora-tooltip-icons){margin-top:0}")

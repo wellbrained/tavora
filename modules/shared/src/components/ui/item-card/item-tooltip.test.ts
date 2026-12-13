@@ -50,6 +50,21 @@ describe("ItemTooltip", () => {
     expect(document.querySelector(".tavora-tooltip-arrow")).toBeNull()
   })
 
+  it("gives the pinned card's X a skin's colours, which stay the same in every theme", async () => {
+    const skin: ItemCardSkin = { colors: { surface: "#14110f", text: "#f2ece0", muted: "#a89f8f" } }
+    await render(() => h(ItemTooltip, { open: true, pinned: true, anchor, content: card, skin }))
+    const tooltip = document.querySelector<HTMLElement>("[data-slot=tooltip]")!
+    expect(tooltip.querySelector("[data-slot=tooltip-close]")).not.toBeNull()
+    expect(tooltip.style.getPropertyValue("--tavora-close-surface")).toBe("#14110f")
+    expect(tooltip.style.getPropertyValue("--tavora-close-text")).toBe("#f2ece0")
+    expect(tooltip.style.getPropertyValue("--tavora-close-muted")).toBe("#a89f8f")
+    // Without a skin's colours the tooltip carries none: the X keeps the theme's.
+    app!.unmount()
+    document.body.replaceChildren()
+    await render(() => h(ItemTooltip, { open: true, pinned: true, anchor, content: card }))
+    expect(document.querySelector<HTMLElement>("[data-slot=tooltip]")!.style.getPropertyValue("--tavora-close-surface")).toBe("")
+  })
+
   it("leaves the arrow out on a unit and on a card in a skin's frame", async () => {
     await render(() => h(ItemTooltip, { open: true, anchor, content: { ...card, layout: "unit" } }))
     expect(document.querySelector(".tavora-tooltip-arrow")).toBeNull()

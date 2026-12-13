@@ -96,8 +96,12 @@
 .tavora-tooltip-close:hover{background:color-mix(in srgb,var(--tavora-tooltip-text) 10%,transparent);color:var(--tavora-tooltip-text)}
 .tavora-tooltip-close:focus-visible{outline:2px solid var(--ring,#e0a243);outline-offset:1px}
 .tavora-tooltip-close svg{width:14px;height:14px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round}
-/* On an item card (bare), the X sits on the card's own corner, on a soft backing so it reads over a picture. */
-.tavora-tooltip[data-bare] .tavora-tooltip-close{background:color-mix(in srgb,var(--popover,#201c19) 75%,transparent)}
+/* On an item card (bare), the X sits on the card's own corner, on a soft backing so it reads over a picture. It is not
+   inside the card, so it can't read the card's colours: a card with colours of its own (the PoE look in item-card.css, a
+   skin through ItemTooltip) sets --tavora-close-surface, -text and -muted on the tooltip, and the X follows the card, not
+   the theme. Without them it takes the theme's, as the plain card does. */
+.tavora-tooltip[data-bare] .tavora-tooltip-close{background:color-mix(in srgb,var(--tavora-close-surface,var(--popover)) 75%,transparent);color:var(--tavora-close-muted,var(--tavora-tooltip-muted))}
+.tavora-tooltip[data-bare] .tavora-tooltip-close:hover{background:color-mix(in srgb,var(--tavora-close-text,var(--tavora-tooltip-text)) 12%,transparent);color:var(--tavora-close-text,var(--tavora-tooltip-text))}
 
 /* A one-line label: tighter, the text as bright as a title. */
 .tavora-tooltip.compact{--tavora-tooltip-pad-y:6px;--tavora-tooltip-pad-x:10px;border-radius:var(--tavora-tooltip-compact-radius);font-size:var(--tavora-panel-tooltip-text-size)}
