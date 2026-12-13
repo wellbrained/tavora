@@ -46,10 +46,13 @@ const keyOf = (image: TooltipContent["image"]): string | undefined => {
 function cellPicture(cell: TooltipSheetCell, key: string): string | Promise<string | null> {
   const known = cells.get(key)
   if (known !== undefined) return known
-  // A sheet that didn't load (the page was offline, say) is tried again next time.
+  // A sheet that didn't load (the page was offline, say) is tried again next time. A cut dropped meanwhile isn't kept;
+  // whoever waited for it still gets it.
   const cut = cutCell(cell).then((url) => {
-    if (url) cells.set(key, url)
-    else cells.delete(key)
+    if (cells.get(key) === cut) {
+      if (url) cells.set(key, url)
+      else cells.delete(key)
+    }
     return url
   })
   cells.set(key, cut)
@@ -58,16 +61,19 @@ function cellPicture(cell: TooltipSheetCell, key: string): string | Promise<stri
 }
 
 /**
- * The address the card's `<img>` takes for `image`: a path or URL as it is; for a picture-sheet cell its cut-out
- * picture, at once when it was cut before, else once it is cut. Undefined while there is none (no picture, a cell that
- * can't be cut, or one still being cut).
+ * The card's picture. `src` is the address its `<img>` takes: a path or URL as it is; for a picture-sheet cell its
+ * cut-out picture, at once when it was cut before, else once it is cut. It is undefined while there is none (no picture,
+ * a cell that can't be cut, or one still being cut). `waiting` is true while a cell is being cut, so the card can be laid
+ * out as one with a picture in the meantime (its tags stay over the picture instead of showing as badges for a moment).
  */
-export function useCardPicture(image: () => TooltipContent["image"]): Ref<string | undefined> {
+export function useCardPicture(image: () => TooltipContent["image"]): { src: Ref<string | undefined>; waiting: Ref<boolean> } {
   const src = ref<string>()
+  const waiting = ref(false)
   watch(
     () => keyOf(image()),
     (key) => {
       const current = image()
+      waiting.value = false
       if (!key || typeof current === "string" || current === undefined) {
         src.value = key ? (current as string) : undefined
         return
@@ -78,11 +84,14 @@ export function useCardPicture(image: () => TooltipContent["image"]): Ref<string
         return
       }
       src.value = undefined
+      waiting.value = true
       void picture.then((url) => {
-        if (keyOf(image()) === key) src.value = url ?? undefined
+        if (keyOf(image()) !== key) return
+        src.value = url ?? undefined
+        waiting.value = false
       })
     },
     { immediate: true },
   )
-  return src
+  return { src, waiting }
 }

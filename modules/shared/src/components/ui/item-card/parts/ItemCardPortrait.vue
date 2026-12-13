@@ -5,7 +5,7 @@ import type { TooltipContent } from "@tavora/sdk"
 import { useCardPicture } from "../picture"
 
 const props = defineProps<{ content: TooltipContent }>()
-const src = useCardPicture(() => props.content.image)
+const { src } = useCardPicture(() => props.content.image)
 </script>
 
 <template>

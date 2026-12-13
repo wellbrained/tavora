@@ -431,7 +431,7 @@ describe("tooltip preload sheet cells", () => {
             naturalHeight = 32;
             onload: (() => void) | null = null;
             onerror: (() => void) | null = null;
-            set src(url: string) { loads.push(url); queueMicrotask(() => (url.includes("YnJva2Vu") ? this.onerror?.() : this.onload?.())); }
+            set src(url: string) { loads.push(url); if (url.includes("d2lkZQ")) this.naturalWidth = 4097; queueMicrotask(() => (url.includes("YnJva2Vu") ? this.onerror?.() : this.onload?.())); }
         }
         vi.stubGlobal("Image", Sheet);
         let size: number[] = [];
@@ -484,8 +484,8 @@ describe("tooltip preload sheet cells", () => {
         expect(rich.querySelector<HTMLImageElement>(".art img")!.getAttribute("src")).toBe(CUT);
     });
 
-    it("shows no picture, and the tags over it as badges, for a cell past the sheet's edge or a sheet that won't load", async () => {
-        for (const cell of [{ x: 60, y: 0, width: 16, height: 16 }, { x: 0, y: 20, width: 16, height: 16 }, { sheet: "data:image/png;base64,YnJva2Vu", x: 0, y: 0, width: 4, height: 4 }]) {
+    it("shows no picture, and the tags over it as badges, for a cell past the sheet's edge, a sheet over 4,096 pixels or one that won't load", async () => {
+        for (const cell of [{ x: 60, y: 0, width: 16, height: 16 }, { x: 0, y: 20, width: 16, height: 16 }, { sheet: "data:image/png;base64,YnJva2Vu", x: 0, y: 0, width: 4, height: 4 }, { sheet: "data:image/png;base64,d2lkZQ==", x: 0, y: 0, width: 4, height: 4 }]) {
             ipc.sent.length = 0;
             const el = render(cellCard(cell, { artTags: [{ text: "Gem" }] }));
             await settled();

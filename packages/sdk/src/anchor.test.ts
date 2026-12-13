@@ -397,11 +397,11 @@ describe("checkTooltip and picture-sheet cells", () => {
 
   it("takes a cell with whole numbers in bounds, also one that isn't square", () => {
     expect(shown(cell).image).toEqual(cell);
-    expect(shown({ ...cell, x: 16384, y: 16384, width: 1024, height: 1 }).image).toEqual({ ...cell, x: 16384, y: 16384, width: 1024, height: 1 });
+    expect(shown({ ...cell, x: 4095, y: 4095, width: 1024, height: 1 }).image).toEqual({ ...cell, x: 4095, y: 4095, width: 1024, height: 1 });
   });
 
   it("leaves the picture out, and keeps the card, for numbers it can't use", () => {
-    for (const bad of [{ x: -1 }, { y: 16385 }, { width: 0 }, { height: 1025 }, { x: 1.5 }, { width: Number.NaN }, { height: Infinity }, { x: "0" }, { y: null }, { width: undefined }])
+    for (const bad of [{ x: -1 }, { y: 4096 }, { width: 0 }, { height: 1025 }, { x: 1.5 }, { width: Number.NaN }, { height: Infinity }, { x: "0" }, { y: null }, { width: undefined }])
       expect("image" in shown({ ...cell, ...bad }), JSON.stringify(bad)).toBe(false);
   });
 

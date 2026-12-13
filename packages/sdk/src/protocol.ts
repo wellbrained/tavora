@@ -2182,13 +2182,16 @@ export function checkMenu(params: unknown): ParamCheck<CheckedMenu> {
   });
 }
 
-/** The numbers a picture-sheet cell (`TooltipSheetCell`) may have: whole sheet pixels, its corner and its size. */
-export const TOOLTIP_SHEET_LIMITS = { maxOffset: 16384, maxSize: 1024 } as const;
+/**
+ * The numbers a picture-sheet cell (`TooltipSheetCell`) may have, in whole sheet pixels: its corner and its size, and
+ * the largest sheet (each way), since the whole sheet is decoded to cut one cell out.
+ */
+export const TOOLTIP_SHEET_LIMITS = { maxOffset: 4095, maxSize: 1024, maxSheet: 4096 } as const;
 
 const wholeIn = (n: unknown, min: number, max: number): n is number => typeof n === "number" && Number.isInteger(n) && n >= min && n <= max;
 
 /**
- * The cell's rectangle when `image` is a picture-sheet cell with usable numbers (whole, `x` and `y` 0 to 16,384,
+ * The cell's rectangle when `image` is a picture-sheet cell with usable numbers (whole, `x` and `y` 0 to 4,095,
  * `width` and `height` 1 to 1,024) and a `sheet` that is a non-empty string; otherwise undefined, never a throw. Whether
  * the sheet's path is allowed, and whether the cell fits inside the sheet, is for whoever reads the sheet.
  */
@@ -2201,9 +2204,9 @@ export function tooltipSheetCell(image: unknown): TooltipSheetCell | undefined {
   return { sheet, x, y, width, height };
 }
 
-/** Whether the cell lies inside a sheet of this size (in pixels). */
+/** Whether the cell lies inside a sheet of this size (in pixels), and the sheet is at most 4,096 pixels each way. */
 export const cellFits = (cell: Pick<TooltipSheetCell, "x" | "y" | "width" | "height">, sheetWidth: number, sheetHeight: number): boolean =>
-  cell.x + cell.width <= sheetWidth && cell.y + cell.height <= sheetHeight;
+  sheetWidth <= TOOLTIP_SHEET_LIMITS.maxSheet && sheetHeight <= TOOLTIP_SHEET_LIMITS.maxSheet && cell.x + cell.width <= sheetWidth && cell.y + cell.height <= sheetHeight;
 
 /** An item-card skin's name (`ui.tooltip.defineSkin`, a tooltip's `skin`): 1 to 32 of a-z, 0-9 and -. */
 export const TOOLTIP_SKIN_NAME = /^[a-z0-9-]{1,32}$/;

@@ -116,8 +116,9 @@ have a small `icon` before its label (a heart for HP, a sword for damage): a `di
 but only a PNG or WebP, drawn in the label's colour from its shape alone (a transparent background), the label's height; the labels line up
 when only some stats have one. On a Tavora without `sdk.supports("ui.tooltip.propertyIcon")` the SDK leaves it out.
 Many small pictures can share one file: `image` takes one cell of a picture sheet, `{ sheet, x, y, width, height }`
-(`sheet` a `dist/` path like `image`, the rest whole pixels of the sheet, cells needn't be square), and the card shows
-that cell as a picture of its own. A cell with other numbers, or past the sheet's edge, shows no picture. On a Tavora
+(`sheet` a `dist/` path like `image`, at most 4,096 pixels each way; the rest whole pixels of the sheet, cells needn't
+be square), and the card shows that cell as a picture of its own. A cell with other numbers, in a larger sheet or past
+the sheet's edge shows no picture. On a Tavora
 without `sdk.supports("ui.tooltip.sheet")` the SDK leaves the cell out. A module can dress its cards in a skin of its own, defined once per name with
 `ui.tooltip.defineSkin` and picked per card with `content.skin`: a nine-slice frame picture, colours (`#rrggbb`), a WOFF2
 font for the title and the effect box only, hard pixels and a title in capitals. Tavora checks the files (only from your

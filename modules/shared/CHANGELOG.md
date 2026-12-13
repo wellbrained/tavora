@@ -4,7 +4,7 @@ What changed in `@tavora/official-ui`, newest first.
 
 ## 0.8.0
 
-- `ItemCard` and `ItemTooltip` take one cell of a picture sheet as the card's `image`: `{ sheet, x, y, width, height }`, in the sheet's pixels. The card cuts the cell out and shows it like a picture of its own, in every layout, so many small pictures can share one file. Cells needn't be square. A cell with numbers it can't use, one past the sheet's edge, or a sheet the page can't load or read back (another site without CORS) shows no picture; the rest of the card stays. Needs `@tavora/sdk` 0.5.7.
+- `ItemCard` and `ItemTooltip` take one cell of a picture sheet as the card's `image`: `{ sheet, x, y, width, height }`, in the sheet's pixels. The card cuts the cell out and shows it like a picture of its own, in every layout, so many small pictures can share one file. Cells needn't be square. A cell with numbers it can't use, one past the sheet's edge, a sheet over 4,096 pixels each way, or a sheet the page can't load or read back (another site without CORS) shows no picture; the rest of the card stays. Needs `@tavora/sdk` 0.5.7.
 - `fromBundle` turns a cell's `sheet` into an address too.
 
 ## 0.7.0

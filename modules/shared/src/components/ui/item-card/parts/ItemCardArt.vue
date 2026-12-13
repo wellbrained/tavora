@@ -7,7 +7,7 @@ import { computed } from "vue"
 import { useCardPicture } from "../picture"
 
 const props = defineProps<{ content: TooltipContent }>()
-const src = useCardPicture(() => props.content.image)
+const { src } = useCardPicture(() => props.content.image)
 const HEX = /^#[0-9a-fA-F]{6}$/
 const rows = computed(() =>
   (["left", "right"] as const)

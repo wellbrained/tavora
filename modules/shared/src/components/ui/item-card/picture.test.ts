@@ -19,6 +19,7 @@ beforeAll(() => {
     onerror: (() => void) | null = null
     set src(url: string) {
       loads.push(url)
+      if (url.includes("wide")) this.naturalWidth = 4097
       queueMicrotask(() => (url.includes("broken") ? this.onerror?.() : this.onload?.()))
     }
   }
@@ -61,6 +62,8 @@ describe("ItemCard with a picture-sheet cell", () => {
   it("cuts the cell out of the sheet at its own size and draws it as the card's picture", async () => {
     const el = mount(cellCard({ x: 16, y: 0, width: 16, height: 32 }))
     expect(el.querySelector(".tavora-item-card-art")).toBeNull()
+    // While it is being cut the card counts as one with a picture: the tags don't show as badges for a moment.
+    expect(Array.from(el.querySelectorAll(".tavora-item-card-name .tavora-item-card-badge")).map((b) => b.textContent)).toEqual(["Spell"])
     await settled()
     expect(draws).toEqual([[16, 32, 16, 0, 16, 32, 0, 0, 16, 32]])
     expect(el.querySelector(".tavora-item-card-art img")!.getAttribute("src")).toBe(CUT)
@@ -92,7 +95,7 @@ describe("ItemCard with a picture-sheet cell", () => {
   })
 
   it("shows no picture, and the tags as badges, for a cell it can't cut, and never throws", async () => {
-    const bad = [{ x: 60, y: 0, width: 16, height: 16 }, { x: 0, y: 20, width: 16, height: 16 }, { sheet: "broken.webp", x: 0, y: 0, width: 4, height: 4 }, { sheet: "foreign.webp", x: 0, y: 0, width: 4, height: 4 }, { x: -1, y: 0, width: 4, height: 4 }, { x: 0, y: 0, width: 0, height: 4 }, { x: 0.5, y: 0, width: 4, height: 4 }, { x: 0, y: 0, width: "4", height: 4 }, { sheet: "", x: 0, y: 0, width: 4, height: 4 }]
+    const bad = [{ x: 60, y: 0, width: 16, height: 16 }, { x: 0, y: 20, width: 16, height: 16 }, { sheet: "broken.webp", x: 0, y: 0, width: 4, height: 4 }, { sheet: "foreign.webp", x: 0, y: 0, width: 4, height: 4 }, { sheet: "wide.webp", x: 0, y: 0, width: 4, height: 4 }, { x: -1, y: 0, width: 4, height: 4 }, { x: 0, y: 0, width: 0, height: 4 }, { x: 0.5, y: 0, width: 4, height: 4 }, { x: 0, y: 0, width: "4", height: 4 }, { sheet: "", x: 0, y: 0, width: 4, height: 4 }]
     for (const cell of bad) {
       const el = mount(cellCard(cell))
       await settled()
@@ -101,8 +104,8 @@ describe("ItemCard with a picture-sheet cell", () => {
       app!.unmount()
       app = undefined
     }
-    // Only the four cells with usable numbers loaded their sheet; the rest loaded nothing.
-    expect(loads).toHaveLength(4)
+    // Only the five cells with usable numbers loaded their sheet; the rest loaded nothing.
+    expect(loads).toHaveLength(5)
   })
 
   it("follows a new picture, and drops a cut that finishes after the card moved on", async () => {
@@ -115,5 +118,22 @@ describe("ItemCard with a picture-sheet cell", () => {
     content.value = { title: "Bow", layout: "card", image: "bow.png" }
     await settled()
     expect(root.querySelector(".tavora-item-card-art img")!.getAttribute("src")).toBe("bow.png")
+  })
+
+  it("doesn't keep a cut that was dropped while it ran, and still draws it for the card that waited", async () => {
+    // 64 other cuts start while the first one runs, so it is dropped from the cells kept.
+    const root = document.createElement("div")
+    document.body.append(root)
+    const cards = [cellCard({ x: 0, y: 1, width: 2, height: 2 }), ...Array.from({ length: 64 }, (_, i) => cellCard({ x: i % 60, y: 4, width: 1, height: 1 + Math.floor(i / 60) }))]
+    app = createApp({ render: () => cards.map((content) => h(ItemCard, { content })) })
+    app.mount(root)
+    await settled()
+    expect(root.querySelector(".tavora-item-card-art img")!.getAttribute("src")).toBe(CUT)
+    app.unmount()
+    loads.length = 0
+    app = createApp({ render: () => h(ItemCard, { content: cards[0]! }) })
+    app.mount(root)
+    await settled()
+    expect(loads).toHaveLength(1)
   })
 })

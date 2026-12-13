@@ -23,6 +23,10 @@ beforeAll(async () => {
     ihdr.writeUInt32BE(32, 12);
     await writeFile(path.join(root, "dist", "sheet.png"), SHEET = Buffer.concat([PNG, ihdr]));
     await writeFile(path.join(root, "dist", "huge-sheet.png"), Buffer.concat([SHEET, Buffer.alloc(IMAGE_BYTES)]));
+    // A small file whose picture is 4,097 pixels wide: too large a sheet to decode, whatever the cell.
+    const wide = Buffer.from(ihdr);
+    wide.writeUInt32BE(4097, 8);
+    await writeFile(path.join(root, "dist", "wide-sheet.png"), Buffer.concat([PNG, wide]));
 });
 
 describe("withBundleImages", () => {
@@ -65,8 +69,8 @@ describe("withBundleImages", () => {
         }
     });
 
-    it("leaves out a cell past the sheet's edge, with numbers it can't use, or whose sheet is missing, too large or no picture", async () => {
-        for (const image of [{ sheet: "dist/sheet.png", x: 40, y: 0, width: 32, height: 32 }, { sheet: "dist/sheet.png", x: 0, y: 1, width: 64, height: 32 }, { sheet: "dist/sheet.png", x: -1, y: 0, width: 4, height: 4 }, { sheet: "dist/sheet.png", x: 0, y: 0, width: 0, height: 4 }, { sheet: "dist/gone.png", x: 0, y: 0, width: 4, height: 4 }, { sheet: "dist/huge-sheet.png", x: 0, y: 0, width: 4, height: 4 }, { sheet: "dist/icons/huge.png", x: 0, y: 0, width: 4, height: 4 }])
+    it("leaves out a cell past the sheet's edge, with numbers it can't use, or whose sheet is missing, too large (in bytes or pixels) or no picture", async () => {
+        for (const image of [{ sheet: "dist/sheet.png", x: 40, y: 0, width: 32, height: 32 }, { sheet: "dist/sheet.png", x: 0, y: 1, width: 64, height: 32 }, { sheet: "dist/sheet.png", x: -1, y: 0, width: 4, height: 4 }, { sheet: "dist/sheet.png", x: 0, y: 0, width: 0, height: 4 }, { sheet: "dist/gone.png", x: 0, y: 0, width: 4, height: 4 }, { sheet: "dist/huge-sheet.png", x: 0, y: 0, width: 4, height: 4 }, { sheet: "dist/icons/huge.png", x: 0, y: 0, width: 4, height: 4 }, { sheet: "dist/wide-sheet.png", x: 0, y: 0, width: 4, height: 4 }])
             expect(await withBundleImages(root, { title: "Gem", layout: "card", image }), JSON.stringify(image)).toEqual({ title: "Gem", layout: "card" });
     });
 });

@@ -3,7 +3,7 @@
 Picture-sheet cells in the shared tooltip. A tooltip's `image` can be one cell of a picture sheet instead of a path: `{ sheet, x, y, width, height }` (`TooltipSheetCell`), so a module with many small pictures (gems, items) ships a few sheets instead of a file each. It comes with the next Tavora (`TOOLTIP_SHEET_TAVORA` in `protocol.ts`, 1.0.83; the number is given when it merges), so `MIN_TAVORA` stays (Tavora 0.21.43).
 
 - `sheet` follows the rules of a plain `image` path: a `dist/` PNG, JPEG, WebP or GIF up to 512 KB, read only from the module's own bundle. A wrong path refuses the tooltip, as before.
-- `x`, `y`, `width` and `height` are whole pixels of the sheet: `x` and `y` 0 to 16,384, `width` and `height` 1 to 1,024 (`TOOLTIP_SHEET_LIMITS`). Other numbers, or a cell past the sheet's edge, show the card without a picture; they never refuse it. Cells needn't be square.
+- `x`, `y`, `width` and `height` are whole pixels of the sheet: `x` and `y` 0 to 4,095, `width` and `height` 1 to 1,024, and the sheet at most 4,096 pixels each way, as its header says (`TOOLTIP_SHEET_LIMITS`; the whole sheet is decoded to cut a cell out). Other numbers, a larger sheet or a cell past the sheet's edge show the card without a picture; they never refuse it. Cells needn't be square.
 - Tavora shows the cell as a picture of its own, `width` × `height`, in the rich, card and unit layouts, scaled by the same rules as any picture.
 - Check `sdk.supports("ui.tooltip.sheet")`. On an older Tavora the SDK leaves a cell out (the card shows without a picture; tags over it become badges), since that Tavora would refuse the whole tooltip.
 - `tooltipSheetCell(image)` and `cellFits(cell, width, height)` are the checks Tavora, the UI kit and `@tavora/sdk/testing` use.
