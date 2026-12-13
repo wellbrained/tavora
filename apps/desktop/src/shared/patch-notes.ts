@@ -30,184 +30,40 @@ export const PATCH_NOTES: readonly PatchNote[] = [
   {
     version: "1.0.82",
     date: "2026-12-13",
-    title: "Pinned cards",
+    title: "Overlays on all your PCs",
     notes: [
-      "The close button on a pinned game card matches the card in a light theme too.",
+      "Your overlay setups, OBS links and hotkeys now come along to your other PCs. The same OBS link works on each, so you don't paste new links into OBS.",
+      "What an overlay shows live, like a counter, and each PC's game window sizes stay on that PC. If two PCs made their own overlays, Tavora asks once which side to keep.",
+      "Overlays has a new setup, Outside games, for the desktop and other apps. It hides as soon as a game is in front; Everywhere still shows over games.",
+      "On the Overlay page, Show, Opacity and Move to are now in a frame's right-click menu and in the ··· menu of each frame under In this overlay.",
+      "A long frame name ends in \"…\" before its keys. Hover it to see it whole.",
+      "A frame you drop on the Overlay page stays where you let go, also when Tavora is slow to answer.",
+      "40 more logos for your workspaces, from Instagram and WhatsApp to PlayStation and Firefox, in groups so you find yours faster.",
+      "The logo picker is wider, grows with the window and keeps Save in view.",
+      "Path of Exile 2 cards stay dark in a light theme, with more room between their parts. A pinned card's close button matches the card.",
       "A pinned card closes when the row it belongs to is removed.",
+      "When Tavora can't read your workspace list, it keeps what belongs to missing workspaces for 30 days and tells you. The backup from just before is kept for good.",
+      "Lists in one group of settings are all the same width, so they line up.",
+      "Small fixes: the hotkey dialog drops an old error once you pick other keys, a panel can go to the outer edge of a full workspace, your own styles show the theme they start with, and Unlink is red.",
+      "For module makers: lists can show a card next to the row you point at or move to, a pinned card can have its own id, and a new project in a development folder loads once its first build is done.",
     ],
     prs: [
       { number: 1211, title: "Kit 0.7.0: Pinned cards, close X on dark cards, pinId, closes with its target" },
-    ],
-    tags: ["calculator", "clock-counter", "notes", "pdf-viewer", "publishing", "system-monitor", "todos", "ui-kit", "whiteboard"],
-  },
-  {
-    version: "1.0.81",
-    date: "2026-12-12",
-    title: "Game cards in light themes",
-    notes: [
-      "Path of Exile 2 cards stay dark in a light theme, in the tooltip and in panels.",
-      "More room between the tags, texts and lists on a card.",
-    ],
-    prs: [
       { number: 1210, title: "Kit 0.6.1: PoE cards dark in light themes, room between blocks" },
-    ],
-    tags: ["calculator", "clock-counter", "notes", "pdf-viewer", "publishing", "system-monitor", "todos", "ui-kit", "whiteboard"],
-  },
-  {
-    version: "1.0.80",
-    date: "2026-12-12",
-    title: "Cards beside a list",
-    notes: [
-      "Lists in built-in modules can now show a card next to the row you point at or move to.",
-    ],
-    prs: [
       { number: 1209, title: "Kit 0.6.0: Listbox highlight event" },
-    ],
-    tags: ["calculator", "clock-counter", "notes", "pdf-viewer", "publishing", "system-monitor", "todos", "ui-kit", "whiteboard"],
-  },
-  {
-    version: "1.0.79",
-    date: "2026-12-12",
-    title: "Overlays outside games",
-    notes: [
-      "Overlays has a new setup, Outside games, for what you want on the desktop and in other apps but not in a game.",
-      "It hides as soon as a game is in front. Everywhere keeps showing over games too.",
-    ],
-    prs: [
       { number: 1208, title: "Outside games: an overlay setup for the desktop and other apps" },
-    ],
-    tags: ["overlays", "privacy", "website"],
-  },
-  {
-    version: "1.0.78",
-    date: "2026-12-10",
-    title: "Data of missing workspaces is kept for 30 days",
-    notes: [
-      "When Tavora can't read your workspace list, it keeps what belongs to missing workspaces for 30 days, and tells you.",
-      "After that it cleans up, and old backups are removed again so they don't fill your disk.",
-      "The backup from just before is kept for good, so you can still restore the list.",
-    ],
-    prs: [
       { number: 1207, title: "End the sweep hold after 30 days and keep the backup from before it" },
-    ],
-    tags: ["cloud-copy", "modules"],
-  },
-  {
-    version: "1.0.77",
-    date: "2026-12-10",
-    title: "Long frame names",
-    notes: [
-      "On the Overlay page, a long frame name now ends in \"…\" before its keys instead of running under them.",
-      "Hover a cut name to see it whole.",
-    ],
-    prs: [
       { number: 1206, title: "Overlay page: a long frame name ends before its keys" },
-    ],
-  },
-  {
-    version: "1.0.76",
-    date: "2026-12-10",
-    title: "Even settings lists",
-    notes: [
-      "Lists in one group of settings are now all the same width, so they line up.",
-    ],
-    prs: [
       { number: 1205, title: "Kit 0.5.7: pickers in a settings section share one width" },
-    ],
-    tags: ["calculator", "clock-counter", "notes", "pdf-viewer", "publishing", "system-monitor", "todos", "ui-kit", "website", "whiteboard"],
-  },
-  {
-    version: "1.0.75",
-    date: "2026-12-10",
-    title: "Overlays in your cloud copy",
-    notes: [
-      "Your overlay setups, OBS links and hotkeys now come along to your other PCs.",
-      "The same OBS link works on every PC, so you don't paste new links into OBS.",
-      "What an overlay shows live, like a counter, stays on each PC, so two PCs streaming at once don't get in each other's way.",
-      "Each PC keeps its own game window sizes, so overlays fit its screens.",
-      "If two PCs made their own overlays, Tavora asks once which side to keep.",
-    ],
-    prs: [
-      { number: 1202, title: "Cloud copy: overlay setups, OBS links and hotkeys go along" },
-    ],
-    tags: ["cloud-copy", "hotkeys", "modules", "overlays", "privacy", "website"],
-  },
-  {
-    version: "1.0.74",
-    date: "2026-12-10",
-    title: "Frame settings in the menu",
-    notes: [
-      "The Settings box under Sources is gone. Show, Opacity and Move to are now in a frame's right-click menu.",
-      "Each frame under In this overlay has a ··· menu with the same choices, also for frames hidden on the canvas.",
-      "The menu fits even when the canvas is small.",
-    ],
-    prs: [
       { number: 1203, title: "Overlay page: frame settings in the frame menu" },
-    ],
-    tags: ["overlays"],
-  },
-  {
-    version: "1.0.73",
-    date: "2026-12-10",
-    title: "New projects load after their first build",
-    notes: [
-      "A new project in a development folder now loads once its first build is done, even if you built it right after making it.",
-    ],
-    prs: [
+      { number: 1202, title: "Cloud copy: overlay setups, OBS links and hotkeys go along" },
       { number: 1201, title: "Tests stay off the live API; fix the dev-folder race and two cloud copy timeouts" },
-    ],
-    tags: ["cloud-copy", "development-folders"],
-  },
-  {
-    version: "1.0.72",
-    date: "2026-12-10",
-    title: "Logo picker fits the window",
-    notes: [
-      "The logo picker grows with the window, up to the size of Settings.",
-      "Only the list of logos scrolls, so Save always stays in view.",
-    ],
-    prs: [
       { number: 1200, title: "Logo picker fits the window" },
-    ],
-  },
-  {
-    version: "1.0.71",
-    date: "2026-12-10",
-    title: "Small fixes",
-    notes: [
-      "The hotkey dialog drops an old error once you pick other keys.",
-      "A panel can go to the outer edge of a full workspace when there's room after it leaves its place.",
-      "A frame you drop on the Overlay page stays where you let go, also when Tavora is slow to answer.",
-      "In Settings > Appearance, your own styles show the theme they start with.",
-      "Unlink next to your publisher keys is red, like other buttons that remove something.",
-    ],
-    prs: [
       { number: 1199, title: "Fix five leftover small bugs from the 2026-11-21 bug hunt" },
-    ],
-    tags: ["hotkeys", "overlays", "publishing", "settings", "workspace"],
-  },
-  {
-    version: "1.0.70",
-    date: "2026-12-10",
-    title: "Wider logo picker",
-    notes: [
-      "The logo picker is wider and shows six logos per row, so most names fit whole.",
-    ],
-    prs: [
       { number: 1198, title: "Wider logo picker: six per row" },
-    ],
-  },
-  {
-    version: "1.0.69",
-    date: "2026-12-10",
-    title: "More service logos",
-    notes: [
-      "40 more logos for your workspaces, from Instagram and WhatsApp to PlayStation and Firefox.",
-      "The logos come in groups, so you find the one you want faster.",
-    ],
-    prs: [
       { number: 1197, title: "More service logos, in groups" },
     ],
+    tags: ["calculator", "clock-counter", "cloud-copy", "development-folders", "hotkeys", "modules", "notes", "overlays", "pdf-viewer", "privacy", "publishing", "settings", "system-monitor", "todos", "ui-kit", "website", "whiteboard", "workspace"],
   },
   {
     version: "1.0.68",
