@@ -3,9 +3,12 @@
 import type { TooltipContent } from "@tavora/sdk"
 import { computed } from "vue"
 import { tagBadges } from "../content"
+import { useCardPicture } from "../picture"
 
 const props = defineProps<{ content: TooltipContent }>()
-const badges = computed(() => (props.content.image ? (props.content.badges ?? []) : tagBadges(props.content)))
+// A cell still being cut counts as a picture, so its tags don't show as badges for a moment.
+const { src, waiting } = useCardPicture(() => props.content.image)
+const badges = computed(() => (src.value || waiting.value ? (props.content.badges ?? []) : tagBadges(props.content)))
 </script>
 
 <template>

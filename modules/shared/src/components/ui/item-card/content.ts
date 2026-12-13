@@ -42,15 +42,16 @@ export const tagBadges = (content: TooltipContent): string[] => [...(content.bad
 
 /**
  * The card with its picture paths as the page can load them. The shared tooltip takes paths in your module's bundle
- * ("dist/assets/bow.webp"); a card in the panel (ItemCard, ItemTooltip) needs an address. `root` is your module's folder
- * as the page sees it: by default the folder above the page, for a page at dist/index.html. Addresses and paths that
- * aren't in the bundle stay as they are.
+ * ("dist/assets/bow.webp", or a picture-sheet cell's `sheet`); a card in the panel (ItemCard, ItemTooltip) needs an
+ * address. `root` is your module's folder as the page sees it: by default the folder above the page, for a page at
+ * dist/index.html. Addresses and paths that aren't in the bundle stay as they are.
  */
 export function fromBundle(content: TooltipContent, root: string | URL = new URL("..", document.baseURI)): TooltipContent {
   const local = (path: string) => (/^[a-z][a-z0-9+.-]*:/i.test(path) || path.startsWith("/") ? path : new URL(path, root).href)
+  const image = content.image
   return {
     ...content,
-    ...(content.image ? { image: local(content.image) } : {}),
+    ...(typeof image === "string" ? image && { image: local(image) } : typeof image?.sheet === "string" && { image: { ...image, sheet: local(image.sheet) } }),
     ...(content.corner?.icon ? { corner: { ...content.corner, icon: local(content.corner.icon) } } : {}),
     ...(content.icons ? { icons: content.icons.map((icon) => ({ ...icon, image: local(icon.image) })) } : {}),
     ...(content.properties ? { properties: content.properties.map((p) => (p.icon ? { ...p, icon: local(p.icon) } : p)) } : {}),

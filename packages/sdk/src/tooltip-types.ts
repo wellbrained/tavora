@@ -12,8 +12,12 @@ export interface TooltipContent {
     look?: "neutral" | "poe";
     /** The title's rarity colour; only the `"poe"` look has them. */
     tone?: "normal" | "magic" | "rare" | "unique";
-    /** Bundle-relative raster asset path, e.g. dist/assets/bow.webp. Never a web/file URL. */
-    image?: string;
+    /**
+     * The card's picture: a bundle-relative raster asset path, e.g. dist/assets/bow.webp (never a web/file URL), or one
+     * cell of a picture sheet (`TooltipSheetCell`), so many small pictures can share one file. A cell needs
+     * `sdk.supports("ui.tooltip.sheet")`: on an older Tavora the SDK leaves it out and the card shows without a picture.
+     */
+    image?: string | TooltipSheetCell;
     /**
      * How the card is laid out. `"rich"` (the default) is the tooltip as it always was: the picture beside the text.
      * `"card"` is an item card: the picture large on top, a name bar with the title, the subtitle as its type line,
@@ -148,6 +152,22 @@ export interface TooltipContent {
             connected?: boolean;
         }[];
     }[];
+}
+/**
+ * One cell of a picture sheet as the card's picture: the rectangle at `x`, `y` (its top left corner), `width` wide and
+ * `height` high, in the sheet's own pixels. `sheet` is a path by the rules of a plain `image` (a bundle-relative PNG,
+ * JPEG, WebP or GIF up to 512 KB; for the kit's `ItemCard`, a URL the page can load). The card shows the cell as if it
+ * were a picture of its own, `width` × `height`, so cells needn't be square. The numbers are whole: `x` and `y` 0 to
+ * 4,095, `width` and `height` 1 to 1,024, and the sheet at most 4,096 pixels each way (`TOOLTIP_SHEET_LIMITS`). A cell
+ * with other numbers, in a larger sheet, or one that reaches past the sheet's edge shows no picture; the rest of the
+ * card stays.
+ */
+export interface TooltipSheetCell {
+    sheet: string;
+    x: number;
+    y: number;
+    width: number;
+    height: number;
 }
 /** A tag over the card's picture ("Legendary"). */
 export interface TooltipArtTag {

@@ -153,4 +153,12 @@ describe("tooltip boundary", () => {
         for (const extra of bad)
             expect(() => checkTooltip({ ...base, content: { title: "x", ...(extra as object) } }), JSON.stringify(extra)).toThrow();
     });
+    it("takes one cell of a picture sheet, with its sheet by the rules of an image path", () => {
+        const image = { sheet: "dist/assets/gems/gems-0.webp", x: 32, y: 0, width: 32, height: 32 };
+        expect(checkTooltip({ ...base, content: { title: "Gem", image } }).content.image).toEqual(image);
+        expect("image" in checkTooltip({ ...base, content: { title: "Gem", image: { ...image, width: -32 } } }).content).toBe(false);
+        for (const sheet of ["https://example.org/a.png", "dist/../a.png", "dist/a.svg"])
+            expect(() => checkTooltip({ ...base, content: { title: "Gem", image: { ...image, sheet } } })).toThrow();
+        expect(() => checkTooltip({ ...base, content: { title: "Gem", image: { ...image, url: "x" } } })).toThrow();
+    });
 });

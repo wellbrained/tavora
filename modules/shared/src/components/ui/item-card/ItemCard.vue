@@ -28,6 +28,7 @@ import ItemCardSections from "./parts/ItemCardSections.vue"
 import ItemCardStats from "./parts/ItemCardStats.vue"
 import ItemCardType from "./parts/ItemCardType.vue"
 import ItemCardUnitStats from "./parts/ItemCardUnitStats.vue"
+import { useCardPicture } from "./picture"
 import { cssUrl, holdSkinFont, releaseSkinFont } from "./skin-font"
 import "./item-card.css"
 
@@ -44,8 +45,12 @@ const skin = computed(() => (layout.value === "rich" ? undefined : props.skin))
 const badges = computed(() => tagBadges(props.content))
 /** The Path of Exile 2 look: only without a skin, and never on a unit (as in the shared tooltip). */
 const poe = computed(() => props.content.look === "poe" && !skin.value && layout.value !== "unit")
+/** The picture as the page draws it: a picture-sheet cell cut out of its sheet first (see ./picture). While a cell is
+ * being cut the card keeps the room of one with a picture, so it doesn't change its layout twice. */
+const { src: picture, waiting } = useCardPicture(() => props.content.image)
+const hasPicture = computed(() => Boolean(picture.value || waiting.value))
 /** The rich layout's left column: the picture and the requirements under it; the PoE look keeps it even when empty. */
-const richArt = computed(() => Boolean(props.content.image || props.content.requirements?.length || poe.value))
+const richArt = computed(() => Boolean(hasPicture.value || props.content.requirements?.length || poe.value))
 
 // The skin's font: one FontFace per font URL on the page, shared by every card that uses it.
 const family = ref<string>()
@@ -108,7 +113,7 @@ const style = computed<CSSProperties>(() => {
     :data-colors="skinColored(skin) ? '' : undefined"
     :data-box-edge="skinColored(skin) && skin?.colors?.boxBorder ? '' : undefined"
     :data-framed="skin?.frame && layout === 'card' ? '' : undefined"
-    :data-portrait="layout === 'unit' && content.image ? '' : undefined"
+    :data-portrait="layout === 'unit' && hasPicture ? '' : undefined"
     :data-pips="layout === 'unit' && content.pips ? '' : undefined"
     :data-extra="layout === 'unit' && content.pips?.extra ? '' : undefined"
     :data-font="skin?.font && family ? '' : undefined"
@@ -146,7 +151,7 @@ const style = computed<CSSProperties>(() => {
       <!-- The rich layout as the shared tooltip draws it: the picture with the requirements under it, beside the text. -->
       <div v-else class="tavora-item-card-rich">
         <div v-if="richArt" class="tavora-item-card-rich-art">
-          <img v-if="content.image" :src="content.image" alt="" />
+          <img v-if="picture" :src="picture" alt="" />
           <ItemCardRequirements :content="content" :label="requiresLabel" rich />
         </div>
         <div class="tavora-item-card-rich-details">
