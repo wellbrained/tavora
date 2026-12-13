@@ -6,8 +6,8 @@ import { ref, watch, type Ref } from "vue"
 
 /** How many cut-out cells the page keeps, so a card shown again needs no new cut. */
 const CELLS_KEPT = 64
-/** Cells cut out of their sheets, by sheet and rectangle: the picture, null for one that can't be cut, or the cut under way. */
-const cells = new Map<string, string | null | Promise<string | null>>()
+/** Cells cut out of their sheets, by sheet and rectangle: the picture, or the cut under way. */
+const cells = new Map<string, string | Promise<string | null>>()
 
 /**
  * Cuts one cell out of its sheet: null when the sheet can't be loaded (or read back, as from another site without CORS)
@@ -42,12 +42,14 @@ const keyOf = (image: TooltipContent["image"]): string | undefined => {
   return cell && `cell:${cell.x},${cell.y},${cell.width},${cell.height},${cell.sheet}`
 }
 
-/** The cell's picture: known at once when it was cut before, else once it is cut (each cell once, the last 64 kept). */
-function cellPicture(cell: TooltipSheetCell, key: string): string | null | Promise<string | null> {
+/** The cell's picture: known at once when it was cut before, else once it is cut (the last 64 cut are kept). */
+function cellPicture(cell: TooltipSheetCell, key: string): string | Promise<string | null> {
   const known = cells.get(key)
   if (known !== undefined) return known
+  // A sheet that didn't load (the page was offline, say) is tried again next time.
   const cut = cutCell(cell).then((url) => {
-    cells.set(key, url)
+    if (url) cells.set(key, url)
+    else cells.delete(key)
     return url
   })
   cells.set(key, cut)
@@ -72,7 +74,7 @@ export function useCardPicture(image: () => TooltipContent["image"]): Ref<string
       }
       const picture = cellPicture(tooltipSheetCell(current)!, key)
       if (!(picture instanceof Promise)) {
-        src.value = picture ?? undefined
+        src.value = picture
         return
       }
       src.value = undefined

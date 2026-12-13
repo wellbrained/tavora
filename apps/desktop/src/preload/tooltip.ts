@@ -38,10 +38,34 @@ const HEX = /^#[0-9a-f]{6}$/i, FRAME = /^data:image\/(?:png|webp);base64,[A-Za-z
 const ICON = /^data:image\/(?:png|webp);base64,[A-Za-z0-9+/]+={0,2}$/;
 // A picture-sheet cell's sheet, read in by the host and checked again before the page loads it.
 const SHEET = /^data:image\/(?:png|jpeg|webp|gif);base64,[A-Za-z0-9+/]+={0,2}$/;
-/** How many cut-out cells the page keeps, so a card shown again needs no new cut. */
-const CELLS_KEPT = 64;
-/** Cells cut out of their sheets, by sheet and rectangle: the picture's data: URL, null for one that can't be cut, or the cut under way. */
+/**
+ * What the page keeps cut out, so a card shown again needs no new cut: the cells of the last SHEETS_KEPT sheets, at most
+ * CELLS_KEPT of them and CELL_CHARS characters of their pictures together (this page is shared by every module).
+ */
+const SHEETS_KEPT = 4, CELLS_KEPT = 256, CELL_CHARS = 16000000;
+/** Each sheet kept, as a short id: a sheet is a data: URL of up to 512 KB, held here once rather than in every key. */
+const sheetIds = new Map<string, number>();
+let nextSheet = 0, cellChars = 0;
+/** Cells cut out, by sheet id and rectangle: the picture's data: URL, null for one that can't be cut, or the cut under way. */
 const cells = new Map<string, string | null | Promise<string | null>>();
+/** Puts `key`'s cut (or the cut under way) last, then drops the cells kept longest until the page is within its limits again (never `key` itself). */
+function keepCell(key: string, value: string | null | Promise<string | null>) {
+    dropCell(key);
+    cells.set(key, value);
+    if (typeof value === "string")
+        cellChars += value.length;
+    for (const old of cells.keys()) {
+        if (old === key || (cells.size <= CELLS_KEPT && cellChars <= CELL_CHARS))
+            break;
+        dropCell(old);
+    }
+}
+function dropCell(key: string) {
+    const value = cells.get(key);
+    if (typeof value === "string")
+        cellChars -= value.length;
+    cells.delete(key);
+}
 /**
  * One cell of a picture sheet as a picture of its own (a PNG data: URL), `width` × `height` pixels, so the card's
  * picture rules draw it like any picture. null when the sheet can't be read or the cell reaches past its edge.
@@ -74,7 +98,7 @@ function cutCell(cell: TooltipSheetCell): Promise<string | null> {
 }
 /**
  * The card's picture as this page draws it: a path as it came, a cell's picture once it is cut, nothing for a cell that
- * can't be cut, and the cut (a promise) the first time. Each cell is cut once, and the last CELLS_KEPT are kept.
+ * can't be cut, and the cut (a promise) the first time. Each cell is cut once and kept within the limits of keepCell.
  */
 function cellPicture(image: TooltipContent["image"]): string | undefined | Promise<string | null> {
     if (typeof image !== "object")
@@ -82,17 +106,23 @@ function cellPicture(image: TooltipContent["image"]): string | undefined | Promi
     const cell = tooltipSheetCell(image);
     if (!cell)
         return undefined;
-    const key = `${cell.x},${cell.y},${cell.width},${cell.height},${cell.sheet}`;
+    // The sheet used last goes to the end, so the one used longest ago goes first.
+    const id = sheetIds.get(cell.sheet) ?? ++nextSheet;
+    sheetIds.delete(cell.sheet);
+    sheetIds.set(cell.sheet, id);
+    while (sheetIds.size > SHEETS_KEPT)
+        sheetIds.delete(sheetIds.keys().next().value!);
+    const key = `${id}:${cell.x},${cell.y},${cell.width},${cell.height}`;
     const known = cells.get(key);
     if (known !== undefined)
         return known ?? undefined;
     const cut = cutCell(cell).then(url => {
-        cells.set(key, url);
+        // A cut of a cell dropped meanwhile isn't kept; whoever waited for it still gets it.
+        if (cells.get(key) === cut)
+            keepCell(key, url);
         return url;
     });
-    cells.set(key, cut);
-    while (cells.size > CELLS_KEPT)
-        cells.delete(cells.keys().next().value!);
+    keepCell(key, cut);
     return cut;
 }
 /** A card as the page draws it: its picture is a plain address. */

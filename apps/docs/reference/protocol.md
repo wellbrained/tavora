@@ -774,7 +774,7 @@ assets are capped at 512 KB. See the SDK's exported types for individual bounds.
 
 `image` can also be one cell of a picture sheet, `{ sheet, x, y, width, height }` (Tavora 1.0.83 and newer,
 `sdk.supports("ui.tooltip.sheet")`): `sheet` follows the rules of a plain `image` path (a wrong one refuses the
-tooltip), and the numbers are whole pixels of the sheet, `x` and `y` 0 to 16,384, `width` and `height` 1 to 4,096.
+tooltip), and the numbers are whole pixels of the sheet, `x` and `y` 0 to 16,384, `width` and `height` 1 to 1,024.
 Tavora shows that rectangle as a picture of its own in every layout, so cells needn't be square. Other numbers, a
 cell past the sheet's edge, or a sheet it can't read leave the picture out; the card still shows. On an older
 Tavora the SDK leaves a cell out, since that Tavora would refuse the whole tooltip.

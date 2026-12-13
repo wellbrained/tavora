@@ -158,7 +158,7 @@ export interface TooltipContent {
  * `height` high, in the sheet's own pixels. `sheet` is a path by the rules of a plain `image` (a bundle-relative PNG,
  * JPEG, WebP or GIF up to 512 KB; for the kit's `ItemCard`, a URL the page can load). The card shows the cell as if it
  * were a picture of its own, `width` × `height`, so cells needn't be square. The numbers are whole: `x` and `y` 0 to
- * 16,384, `width` and `height` 1 to 4,096 (`TOOLTIP_SHEET_LIMITS`). A cell with other numbers, or one that reaches past
+ * 16,384, `width` and `height` 1 to 1,024 (`TOOLTIP_SHEET_LIMITS`). A cell with other numbers, or one that reaches past
  * the sheet's edge, shows no picture; the rest of the card stays.
  */
 export interface TooltipSheetCell {

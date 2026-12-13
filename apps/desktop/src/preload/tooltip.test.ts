@@ -462,6 +462,20 @@ describe("tooltip preload sheet cells", () => {
         expect(draws).toEqual([]);
     });
 
+    it("keeps a bounded number of cut cells: the one kept longest is cut again once 256 others came after it", async () => {
+        const first = { x: 0, y: 0, width: 1, height: 1 };
+        render(cellCard(first));
+        await settled();
+        for (let i = 1; i <= 256; i++) {
+            render(cellCard({ x: i % 64, y: Math.floor(i / 64), width: 1, height: 1 }));
+            await settled();
+        }
+        draws.length = 0;
+        render(cellCard(first));
+        await settled();
+        expect(draws).toHaveLength(1);
+    });
+
     it("draws the cut cell in the unit and rich layouts too", async () => {
         const unit = render(cellCard({ x: 32, y: 0, width: 8, height: 16 }, { layout: "unit" }));
         await settled();

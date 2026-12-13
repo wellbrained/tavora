@@ -38,7 +38,8 @@ async function cardImage(root: string, image: NonNullable<TooltipContent["image"
 }
 /**
  * The card's pictures read in, since the tooltip page loads nothing but data: URLs: the item picture (or its cell's
- * sheet), on the card layout each stat's icon, and on the unit layout the corner's icon and the icon row's pictures (each file once). One
+ * sheet), on the card layout each stat's icon, and on the unit layout the corner's icon and the icon row's pictures
+ * (each file once). One
  * that can't be read is left out and the text stays (an icon row's picture leaves an empty frame, `image: ""`); a
  * layout that doesn't show a picture gets it unread, and no icon row.
  */

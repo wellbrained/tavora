@@ -48,10 +48,10 @@ export const tagBadges = (content: TooltipContent): string[] => [...(content.bad
  */
 export function fromBundle(content: TooltipContent, root: string | URL = new URL("..", document.baseURI)): TooltipContent {
   const local = (path: string) => (/^[a-z][a-z0-9+.-]*:/i.test(path) || path.startsWith("/") ? path : new URL(path, root).href)
+  const image = content.image
   return {
     ...content,
-    ...(typeof content.image === "string" && content.image ? { image: local(content.image) } : {}),
-    ...(typeof content.image === "object" && typeof content.image?.sheet === "string" ? { image: { ...content.image, sheet: local(content.image.sheet) } } : {}),
+    ...(typeof image === "string" ? image && { image: local(image) } : typeof image?.sheet === "string" && { image: { ...image, sheet: local(image.sheet) } }),
     ...(content.corner?.icon ? { corner: { ...content.corner, icon: local(content.corner.icon) } } : {}),
     ...(content.icons ? { icons: content.icons.map((icon) => ({ ...icon, image: local(icon.image) })) } : {}),
     ...(content.properties ? { properties: content.properties.map((p) => (p.icon ? { ...p, icon: local(p.icon) } : p)) } : {}),

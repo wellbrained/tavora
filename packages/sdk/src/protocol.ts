@@ -2183,13 +2183,13 @@ export function checkMenu(params: unknown): ParamCheck<CheckedMenu> {
 }
 
 /** The numbers a picture-sheet cell (`TooltipSheetCell`) may have: whole sheet pixels, its corner and its size. */
-export const TOOLTIP_SHEET_LIMITS = { maxOffset: 16384, maxSize: 4096 } as const;
+export const TOOLTIP_SHEET_LIMITS = { maxOffset: 16384, maxSize: 1024 } as const;
 
 const wholeIn = (n: unknown, min: number, max: number): n is number => typeof n === "number" && Number.isInteger(n) && n >= min && n <= max;
 
 /**
  * The cell's rectangle when `image` is a picture-sheet cell with usable numbers (whole, `x` and `y` 0 to 16,384,
- * `width` and `height` 1 to 4,096) and a `sheet` that is a non-empty string; otherwise undefined, never a throw. Whether
+ * `width` and `height` 1 to 1,024) and a `sheet` that is a non-empty string; otherwise undefined, never a throw. Whether
  * the sheet's path is allowed, and whether the cell fits inside the sheet, is for whoever reads the sheet.
  */
 export function tooltipSheetCell(image: unknown): TooltipSheetCell | undefined {
