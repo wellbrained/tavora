@@ -105,6 +105,12 @@ describe("fromBundle", () => {
     expect(local.properties?.map((p) => p.icon)).toEqual(["https://cdn.example/p.png", undefined])
     expect(content.image).toBe("dist/a.webp")
   })
+
+  it("turns a picture-sheet cell's sheet into an address and keeps its rectangle", () => {
+    const cell = { sheet: "dist/gems/gems-0.webp", x: 32, y: 0, width: 32, height: 32 }
+    expect(fromBundle({ title: "A", image: cell }, "tavora-module://my.module/").image).toEqual({ ...cell, sheet: "tavora-module://my.module/dist/gems/gems-0.webp" })
+    expect(fromBundle({ title: "A", image: { ...cell, sheet: "blob:x" } }, "tavora-module://my.module/").image).toEqual({ ...cell, sheet: "blob:x" })
+  })
 })
 
 describe("a card taller than the panel", () => {

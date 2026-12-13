@@ -1,0 +1,86 @@
+// The card's picture as the page draws it: a path or URL as it is, or one cell of a picture sheet cut out as a picture of
+// its own (a PNG data: URL, `width` × `height`), so the card's picture rules draw it like any picture, as the shared
+// tooltip does.
+import { cellFits, tooltipSheetCell, type TooltipContent, type TooltipSheetCell } from "@tavora/sdk"
+import { ref, watch, type Ref } from "vue"
+
+/** How many cut-out cells the page keeps, so a card shown again needs no new cut. */
+const CELLS_KEPT = 64
+/** Cells cut out of their sheets, by sheet and rectangle: the picture, null for one that can't be cut, or the cut under way. */
+const cells = new Map<string, string | null | Promise<string | null>>()
+
+/**
+ * Cuts one cell out of its sheet: null when the sheet can't be loaded (or read back, as from another site without CORS)
+ * or the cell reaches past its edge. Never throws.
+ */
+function cutCell(cell: TooltipSheetCell): Promise<string | null> {
+  return new Promise((resolve) => {
+    const sheet = new Image()
+    sheet.onload = () => {
+      try {
+        if (!cellFits(cell, sheet.naturalWidth, sheet.naturalHeight)) return resolve(null)
+        const canvas = document.createElement("canvas")
+        canvas.width = cell.width
+        canvas.height = cell.height
+        const context = canvas.getContext("2d")
+        if (!context) return resolve(null)
+        context.drawImage(sheet, cell.x, cell.y, cell.width, cell.height, 0, 0, cell.width, cell.height)
+        resolve(canvas.toDataURL("image/png"))
+      } catch {
+        resolve(null)
+      }
+    }
+    sheet.onerror = () => resolve(null)
+    sheet.src = cell.sheet
+  })
+}
+
+/** A cell's key in the cache, or the picture itself for a path; undefined for no picture or a cell it can't use. */
+const keyOf = (image: TooltipContent["image"]): string | undefined => {
+  if (typeof image === "string") return image ? `path:${image}` : undefined
+  const cell = tooltipSheetCell(image)
+  return cell && `cell:${cell.x},${cell.y},${cell.width},${cell.height},${cell.sheet}`
+}
+
+/** The cell's picture: known at once when it was cut before, else once it is cut (each cell once, the last 64 kept). */
+function cellPicture(cell: TooltipSheetCell, key: string): string | null | Promise<string | null> {
+  const known = cells.get(key)
+  if (known !== undefined) return known
+  const cut = cutCell(cell).then((url) => {
+    cells.set(key, url)
+    return url
+  })
+  cells.set(key, cut)
+  while (cells.size > CELLS_KEPT) cells.delete(cells.keys().next().value!)
+  return cut
+}
+
+/**
+ * The address the card's `<img>` takes for `image`: a path or URL as it is; for a picture-sheet cell its cut-out
+ * picture, at once when it was cut before, else once it is cut. Undefined while there is none (no picture, a cell that
+ * can't be cut, or one still being cut).
+ */
+export function useCardPicture(image: () => TooltipContent["image"]): Ref<string | undefined> {
+  const src = ref<string>()
+  watch(
+    () => keyOf(image()),
+    (key) => {
+      const current = image()
+      if (!key || typeof current === "string" || current === undefined) {
+        src.value = key ? (current as string) : undefined
+        return
+      }
+      const picture = cellPicture(tooltipSheetCell(current)!, key)
+      if (!(picture instanceof Promise)) {
+        src.value = picture ?? undefined
+        return
+      }
+      src.value = undefined
+      void picture.then((url) => {
+        if (keyOf(image()) === key) src.value = url ?? undefined
+      })
+    },
+    { immediate: true },
+  )
+  return src
+}

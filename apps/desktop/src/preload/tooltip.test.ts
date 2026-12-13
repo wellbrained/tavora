@@ -415,3 +415,81 @@ describe("tooltip preload room around the card", () => {
         el.style.margin = "";
     });
 });
+
+// A picture-sheet cell: the host sends the sheet as a data: URL with the rectangle, and the page cuts the cell out as a
+// picture of its own, so every layout draws it like any picture.
+describe("tooltip preload sheet cells", () => {
+    const SHEET = "data:image/webp;base64,UklGRg==", CUT = "data:image/png;base64,Q1VU";
+    const loads: string[] = [];
+    const draws: unknown[][] = [];
+    const sizes = () => ipc.sent.filter(m => m[0] === "tooltip:size");
+    const settled = () => new Promise(resolve => setTimeout(resolve, 0));
+    beforeAll(() => {
+        // A sheet of 64 × 32 pixels; one whose address says "broken" fails to load.
+        class Sheet {
+            naturalWidth = 64;
+            naturalHeight = 32;
+            onload: (() => void) | null = null;
+            onerror: (() => void) | null = null;
+            set src(url: string) { loads.push(url); queueMicrotask(() => (url.includes("YnJva2Vu") ? this.onerror?.() : this.onload?.())); }
+        }
+        vi.stubGlobal("Image", Sheet);
+        let size: number[] = [];
+        HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement) { size = [this.width, this.height]; return { drawImage: (...args: unknown[]) => draws.push([...size, ...args.slice(1)]) }; } as never;
+        HTMLCanvasElement.prototype.toDataURL = () => CUT;
+    });
+    beforeEach(() => { loads.length = 0; draws.length = 0; ipc.sent.length = 0; });
+    const cellCard = (cell: Record<string, unknown>, extra: Partial<TooltipContent> = {}): TooltipContent => ({ ...card, image: { sheet: SHEET, ...cell } as never, ...extra });
+
+    it("cuts the cell out of the sheet, draws the card again with it and only then sends its final size", async () => {
+        const el = render(cellCard({ x: 16, y: 0, width: 16, height: 32 }));
+        expect(el.querySelector(".card-art")).toBeNull();
+        expect(sizes()).toEqual([]);
+        await settled();
+        // The canvas is the cell's own size, and only the cell's rectangle is copied into it.
+        expect(draws).toEqual([[16, 32, 16, 0, 16, 32, 0, 0, 16, 32]]);
+        expect(el.querySelector<HTMLImageElement>(".card-art img")!.getAttribute("src")).toBe(CUT);
+        expect(sizes().map(m => m[4])).toEqual([false, true]);
+    });
+
+    it("draws a cell it cut before at once, without cutting it again", async () => {
+        render(cellCard({ x: 0, y: 0, width: 32, height: 32 }));
+        await settled();
+        draws.length = 0;
+        const el = render(cellCard({ x: 0, y: 0, width: 32, height: 32 }));
+        expect(el.querySelector<HTMLImageElement>(".card-art img")!.getAttribute("src")).toBe(CUT);
+        await settled();
+        expect(draws).toEqual([]);
+    });
+
+    it("draws the cut cell in the unit and rich layouts too", async () => {
+        const unit = render(cellCard({ x: 32, y: 0, width: 8, height: 16 }, { layout: "unit" }));
+        await settled();
+        expect(unit.querySelector<HTMLImageElement>(".u-portrait img")!.getAttribute("src")).toBe(CUT);
+        const rich = render({ ...cellCard({ x: 32, y: 0, width: 8, height: 16 }), layout: "rich" });
+        expect(rich.querySelector<HTMLImageElement>(".art img")!.getAttribute("src")).toBe(CUT);
+    });
+
+    it("shows no picture, and the tags over it as badges, for a cell past the sheet's edge or a sheet that won't load", async () => {
+        for (const cell of [{ x: 60, y: 0, width: 16, height: 16 }, { x: 0, y: 20, width: 16, height: 16 }, { sheet: "data:image/png;base64,YnJva2Vu", x: 0, y: 0, width: 4, height: 4 }]) {
+            ipc.sent.length = 0;
+            const el = render(cellCard(cell, { artTags: [{ text: "Gem" }] }));
+            await settled();
+            expect(el.querySelector("img")).toBeNull();
+            expect(Array.from(el.querySelectorAll(".badge")).map(b => b.textContent)).toEqual(["Rare", "Gem"]);
+            expect(sizes().some(m => m[4] === true)).toBe(true);
+        }
+        expect(draws).toEqual([]);
+    });
+
+    it("loads nothing for a sheet that isn't a checked data: URL or numbers it can't use", async () => {
+        for (const cell of [{ sheet: "dist/gems.webp", x: 0, y: 0, width: 4, height: 4 }, { sheet: "https://example.com/a.png", x: 0, y: 0, width: 4, height: 4 }, { x: -1, y: 0, width: 4, height: 4 }, { x: 0, y: 0, width: 0, height: 4 }, { x: 0.5, y: 0, width: 4, height: 4 }, { x: 0, y: 0, width: "4", height: 4 }]) {
+            ipc.sent.length = 0;
+            const el = render(cellCard(cell));
+            await settled();
+            expect(el.querySelector("img")).toBeNull();
+            expect(sizes().some(m => m[4] === true)).toBe(true);
+        }
+        expect(loads).toEqual([]);
+    });
+});

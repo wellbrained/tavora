@@ -3,9 +3,11 @@
 import type { TooltipContent } from "@tavora/sdk"
 import { computed } from "vue"
 import { tagBadges } from "../content"
+import { useCardPicture } from "../picture"
 
 const props = defineProps<{ content: TooltipContent }>()
-const badges = computed(() => (props.content.image ? (props.content.badges ?? []) : tagBadges(props.content)))
+const picture = useCardPicture(() => props.content.image)
+const badges = computed(() => (picture.value ? (props.content.badges ?? []) : tagBadges(props.content)))
 </script>
 
 <template>

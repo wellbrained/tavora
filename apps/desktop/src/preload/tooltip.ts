@@ -1,5 +1,5 @@
 import { ipcRenderer } from "electron";
-import type { TooltipBlock, TooltipContent, TooltipEffectRun, TavoraTheme } from "@tavora/sdk/protocol";
+import { cellFits, tooltipSheetCell, type TooltipBlock, type TooltipContent, type TooltipEffectRun, type TooltipSheetCell, type TavoraTheme } from "@tavora/sdk/protocol";
 import { footerTexts } from "../shared/tooltip-footer";
 /** A module's skin as the host checked it, its files read in as data: URLs (main/tooltip-skin.ts). */
 interface Skin {
@@ -36,6 +36,74 @@ let drawn: Data | undefined;
 const HEX = /^#[0-9a-f]{6}$/i, FRAME = /^data:image\/(?:png|webp);base64,[A-Za-z0-9+/]+={0,2}$/, FONT = /^data:font\/woff2;base64,[A-Za-z0-9+/]+={0,2}$/;
 // A stat's icon, read in by the host (main/tooltip-images.ts) and checked again before it reaches a style.
 const ICON = /^data:image\/(?:png|webp);base64,[A-Za-z0-9+/]+={0,2}$/;
+// A picture-sheet cell's sheet, read in by the host and checked again before the page loads it.
+const SHEET = /^data:image\/(?:png|jpeg|webp|gif);base64,[A-Za-z0-9+/]+={0,2}$/;
+/** How many cut-out cells the page keeps, so a card shown again needs no new cut. */
+const CELLS_KEPT = 64;
+/** Cells cut out of their sheets, by sheet and rectangle: the picture's data: URL, null for one that can't be cut, or the cut under way. */
+const cells = new Map<string, string | null | Promise<string | null>>();
+/**
+ * One cell of a picture sheet as a picture of its own (a PNG data: URL), `width` × `height` pixels, so the card's
+ * picture rules draw it like any picture. null when the sheet can't be read or the cell reaches past its edge.
+ */
+function cutCell(cell: TooltipSheetCell): Promise<string | null> {
+    return new Promise(resolve => {
+        if (!SHEET.test(cell.sheet))
+            return resolve(null);
+        const sheet = new Image();
+        sheet.onload = () => {
+            try {
+                if (!cellFits(cell, sheet.naturalWidth, sheet.naturalHeight))
+                    return resolve(null);
+                const canvas = document.createElement("canvas");
+                canvas.width = cell.width;
+                canvas.height = cell.height;
+                const context = canvas.getContext("2d");
+                if (!context)
+                    return resolve(null);
+                context.drawImage(sheet, cell.x, cell.y, cell.width, cell.height, 0, 0, cell.width, cell.height);
+                resolve(canvas.toDataURL("image/png"));
+            }
+            catch {
+                resolve(null);
+            }
+        };
+        sheet.onerror = () => resolve(null);
+        sheet.src = cell.sheet;
+    });
+}
+/**
+ * The card's picture as this page draws it: a path as it came, a cell's picture once it is cut, nothing for a cell that
+ * can't be cut, and the cut (a promise) the first time. Each cell is cut once, and the last CELLS_KEPT are kept.
+ */
+function cellPicture(image: TooltipContent["image"]): string | undefined | Promise<string | null> {
+    if (typeof image !== "object")
+        return image;
+    const cell = tooltipSheetCell(image);
+    if (!cell)
+        return undefined;
+    const key = `${cell.x},${cell.y},${cell.width},${cell.height},${cell.sheet}`;
+    const known = cells.get(key);
+    if (known !== undefined)
+        return known ?? undefined;
+    const cut = cutCell(cell).then(url => {
+        cells.set(key, url);
+        return url;
+    });
+    cells.set(key, cut);
+    while (cells.size > CELLS_KEPT)
+        cells.delete(cells.keys().next().value!);
+    return cut;
+}
+/** A card as the page draws it: its picture is a plain address. */
+type Shown = Omit<TooltipContent, "image"> & { image?: string };
+/** The card with its picture as a plain address, or without one while its cell isn't cut (or can't be). */
+function withPicture(content: TooltipContent): Shown {
+    if (typeof content.image !== "object")
+        return content as Shown;
+    const { image, ...rest } = content, url = cellPicture(image);
+    return typeof url === "string" ? { ...rest, image: url } : rest;
+}
 const SKIN_VARS = { surface: "--skin-surface", text: "--skin-text", muted: "--skin-muted", accent: "--skin-accent", box: "--skin-box", boxText: "--skin-box-text", boxBorder: "--skin-box-border", bar: "--skin-bar" } as const;
 let face: FontFace | undefined, faceSource: string | undefined;
 // FontFaceSet is a set of FontFaces; the DOM types here leave out its add and delete.
@@ -180,7 +248,7 @@ function render(data: Data) {
 /** Lays a card out in the page. */
 function draw(data: Data) {
     drawn = data;
-    const c = data.content, card = document.getElementById("card")!;
+    const c = withPicture(data.content), card = document.getElementById("card")!;
     card.replaceChildren();
     document.body.classList.remove("compact");
     // The neutral look (the default) follows the user's theme through its tokens; the PoE look has fixed colours of its own, dark in a
@@ -287,6 +355,18 @@ function draw(data: Data) {
  * growing a moment later. A card that waits sends only its final size, so the one in sight stays where it is until then.
  */
 function settle(data: Data) {
+    // A sheet's cell is cut out first (once); the card is then drawn again with it, and measured.
+    const cut = cellPicture(data.content.image);
+    if (cut instanceof Promise) {
+        void cut.then(() => {
+            if (current !== data)
+                return;
+            if (drawn === data)
+                draw(data);
+            settle(data);
+        });
+        return;
+    }
     const { pictures } = measureOf(data);
     if (drawn === data)
         sendSize(false);
@@ -324,7 +404,7 @@ function measureOf(data: Data) {
     return size;
 }
 /** The item card: the picture large on top, the name bar, type line, badges, effect box, then the rows. */
-function renderCard(card: HTMLElement, c: TooltipContent, de: boolean) {
+function renderCard(card: HTMLElement, c: Shown, de: boolean) {
     const item = node("div", undefined, "item");
     card.append(item);
     if (c.image) {
@@ -461,7 +541,7 @@ function statIcon(src: string | undefined) {
  * and the corner value, then the body: type line, effect, stats, sections, the icon row and the pips on its bottom edge.
  * Badges, requirements and a stat's `per` and `icon` aren't part of it.
  */
-function renderUnit(card: HTMLElement, c: TooltipContent, close: HTMLButtonElement | undefined) {
+function renderUnit(card: HTMLElement, c: Shown, close: HTMLButtonElement | undefined) {
     const unit = node("div", undefined, "u-card" + (c.image ? "" : " no-portrait") + (c.pips ? " has-pips" : "") + (c.pips?.extra ? " has-extra" : ""));
     card.append(unit);
     if (c.image) {

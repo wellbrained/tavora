@@ -70,7 +70,8 @@ function point(target: AnchorTarget): TooltipAnchor["at"] {
  * value before `ui.tooltip.per`. Tags over the picture (`artTags`) become badges before `ui.tooltip.artTags`.
  * A unit card (`layout: "unit"`) becomes a plain card before `ui.tooltip.unit`, and a stat's `suffix` goes into its
  * value wherever the unit layout doesn't show it. Before `ui.tooltip.formatting`, runs lose `strong` and `italic`, and
- * `blocks` and `footer` become sections of plain rows.
+ * `blocks` and `footer` become sections of plain rows. A picture-sheet cell as `image` is left out before
+ * `ui.tooltip.sheet` (an older Tavora would refuse the whole tooltip): the card shows without a picture there.
  */
 export function tooltipShowParams(request: TooltipShowOptions, hostVersion: string): Omit<TooltipShowOptions, "anchor" | "at"> & Pick<TooltipAnchor, "at" | "box"> {
   if (request.pinnable === false && request.pinned === true) throw new TavoraError({ code: "INVALID_PARAMS", message: "A card that is not pinnable can't be pinned" });
@@ -82,6 +83,7 @@ export function tooltipShowParams(request: TooltipShowOptions, hostVersion: stri
   if (params.content && !supportsCall(hostVersion, "ui.tooltip.columns")) params.content = withoutColumns(params.content);
   if (params.content && !supportsCall(hostVersion, "ui.tooltip.per")) params.content = withoutPer(params.content);
   if (params.content && !supportsCall(hostVersion, "ui.tooltip.artTags")) params.content = withoutArtTags(params.content);
+  if (params.content && typeof params.content.image === "object" && !supportsCall(hostVersion, "ui.tooltip.sheet")) params.content = withoutSheetCell(params.content);
   const content = params.content as TooltipContent | undefined;
   if (content && (content.layout !== undefined || content.effect !== undefined || content.skin !== undefined) && !supportsCall(hostVersion, "ui.tooltip.skin")) {
     const { layout: _layout, effect, skin: _skin, ...older } = content;
@@ -226,6 +228,12 @@ function withoutArtTags(content: TooltipContent): TooltipContent {
   const { artTags, ...rest } = content;
   const badges = [...(rest.badges ?? []), ...artTags.map((tag) => tag.text)].slice(0, Math.max(MAX_BADGES, rest.badges?.length ?? 0));
   return badges.length ? { ...rest, badges } : rest;
+}
+
+/** For a Tavora without picture-sheet cells: the card without its picture (the tags over it become badges then). */
+function withoutSheetCell(content: TooltipContent): TooltipContent {
+  const { image: _image, ...rest } = content;
+  return rest;
 }
 
 /**

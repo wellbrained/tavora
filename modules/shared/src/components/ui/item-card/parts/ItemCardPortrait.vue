@@ -1,10 +1,13 @@
 <script setup lang="ts">
-// A unit's portrait (`image`): it sticks out at the top left over the title bar and the body.
+// A unit's portrait (`image`, a picture-sheet cell cut out first): it sticks out at the top left over the title bar and
+// the body.
 import type { TooltipContent } from "@tavora/sdk"
+import { useCardPicture } from "../picture"
 
-defineProps<{ content: TooltipContent }>()
+const props = defineProps<{ content: TooltipContent }>()
+const src = useCardPicture(() => props.content.image)
 </script>
 
 <template>
-  <div v-if="content.image" class="tavora-item-card-portrait"><img :src="content.image" alt="" /></div>
+  <div v-if="src" class="tavora-item-card-portrait"><img :src="src" alt="" /></div>
 </template>

@@ -2182,6 +2182,29 @@ export function checkMenu(params: unknown): ParamCheck<CheckedMenu> {
   });
 }
 
+/** The numbers a picture-sheet cell (`TooltipSheetCell`) may have: whole sheet pixels, its corner and its size. */
+export const TOOLTIP_SHEET_LIMITS = { maxOffset: 16384, maxSize: 4096 } as const;
+
+const wholeIn = (n: unknown, min: number, max: number): n is number => typeof n === "number" && Number.isInteger(n) && n >= min && n <= max;
+
+/**
+ * The cell's rectangle when `image` is a picture-sheet cell with usable numbers (whole, `x` and `y` 0 to 16,384,
+ * `width` and `height` 1 to 4,096) and a `sheet` that is a non-empty string; otherwise undefined, never a throw. Whether
+ * the sheet's path is allowed, and whether the cell fits inside the sheet, is for whoever reads the sheet.
+ */
+export function tooltipSheetCell(image: unknown): TooltipSheetCell | undefined {
+  if (typeof image !== "object" || image === null || Array.isArray(image)) return undefined;
+  const { sheet, x, y, width, height } = image as Record<string, unknown>;
+  const { maxOffset, maxSize } = TOOLTIP_SHEET_LIMITS;
+  if (typeof sheet !== "string" || !sheet) return undefined;
+  if (!wholeIn(x, 0, maxOffset) || !wholeIn(y, 0, maxOffset) || !wholeIn(width, 1, maxSize) || !wholeIn(height, 1, maxSize)) return undefined;
+  return { sheet, x, y, width, height };
+}
+
+/** Whether the cell lies inside a sheet of this size (in pixels). */
+export const cellFits = (cell: Pick<TooltipSheetCell, "x" | "y" | "width" | "height">, sheetWidth: number, sheetHeight: number): boolean =>
+  cell.x + cell.width <= sheetWidth && cell.y + cell.height <= sheetHeight;
+
 /** An item-card skin's name (`ui.tooltip.defineSkin`, a tooltip's `skin`): 1 to 32 of a-z, 0-9 and -. */
 export const TOOLTIP_SKIN_NAME = /^[a-z0-9-]{1,32}$/;
 const TOOLTIP_ID = /^[a-zA-Z0-9._:-]{1,64}$/;
@@ -2321,7 +2344,13 @@ export function checkTooltip(params: unknown): ParamCheck<TooltipRequest> {
       if (!["normal", "magic", "rare", "unique"].includes(c.tone as string)) fail();
       content.tone = c.tone as NonNullable<TooltipContent["tone"]>;
     }
-    if (c.image !== undefined) content.image = tooltipImage(c.image);
+    // The picture: a path, or one cell of a picture sheet. The sheet's path follows the rules of a plain path; a cell with
+    // numbers it can't use is left out (no picture), the card still shows.
+    if (typeof c.image === "object" && c.image !== null) {
+      const sheet = tooltipImage(tooltipObject(c.image, ["sheet", "x", "y", "width", "height"]).sheet);
+      const cell = tooltipSheetCell(c.image);
+      if (cell) content.image = { ...cell, sheet };
+    } else if (c.image !== undefined) content.image = tooltipImage(c.image);
     if (c.layout !== undefined) {
       if (!["rich", "card", "unit"].includes(c.layout as string)) fail();
       content.layout = c.layout as NonNullable<TooltipContent["layout"]>;
@@ -2793,8 +2822,8 @@ export type MenuEntry =
       items: MenuEntry[];
     };
 
-export type { TooltipContent, TooltipAnchor, TooltipRequest, TooltipSkin, TooltipEffectRun, TooltipTextRun, TooltipBlock, TooltipIcon, TooltipArtTag } from "./tooltip-types.js";
-import type { TooltipContent, TooltipRequest, TooltipAnchor, TooltipSkin, TooltipEffectRun, TooltipBlock } from "./tooltip-types.js";
+export type { TooltipContent, TooltipAnchor, TooltipRequest, TooltipSkin, TooltipEffectRun, TooltipTextRun, TooltipBlock, TooltipIcon, TooltipArtTag, TooltipSheetCell } from "./tooltip-types.js";
+import type { TooltipContent, TooltipRequest, TooltipAnchor, TooltipSkin, TooltipEffectRun, TooltipBlock, TooltipSheetCell } from "./tooltip-types.js";
 
 /** What ui.showMenu shows, and where. */
 export interface MenuRequest {
@@ -3154,6 +3183,13 @@ export const SOURCE_SAMPLE_TAVORA = "1.0.54";
  * UNKNOWN_METHOD there without sending anything).
  */
 export const OVERLAY_PICTURES_TAVORA = "1.0.68";
+/**
+ * The first Tavora that takes one cell of a picture sheet as a tooltip's `image` (`TooltipSheetCell`): the one place
+ * that number is written for `sdk.supports("ui.tooltip.sheet")`. Set it to the version the pull request merges as, right
+ * before merging, then run `pnpm --filter @tavora/docs protocol`. Too low, and the SDK sends a cell to an older Tavora,
+ * which refuses the whole tooltip; before it the SDK leaves the cell out (no picture).
+ */
+export const TOOLTIP_SHEET_TAVORA = "1.0.83";
 /** A game the manifest names started (`running: true`) or stopped, by its id in Tavora as in the manifest's `games`. */
 export interface GameChange { game: string; running: boolean }
 /**
@@ -3356,7 +3392,7 @@ const SDK_CALLS = { "panel.openDialog": "panel.setDialog", "panel.closeDialog": 
  * paths in AppData/Local, AppData/Roaming, Steam cloud and Game), which the SDK never sends. `network.fetch.account` is
  * never left out: a request without its sign-in would go out as another one, so the SDK refuses it there (UNKNOWN_METHOD).
  */
-export const FIELD_SINCE = { "ui.tooltip.pinnable": "0.23.91", "ui.tooltip.skin": ITEM_CARD_TAVORA, "ui.tooltip.per": ITEM_CARD_PER_TAVORA, "ui.tooltip.boxBorder": ITEM_CARD_BOX_BORDER_TAVORA, "ui.tooltip.propertyIcon": ITEM_CARD_ICON_TAVORA, "ui.tooltip.anchorBox": TOOLTIP_ANCHOR_BOX_TAVORA, "ui.tooltip.unit": UNIT_CARD_TAVORA, "ui.tooltip.columns": ITEM_CARD_COLUMNS_TAVORA, "ui.tooltip.artTags": ITEM_CARD_ART_TAGS_TAVORA, "ui.showMenu.disabledReason": MENU_DISABLED_REASON_TAVORA, "ui.tooltip.formatting": TOOLTIP_FORMATTING_TAVORA, "folders.files": FOLDER_FILES_TAVORA, "folders.appdata": FOLDER_APPDATA_TAVORA, "folders.steamCloud": FOLDER_STEAM_CLOUD_TAVORA, "folders.game": FOLDER_GAME_TAVORA, "files.pickInFolder": PICK_IN_FOLDER_TAVORA, "network.fetch.account": ACCOUNTS_TAVORA, "overlay.setSources.sample": SOURCE_SAMPLE_TAVORA } as const;
+export const FIELD_SINCE = { "ui.tooltip.pinnable": "0.23.91", "ui.tooltip.skin": ITEM_CARD_TAVORA, "ui.tooltip.per": ITEM_CARD_PER_TAVORA, "ui.tooltip.boxBorder": ITEM_CARD_BOX_BORDER_TAVORA, "ui.tooltip.propertyIcon": ITEM_CARD_ICON_TAVORA, "ui.tooltip.anchorBox": TOOLTIP_ANCHOR_BOX_TAVORA, "ui.tooltip.unit": UNIT_CARD_TAVORA, "ui.tooltip.columns": ITEM_CARD_COLUMNS_TAVORA, "ui.tooltip.artTags": ITEM_CARD_ART_TAGS_TAVORA, "ui.showMenu.disabledReason": MENU_DISABLED_REASON_TAVORA, "ui.tooltip.formatting": TOOLTIP_FORMATTING_TAVORA, "ui.tooltip.sheet": TOOLTIP_SHEET_TAVORA, "folders.files": FOLDER_FILES_TAVORA, "folders.appdata": FOLDER_APPDATA_TAVORA, "folders.steamCloud": FOLDER_STEAM_CLOUD_TAVORA, "folders.game": FOLDER_GAME_TAVORA, "files.pickInFolder": PICK_IN_FOLDER_TAVORA, "network.fetch.account": ACCOUNTS_TAVORA, "overlay.setSources.sample": SOURCE_SAMPLE_TAVORA } as const;
 
 /** A protocol call, a param or manifest field only newer Tavoras know (`ui.tooltip.pinnable`, `folders.files`), or one of the SDK calls named differently on the wire (`panel.openDialog`). */
 export type SupportedCall = CallName | keyof typeof SDK_CALLS | keyof typeof FIELD_SINCE;

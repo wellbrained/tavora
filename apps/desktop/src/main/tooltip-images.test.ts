@@ -2,10 +2,10 @@ import { mkdir, mkdtemp, realpath, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { beforeAll, describe, expect, it } from "vitest";
-import { ICON_BYTES, withBundleImages } from "./tooltip-images";
+import { ICON_BYTES, IMAGE_BYTES, withBundleImages } from "./tooltip-images";
 
 // The tooltip page loads nothing but data: URLs: the host reads the card's pictures from the module's bundle first.
-let root = "";
+let root = "", SHEET = Buffer.alloc(0);
 const PNG = Buffer.from("89504e470d0a1a0a", "hex");
 const url = (bytes: Buffer, type = "image/png") => `data:${type};base64,${bytes.toString("base64")}`;
 beforeAll(async () => {
@@ -15,6 +15,14 @@ beforeAll(async () => {
     await writeFile(path.join(root, "dist", "icons", "heart.png"), PNG);
     await writeFile(path.join(root, "dist", "icons", "sword.webp"), PNG);
     await writeFile(path.join(root, "dist", "icons", "huge.png"), Buffer.alloc(ICON_BYTES + 1));
+    // A 64 × 32 PNG sheet: its header is all withBundleImages reads of it.
+    const ihdr = Buffer.alloc(16);
+    ihdr.writeUInt32BE(13, 0);
+    ihdr.write("IHDR", 4, "ascii");
+    ihdr.writeUInt32BE(64, 8);
+    ihdr.writeUInt32BE(32, 12);
+    await writeFile(path.join(root, "dist", "sheet.png"), SHEET = Buffer.concat([PNG, ihdr]));
+    await writeFile(path.join(root, "dist", "huge-sheet.png"), Buffer.concat([SHEET, Buffer.alloc(IMAGE_BYTES)]));
 });
 
 describe("withBundleImages", () => {
@@ -48,5 +56,17 @@ describe("withBundleImages", () => {
         const card = await withBundleImages(root, { title: "A", layout: "card", corner: { text: "27", icon: "dist/icons/heart.png" }, icons: [{ image: "dist/icons/heart.png", label: "A" }] });
         expect(card.corner).toEqual({ text: "27" });
         expect("icons" in card).toBe(false);
+    });
+
+    it("reads a picture-sheet cell's sheet as a data: URL, in every layout, and keeps the cell's rectangle", async () => {
+        for (const layout of [{}, { layout: "card" }, { layout: "unit" }] as const) {
+            const content = await withBundleImages(root, { title: "Gem", ...layout, image: { sheet: "dist/sheet.png", x: 32, y: 0, width: 32, height: 32 } });
+            expect(content.image).toEqual({ sheet: url(SHEET), x: 32, y: 0, width: 32, height: 32 });
+        }
+    });
+
+    it("leaves out a cell past the sheet's edge, with numbers it can't use, or whose sheet is missing, too large or no picture", async () => {
+        for (const image of [{ sheet: "dist/sheet.png", x: 40, y: 0, width: 32, height: 32 }, { sheet: "dist/sheet.png", x: 0, y: 1, width: 64, height: 32 }, { sheet: "dist/sheet.png", x: -1, y: 0, width: 4, height: 4 }, { sheet: "dist/sheet.png", x: 0, y: 0, width: 0, height: 4 }, { sheet: "dist/gone.png", x: 0, y: 0, width: 4, height: 4 }, { sheet: "dist/huge-sheet.png", x: 0, y: 0, width: 4, height: 4 }, { sheet: "dist/icons/huge.png", x: 0, y: 0, width: 4, height: 4 }])
+            expect(await withBundleImages(root, { title: "Gem", layout: "card", image }), JSON.stringify(image)).toEqual({ title: "Gem", layout: "card" });
     });
 });

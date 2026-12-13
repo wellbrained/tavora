@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { skinParams, tooltipParams, tooltipShowParams } from "./anchor.js";
-import { ITEM_CARD_ART_TAGS_TAVORA, ITEM_CARD_BOX_BORDER_TAVORA, ITEM_CARD_COLUMNS_TAVORA, ITEM_CARD_ICON_TAVORA, ITEM_CARD_PER_TAVORA, ITEM_CARD_TAVORA, MENU_DISABLED_REASON_TAVORA, TOOLTIP_ANCHOR_BOX_TAVORA, TOOLTIP_FORMATTING_TAVORA, UNIT_CARD_TAVORA, checkTooltip, type TooltipContent } from "./protocol.js";
+import { ITEM_CARD_ART_TAGS_TAVORA, ITEM_CARD_BOX_BORDER_TAVORA, ITEM_CARD_COLUMNS_TAVORA, ITEM_CARD_ICON_TAVORA, ITEM_CARD_PER_TAVORA, ITEM_CARD_TAVORA, MENU_DISABLED_REASON_TAVORA, TOOLTIP_ANCHOR_BOX_TAVORA, TOOLTIP_FORMATTING_TAVORA, TOOLTIP_SHEET_TAVORA, UNIT_CARD_TAVORA, checkTooltip, type TooltipContent } from "./protocol.js";
 
 const at = { x: 1, y: 2 };
 const OLD = "0.24.0";
@@ -354,5 +354,61 @@ describe("tooltip params and the anchor's box", () => {
     const old = createMemoryHost({ version: ITEM_CARD_ICON_TAVORA });
     await old.sdk.ui.tooltip.move({ id: "a", anchor: element });
     expect(old.host.calls["ui.tooltip.move"]![0]).not.toHaveProperty("box");
+  });
+});
+
+describe("tooltipShowParams and picture-sheet cells", () => {
+  const cell = { sheet: "dist/assets/gems/gems-0.webp", x: 32, y: 64, width: 32, height: 32 };
+  const content: TooltipContent = { title: "Fireball", layout: "card", image: cell, artTags: [{ text: "Spell" }] };
+
+  it("sends a cell as it is to a Tavora with them", () => {
+    expect(tooltipShowParams({ id: "a", at, content }, TOOLTIP_SHEET_TAVORA).content).toEqual(content);
+  });
+
+  it("leaves the cell out on an older Tavora, which would refuse the whole tooltip, and keeps a plain path there", () => {
+    const sent = tooltipShowParams({ id: "a", at, content }, TOOLTIP_FORMATTING_TAVORA).content;
+    expect(sent).toEqual({ title: "Fireball", layout: "card", artTags: [{ text: "Spell" }] });
+    expect(content.image).toBe(cell);
+    expect(checkTooltip({ id: "a", at, content: sent }).ok).toBe(true);
+    const path = { title: "Bow", image: "dist/a.png" };
+    expect(tooltipShowParams({ id: "a", at, content: path }, TOOLTIP_FORMATTING_TAVORA).content).toBe(path);
+  });
+
+  it("is what sdk.supports(\"ui.tooltip.sheet\") tells, in the memory host too", async () => {
+    const { createMemoryHost } = await import("./testing.js");
+    const old = createMemoryHost({ version: TOOLTIP_FORMATTING_TAVORA });
+    expect(old.sdk.supports("ui.tooltip.sheet")).toBe(false);
+    await old.sdk.ui.tooltip.show({ id: "a", at, content });
+    expect("image" in (old.host.calls["ui.tooltip.show"] as { content: TooltipContent }[])[0]!.content).toBe(false);
+    const now = createMemoryHost({ version: TOOLTIP_SHEET_TAVORA });
+    expect(now.sdk.supports("ui.tooltip.sheet")).toBe(true);
+    await now.sdk.ui.tooltip.show({ id: "a", at, content });
+    expect((now.host.calls["ui.tooltip.show"] as { content: TooltipContent }[])[0]!.content.image).toEqual(cell);
+  });
+});
+
+describe("checkTooltip and picture-sheet cells", () => {
+  const cell = { sheet: "dist/assets/gems/gems-0.webp", x: 0, y: 0, width: 32, height: 48 };
+  const shown = (image: unknown) => {
+    const result = checkTooltip({ id: "a", at, content: { title: "A", image } });
+    if (!result.ok) throw new Error(result.message);
+    return result.value.content;
+  };
+
+  it("takes a cell with whole numbers in bounds, also one that isn't square", () => {
+    expect(shown(cell).image).toEqual(cell);
+    expect(shown({ ...cell, x: 16384, y: 16384, width: 4096, height: 1 }).image).toEqual({ ...cell, x: 16384, y: 16384, width: 4096, height: 1 });
+  });
+
+  it("leaves the picture out, and keeps the card, for numbers it can't use", () => {
+    for (const bad of [{ x: -1 }, { y: 16385 }, { width: 0 }, { height: 4097 }, { x: 1.5 }, { width: Number.NaN }, { height: Infinity }, { x: "0" }, { y: null }, { width: undefined }])
+      expect("image" in shown({ ...cell, ...bad }), JSON.stringify(bad)).toBe(false);
+  });
+
+  it("refuses a sheet by the rules of a plain image path, and keys it doesn't know", () => {
+    for (const sheet of ["https://example.org/a.png", "file:///secret.png", "data:image/png;base64,iVBORw0KGgo=", "/dist/a.png", "dist/../a.png", "dist/a/../../b.png", "dist/a.svg", "icons/a.png", "", "dist/" + "a".repeat(500) + ".png", 1, null, undefined])
+      expect(checkTooltip({ id: "a", at, content: { title: "A", image: { ...cell, sheet } } }).ok, String(sheet)).toBe(false);
+    for (const image of [{ ...cell, cell: 3 }, { ...cell, grid: { width: 32 } }, [cell], null])
+      expect(checkTooltip({ id: "a", at, content: { title: "A", image } }).ok, JSON.stringify(image)).toBe(false);
   });
 });
