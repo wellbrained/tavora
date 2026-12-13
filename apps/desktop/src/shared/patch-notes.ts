@@ -28,6 +28,19 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    version: "1.0.84",
+    date: "2026-12-13",
+    title: "Clearer idle panels",
+    notes: [
+      "The frame of a panel you aren't working in is easier to see, in dark and light themes.",
+      "In dark themes its tab strip is a step lighter, so it no longer blends into the bar under it.",
+    ],
+    prs: [
+      { number: 1215, title: "Idle panels: brighter frame, lighter strip in dark" },
+    ],
+    tags: ["workspace"],
+  },
+  {
     version: "1.0.83",
     date: "2026-12-13",
     title: "Pictures from picture sheets",
