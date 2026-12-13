@@ -633,13 +633,5 @@
       "List with search: an always-open list to pick from, with a search on top.",
       "List without search: a short list that shows which one is chosen."
     ]
-  },
-  {
-    "version": "0.1.77",
-    "date": "2026-11-25",
-    "notes": [
-      "Chips: tags you can remove or switch on and off, in three sizes.",
-      "Tags: a field that turns what you type or pick into tags."
-    ]
   }
 ]

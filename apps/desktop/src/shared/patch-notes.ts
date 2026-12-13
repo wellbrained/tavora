@@ -28,6 +28,18 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    version: "1.0.83",
+    date: "2026-12-13",
+    title: "Pictures from picture sheets",
+    notes: [
+      "Item cards from modules can show pictures cut from a larger picture sheet.",
+    ],
+    prs: [
+      { number: 1213, title: "SDK 0.5.7, kit 0.8.0: picture-sheet cells in tooltips" },
+    ],
+    tags: ["calculator", "clock-counter", "notes", "pdf-viewer", "publishing", "sdk", "system-monitor", "todos", "ui-kit", "website", "whiteboard"],
+  },
+  {
     version: "1.0.82",
     date: "2026-12-13",
     title: "Overlays on all your PCs",
