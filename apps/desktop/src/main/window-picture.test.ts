@@ -6,7 +6,7 @@ const world = vi.hoisted(() => ({
   session: null as null | {
     permissionRequest?: (contents: unknown, permission: string, callback: (allowed: boolean) => void) => void;
     permissionCheck?: (contents: unknown, permission: string) => boolean;
-    displayMedia?: (request: unknown, callback: (streams: { video?: unknown }) => void) => void;
+    displayMedia?: ((request: unknown, callback: (streams: { video?: unknown }) => void) => void) | null;
     protocolHandler?: (request: unknown) => Response;
   },
   windows: [] as { options: { webPreferences: Record<string, unknown>; show: boolean }; loaded: string[]; scripts: string[]; destroyed: boolean; answers: unknown[]; window: unknown }[],
@@ -53,11 +53,23 @@ vi.mock("electron", () => {
     isDestroyed() {
       return this.record.destroyed;
     }
+    /** The window's own events (`closed`), heard until they fire or are removed. */
+    heard = new Map<string, (() => void)[]>();
     destroy() {
       this.record.destroyed = true;
+      this.emit("closed");
     }
-    once() {}
-    removeListener() {}
+    emit(name: string) {
+      const fns = this.heard.get(name) ?? [];
+      this.heard.delete(name);
+      for (const fn of fns) fn();
+    }
+    once(name: string, fn: () => void) {
+      this.heard.set(name, [...(this.heard.get(name) ?? []), fn]);
+    }
+    removeListener(name: string, fn: () => void) {
+      this.heard.set(name, (this.heard.get(name) ?? []).filter((one) => one !== fn));
+    }
     loadURL(url: string) {
       return this.webContents.loadURL(url);
     }
@@ -66,7 +78,7 @@ vi.mock("electron", () => {
 });
 
 const { clientArea } = await import("./layout-pictures");
-const { encodeScript, grabScript, openPictureFrame, takeWindowPicture } = await import("./window-picture");
+const { encodeScript, grabScript, openPictureFrame, pictureWithFallback, takeWindowPicture, WindowStreamUnavailable } = await import("./window-picture");
 
 const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.from("pixels")]);
 
@@ -187,6 +199,122 @@ describe("the hidden page", () => {
       expect(world.windows[0]!.destroyed).toBe(true);
     } finally {
       world.loadFails = false;
+    }
+  });
+
+  it("takes the display-media handler away when its window ends, however it ends", async () => {
+    // Closed by the caller.
+    const frame = await openPictureFrame(source);
+    expect(world.session!.displayMedia).toEqual(expect.any(Function));
+    frame.close();
+    expect(world.session!.displayMedia).toBeNull();
+
+    // Closed by anything else (the window's own `closed`).
+    world.windows.length = 0;
+    await openPictureFrame(source);
+    expect(world.session!.displayMedia).toEqual(expect.any(Function));
+    (world.windows[0]!.window as { emit(name: string): void }).emit("closed");
+    expect(world.session!.displayMedia).toBeNull();
+
+    // The page never loaded.
+    world.windows.length = 0;
+    world.loadFails = true;
+    try {
+      await expect(openPictureFrame(source)).rejects.toThrow("no page");
+      expect(world.session!.displayMedia).toBeNull();
+    } finally {
+      world.loadFails = false;
+    }
+  });
+});
+
+describe("a stream that can't be had at all", () => {
+  it("is told apart from every other failure, and closes the page", async () => {
+    for (const reason of ["NotAllowedError", "unsupported"]) {
+      const run = frameOf([{ unavailable: reason }]);
+      const failure = await takeWindowPicture(async () => run.frame, { width: 1920, height: 1080 }).catch((error: unknown) => error);
+      expect(failure).toBeInstanceOf(WindowStreamUnavailable);
+      expect((failure as InstanceType<typeof WindowStreamUnavailable>).reason).toBe(reason);
+      expect(run.scripts).toHaveLength(1);
+      expect(run.closed).toBe(1);
+    }
+    // A page that took too long, an unexpected frame, a picture that isn't one and a missing window are ordinary outcomes.
+    for (const answers of [[new Error("The picture took too long")], [{ width: 0, height: 0 }], [{ width: 1920, height: 1080 }, new Uint8Array([1, 2, 3, 4, 5, 6, 7, 8, 9])]]) {
+      const run = frameOf(answers);
+      const failure = await takeWindowPicture(async () => run.frame, { width: 1920, height: 1080 }).catch((error: unknown) => error);
+      expect(failure).toBeInstanceOf(Error);
+      expect(failure).not.toBeInstanceOf(WindowStreamUnavailable);
+    }
+  });
+
+  it("is asked for by the page's script, which tells a refused or unsupported capture from the rest", () => {
+    const script = grabScript(4000);
+    expect(script).toContain("unavailable");
+    expect(script).toContain("getDisplayMedia");
+  });
+});
+
+describe("the way Take picture goes", () => {
+  const log = () => {
+    const lines: { message: string; error: unknown }[] = [];
+    return { lines, write: (message: string, error: unknown) => void lines.push({ message, error }) };
+  };
+  /** A clock that moves on by `step` ms each time it is read. */
+  const clock = (step: number) => {
+    let at = 1000;
+    return () => (at += step);
+  };
+
+  it("keeps the window's picture and does not touch the older way or the log", async () => {
+    const fallback = vi.fn(async () => PNG);
+    const lines = log();
+    expect(await pictureWithFallback(async () => PNG, fallback, lines.write)).toBe(PNG);
+    expect(fallback).not.toHaveBeenCalled();
+    expect(lines.lines).toEqual([]);
+  });
+
+  it("answers no picture, with no fallback, when the window gave none", async () => {
+    const fallback = vi.fn(async () => PNG);
+    expect(await pictureWithFallback(async () => null, fallback, log().write)).toBeNull();
+    expect(fallback).not.toHaveBeenCalled();
+  });
+
+  it("falls back to the older way only when the stream can't be had at all, and logs it with the time", async () => {
+    const fallback = vi.fn(async () => PNG);
+    const lines = log();
+    const unavailable = new WindowStreamUnavailable("NotAllowedError");
+    const answer = await pictureWithFallback(
+      async () => {
+        throw unavailable;
+      },
+      fallback,
+      lines.write,
+      clock(250),
+    );
+    expect(answer).toBe(PNG);
+    expect(fallback).toHaveBeenCalledTimes(1);
+    expect(lines.lines).toHaveLength(1);
+    expect(lines.lines[0]!.message).toContain("unavailable after 250 ms");
+    expect(lines.lines[0]!.error).toBe(unavailable);
+  });
+
+  it("ends with no picture, never the older way, after the time limit, a picture that is too big or any other failure, and logs it with the time", async () => {
+    for (const reason of ["The picture took too long", "The window gave no picture", "The picture window closed"]) {
+      const fallback = vi.fn(async () => PNG);
+      const lines = log();
+      const answer = await pictureWithFallback(
+        async () => {
+          throw new Error(reason);
+        },
+        fallback,
+        lines.write,
+        clock(10000),
+      );
+      expect(answer).toBeNull();
+      expect(fallback).not.toHaveBeenCalled();
+      expect(lines.lines).toHaveLength(1);
+      expect(lines.lines[0]!.message).toContain("failed after 10000 ms");
+      expect(lines.lines[0]!.message).toContain("no picture");
     }
   });
 });

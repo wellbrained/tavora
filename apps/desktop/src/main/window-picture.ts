@@ -17,11 +17,18 @@ const PAGE = `<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Sec
 
 /**
  * Asks for the window (the one source the host handed over), reads one frame into a canvas the page keeps and ends the
- * stream. Answers the frame's size, or null when no frame came in time (a window that is minimized, say).
+ * stream. Answers the frame's size, null when no frame came in time (a window that is minimized, say), or
+ * { unavailable } when the stream could not be had at all (not supported, or the capture was refused).
  */
 export function grabScript(timeoutMs: number): string {
   return `(async () => {
-    const stream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: false });
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia || typeof MediaStreamTrackProcessor === "undefined") return { unavailable: "unsupported" };
+    let stream;
+    try {
+      stream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: false });
+    } catch (error) {
+      return { unavailable: String((error && error.name) || "refused") };
+    }
     const [track] = stream.getVideoTracks();
     try {
       const reader = new MediaStreamTrackProcessor({ track }).readable.getReader();
@@ -73,16 +80,26 @@ export interface PictureFrame {
 
 const whole = (value: unknown): value is number => typeof value === "number" && Number.isInteger(value) && value > 0 && value <= 32768;
 
+/** The window stream could not be had at all: the capture is not supported or the OS/Electron refused it. Only this lets the caller try the older way. */
+export class WindowStreamUnavailable extends Error {
+  constructor(readonly reason: string) {
+    super(`The window stream is unavailable (${reason})`);
+    this.name = "WindowStreamUnavailable";
+  }
+}
+
 /**
  * Takes a picture of the window the frame was opened for: its client area, in the shape of `client` (the window's title
- * bar is cut off). Answers PNG bytes, or null when the window gave no frame. Throws when the stream could not be had at all,
- * so the caller can try the older way. The frame is closed at the end, whichever way it goes.
+ * bar is cut off). Answers PNG bytes, or null when the window gave no frame. Throws `WindowStreamUnavailable` when the
+ * stream could not be had at all, and an ordinary error for anything else that went wrong (too slow, a picture that is
+ * not one, too big): those must not lead to the older, slower way. The frame is closed at the end, whichever way it goes.
  */
 export async function takeWindowPicture(open: () => Promise<PictureFrame>, client: { width: number; height: number }, timeoutMs = FRAME_TIMEOUT_MS): Promise<Buffer | null> {
   const frame = await open();
   try {
-    const grabbed = (await frame.run(grabScript(timeoutMs))) as { width?: unknown; height?: unknown } | null;
+    const grabbed = (await frame.run(grabScript(timeoutMs))) as { width?: unknown; height?: unknown; unavailable?: unknown } | null;
     if (grabbed === null) return null;
+    if (grabbed && typeof grabbed.unavailable === "string") throw new WindowStreamUnavailable(grabbed.unavailable.slice(0, 80));
     if (!grabbed || !whole(grabbed.width) || !whole(grabbed.height)) throw new Error("The window gave an unexpected frame");
     const bytes = await frame.run(encodeScript(clientArea({ width: grabbed.width, height: grabbed.height }, client), MAX_PICTURE_WIDTH));
     const png = bytes instanceof Uint8Array ? Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength) : bytes instanceof ArrayBuffer ? Buffer.from(bytes) : null;
@@ -94,21 +111,40 @@ export async function takeWindowPicture(open: () => Promise<PictureFrame>, clien
 }
 
 /**
+ * The way Take picture goes: the window's own stream first. Only when that stream can't be had at all (`WindowStreamUnavailable`:
+ * not supported, or refused) does the older way run, which makes every open window's picture and so is slow. Anything else that
+ * goes wrong (a window that gives no frame, the time limit, a picture that is not one or too big) ends with no picture, so a slow
+ * capture can never bring the old freeze back. Both are logged with how long they took.
+ */
+export async function pictureWithFallback(
+  take: () => Promise<Buffer | null>,
+  fallback: () => Promise<Buffer | null>,
+  log: (message: string, error: unknown) => void,
+  now: () => number = Date.now,
+): Promise<Buffer | null> {
+  const started = now();
+  try {
+    return await take();
+  } catch (error) {
+    const took = now() - started;
+    if (error instanceof WindowStreamUnavailable) {
+      log(`the window stream is unavailable after ${took} ms, using thumbnails:`, error);
+      return fallback();
+    }
+    log(`the window stream failed after ${took} ms, no picture:`, error);
+    return null;
+  }
+}
+
+/**
  * The hidden page for one window: its own session that reaches nothing (Tavora's overlay scheme serves the empty page, no
  * other address loads, no proxy exists), and a display-media handler that hands over the one window, once.
  */
 export async function openPictureFrame(source: DesktopCapturerSource, timeoutMs = FRAME_TIMEOUT_MS): Promise<PictureFrame> {
   const ses = lockedSession("window-picture", (url) => url.startsWith(`${GAME_OVERLAY_ORIGIN}/`));
   ses.protocol.handle(GAME_OVERLAY_SCHEME, () => new Response(PAGE, { headers: { "content-type": "text/html; charset=utf-8" } }));
-  // Only the window capture the page asks for, and only the window the user's click named, once.
-  let given = false;
   ses.setPermissionRequestHandler((_contents, permission, callback) => callback(permission === "display-capture"));
   ses.setPermissionCheckHandler((_contents, permission) => permission === "display-capture");
-  ses.setDisplayMediaRequestHandler((_request, callback) => {
-    if (given) return callback({});
-    given = true;
-    callback({ video: source });
-  });
   const win = new BrowserWindow({
     show: false,
     width: 320,
@@ -116,9 +152,20 @@ export async function openPictureFrame(source: DesktopCapturerSource, timeoutMs 
     skipTaskbar: true,
     webPreferences: { session: ses, sandbox: true, contextIsolation: true, nodeIntegration: false, webSecurity: true, devTools: false, backgroundThrottling: false, disableDialogs: true },
   });
+  // Only the window capture the page asks for, and only the window the user's click named, once. The handler goes with the
+  // window, however it ends (closed here, closed by anything else, or the page never loaded): nothing hands the window out later.
+  let given = false;
+  ses.setDisplayMediaRequestHandler((_request, callback) => {
+    if (given) return callback({});
+    given = true;
+    callback({ video: source });
+  });
+  const release = () => ses.setDisplayMediaRequestHandler(null);
+  win.once("closed", release);
   win.removeMenu();
   lockContents(win.webContents);
   const close = () => {
+    release();
     if (!win.isDestroyed()) win.destroy();
   };
   try {

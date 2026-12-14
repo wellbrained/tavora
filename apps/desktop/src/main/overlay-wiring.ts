@@ -19,7 +19,7 @@ import type { GrantStore } from "./grants";
 import type { Installed } from "./installed-modules";
 import { clientArea, LayoutPictures, MAX_PICTURE_BYTES, MAX_PICTURE_WIDTH, PICTURES_FOLDER, picturePixels, sourceForHandle } from "./layout-pictures";
 import type { Library } from "./library";
-import { openPictureFrame, takeWindowPicture } from "./window-picture";
+import { openPictureFrame, pictureWithFallback, takeWindowPicture } from "./window-picture";
 import { OverlayCanvas } from "./overlay-canvas";
 import { OverlayLayout, type SourcePanel } from "./overlay-layout";
 import { OverlayPreviewWindow } from "./overlay-preview-window";
@@ -257,13 +257,12 @@ function overlayLayout(wiring: OverlayWiring, gameOverlays: GameOverlays): Overl
       const listedAt = Date.now();
       // The game's window alone, as a stream of its own in a hidden page: the main process only hands it over, so no window
       // of Tavora waits. The picture is the window's client area (the title bar is cut off), in the shape of `size`.
-      try {
-        return await takeWindowPicture(() => openPictureFrame(wanted), size);
-      } catch (error) {
-        // The stream could not be had (not a missing window: that answers null). The older way still works, with the wait.
-        console.warn(`Take picture: the window stream failed after ${Date.now() - listedAt} ms (list ${listedAt - started} ms), using thumbnails:`, error);
-      }
-      return captureByThumbnails(handle, size);
+      // Only a stream that can't be had at all falls back to the older way, with its wait; anything else ends with the failure notice.
+      return pictureWithFallback(
+        () => takeWindowPicture(() => openPictureFrame(wanted), size),
+        () => captureByThumbnails(handle, size),
+        (message, error) => console.warn(`Take picture: (list ${listedAt - started} ms) ${message}`, error),
+      );
     },
     choose: async () => {
       const file = await ports.page.choosePicture();

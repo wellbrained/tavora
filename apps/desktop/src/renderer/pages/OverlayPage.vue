@@ -265,7 +265,8 @@ const stayDetails = computed<Record<string, string>>(() => ({ stay: t("overlays.
               />
             </label>
             <!-- Off, it still shows why: a disabled button with a title keeps its hint (see the kit's Button). Everywhere, Outside games and All games have no one window to take. -->
-            <!-- Busy from the click until the main process has kept the picture or failed (the picture itself shows, so no "done" is kept). -->
+            <!-- Busy from the click until the main process has kept the picture or failed (the picture itself shows, so no "done" is kept).
+                 A failure leaves a notice (a success clears it), so the failed label, which a screen reader hears when busy ends in idle, is given only then. -->
             <ProgressButton
               v-if="isGame"
               variant="ghost"
@@ -273,6 +274,7 @@ const stayDetails = computed<Record<string, string>>(() => ({ stay: t("overlays.
               :status="view.pictureStatus === 'taking' ? 'busy' : 'idle'"
               :busy-label="t('overlays.layout.takingPicture')"
               :done-label="t('overlays.layout.takePicture')"
+              :failed-label="view.notice ? t('overlays.layout.pictureFailedShort') : undefined"
               :disabled="!view.canTakePicture && view.pictureStatus !== 'taking'"
               :title="pictureHint ?? undefined"
               :aria-description="pictureHint ?? undefined"
