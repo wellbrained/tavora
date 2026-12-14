@@ -44,6 +44,7 @@ export default defineConfig({
       },
     ],
     sidebar: [
+      { text: "Using Tavora", items: [{ text: "Use Tavora with a Stream Deck", link: "/guide/stream-deck" }] },
       {
         text: "Guide",
         items: [
