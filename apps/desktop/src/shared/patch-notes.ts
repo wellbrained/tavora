@@ -28,6 +28,18 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    version: "1.0.89",
+    date: "2026-12-14",
+    title: "Getting ready for Stream Deck",
+    notes: [
+      "More steps toward Stream Deck keys for Tavora. Nothing changes for you yet.",
+    ],
+    prs: [
+      { number: 1223, title: "Stream Deck: words as Inter outlines, live key faces (hidden)" },
+    ],
+    tags: ["overlays", "stream-deck"],
+  },
+  {
     version: "1.0.88",
     date: "2026-12-14",
     title: "Getting ready for Stream Deck",
