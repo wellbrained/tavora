@@ -47,6 +47,10 @@ export interface StreamDeckOptions {
   face?(action: DeckAction): KeyFace;
   /** Draws a key's picture as an SVG document; null leaves the key as the plugin shows it. */
   paint?(face: KeyFace, language: Language): string | null;
+  /** What drawing needs first (the letters, stream-deck-text.ts loadGlyphs): done once a plugin connects, before any picture. */
+  prepare?(): Promise<void>;
+  /** Tests: a clock for the wait between pictures, which only goes forward (performance.now). */
+  clock?(): number;
   /** Tests: the pipe's name. */
   pipeName?: string;
   now?(): number;
@@ -86,8 +90,8 @@ const PRESS_WORDS: Record<Exclude<BindingPress, "done">, MessageKey> = {
 export type KeyFace =
   | { kind: "set-up" }
   | { kind: "open" }
-  | { kind: "overlays"; on: boolean }
-  | { kind: "layer"; on: boolean }
+  | { kind: "overlays"; on: boolean | null }
+  | { kind: "layer"; on: boolean | null }
   | { kind: "overlay"; label: string; on: boolean | null }
   | { kind: "module"; owner: string; moduleId: string; action: string; label: string };
 
@@ -101,9 +105,9 @@ export function plainFace(action: DeckAction | null): KeyFace {
     case "open":
       return { kind: "open" };
     case "start-stop":
-      return { kind: "overlays", on: true };
+      return { kind: "overlays", on: null };
     case "layer":
-      return { kind: "layer", on: false };
+      return { kind: "layer", on: null };
     case "overlay":
       return { kind: "overlay", label: action.target, on: null };
     case "module":
@@ -127,9 +131,9 @@ export function liveFace(action: DeckAction | null, sources: FaceSources): KeyFa
   const binding = bindingOf(action);
   switch (action.type) {
     case "start-stop":
-      return { kind: "overlays", on: sources.keyState(binding!)?.on ?? false };
+      return { kind: "overlays", on: sources.keyState(binding!)?.on ?? null };
     case "layer":
-      return { kind: "layer", on: sources.keyState(binding!)?.on ?? false };
+      return { kind: "layer", on: sources.keyState(binding!)?.on ?? null };
     case "overlay":
       return { kind: "overlay", label: sources.overlayName(binding!), on: sources.keyState(binding!)?.on ?? null };
     case "module":
@@ -167,8 +171,12 @@ export class StreamDeck {
   private readonly shown = new Map<string, string>();
   /** The context each key id was first seen with while this plugin is connected: the same id at another context is a copy. */
   private readonly contexts = new Map<string, string>();
-  /** What each key showing now was last sent (its face as JSON), and when. */
+  /** What each key showing now was last sent (its face and the language, as JSON), and when (`clock`). */
   private readonly sent = new Map<string, { face: string; at: number }>();
+  /** Whether drawing is ready (`prepare` done) for the plugin connected now. */
+  private ready = false;
+  /** Whether a face or picture failed already (said once in the log, not at every push). */
+  private failed = false;
   /** Keys whose next picture waits for PICTURE_MS since their last. */
   private readonly waiting = new Map<string, ReturnType<typeof setTimeout>>();
   /** Devices whose shown keys wait to be settled into a page. */
@@ -187,6 +195,15 @@ export class StreamDeck {
         connected: (plugin) => {
           this.pluginVersion = plugin.version;
           this.setStatus("connected");
+          this.ready = false;
+          const prepared = this.options.prepare?.() ?? Promise.resolve();
+          void prepared.then(
+            () => {
+              this.ready = true;
+              this.refresh();
+            },
+            (error: unknown) => console.warn("[tavora] Stream Deck pictures couldn't be prepared", error),
+          );
         },
         closed: () => {
           this.settleAll();
@@ -378,16 +395,27 @@ export class StreamDeck {
     for (const context of this.shown.keys()) this.picture(context);
   }
 
+  private clock(): number {
+    return this.options.clock?.() ?? performance.now();
+  }
+
   private picture(context: string): void {
-    if (this.status !== "connected" || !this.options.paint || this.waiting.has(context)) return;
+    if (this.status !== "connected" || !this.ready || !this.options.paint || this.waiting.has(context)) return;
     const id = this.shown.get(context);
     const key = id ? this.store.key(id) : undefined;
     if (!key) return;
-    const face = this.faceOf(key);
-    const text = JSON.stringify(face);
+    let face: KeyFace;
+    try {
+      face = this.faceOf(key);
+    } catch (error) {
+      return this.failedOnce(error);
+    }
+    const language = this.options.language();
+    // Words are in Tavora's language: another language is another picture.
+    const text = JSON.stringify([face, language]);
     const last = this.sent.get(context);
     if (last?.face === text) return;
-    const wait = last ? last.at + PICTURE_MS - this.now() : 0;
+    const wait = last ? last.at + PICTURE_MS - this.clock() : 0;
     if (wait > 0) {
       // The newest face is taken when the wait is over, so a key changing fast shows where it ends up.
       const timer = setTimeout(() => {
@@ -398,9 +426,21 @@ export class StreamDeck {
       this.waiting.set(context, timer);
       return;
     }
-    const svg = this.options.paint(face, this.options.language());
-    this.sent.set(context, { face: text, at: this.now() });
+    this.sent.set(context, { face: text, at: this.clock() });
+    let svg: string | null;
+    try {
+      svg = this.options.paint(face, language);
+    } catch (error) {
+      return this.failedOnce(error);
+    }
     if (svg !== null) this.pipe.send({ t: "picture", context, svg });
+  }
+
+  /** A face or picture that failed leaves the key as it is: said once, never in the way of what called (a state push). */
+  private failedOnce(error: unknown): void {
+    if (this.failed) return;
+    this.failed = true;
+    console.warn("[tavora] a Stream Deck key's picture failed", error);
   }
 
   /** Forgets what was sent to a key (or every key), and its waiting picture. */
@@ -435,11 +475,13 @@ export class StreamDeck {
   /** A workspace left the library for good: keys drop what they did in it. */
   forgetWorkspace(workspaceId: string): void {
     this.store.dropActions((action, game) => game === workspaceId || ((action.type === "module" || action.type === "overlay") && action.workspaceId === workspaceId));
+    this.refresh();
   }
 
   /** A module's data was deleted: keys drop its actions. */
   forgetModule(owner: string, moduleId: string): void {
     this.store.dropActions((action) => (action.type === "module" || action.type === "overlay") && action.owner === owner && action.moduleId === moduleId);
+    this.refresh();
   }
 
   /** What Settings shows. */

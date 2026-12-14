@@ -50,7 +50,9 @@ export function fitSize(text: string, weight: TextWeight, width: number, max: nu
   return min;
 }
 
-const escape = (text: string) => text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+/** Text for SVG: escaped, and without the control characters XML can't hold. */
+// oxlint-disable-next-line no-control-regex -- the control characters are what it removes
+const escape = (text: string) => text.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
 /**
  * The text as SVG, centred on `x` with its baseline at `y`: outlines where it can be, else a <text>. `fill` is a colour
@@ -74,6 +76,7 @@ export function textSvg(text: string, options: { x: number; y: number; size: num
     const next = letters[index + 1];
     if (next !== undefined) pen += font.kern[char + next] ?? 0;
   });
-  const round = (value: number) => Math.round(value * 1000) / 1000;
-  return `<g fill="${fill}" transform="translate(${round(start)} ${round(y)}) scale(${round(scale)} ${round(-scale)})">${paths.join("")}</g>`;
+  // The scale keeps six places: at 14.5 px three would draw 3 % bigger than measured.
+  const round = (value: number, places: number) => Math.round(value * 10 ** places) / 10 ** places;
+  return `<g fill="${fill}" transform="translate(${round(start, 3)} ${round(y, 3)}) scale(${round(scale, 6)} ${round(-scale, 6)})">${paths.join("")}</g>`;
 }

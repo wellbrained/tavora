@@ -619,10 +619,15 @@ describe("modes and settings", () => {
     expect(service.keyState(toggle)).toEqual({ on: true });
     expect(service.keyState(startStopBinding())).toEqual({ on: true });
     expect(service.keyState(layerBinding())).toEqual({ on: false });
+    expect(service.tryPress(key(layerBinding()))).toBe("done");
+    expect(service.keyState(layerBinding())).toEqual({ on: true });
+    service.tryPress(key(layerBinding()));
+    expect(service.keyState(layerBinding())).toEqual({ on: false });
     // Over no game, the overlay's key can't act.
     world.foreground = null;
     service.tick();
     expect(service.keyState(toggle)).toBeNull();
+    expect(service.keyState(layerBinding())).toBeNull();
     expect(service.tryPress(key(toggle))).toBe("nothing-shows");
   });
 

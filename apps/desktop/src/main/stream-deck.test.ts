@@ -2,7 +2,7 @@ import { mkdtemp, readFile, rm, stat } from "node:fs/promises";
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { STREAM_DECK_PROTOCOL, readTavoraMessage, type TavoraMessage } from "../shared/stream-deck-protocol";
 import { PICTURE_MS, StreamDeck, liveFace, type KeyFace } from "./stream-deck";
 import { LINK_FILE } from "./stream-deck-pipe";
@@ -35,7 +35,8 @@ interface World {
   windows: number;
 }
 
-async function deck(world: Partial<World> = {}) {
+async function deck(world: Partial<World> = {}, extra: Partial<Parameters<typeof StreamDeck.create>[0]> = {}) {
+  let clock = 1_000;
   const state: World = { overlaysOn: true, enabled: true, front: null, running: new Set(), shown: "elden", ran: [], result: "done", opened: [], notes: [], windows: 0, ...world };
   const created = await StreamDeck.create({
     userData: dir,
@@ -61,7 +62,8 @@ async function deck(world: Partial<World> = {}) {
     changed: () => {},
     face: (action) => (action.type === "start-stop" ? { kind: "overlays", on: state.overlaysOn } : { kind: "open" }),
     paint: (face: KeyFace) => `<svg>${JSON.stringify(face)}</svg>`,
-    now: () => Date.now(),
+    now: () => clock++,
+    ...extra,
   });
   decks.push(created);
   return { deck: created, state };
@@ -249,6 +251,46 @@ describe.runIf(process.platform === "win32")("StreamDeck", () => {
     expect(pictures()).toHaveLength(2);
   }, 10_000);
 
+  it("draws a key again in another language, and lets a picture that fails go without a fuss", async () => {
+    let language: "en" | "de" = "en";
+    let broken = false;
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const { deck: created } = await deck({}, {
+      language: () => language,
+      paint: (face, lang) => {
+        if (broken) throw new Error("no");
+        return `<svg>${lang} ${face.kind}</svg>`;
+      },
+    });
+    const client = await plugin();
+    client.send(key("c1", "key1"));
+    await until(() => client.drawn.length === 1);
+    language = "de";
+    await new Promise((resolve) => setTimeout(resolve, PICTURE_MS + 50));
+    created.refresh();
+    await until(() => client.drawn.length === 2);
+    expect(client.drawn).toEqual(["<svg>en set-up</svg>", "<svg>de set-up</svg>"]);
+    broken = true;
+    language = "en";
+    await new Promise((resolve) => setTimeout(resolve, PICTURE_MS + 50));
+    expect(() => created.refresh()).not.toThrow();
+    created.refresh();
+    expect(warn).toHaveBeenCalledTimes(1);
+    warn.mockRestore();
+  }, 10_000);
+
+  it("draws only once drawing is prepared", async () => {
+    let done!: () => void;
+    const prepared = new Promise<void>((resolve) => (done = resolve));
+    await deck({}, { prepare: () => prepared, paint: () => "<svg/>" });
+    const client = await plugin();
+    client.send(key("c1", "key1"));
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(client.drawn).toEqual([]);
+    done();
+    await until(() => client.drawn.length === 1);
+  });
+
   it("brings Tavora to the front from the Open Tavora key", async () => {
     const { state } = await deck();
     const client = await plugin();
@@ -279,6 +321,8 @@ describe("what a key shows", () => {
     expect(liveFace(null, sources)).toEqual({ kind: "set-up" });
     expect(liveFace({ type: "start-stop" }, sources)).toEqual({ kind: "overlays", on: true });
     expect(liveFace({ type: "layer" }, sources)).toEqual({ kind: "layer", on: false });
+    // A key that can't act now says so (null), as an overlay that isn't on a key here.
+    expect(liveFace({ type: "start-stop" }, { ...sources, keyState: () => null })).toEqual({ kind: "overlays", on: null });
     expect(liveFace({ type: "overlay", owner: "official", moduleId: "tavora.clock-counter", workspaceId: "elden", target: "deaths" }, sources)).toEqual({ kind: "overlay", label: "Deaths", on: null });
     const module = { type: "module", owner: "official", moduleId: "tavora.clock-counter", workspaceId: "elden", action: "up", target: "deaths", label: "Deaths" } as const;
     expect(liveFace(module, sources)).toEqual({ kind: "module", owner: "official", moduleId: "tavora.clock-counter", action: "Count up", label: "Deaths" });

@@ -41,6 +41,16 @@ describe("words on key pictures", () => {
     );
   });
 
+  it("draws a half-pixel size as big as it measures", () => {
+    const svg = textSvg("Previous song", { x: 72, y: 120, size: 14.5, weight: 600, fill: "#fff" });
+    expect(svg).toContain("scale(0.0145 -0.0145)");
+  });
+
+  it("draws times with Inter's raised colon, and leaves out control characters", () => {
+    expect(drawable("12:34", 700)).toBe(true);
+    expect(textSvg("a\u0007b日", { x: 0, y: 0, size: 10, weight: 600, fill: "#fff" })).toContain(">ab日</text>");
+  });
+
   it("leaves out the space's empty outline", () => {
     expect(textSvg("a b", { x: 0, y: 0, size: 10, weight: 600, fill: "#fff" }).match(/<path/g)).toHaveLength(2);
   });
