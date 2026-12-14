@@ -197,6 +197,8 @@ export class OverlayLayout<W extends LayoutWindow = LayoutWindow> {
   /** The `drop` of the last commit that had one, said back in the view (LayoutView.dropped). */
   private dropped: number | null = null;
   private picture: string | null = null;
+  /** Take picture's work: one status, so a second click while one is taken does nothing and the page shows the button busy. */
+  private pictureStatus: "idle" | "taking" = "idle";
   /** The shape each setup is previewed in, for this session. A preview only: saved positions never depend on it. */
   private readonly previews = new Map<string, string>();
   /** Picture work in the background (taking, choosing, loading, removing), so a test can wait for it. */
@@ -504,6 +506,7 @@ export class OverlayLayout<W extends LayoutWindow = LayoutWindow> {
       picture: this.pictureFor === gameId ? this.picture : null,
       canTakePicture,
       pictureHint: canTakePicture ? null : isGameSetup(gameId) && this.options.source.gameRunning(gameId) ? "switch" : "start",
+      pictureStatus: this.pictureStatus,
       canUndo: history.canUndo,
       canRedo: history.canRedo,
       dropped: this.dropped,
@@ -1199,6 +1202,7 @@ export class OverlayLayout<W extends LayoutWindow = LayoutWindow> {
   // ── The game's picture ──────────────────────────────────────────────
 
   private async takePicture(): Promise<void> {
+    if (this.pictureStatus === "taking") return;
     const gameId = this.gameId;
     const handle = isGameSetup(gameId) ? this.options.source.handleOf(gameId) : null;
     if (!handle) return this.say("overlays.layout.noGame");
@@ -1206,15 +1210,25 @@ export class OverlayLayout<W extends LayoutWindow = LayoutWindow> {
     // The window's own size when it was seen, else the main screen's: the shape the canvas has.
     const known = seen ?? this.screenSize();
     const size = captureSize(known.width, known.height);
-    let png: Buffer | null = null;
+    // The page shows the button busy from here until the picture is kept or it failed, whichever way it goes.
+    this.pictureStatus = "taking";
+    this.sentView = "";
+    this.refresh();
     try {
-      png = await this.options.capture(handle, size);
-    } catch {
-      png = null;
+      let png: Buffer | null = null;
+      try {
+        png = await this.options.capture(handle, size);
+      } catch {
+        png = null;
+      }
+      // The game's window is not there (closed, minimized) or gave no picture.
+      if (!png) return this.say("overlays.layout.pictureFailed");
+      await this.keep(gameId, png);
+    } finally {
+      this.pictureStatus = "idle";
+      this.sentView = "";
+      this.refresh();
     }
-    // The game's window is not there (closed, minimized) or gave no picture.
-    if (!png) return this.say("overlays.layout.pictureFailed");
-    await this.keep(gameId, png);
   }
 
   private async choosePicture(): Promise<void> {

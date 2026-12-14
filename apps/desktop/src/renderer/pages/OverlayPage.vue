@@ -10,6 +10,7 @@ import { Button } from "@tavora/official-ui/components/ui/button";
 import { Notice } from "@tavora/official-ui/components/ui/notice";
 import { SegmentedControl } from "@tavora/official-ui/components/ui/segmented-control";
 import { Picker } from "@tavora/official-ui/components/ui/picker";
+import { ProgressButton } from "@tavora/official-ui/components/ui/progress-button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@tavora/official-ui/components/ui/select";
 import { Toolbar } from "@tavora/official-ui/components/ui/toolbar";
 import { Tooltip, useTooltip } from "@tavora/official-ui/components/tooltip";
@@ -264,7 +265,21 @@ const stayDetails = computed<Record<string, string>>(() => ({ stay: t("overlays.
               />
             </label>
             <!-- Off, it still shows why: a disabled button with a title keeps its hint (see the kit's Button). Everywhere, Outside games and All games have no one window to take. -->
-            <Button v-if="isGame" variant="ghost" size="sm" :disabled="!view.canTakePicture" :title="pictureHint ?? undefined" :aria-description="pictureHint ?? undefined" data-testid="layout-take-picture" @click="send({ type: 'take-picture' })"><Camera />{{ t("overlays.layout.takePicture") }}</Button>
+            <!-- Busy from the click until the main process has kept the picture or failed (the picture itself shows, so no "done" is kept). -->
+            <ProgressButton
+              v-if="isGame"
+              variant="ghost"
+              size="sm"
+              :status="view.pictureStatus === 'taking' ? 'busy' : 'idle'"
+              :busy-label="t('overlays.layout.takingPicture')"
+              :done-label="t('overlays.layout.takePicture')"
+              :disabled="!view.canTakePicture && view.pictureStatus !== 'taking'"
+              :title="pictureHint ?? undefined"
+              :aria-description="pictureHint ?? undefined"
+              data-testid="layout-take-picture"
+              @click="send({ type: 'take-picture' })"
+              ><Camera />{{ t("overlays.layout.takePicture") }}</ProgressButton
+            >
             <Button variant="ghost" size="sm" data-testid="layout-choose-picture" @click="send({ type: 'choose-picture' })"><ImageIcon />{{ t("overlays.layout.choosePicture") }}</Button>
             <Button v-if="view.picture" variant="danger" size="sm" data-testid="layout-remove-picture" @click="removePicture"><Trash2 />{{ t("overlays.layout.removePicture") }}</Button>
           </div>

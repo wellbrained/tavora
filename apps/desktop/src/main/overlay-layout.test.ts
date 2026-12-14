@@ -51,7 +51,7 @@ interface Item {
   min?: { width: number; height: number };
 }
 
-function setup(items: Item[], options: { seen?: Record<string, SeenSize>; handles?: Record<string, string>; running?: string[]; sources?: SourcePanel[]; startSizes?: { overlay?: { width: number; height: number }; panel?: { width: number; height: number } }; monitors?: Monitor[]; capture?: Buffer | null | "throws"; choose?: Buffer | "cancelled" | "bad"; enabled?: boolean } = {}) {
+function setup(items: Item[], options: { seen?: Record<string, SeenSize>; handles?: Record<string, string>; running?: string[]; sources?: SourcePanel[]; startSizes?: { overlay?: { width: number; height: number }; panel?: { width: number; height: number } }; monitors?: Monitor[]; capture?: Buffer | null | "throws"; /** The capture waits for this before it answers. */ gate?: Promise<void>; choose?: Buffer | "cancelled" | "bad"; enabled?: boolean } = {}) {
   const sent: LayoutView[] = [];
   const placed: { frames: LayoutFrame[]; layer: { x: number; y: number; width: number; height: number } | null; covered: boolean }[] = [];
   const world = {
@@ -268,6 +268,7 @@ function setup(items: Item[], options: { seen?: Record<string, SeenSize>; handle
     },
     capture: async (handle, size) => {
       world.captured.push({ handle, size });
+      await options.gate;
       if (options.capture === "throws") throw new Error("no capture");
       return options.capture === undefined ? PNG : options.capture;
     },
@@ -1127,6 +1128,37 @@ describe("the game picture", () => {
     expect(layout.view().notice).toBeNull();
   });
 
+  it("says the picture is being taken from the click until it is kept, and takes one at a time", async () => {
+    let release = () => {};
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    const { layout, world, flush, sent } = setup([clock("a")], { handles: { elden: "131416" }, seen: { elden: { width: 2560, height: 1440 } }, gate });
+    layout.open("elden");
+    expect(layout.view().pictureStatus).toBe("idle");
+    layout.handle({ type: "take-picture" }, true);
+    // The page is told at once, before the window gave anything.
+    expect(layout.view().pictureStatus).toBe("taking");
+    expect(sent.at(-1)).toMatchObject({ pictureStatus: "taking" });
+    // A second click meanwhile asks for nothing more.
+    layout.handle({ type: "take-picture" }, true);
+    release();
+    await flush();
+    expect(world.captured).toHaveLength(1);
+    expect(layout.view()).toMatchObject({ pictureStatus: "idle", notice: null });
+    expect(sent.at(-1)).toMatchObject({ pictureStatus: "idle" });
+  });
+
+  it("goes back to idle, with the reason, when the picture could not be taken", async () => {
+    for (const capture of [null, "throws"] as const) {
+      const { layout, flush, sent } = setup([clock("a")], { handles: { elden: "5" }, capture });
+      layout.open("elden");
+      layout.handle({ type: "take-picture" }, true);
+      expect(layout.view().pictureStatus).toBe("taking");
+      await flush();
+      expect(layout.view()).toMatchObject({ pictureStatus: "idle", notice: "Couldn't take a picture. Is the game window open, and not minimized?" });
+      expect(sent.at(-1)).toMatchObject({ pictureStatus: "idle", notice: "Couldn't take a picture. Is the game window open, and not minimized?" });
+    }
+  });
+
   it("asks for the shape of the main screen when the game's window was never seen, like the canvas", async () => {
     const { layout, world, flush } = setup([clock("a")], { handles: { elden: "131416" } });
     layout.open("elden");
@@ -1156,7 +1188,7 @@ describe("the game picture", () => {
       gone.layout.open("elden");
       gone.layout.handle({ type: "take-picture" }, true);
       await gone.flush();
-      expect(gone.layout.view().notice).toBe("Couldn't take a picture.");
+      expect(gone.layout.view().notice).toBe("Couldn't take a picture. Is the game window open, and not minimized?");
       expect(await gone.pictures.has("elden")).toBe(false);
     }
   });
