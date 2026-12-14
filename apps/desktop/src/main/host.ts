@@ -68,6 +68,7 @@ import { sameOwner, settlePanelOwner } from "./module-owner";
 import { PendingQuestions } from "./pending-questions";
 import { OverlayReloads } from "./overlay-reloads";
 import { createOverlayServices } from "./overlay-wiring";
+import { StreamDeck, setStreamDeckOn, streamDeckOn } from "./stream-deck";
 import { OverlayPictures } from "./overlay-pictures";
 import { installedNotes } from "./module-notes";
 import { ModuleNotesSeen } from "./module-notes-seen";
@@ -582,6 +583,8 @@ export class Host {
   private readonly officialPublishing: OfficialPublishing;
   /** Stream overlays and hotkeys for module actions (streaming.ts); made by Host.create once the Host is there, before any module panel opens. */
   private streaming!: Streaming;
+  /** Stream Deck's keys (stream-deck.ts); made after the overlays, whose keys it runs. */
+  private streamDeck?: StreamDeck;
   /** Module overlay pages shown over the game in front (game-overlay-service.ts). */
   private gameOverlays!: GameOverlays;
   /** The preview windows of overlays (overlay-previews.ts). */
@@ -909,6 +912,7 @@ export class Host {
       forget: (owner, moduleId) => {
         this.data.forgetModule(owner, moduleId);
         this.streaming.forgetModule(owner, moduleId);
+        this.streamDeck?.forgetModule(owner, moduleId);
         this.gameOverlays.forgetModule(moduleId, owner);
         this.overlayPictures.forgetModule(owner, moduleId);
         this.organize.forget(owner, moduleId);
@@ -1151,6 +1155,7 @@ export class Host {
       forgotten: (workspaceId) => {
         this.data.forgetWorkspace(workspaceId);
         this.streaming.forgetWorkspace(workspaceId);
+        this.streamDeck?.forgetWorkspace(workspaceId);
         this.gameOverlays.forgetWorkspace(workspaceId);
         this.overlayPictures.forgetWorkspace(workspaceId);
         this.layout.forgetWorkspace(workspaceId);
@@ -4888,6 +4893,7 @@ export class Host {
     await Promise.all([this.pageSaved(), this.closePanelPages(), this.savedData.flush(), this.connection.flush(), settleSerial()]);
     await this.gameOverlays?.shutdown();
     await this.streaming?.shutdown();
+    await this.streamDeck?.shutdown();
     await this.connectedAccounts.flush();
     return this.savedData.flush();
   }
@@ -4895,7 +4901,7 @@ export class Host {
   /** Looks at the running programs while "When a game starts", game overlays or a panel running with its game need it. */
   private syncGameWatcher(): void {
     // A panel that listens for its games (game.running) keeps it running too, so it never hears from a watch that is off.
-    if (this.library.gameStart !== "off" || this.gameOverlays?.needsWatcher() || this.withGameWanted() || this.gameStates?.watched) this.gameWatcher.start();
+    if (this.library.gameStart !== "off" || this.gameOverlays?.needsWatcher() || this.withGameWanted() || this.gameStates?.watched || this.streamDeck?.needsWatcher()) this.gameWatcher.start();
     else this.gameWatcher.stop();
   }
 
@@ -4978,6 +4984,36 @@ export class Host {
     this.gameOverlays = services.gameOverlays;
     this.previews = services.previews;
     this.layout = services.layout;
+    const names = new LibraryWorkspaces(this.library);
+    this.streamDeck = await StreamDeck.create({
+      userData: options.userData,
+      version: app.getVersion(),
+      app: process.execPath,
+      enabled: () => streamDeckOn(this.library),
+      saveEnabled: (on) => {
+        setStreamDeckOn(this.library, on);
+        this.saveLibrary();
+      },
+      streaming: this.streaming,
+      gameInFront: () => this.gameOverlays.frontGame(),
+      gamesRunning: () => this.gameWatcher.runningNow,
+      workspaceShown: () => this.workspaceId,
+      workspaceName: (id) => names.name(id),
+      moduleName: (id) => this.installed.shown(id)?.manifest.name ?? null,
+      showWindow: () => this.showWindow(),
+      openKey: () => this.openSetting("stream-deck"),
+      notify: (message) => {
+        this.notice = message;
+        this.pushStateSoon();
+      },
+      language: () => this.language,
+      changed: () => {
+        // A key that does something in one game needs to know which game runs.
+        this.syncGameWatcher();
+        this.pushStateSoon();
+      },
+    });
+    this.syncGameWatcher();
   }
 }
 

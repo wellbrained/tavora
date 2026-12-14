@@ -358,6 +358,15 @@ Modules can name actions in their manifest, and the user can bind a key to each 
 - **Keys work only while they're needed.** Tavora registers a workspace's hotkeys with the system only while that workspace is shown in Tavora and the module has a panel in its workspace, or while an item of the module from that workspace shows over a game or the screen (where overlay keys work) and a panel of it runs for that item, and lets them go otherwise. A press goes to a panel of that workspace only; a key the workspace shown has wins, and so does an overlay key. The game itself doesn't get a key that is a hotkey right then.
 - **One key, one action per workspace.** Tavora refuses a key that is already a hotkey in the same workspace, or that another program holds. Settings > Overlays & Streaming lists every hotkey, in every workspace, and removes any of them.
 
+## Stream Deck
+
+Tavora's plugin for Elgato's Stream Deck app puts a Tavora key on Stream Deck keys; Tavora decides what each key does and draws its picture. It is off until you turn it on in Settings > Connections > Stream Deck.
+
+- **Only with the key.** The plugin connects through a Windows named pipe with a name Tavora makes new at every start, not a network port, so a web page can't reach it. Where it is, and a key Tavora makes new each time you turn Stream Deck on, are in `stream-deck-link.json` in Tavora's data folder, which only your Windows user can read. The plugin sends the key first; Tavora ends the connection of anything that doesn't, so what keeps everything else out is the key. Turned off, nothing listens, every connection ends and the file is gone. When Tavora quits, the file stays, so a key can start Tavora again (from the program path in it).
+- **A key press counts as a click.** A key does what a hotkey for the same action does, by the same rules (see [Hotkeys](#hotkeys)): Tavora's overlay keys, or a module action on a panel of its workspace. The module hears only which action fired for which target, as with a hotkey, and that may run a call that needs a click (Discord join or mute, play or pause). A key never presses keyboard keys for Tavora.
+- **Only you set keys up**, in Tavora's settings. The plugin only says which Tavora keys show, where, and which was pressed; it can't choose what a key does, and modules can't either.
+- **Kept on this PC.** What each key does is in `stream-deck.json`, with the ids of your Stream Decks. It is never in the cloud copy or a backup.
+
 ## Module files
 
 `blobs` keeps pictures, PDF files and sounds for a module, per workspace. `blobs.app` keeps them for the module across every workspace:

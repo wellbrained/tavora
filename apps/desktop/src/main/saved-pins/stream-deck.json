@@ -1,0 +1,121 @@
+{
+  "empty": {
+    "read": {
+      "keys": [],
+      "devices": []
+    },
+    "files": {},
+    "told": 0
+  },
+  "sample": {
+    "read": {
+      "keys": [
+        {
+          "id": "5f2c9a1e0b7d4e83",
+          "device": "A1B2C3D4E5F6",
+          "column": 3,
+          "row": 0,
+          "page": "9d0e4b6a2c7f1835",
+          "seenAt": 1796140000000,
+          "everywhere": {
+            "type": "start-stop"
+          },
+          "games": {
+            "poe2": {
+              "type": "module",
+              "owner": "official",
+              "moduleId": "tavora.clock-counter",
+              "workspaceId": "poe2",
+              "action": "up",
+              "target": "deaths",
+              "label": "Deaths"
+            },
+            "elden-ring": {
+              "type": "overlay",
+              "owner": "official",
+              "moduleId": "tavora.clock-counter",
+              "workspaceId": "elden-ring",
+              "target": "deaths"
+            }
+          }
+        }
+      ],
+      "devices": [
+        {
+          "id": "A1B2C3D4E5F6",
+          "name": "Stream Deck MK.2",
+          "type": 0,
+          "columns": 5,
+          "rows": 3
+        }
+      ]
+    },
+    "files": {
+      "stream-deck.json": "{\n  \"version\": 1,\n  \"keys\": [\n    {\n      \"id\": \"5f2c9a1e0b7d4e83\",\n      \"device\": \"A1B2C3D4E5F6\",\n      \"column\": 3,\n      \"row\": 0,\n      \"page\": \"9d0e4b6a2c7f1835\",\n      \"seenAt\": 1796140000000,\n      \"everywhere\": {\n        \"type\": \"start-stop\"\n      },\n      \"games\": {\n        \"poe2\": {\n          \"type\": \"layer\"\n        },\n        \"elden-ring\": {\n          \"type\": \"overlay\",\n          \"owner\": \"official\",\n          \"moduleId\": \"tavora.clock-counter\",\n          \"workspaceId\": \"elden-ring\",\n          \"target\": \"deaths\"\n        }\n      }\n    }\n  ],\n  \"devices\": [\n    {\n      \"id\": \"A1B2C3D4E5F6\",\n      \"name\": \"Stream Deck MK.2\",\n      \"type\": 0,\n      \"columns\": 5,\n      \"rows\": 3\n    }\n  ]\n}\n"
+    },
+    "told": 0
+  },
+  "newer": {
+    "read": {
+      "keys": [
+        {
+          "id": "5f2c9a1e0b7d4e83",
+          "device": "A1B2C3D4E5F6",
+          "column": 3,
+          "row": 0,
+          "page": "9d0e4b6a2c7f1835",
+          "seenAt": 1796140000000,
+          "everywhere": {
+            "type": "start-stop"
+          },
+          "games": {
+            "poe2": {
+              "type": "module",
+              "owner": "official",
+              "moduleId": "tavora.clock-counter",
+              "workspaceId": "poe2",
+              "action": "up",
+              "target": "deaths",
+              "label": "Deaths"
+            },
+            "elden-ring": {
+              "type": "overlay",
+              "owner": "official",
+              "moduleId": "tavora.clock-counter",
+              "workspaceId": "elden-ring",
+              "target": "deaths"
+            }
+          }
+        }
+      ],
+      "devices": [
+        {
+          "id": "A1B2C3D4E5F6",
+          "name": "Stream Deck MK.2",
+          "type": 0,
+          "columns": 5,
+          "rows": 3
+        }
+      ]
+    },
+    "files": {
+      "stream-deck.json": "{\n  \"version\": 1,\n  \"keys\": [\n    {\n      \"id\": \"5f2c9a1e0b7d4e83\",\n      \"device\": \"A1B2C3D4E5F6\",\n      \"column\": 3,\n      \"row\": 0,\n      \"page\": \"9d0e4b6a2c7f1835\",\n      \"seenAt\": 1796140000000,\n      \"everywhere\": {\n        \"type\": \"start-stop\"\n      },\n      \"games\": {\n        \"poe2\": {\n          \"type\": \"layer\"\n        },\n        \"elden-ring\": {\n          \"type\": \"overlay\",\n          \"owner\": \"official\",\n          \"moduleId\": \"tavora.clock-counter\",\n          \"workspaceId\": \"elden-ring\",\n          \"target\": \"deaths\"\n        }\n      }\n    }\n  ],\n  \"devices\": [\n    {\n      \"id\": \"A1B2C3D4E5F6\",\n      \"name\": \"Stream Deck MK.2\",\n      \"type\": 0,\n      \"columns\": 5,\n      \"rows\": 3\n    }\n  ]\n}\n",
+      "stream-deck.json.from-version-2": "{\n  \"version\": 2,\n  \"keys\": [\n    {\n      \"id\": \"5f2c9a1e0b7d4e83\",\n      \"device\": \"A1B2C3D4E5F6\",\n      \"column\": 3,\n      \"row\": 0,\n      \"page\": \"9d0e4b6a2c7f1835\",\n      \"seenAt\": 1796140000000,\n      \"everywhere\": {\n        \"type\": \"start-stop\"\n      },\n      \"games\": {\n        \"poe2\": {\n          \"type\": \"module\",\n          \"owner\": \"official\",\n          \"moduleId\": \"tavora.clock-counter\",\n          \"workspaceId\": \"poe2\",\n          \"action\": \"up\",\n          \"target\": \"deaths\",\n          \"label\": \"Deaths\"\n        },\n        \"elden-ring\": {\n          \"type\": \"overlay\",\n          \"owner\": \"official\",\n          \"moduleId\": \"tavora.clock-counter\",\n          \"workspaceId\": \"elden-ring\",\n          \"target\": \"deaths\"\n        }\n      }\n    }\n  ],\n  \"devices\": [\n    {\n      \"id\": \"A1B2C3D4E5F6\",\n      \"name\": \"Stream Deck MK.2\",\n      \"type\": 0,\n      \"columns\": 5,\n      \"rows\": 3\n    }\n  ],\n  \"somethingNew\": {\n    \"kept\": true\n  }\n}\n"
+    },
+    "told": 0
+  },
+  "damaged": {
+    "read": {
+      "keys": [],
+      "devices": []
+    },
+    "files": {
+      "stream-deck.json.corrupt-<time>": "{ damaged"
+    },
+    "told": 1
+  },
+  "held": {
+    "outcome": "open threw EISDIR",
+    "files": {}
+  }
+}

@@ -48,6 +48,8 @@ export const SUPPORTED_VERSIONS = {
   "traffic.json": 1,
   "ai-usage.json": 2,
   "module-data-pending.json": 1,
+  /** The Stream Deck keys Tavora knows and what each does (stream-deck-store.ts): this PC's own, never in the cloud copy. */
+  "stream-deck.json": 1,
 } as const;
 
 /**
@@ -95,7 +97,8 @@ export const STORE_VERSIONS = {
 // publisher-names.json, game-names.json and catalog-lists.json (downloaded), the documents' index.json (rebuilt), picker.json (a hint),
 // a cloud copy swap's plan (swap-plan.json: written once as the swap begins, before its status, and made again from the
 // backup when both are damaged) and the note of files lost at a held start (cloud-copy-lost.json: a damaged one reads as
-// the library lost), pairing's steps (one pairing at a time), pairing-answers.json
+// the library lost), pairing's steps (one pairing at a time), stream-deck-link.json (where the Stream Deck plugin connects, made again at
+// every start while Stream Deck is on, and gone while it is off), pairing-answers.json
 // (when this PC last answered another PC without an Add), the vault cache (a copy of the account's) and
 // account-vault-seen (a mark that the account's vault was seen), module-checks.json (the installed
 // folders' signature checks, made again when missing), official-publisher-key.bin (development builds; the key file

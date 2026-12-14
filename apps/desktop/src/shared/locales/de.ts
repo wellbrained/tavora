@@ -2985,4 +2985,11 @@ export const de: Record<keyof typeof en, string> = {
   "tray.quit": "Tavora beenden",
   "tray.notice.title": "Tavora läuft weiter",
   "tray.notice.body": "Es ist unten rechts in der Taskleiste und erkennt weiter deine Spiele. Rechtsklick aufs Symbol zum Beenden.",
+  "streamDeck.press.overlaysOff": "Diese Stream-Deck-Taste braucht Spiel-Overlays. Schalte sie unter Einstellungen › Overlays & Streaming ein.",
+  "streamDeck.press.nothingShows": "Diese Stream-Deck-Taste geht, solange Overlays über einem Spiel zu sehen sind.",
+  "streamDeck.press.notOnKey": "Dieses Overlay braucht Anzeigen › Per Taste, über diesem Spiel.",
+  "streamDeck.press.moduleMissing": "{module} ist nicht installiert, darum kann diese Stream-Deck-Taste nichts tun.",
+  "streamDeck.press.moduleNotRunning": "Öffne zuerst {module} in {game} und drück die Taste dann noch mal.",
+  "streamDeck.press.moduleNotRunningHere": "Öffne zuerst {module} und drück die Taste dann noch mal.",
+  "streamDeck.press.actionMissing": "{module} kann das nicht mehr. Wähl eine andere Aktion für die Taste.",
 };

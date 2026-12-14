@@ -770,3 +770,37 @@ describe("the start or stop key", () => {
     expect(streaming.keyOf(start)).toEqual({ accelerator: "F8", taken: true });
   });
 });
+
+describe("a binding run from a Stream Deck key", () => {
+  const binding = { owner: "official", moduleId: MODULE.manifest.id, workspaceId: "poe2", action: "reset", target: "item-1" };
+
+  it("reaches the module's panel as its hotkey would, without a key of the keyboard", async () => {
+    const { streaming, heard } = await setup();
+    expect(streaming.runBinding(binding)).toBe("done");
+    expect(heard).toEqual([{ action: "reset", target: "item-1" }]);
+  });
+
+  it("says why when it can't", async () => {
+    const { streaming, heard, world } = await setup();
+    // The workspace isn't shown and nothing of the module is on screen.
+    world.workspaceId = "elden";
+    expect(streaming.runBinding(binding)).toBe("module-not-running");
+    world.workspaceId = "poe2";
+    world.panels = [];
+    expect(streaming.runBinding(binding)).toBe("module-not-running");
+    expect(streaming.runBinding({ ...binding, action: "unknown" })).toBe("action-missing");
+    expect(streaming.runBinding({ ...binding, owner: "someone" })).toBe("module-missing");
+    world.module = undefined;
+    expect(streaming.runBinding(binding)).toBe("module-missing");
+    expect(heard).toEqual([]);
+  });
+
+  it("leaves a key of game overlays to them", async () => {
+    const { streaming } = await setup();
+    expect(streaming.runBinding({ owner: "tavora", moduleId: "tavora", workspaceId: "$all", action: "$layer", target: "layer" })).toBe("overlays-off");
+    const tried: string[] = [];
+    streaming.useOverlayKeys({ showing: () => true, wants: () => true, has: () => false, pressed: () => {}, general: () => true, moduleShowing: () => false, tryPress: (record) => (tried.push(record.action), "nothing-shows") });
+    expect(streaming.runBinding({ owner: "tavora", moduleId: "tavora", workspaceId: "$all", action: "$layer", target: "layer" })).toBe("nothing-shows");
+    expect(tried).toEqual(["$layer"]);
+  });
+});

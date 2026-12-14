@@ -16,6 +16,7 @@ import { GrantStore } from "./grants";
 import { FolderSaveStore } from "./folder-save-store";
 import { OrganizeStore } from "./organize-store";
 import { HotkeyStore } from "./hotkeys";
+import { StreamDeckStore } from "./stream-deck-store";
 import { readOwnerRecords } from "./installer";
 import { unreadableFilesKept } from "./json";
 import { queueLocalDataMove } from "./module-data";
@@ -146,6 +147,12 @@ const SAMPLE_TESTS: Record<string, () => Promise<void>> = {
   "hotkeys.v2.json": async () => {
     await place("hotkeys.v2.json", "hotkeys.json");
     expect((await HotkeyStore.load(dir)).all()).toMatchObject([{ workspaceId: "poe2", target: "deaths", accelerator: "Ctrl+Shift+D" }]);
+  },
+  "stream-deck.v1.json": async () => {
+    await place("stream-deck.v1.json", "stream-deck.json");
+    const store = await StreamDeckStore.load(dir);
+    expect(store.all()).toMatchObject([{ id: "5f2c9a1e0b7d4e83", column: 3, everywhere: { type: "start-stop" }, games: { poe2: { type: "module", target: "deaths" }, "elden-ring": { type: "overlay" } } }]);
+    expect(store.knownDevices()).toMatchObject([{ name: "Stream Deck MK.2", columns: 5, rows: 3 }]);
   },
   "hotkeys.v1.json": async () => {
     await place("hotkeys.v1.json", "hotkeys.json");

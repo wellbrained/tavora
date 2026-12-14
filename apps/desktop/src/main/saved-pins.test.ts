@@ -23,6 +23,7 @@ import { GrantStore } from "./grants";
 import { FolderSaveStore } from "./folder-save-store";
 import { OrganizeStore } from "./organize-store";
 import { HotkeyStore } from "./hotkeys";
+import { StreamDeckStore } from "./stream-deck-store";
 import { forgetOwner, readOwnerRecords } from "./installer";
 import { onUnreadableFileKept, unreadableFilesKept } from "./json";
 import { queueLocalDataMove } from "./module-data";
@@ -125,6 +126,15 @@ const STORES: Pinned[] = [
     read: (store: HotkeyStore) => store.all(),
     change: (store: HotkeyStore) => store.set({ owner: "official", moduleId: "tavora.clock-counter", workspaceId: "poe2", action: "increment", target: "kills", label: "Kills", accelerator: "Ctrl+Shift+K" }),
     flush: (store: HotkeyStore) => store.flush(),
+  },
+  {
+    name: "stream-deck",
+    file: ["stream-deck.json"],
+    sample: "stream-deck.v1.json",
+    open: () => StreamDeckStore.load(dir),
+    read: (store: StreamDeckStore) => ({ keys: store.all(), devices: store.knownDevices() }),
+    change: (store: StreamDeckStore) => store.assign("5f2c9a1e0b7d4e83", "poe2", { type: "layer" }),
+    flush: (store: StreamDeckStore) => store.flush(),
   },
   {
     name: "traffic",

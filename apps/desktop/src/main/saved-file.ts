@@ -78,6 +78,7 @@ export const SAVED_FILES = {
   "traffic.json": { version: SUPPORTED_VERSIONS["traffic.json"], format: "lines" },
   "module-data-pending.json": { version: SUPPORTED_VERSIONS["module-data-pending.json"], format: "lines" },
   "game-overlays.json": { version: SUPPORTED_VERSIONS["game-overlays.json"], format: "lines" },
+  "stream-deck.json": { version: SUPPORTED_VERSIONS["stream-deck.json"], format: "lines" },
   "ai-usage.json": { version: SUPPORTED_VERSIONS["ai-usage.json"], format: "indented" },
   // Their unknown fields are kept by the stores themselves, at every level, as they travel with the cloud copy.
   "library.json": { version: SUPPORTED_VERSIONS["library.json"], format: "indented" },
