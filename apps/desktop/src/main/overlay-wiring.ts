@@ -19,6 +19,7 @@ import type { GrantStore } from "./grants";
 import type { Installed } from "./installed-modules";
 import { clientArea, LayoutPictures, MAX_PICTURE_BYTES, MAX_PICTURE_WIDTH, PICTURES_FOLDER, picturePixels, sourceForHandle } from "./layout-pictures";
 import type { Library } from "./library";
+import { openPictureFrame, pictureWithFallback, takeWindowPicture } from "./window-picture";
 import { OverlayCanvas } from "./overlay-canvas";
 import { OverlayLayout, type SourcePanel } from "./overlay-layout";
 import { OverlayPreviewWindow } from "./overlay-preview-window";
@@ -190,6 +191,24 @@ const modelOf = (label: string): { model?: string } => {
 function overlayLayout(wiring: OverlayWiring, gameOverlays: GameOverlays): OverlayLayout<OverlayCanvas> {
   const { options, library, ports } = wiring;
   const pictures = new LayoutPictures(path.join(options.userData, PICTURES_FOLDER));
+  /**
+   * The older way, kept for when the window stream (window-picture.ts) can't be had: Electron can't capture one window
+   * alone, so it takes a picture of every open window at this size and hands them all over, and the main process waits
+   * for it. Tavora keeps the game's by its id and lets the rest go at once, unread.
+   */
+  const captureByThumbnails = async (handle: string, size: { width: number; height: number }): Promise<Buffer | null> => {
+    const listed = await desktopCapturer.getSources({ types: ["window"], thumbnailSize: { width: 0, height: 0 }, fetchWindowIcons: false });
+    const wanted = sourceForHandle(listed, handle);
+    if (!wanted) return null;
+    // The size is in DIPs; the window's pixels are more on a scaled screen, and the game may not be on the main one.
+    const gameWindow = gameOverlays.layout.gameWindow();
+    const display = gameWindow ? screen.getDisplayMatching(gameWindow) : screen.getPrimaryDisplay();
+    const thumbnailSize = picturePixels(size, display.scaleFactor);
+    const sources = await desktopCapturer.getSources({ types: ["window"], thumbnailSize, fetchWindowIcons: false });
+    const found = sources.find((source) => source.id === wanted.id);
+    if (!found || found.thumbnail.isEmpty()) return null;
+    return found.thumbnail.crop(clientArea(found.thumbnail.getSize(), size)).toPNG();
+  };
   return new OverlayLayout<OverlayCanvas>({
     source: gameOverlays.layout,
     pictures,
@@ -230,21 +249,20 @@ function overlayLayout(wiring: OverlayWiring, gameOverlays: GameOverlays): Overl
     // Only on the user's click, only the game's own window, with the OS's window capture (as OBS's Window Capture does).
     capture: async (handle, size) => {
       if (options.hidden) return null;
+      const started = Date.now();
       // The first look asks for no picture at all (a 0 x 0 thumbnail), only for the list: no such window open, nothing to take.
       const listed = await desktopCapturer.getSources({ types: ["window"], thumbnailSize: { width: 0, height: 0 }, fetchWindowIcons: false });
       const wanted = sourceForHandle(listed, handle);
       if (!wanted) return null;
-      // Electron can't capture one window alone: it takes a picture of every open window at this size and hands them all
-      // over. Tavora keeps the game's by its id and lets the rest go at once, unread.
-      // The size is in DIPs; the window's pixels are more on a scaled screen, and the game may not be on the main one.
-      const gameWindow = gameOverlays.layout.gameWindow();
-      const display = gameWindow ? screen.getDisplayMatching(gameWindow) : screen.getPrimaryDisplay();
-      const thumbnailSize = picturePixels(size, display.scaleFactor);
-      const sources = await desktopCapturer.getSources({ types: ["window"], thumbnailSize, fetchWindowIcons: false });
-      const found = sources.find((source) => source.id === wanted.id);
-      if (!found || found.thumbnail.isEmpty()) return null;
-      // Only the game itself: the window's title bar is cut off, so the picture has the canvas's shape (`size`).
-      return found.thumbnail.crop(clientArea(found.thumbnail.getSize(), size)).toPNG();
+      const listedAt = Date.now();
+      // The game's window alone, as a stream of its own in a hidden page: the main process only hands it over, so no window
+      // of Tavora waits. The picture is the window's client area (the title bar is cut off), in the shape of `size`.
+      // Only a stream that can't be had at all falls back to the older way, with its wait; anything else ends with the failure notice.
+      return pictureWithFallback(
+        () => takeWindowPicture(() => openPictureFrame(wanted), size),
+        () => captureByThumbnails(handle, size),
+        (message, error) => console.warn(`Take picture: (list ${listedAt - started} ms) ${message}`, error),
+      );
     },
     choose: async () => {
       const file = await ports.page.choosePicture();

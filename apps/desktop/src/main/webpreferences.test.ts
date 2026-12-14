@@ -131,6 +131,7 @@ const EXPECTED = [
   "WebContentsView panel-cover.ts:1",
   "WebContentsView toast-view.ts:1",
   "BrowserWindow tooltip-window.ts:1",
+  "BrowserWindow window-picture.ts:1",
 ].sort();
 
 describe("windows and views made by the main process", () => {

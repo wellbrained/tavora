@@ -171,6 +171,8 @@ export interface LayoutView {
   canTakePicture: boolean;
   /** Why Take picture is off: the game is not running ("start"), or it runs but its window was not seen yet ("switch"); null when it can be taken. */
   pictureHint: "start" | "switch" | null;
+  /** Take picture's work: "taking" from the click until the picture is kept or it failed (the page shows the button busy). */
+  pictureStatus: "idle" | "taking";
   canUndo: boolean;
   canRedo: boolean;
   /** The `drop` of the last commit that had one: the canvas holds what it dropped where it was let go until this names it. Null before the first. */
