@@ -28,6 +28,19 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    version: "1.0.87",
+    date: "2026-12-14",
+    title: "Take picture no longer freezes Tavora",
+    notes: [
+      "Taking a picture of your game on the Overlay page no longer stops the whole app for a few seconds.",
+      "The button says \"Taking picture…\" while it works, and the page tells you what to check when it didn't work.",
+    ],
+    prs: [
+      { number: 1219, title: "Take picture: capture only the game's window, off the main process" },
+    ],
+    tags: ["overlays", "privacy", "website"],
+  },
+  {
     version: "1.0.86",
     date: "2026-12-14",
     title: "Overlays show new builds",
