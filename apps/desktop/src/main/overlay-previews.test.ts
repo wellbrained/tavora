@@ -4,6 +4,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { OverlayStore } from "./overlays";
 import { OverlayPreviews, type PreviewRequest, type PreviewWindow } from "./overlay-previews";
+import { OverlayReloads } from "./overlay-reloads";
 import type { StreamingModule } from "./streaming";
 
 let dir: string;
@@ -41,20 +42,36 @@ async function setup() {
   const overlays = await OverlayStore.load(dir);
   const modules = new Map<string, StreamingModule>([[CLOCK.manifest.id, CLOCK], [NOTES.manifest.id, NOTES]]);
   const windows: FakeWindow[] = [];
+  const reloads = new OverlayReloads();
   const previews = new OverlayPreviews({
     overlays,
     pictures: { get: () => null },
     installed: { shown: (id) => modules.get(id) },
+    reloads,
     openWindow: (request) => {
       const window = new FakeWindow(request);
       windows.push(window);
       return window;
     },
   });
-  return { previews, overlays, modules, windows };
+  return { previews, overlays, modules, windows, reloads };
 }
 
 describe("overlay previews", () => {
+  it("tells its window when the module's build changed, and no other module's window", async () => {
+    const { previews, windows, reloads } = await setup();
+    previews.show(subject());
+    const heard: string[] = [];
+    const stop = windows[0]!.request.source.reloaded!(() => void heard.push("clock"));
+    reloads.reload(NOTES.manifest.id);
+    expect(heard).toEqual([]);
+    reloads.reload(CLOCK.manifest.id);
+    expect(heard).toEqual(["clock"]);
+    stop();
+    reloads.reload(CLOCK.manifest.id);
+    expect(heard).toEqual(["clock"]);
+  });
+
   it("opens a window titled with the module's name, with the page and the live state of its overlay", async () => {
     const { previews, overlays, windows } = await setup();
     previews.show(subject());

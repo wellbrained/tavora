@@ -23,6 +23,7 @@ import { OverlayCanvas } from "./overlay-canvas";
 import { OverlayLayout, type SourcePanel } from "./overlay-layout";
 import { OverlayPreviewWindow } from "./overlay-preview-window";
 import { OverlayPreviews } from "./overlay-previews";
+import type { OverlayReloads } from "./overlay-reloads";
 import type { PanelViews } from "./panel-views";
 import type { Shell } from "./shell";
 import { Streaming } from "./streaming";
@@ -101,6 +102,8 @@ export interface OverlayWiring {
   grants: GrantStore;
   panels: PanelViews;
   watcher: GameWatcher;
+  /** Tells the pages of a module that its build changed, so every window showing one loads the new build (overlay-reloads.ts). */
+  reloads: OverlayReloads;
   ports: OverlayHostPorts;
 }
 
@@ -156,12 +159,14 @@ export async function createOverlayServices(wiring: OverlayWiring): Promise<Over
     startStop: ports.startStopOverlays,
     overGameChanged: ports.overGameChanged,
     ...(ports.liveSetupsChanged ? { liveSetupsChanged: ports.liveSetupsChanged } : {}),
+    reloads: wiring.reloads,
   });
   streaming.useOverlayKeys(gameOverlays);
   const previews = new OverlayPreviews({
     overlays: streaming.overlayStore,
     pictures: wiring.pictures,
     installed,
+    reloads: wiring.reloads,
     openWindow: (request) =>
       new OverlayPreviewWindow(request, {
         hidden: options.hidden,

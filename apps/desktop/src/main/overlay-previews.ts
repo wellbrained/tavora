@@ -8,6 +8,7 @@ import { overlayId } from "./game-overlays";
 import type { OverlayPage, OverlayStore, OverlaySubject } from "./overlays";
 import type { StreamingModule } from "./streaming";
 import type { OverlayPictures } from "./overlay-pictures";
+import type { OverlayReloads } from "./overlay-reloads";
 
 /** What the manager needs of a preview window (a test stands in for Electron). */
 export interface PreviewWindow {
@@ -34,6 +35,8 @@ export interface OverlayPreviewsOptions {
   /** The module as installed now (with its manifest in the user's language). */
   installed: { shown(moduleId: string): StreamingModule | undefined };
   openWindow(request: PreviewRequest): PreviewWindow;
+  /** Tells a window when its module's build changed (overlay-reloads.ts). */
+  reloads?: Pick<OverlayReloads, "of">;
 }
 
 /** The preview windows that are open, one per overlay. */
@@ -72,6 +75,7 @@ export class OverlayPreviews {
           const link = store.peek(subject)?.link;
           return link ? store.watch(link.token, fn) : null;
         },
+        ...(this.options.reloads ? { reloaded: this.options.reloads.of(subject.moduleId) } : {}),
       },
       closed: () => void this.windows.delete(id),
     });

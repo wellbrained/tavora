@@ -50,6 +50,8 @@ interface ItemView {
   /** The style that fades the page now. */
   css: string | undefined;
   queue: Promise<void>;
+  /** Stops listening for the module's new build (GameOverlaySource.reloaded). */
+  stopReload: () => void;
 }
 
 const LOCKED = { sandbox: true, contextIsolation: true, nodeIntegration: false, webSecurity: true, devTools: false } as const;
@@ -128,6 +130,7 @@ export class OverlayCanvas implements LayoutWindow {
     const wanted = new Set(frames.map((frame) => frame.id));
     for (const [id, entry] of [...this.items]) {
       if (wanted.has(id)) continue;
+      entry.stopReload();
       this.window.contentView.removeChildView(entry.view);
       if (!entry.view.webContents.isDestroyed()) entry.view.webContents.close();
       this.items.delete(id);
@@ -304,6 +307,7 @@ export class OverlayCanvas implements LayoutWindow {
       opacity: 1,
       css: undefined,
       queue: Promise.resolve(),
+      stopReload: () => {},
     };
     // The source is looked up at every request: the module's page and state as they are now.
     session.protocol.handle(GAME_OVERLAY_SCHEME, (request) =>
@@ -323,6 +327,12 @@ export class OverlayCanvas implements LayoutWindow {
       this.applyFade(entry);
     });
     void contents.loadURL(GAME_OVERLAY_FRAME_URL).catch(() => {});
+    // The page stays loaded while its frame is on the canvas: a new build of its module loads here the way it does in the game.
+    // (The frame's source is made again at every look, but each one hears the same module.)
+    entry.stopReload =
+      frame.source.reloaded?.(() => {
+        if (!contents.isDestroyed()) contents.reloadIgnoringCache();
+      }) ?? (() => {});
     return entry;
   }
 
@@ -362,6 +372,7 @@ export class OverlayCanvas implements LayoutWindow {
     this.stillsOnScreen?.();
     const alive = !this.window.isDestroyed();
     for (const entry of this.items.values()) {
+      entry.stopReload();
       if (alive) this.window.contentView.removeChildView(entry.view);
       if (!entry.view.webContents.isDestroyed()) entry.view.webContents.close();
     }

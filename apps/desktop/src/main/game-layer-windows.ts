@@ -12,6 +12,7 @@ import type { LayerCard, LayerCardRequest } from "./game-layer-card";
 import type { VeilWindow } from "./game-veil-window";
 import type { OverlayPage } from "./overlays";
 import type { OverlayPicture } from "./overlay-pictures";
+import type { OverlayReloaded } from "./overlay-reloads";
 import type { PanelInGame } from "./panel-views";
 
 /** The part of a game overlay's window the layer drives (a test stands in for Electron). */
@@ -28,6 +29,8 @@ export interface OverlayWindowRequest {
   watch(fn: (state: JsonValue | null | undefined) => void): (() => void) | null;
   /** An overlay picture of the page's module in its workspace (overlay-pictures.ts), or null. */
   picture(id: string): OverlayPicture | null;
+  /** Calls `fn` when the page's module was built again; the window loads the new build (GameOverlaySource.reloaded). */
+  reloaded?: OverlayReloaded;
   /** The area the item sits in (the game window, or the screen for Everywhere); a drag stays inside it. */
   gameBounds(): Rect | null;
   /** The smallest a resize may make it, in pixels of a 1080 px high window (overlay-minimum.ts). */

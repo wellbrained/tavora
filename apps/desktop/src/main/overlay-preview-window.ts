@@ -44,6 +44,8 @@ export class OverlayPreviewWindow implements PreviewWindow {
   private readonly chrome: WebContentsView;
   private readonly page: WebContentsView;
   private destroyed = false;
+  /** Stops listening for the module's new build (GameOverlaySource.reloaded). */
+  private stopReload: () => void = () => {};
   /** The interface font in the footer, swapped when the user picks another. */
   private readonly chromeFont = new InsertedCss(() => this.chrome.webContents);
 
@@ -87,7 +89,13 @@ export class OverlayPreviewWindow implements PreviewWindow {
     });
     void this.chrome.webContents.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(previewChromeDocument(options.labels))}`).catch(() => {});
     void this.page.webContents.loadURL(`${GAME_OVERLAY_ORIGIN}/`).catch(() => {});
+    // A new build of the module loads here while the window stays open.
+    this.stopReload =
+      request.source.reloaded?.(() => {
+        if (!this.destroyed && !this.page.webContents.isDestroyed()) this.page.webContents.reloadIgnoringCache();
+      }) ?? this.stopReload;
     this.window.once("closed", () => {
+      this.stopReload();
       if (this.destroyed) return;
       this.destroyed = true;
       // The user closed the window: its two pages don't end with it, so they are closed here.
@@ -121,6 +129,7 @@ export class OverlayPreviewWindow implements PreviewWindow {
   destroy(): void {
     if (this.destroyed) return;
     this.destroyed = true;
+    this.stopReload();
     this.closeViews();
     if (!this.window.isDestroyed()) this.window.destroy();
   }

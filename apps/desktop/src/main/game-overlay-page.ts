@@ -10,6 +10,7 @@ import { overlayFontCss, overlayMessage, watchOverlayFont } from "./overlay-font
 import { GAME_OVERLAY_SCHEME, contentTypeFor } from "./assets";
 import { OVERLAY_CSP, resolveOverlayFile, type OverlayPage } from "./overlays";
 import { pictureHeaders, pictureIdOf, type OverlayPicture } from "./overlay-pictures";
+import type { OverlayReloaded } from "./overlay-reloads";
 
 /** The only address the window may load anything from. */
 export const GAME_OVERLAY_ORIGIN = `${GAME_OVERLAY_SCHEME}://overlay`;
@@ -36,6 +37,12 @@ export interface GameOverlaySource {
   watch(fn: (state: JsonValue | null | undefined) => void): (() => void) | null;
   /** The overlay picture `id` of the page's module in the page's workspace (overlay.pictures.put), or null. */
   picture(id: string): OverlayPicture | null;
+  /**
+   * Calls `fn` when the module's pages must load its new build (a development folder was built again, a catalog update
+   * replaced it); the window showing the page then loads it again. Returns a function that stops it. Left out, the page
+   * is never loaded again by itself.
+   */
+  reloaded?: OverlayReloaded;
 }
 
 /** How often a page shown with a sample looks again: for its overlay's first publish (it has no link to watch yet) and a new sample. */
@@ -52,6 +59,8 @@ export function sampledSource(source: GameOverlaySource, sample: () => JsonValue
   return {
     page: () => source.page(),
     picture: (id) => source.picture(id),
+    // The sample changes nothing about when the page's build changes.
+    ...(source.reloaded ? { reloaded: source.reloaded } : {}),
     state: () => source.state() ?? sampleNow(),
     // Never null, unlike a source without a link: the stream stays open, so the sample shows and the first publish comes.
     watch: (fn) => {
