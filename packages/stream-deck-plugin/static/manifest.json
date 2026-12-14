@@ -1,0 +1,40 @@
+{
+  "$schema": "https://schemas.elgato.com/streamdeck/plugins/manifest.json",
+  "UUID": "app.mytavora.tavora",
+  "Name": "Tavora",
+  "Author": "Tavora",
+  "Description": "Keys for Tavora: your overlays, counters, clocks and module actions, set up in Tavora.",
+  "Version": "0.0.0.0",
+  "Icon": "imgs/plugin/icon",
+  "Category": "Tavora",
+  "CategoryIcon": "imgs/plugin/category",
+  "URL": "https://mytavora.app",
+  "SupportURL": "https://docs.mytavora.app/guide/stream-deck",
+  "SDKVersion": 3,
+  "CodePath": "bin/plugin.js",
+  "Nodejs": { "Version": "24" },
+  "Software": { "MinimumVersion": "7.1" },
+  "OS": [{ "Platform": "windows", "MinimumVersion": "10" }],
+  "Actions": [
+    {
+      "UUID": "app.mytavora.tavora.key",
+      "Name": "Tavora key",
+      "Tooltip": "Set it up in Tavora: Settings › Connections › Stream Deck.",
+      "Icon": "imgs/actions/key",
+      "Controllers": ["Keypad"],
+      "UserTitleEnabled": false,
+      "SupportedInMultiActions": false,
+      "PropertyInspectorPath": "ui/key.html",
+      "States": [{ "Image": "imgs/actions/key-state" }]
+    },
+    {
+      "UUID": "app.mytavora.tavora.open",
+      "Name": "Open Tavora",
+      "Tooltip": "Brings Tavora to the front, or starts it.",
+      "Icon": "imgs/actions/open",
+      "Controllers": ["Keypad"],
+      "UserTitleEnabled": false,
+      "States": [{ "Image": "imgs/actions/open-state" }]
+    }
+  ]
+}
