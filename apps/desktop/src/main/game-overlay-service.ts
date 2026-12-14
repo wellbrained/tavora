@@ -893,6 +893,19 @@ export class GameOverlays {
     return "done";
   }
 
+  /**
+   * What a key of game overlays stands for now, for a Stream Deck key's picture: overlays on (allowed in Settings and not
+   * stopped with the start or stop key), the layer open, or one item shown; `null` for an item that isn't on a key where
+   * keys work now.
+   */
+  keyState(record: Pick<HotkeyRecord, "owner" | "moduleId" | "workspaceId" | "action" | "target">): { on: boolean } | null {
+    if (record.action === OVERLAY_START_ACTION) return { on: this.canStartStop() && !this.watch.hidden };
+    if (record.action === OVERLAY_LAYER_ACTION) return { on: this.layer.status === "open" };
+    if (record.action !== OVERLAY_TOGGLE_ACTION || !this.showing()) return null;
+    const placed = this.placedOfKey(record);
+    return placed && placed.item.mode === "toggle" ? { on: this.toggled.has(placed.id) } : null;
+  }
+
   /** Whether the in-game layer is open. */
   get layerOpen(): boolean {
     return this.layer.status === "open";

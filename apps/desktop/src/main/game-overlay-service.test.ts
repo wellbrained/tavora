@@ -609,6 +609,23 @@ describe("modes and settings", () => {
     expect(live()[0]!.shown).toBe(false);
   });
 
+  it("tells a Stream Deck key what its overlay key stands for now, and why a press couldn't act", async () => {
+    const { service, world, key } = await setup();
+    show(service);
+    service.update({ owner: "official", moduleId: CLOCK.manifest.id, workspaceId: "elden", key: "item-1" }, { mode: "toggle" });
+    const toggle = toggleBinding({ owner: "official", moduleId: CLOCK.manifest.id, workspaceId: "elden", key: "item-1" });
+    expect(service.keyState(toggle)).toEqual({ on: false });
+    expect(service.tryPress(key(toggle))).toBe("done");
+    expect(service.keyState(toggle)).toEqual({ on: true });
+    expect(service.keyState(startStopBinding())).toEqual({ on: true });
+    expect(service.keyState(layerBinding())).toEqual({ on: false });
+    // Over no game, the overlay's key can't act.
+    world.foreground = null;
+    service.tick();
+    expect(service.keyState(toggle)).toBeNull();
+    expect(service.tryPress(key(toggle))).toBe("nothing-shows");
+  });
+
   it("says a module's item is on screen while its game is in front, so the module's own keys work there too", async () => {
     const { service, world } = await setup();
     show(service);

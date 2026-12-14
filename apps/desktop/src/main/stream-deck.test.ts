@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { STREAM_DECK_PROTOCOL, readTavoraMessage, type TavoraMessage } from "../shared/stream-deck-protocol";
-import { StreamDeck } from "./stream-deck";
+import { PICTURE_MS, StreamDeck, liveFace, type KeyFace } from "./stream-deck";
 import { LINK_FILE } from "./stream-deck-pipe";
 import { StreamDeckStore } from "./stream-deck-store";
 import type { BindingPress } from "./streaming";
@@ -22,6 +22,8 @@ afterEach(async () => {
 });
 
 interface World {
+  /** What the overlay keys stand for now. */
+  overlaysOn: boolean;
   enabled: boolean;
   front: string | null;
   running: Set<string>;
@@ -34,8 +36,7 @@ interface World {
 }
 
 async function deck(world: Partial<World> = {}) {
-  const state: World = { enabled: true, front: null, running: new Set(), shown: "elden", ran: [], result: "done", opened: [], notes: [], windows: 0, ...world };
-  let clock = 1_000;
+  const state: World = { overlaysOn: true, enabled: true, front: null, running: new Set(), shown: "elden", ran: [], result: "done", opened: [], notes: [], windows: 0, ...world };
   const created = await StreamDeck.create({
     userData: dir,
     version: "1.0.87",
@@ -58,7 +59,9 @@ async function deck(world: Partial<World> = {}) {
     notify: (message) => void state.notes.push(message),
     language: () => "en",
     changed: () => {},
-    now: () => clock++,
+    face: (action) => (action.type === "start-stop" ? { kind: "overlays", on: state.overlaysOn } : { kind: "open" }),
+    paint: (face: KeyFace) => `<svg>${JSON.stringify(face)}</svg>`,
+    now: () => Date.now(),
   });
   decks.push(created);
   return { deck: created, state };
@@ -70,20 +73,23 @@ async function plugin() {
   socket.setEncoding("utf8");
   await new Promise<void>((resolve) => socket.once("connect", resolve));
   const said: TavoraMessage[] = [];
+  /** The pictures Tavora sent, apart from what it said. */
+  const drawn: string[] = [];
   let buffer = "";
   socket.on("data", (chunk: string) => {
     buffer += chunk;
     for (let end = buffer.indexOf("\n"); end >= 0; end = buffer.indexOf("\n")) {
       const message = readTavoraMessage(buffer.slice(0, end));
       buffer = buffer.slice(end + 1);
-      if (message) said.push(message);
+      if (message?.t === "picture") drawn.push(message.svg);
+      else if (message) said.push(message);
     }
   });
   socket.on("error", () => {});
   const send = (message: unknown) => socket.write(`${JSON.stringify(message)}\n`);
   send({ t: "hello", protocol: STREAM_DECK_PROTOCOL, plugin: "1.0.0.0", key: link.key, language: "en" });
   await until(() => said.length > 0);
-  return { said, send, close: () => socket.destroy() };
+  return { said, drawn, send, close: () => socket.destroy() };
 }
 
 const until = async (test: () => boolean) => {
@@ -221,6 +227,28 @@ describe.runIf(process.platform === "win32")("StreamDeck", () => {
     expect(created.needsWatcher()).toBe(false);
   });
 
+  it("draws a key when it shows and when what it shows changes, at most once a second", async () => {
+    const { deck: created, state } = await deck();
+    const client = await plugin();
+    const pictures = () => client.drawn;
+    client.send(key("c1", "key1"));
+    await until(() => pictures().length === 1);
+    expect(pictures()[0]).toBe('<svg>{"kind":"set-up"}</svg>');
+    created.assign("key1", null, { type: "start-stop" });
+    // Changed right after the first picture: it waits for the second to be over, then shows where it ended up.
+    state.overlaysOn = false;
+    created.refresh();
+    await new Promise((resolve) => setTimeout(resolve, PICTURE_MS / 2));
+    expect(pictures()).toHaveLength(1);
+    await until(() => pictures().length === 2);
+    expect(pictures()[1]).toBe('<svg>{"kind":"overlays","on":false}</svg>');
+    // Nothing changed: nothing is sent.
+    await new Promise((resolve) => setTimeout(resolve, PICTURE_MS + 100));
+    created.refresh();
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(pictures()).toHaveLength(2);
+  }, 10_000);
+
   it("brings Tavora to the front from the Open Tavora key", async () => {
     const { state } = await deck();
     const client = await plugin();
@@ -237,6 +265,24 @@ describe.runIf(process.platform === "win32")("StreamDeck", () => {
     await created.store.flush();
     const again = await StreamDeckStore.load(dir);
     expect(again.all()).toMatchObject([{ id: "key1", column: 2, row: 1, games: { elden: { type: "overlay", target: "deaths" } } }]);
+  });
+});
+
+describe("what a key shows", () => {
+  const sources = {
+    keyState: (binding: { action: string }) => (binding.action === "$overlay" ? null : { on: binding.action === "$start-stop" }),
+    overlayName: () => "Deaths",
+    actionName: (owner: string) => (owner === "official" ? "Count up" : null),
+  };
+
+  it("shows what Tavora's overlay keys stand for now, and a module action's name", () => {
+    expect(liveFace(null, sources)).toEqual({ kind: "set-up" });
+    expect(liveFace({ type: "start-stop" }, sources)).toEqual({ kind: "overlays", on: true });
+    expect(liveFace({ type: "layer" }, sources)).toEqual({ kind: "layer", on: false });
+    expect(liveFace({ type: "overlay", owner: "official", moduleId: "tavora.clock-counter", workspaceId: "elden", target: "deaths" }, sources)).toEqual({ kind: "overlay", label: "Deaths", on: null });
+    const module = { type: "module", owner: "official", moduleId: "tavora.clock-counter", workspaceId: "elden", action: "up", target: "deaths", label: "Deaths" } as const;
+    expect(liveFace(module, sources)).toEqual({ kind: "module", owner: "official", moduleId: "tavora.clock-counter", action: "Count up", label: "Deaths" });
+    expect(liveFace({ ...module, owner: "someone" }, sources)).toMatchObject({ action: "up" });
   });
 });
 
