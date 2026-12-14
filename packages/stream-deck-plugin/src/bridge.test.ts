@@ -1,4 +1,5 @@
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -52,7 +53,9 @@ describe("the link file", () => {
   it("is in Tavora's data folder, the development one for a development build", () => {
     expect(linkFile({ APPDATA: "C:/Users/a/AppData/Roaming" }, false)).toBe(path.join("C:/Users/a/AppData/Roaming", "@tavora", "desktop", "stream-deck-link.json"));
     expect(linkFile({ APPDATA: "C:/x" }, true)).toBe(path.join("C:/x", "@tavora", "desktop-dev", "stream-deck-link.json"));
-    expect(linkFile({ TAVORA_STREAM_DECK_LINK: "D:/link.json" }, false)).toBe("D:/link.json");
+    // Only a development build takes another place.
+    expect(linkFile({ TAVORA_STREAM_DECK_LINK: "D:/link.json" }, true)).toBe("D:/link.json");
+    expect(linkFile({ TAVORA_STREAM_DECK_LINK: "D:/link.json", APPDATA: "C:/x" }, false)).toBe(path.join("C:/x", "@tavora", "desktop", "stream-deck-link.json"));
   });
 
   it("is read only when it is one", async () => {
@@ -106,11 +109,28 @@ describe.runIf(process.platform === "win32")("the bridge to Tavora", () => {
     expect(bridge.app).toBe("C:/Tavora/Tavora.exe");
   });
 
-  it("says which side to update when the protocols differ", async () => {
+  it("says which side to update when the protocols differ and Tavora is closed", async () => {
     await writeFile(path.join(dir, LINK_FILE), JSON.stringify({ pipe: "\\\\.\\pipe\\tavora-stream-deck-0b", key: "a".repeat(64), protocol: STREAM_DECK_PROTOCOL + 1, app: "C:/T/Tavora.exe" }));
     const { bridge } = plugin();
     bridge.start();
     await until(() => bridge.status === "update-plugin");
+  });
+
+  it("hears from Tavora which side to update", async () => {
+    // A Tavora of another protocol: it refuses the hello with the side to update.
+    const pipeName = "\\\\.\\pipe\\tavora-stream-deck-0c";
+    const server = net.createServer((socket) => socket.once("data", () => socket.end(`${JSON.stringify({ t: "refused", reason: "update-tavora" })}\n`)));
+    await new Promise<void>((resolve) => server.listen(pipeName, resolve));
+    stops.push(() => new Promise((resolve) => server.close(resolve)));
+    await writeFile(path.join(dir, LINK_FILE), JSON.stringify({ pipe: pipeName, key: "a".repeat(64), protocol: STREAM_DECK_PROTOCOL, app: "C:/T/Tavora.exe" }));
+    const { bridge } = plugin();
+    bridge.start();
+    await until(() => bridge.status === "update-tavora");
+  });
+
+  it("starts as not looked yet", () => {
+    const { bridge } = plugin();
+    expect(bridge.status).toBe("starting");
   });
 
   it("passes on what Tavora draws", async () => {

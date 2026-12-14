@@ -30,7 +30,7 @@ export interface ControllerHost {
 /** Where updating the plugin is explained. */
 export const UPDATE_PLUGIN_URL = "https://docs.mytavora.app/guide/stream-deck";
 
-const FACES: Record<Exclude<BridgeStatus, "connected">, OfflineFace> = {
+const FACES: Record<Exclude<BridgeStatus, "connected" | "starting">, OfflineFace> = {
   off: "turn-on",
   closed: "closed",
   "update-tavora": "update-tavora",
@@ -52,6 +52,7 @@ export class Controller {
       for (const key of this.keys.all()) this.bridge.send({ t: "appear", key });
       return;
     }
+    if (status === "starting") return;
     for (const key of this.keys.all()) this.host.key(key.context)?.setImage(this.host.offlinePicture(FACES[status]));
   }
 
@@ -63,8 +64,9 @@ export class Controller {
     const seen = this.keys.appear(context, settings, device, coordinates);
     if (!seen) return;
     if (seen.write) this.host.key(context)?.setId(seen.key.id);
-    if (this.bridge.status === "connected") this.bridge.send({ t: "appear", key: seen.key });
-    else this.host.key(context)?.setImage(this.host.offlinePicture(FACES[this.bridge.status]));
+    const status = this.bridge.status;
+    if (status === "connected") this.bridge.send({ t: "appear", key: seen.key });
+    else if (status !== "starting") this.host.key(context)?.setImage(this.host.offlinePicture(FACES[status]));
   }
 
   keyDisappeared(context: string): void {

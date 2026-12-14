@@ -16,7 +16,8 @@ export interface Link {
 
 /** Tavora's data folder: the installed Tavora's, or a development Tavora's for a development build of the plugin. */
 export function linkFile(env: NodeJS.ProcessEnv, development: boolean): string {
-  if (env.TAVORA_STREAM_DECK_LINK) return env.TAVORA_STREAM_DECK_LINK;
+  // Only a development build takes another place (tests, a Tavora with its own data folder).
+  if (development && env.TAVORA_STREAM_DECK_LINK) return env.TAVORA_STREAM_DECK_LINK;
   return path.join(env.APPDATA ?? "", "@tavora", development ? "desktop-dev" : "desktop", "stream-deck-link.json");
 }
 

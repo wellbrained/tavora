@@ -6,7 +6,8 @@ import { stat } from "node:fs/promises";
 import path from "node:path";
 
 export async function canStart(app: string | null): Promise<boolean> {
-  if (!app || !path.win32.isAbsolute(app) || path.win32.extname(app).toLowerCase() !== ".exe") return false;
+  // A drive path only: no network share (\\server\…), no device path (\\?\…).
+  if (!app || !/^[A-Za-z]:[\\/]/.test(app) || path.win32.extname(app).toLowerCase() !== ".exe") return false;
   return stat(app).then(
     (info) => info.isFile(),
     () => false,
@@ -16,7 +17,8 @@ export async function canStart(app: string | null): Promise<boolean> {
 /** Starts Tavora; false when there is no program to start. */
 export async function startTavora(app: string | null, run: typeof spawn = spawn): Promise<boolean> {
   if (!(await canStart(app))) return false;
-  const child = run(app!, [], { detached: true, stdio: "ignore", windowsHide: false });
+  // Started in its own folder, so it doesn't hold the plugin's folder (an update of the plugin couldn't replace it).
+  const child = run(app!, [], { cwd: path.win32.dirname(app!), detached: true, stdio: "ignore", windowsHide: false });
   child.on("error", () => {});
   child.unref();
   return true;

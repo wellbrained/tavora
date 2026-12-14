@@ -56,6 +56,13 @@ describe("the plugin's keys", () => {
     expect(log).toEqual(["c1 alert"]);
   });
 
+  it("leaves keys alone until the bridge has looked", () => {
+    const { controller, log } = setup("starting");
+    controller.keyAppeared("c1", { id: "a" }, "dev", { column: 0, row: 0 });
+    controller.statusChanged("starting");
+    expect(log).toEqual([]);
+  });
+
   it("tells Tavora what shows once connected", () => {
     const { controller, bridge, sent, log } = setup("closed");
     controller.keyAppeared("c1", { id: "a" }, "dev", { column: 0, row: 0 });

@@ -3,15 +3,22 @@
 // - `off`: no link file, so Stream Deck is off in Tavora ("Turn on in Tavora");
 // - `closed`: a link file, but nothing answers (Tavora isn't running; a press starts it);
 // - `connected`: Tavora draws the keys;
-// - `update-tavora` / `update-plugin`: the two speak different protocols.
-// A key Tavora refused means the link file is old: the next try reads it again.
+// - `update-tavora` / `update-plugin`: the two speak different protocols (Tavora says so, and hears it too);
+// - `starting`: not looked yet; keys are left as they are.
+// A key Tavora refused means the link file is old: the next try reads it again. While Tavora is closed, tries come
+// less often (up to every 10 s); the link file's folder is watched, so turning Stream Deck on is seen at once.
 import { watch, type FSWatcher } from "node:fs";
 import net from "node:net";
 import path from "node:path";
 import { MAX_LINE, STREAM_DECK_PROTOCOL, readTavoraMessage, type PluginMessage, type TavoraMessage } from "../../../apps/desktop/src/shared/stream-deck-protocol";
 import { readLink, type Link } from "./link";
 
-export type BridgeStatus = "off" | "closed" | "connected" | "update-tavora" | "update-plugin";
+export type BridgeStatus = "starting" | "off" | "closed" | "connected" | "update-tavora" | "update-plugin";
+
+/** How long Tavora has to answer the hello. */
+const WELCOME_MS = 5_000;
+/** The longest wait between tries while Tavora is closed. */
+const MAX_RETRY_MS = 10_000;
 
 export interface BridgeOptions {
   linkFile: string;
@@ -37,11 +44,13 @@ export class Bridge {
   private link: Link | null = null;
   /** Counts tries, so an answer to an older one is dropped. */
   private attempt = 0;
+  /** Tries in a row that found Tavora closed, for the wait before the next. */
+  private misses = 0;
 
   constructor(private readonly options: BridgeOptions) {}
 
   get status(): BridgeStatus {
-    return this.current ?? "off";
+    return this.current ?? "starting";
   }
 
   /** Tavora's program as the last link file named it, to start it from a key. */
@@ -109,6 +118,7 @@ export class Bridge {
     if (this.stopped || this.current === "connected") return;
     if (this.timer) clearTimeout(this.timer);
     this.timer = null;
+    if (!this.watcher) this.watchLink();
     const attempt = ++this.attempt;
     this.socket?.destroy();
     this.socket = null;
@@ -121,24 +131,31 @@ export class Bridge {
       return this.later(retry * 5);
     }
     this.link = link;
-    if (link.protocol !== STREAM_DECK_PROTOCOL) {
-      this.setStatus(link.protocol > STREAM_DECK_PROTOCOL ? "update-plugin" : "update-tavora");
-      return this.later(this.options.outdatedRetryMs ?? 60_000);
-    }
     const socket = this.options.connect?.(link.pipe) ?? net.connect(link.pipe);
     this.socket = socket;
     socket.setEncoding("utf8");
     let buffer = "";
+    let welcomed = false;
+    const welcome = setTimeout(() => socket.destroy(), WELCOME_MS);
+    welcome.unref();
     const ended = () => {
+      clearTimeout(welcome);
       if (this.socket !== socket) return;
       this.socket = null;
-      // A link file, but no Tavora answers (or it went): closed until it is back.
-      this.setStatus("closed");
-      this.later(retry);
+      if (welcomed) {
+        // Tavora went (it quit, or Stream Deck was turned off): look again at once, the link file says which.
+        this.misses = 0;
+        this.setStatus("closed");
+        return this.later(0);
+      }
+      // Nobody answers. A link file of another protocol tells which side to update even while Tavora is closed.
+      this.setStatus(link.protocol === STREAM_DECK_PROTOCOL ? "closed" : link.protocol > STREAM_DECK_PROTOCOL ? "update-plugin" : "update-tavora");
+      this.later(Math.min(retry * 2 ** this.misses++, MAX_RETRY_MS));
     };
     socket.on("error", () => {});
     socket.on("close", ended);
     socket.on("connect", () => {
+      // Always the hello, also with a link of another protocol: Tavora tells, and shows, which side to update.
       socket.write(`${JSON.stringify({ t: "hello", protocol: STREAM_DECK_PROTOCOL, plugin: this.options.version, key: link.key, language: this.options.language() } satisfies PluginMessage)}\n`);
     });
     socket.on("data", (chunk: string) => {
@@ -148,17 +165,19 @@ export class Bridge {
         const message = readTavoraMessage(buffer.slice(0, end));
         buffer = buffer.slice(end + 1);
         if (!message || this.socket !== socket) continue;
-        if (message.t === "welcome") this.setStatus("connected");
-        else if (message.t === "refused") {
-          // An old key: the link file is read again at the next try. Another protocol: someone has to update.
-          if (message.reason !== "key") this.setStatus(message.reason);
+        if (message.t === "welcome") {
+          clearTimeout(welcome);
+          welcomed = true;
+          this.misses = 0;
+          this.setStatus("connected");
+        } else if (message.t === "refused") {
+          clearTimeout(welcome);
           socket.removeAllListeners("close");
           socket.destroy();
           this.socket = null;
-          if (message.reason === "key") {
-            this.setStatus("closed");
-            this.later(retry);
-          } else this.later(this.options.outdatedRetryMs ?? 60_000);
+          // An old key: the link file is read again at the next try. Another protocol: someone has to update.
+          this.setStatus(message.reason === "key" ? "closed" : message.reason);
+          this.later(message.reason === "key" ? retry : (this.options.outdatedRetryMs ?? 60_000));
           return;
         } else if (this.current === "connected") this.options.message(message);
       }

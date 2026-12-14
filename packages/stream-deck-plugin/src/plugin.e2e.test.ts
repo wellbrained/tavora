@@ -11,7 +11,7 @@ import { DeckPipe } from "../../../apps/desktop/src/main/stream-deck-pipe";
 import type { PluginMessage } from "../../../apps/desktop/src/shared/stream-deck-protocol";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
-const folder = path.join(root, "dist", "app.mytavora.tavora.sdPlugin");
+let folder: string;
 
 let dir: string;
 let child: ChildProcess | null = null;
@@ -29,8 +29,9 @@ const toPlugin = (event: Record<string, unknown>) => socket!.send(JSON.stringify
 
 describe.runIf(process.platform === "win32")("the built plugin", { timeout: 15_000 }, () => {
   beforeAll(async () => {
-    execFileSync(process.execPath, [path.join(root, "build.mjs"), "--dev"], { stdio: "ignore" });
     dir = await mkdtemp(path.join(os.tmpdir(), "tavora-deck-e2e-"));
+    execFileSync(process.execPath, [path.join(root, "build.mjs"), "--dev", "--out", path.join(dir, "build")], { stdio: "ignore" });
+    folder = path.join(dir, "build", "app.mytavora.tavora.sdPlugin");
     pipe = new DeckPipe({ userData: dir, version: "1.0.88", app: "C:/Tavora/Tavora.exe", events: { connected: () => {}, closed: () => {}, message: (message) => void heard.push(message) } });
     await pipe.start();
     server = new WebSocketServer({ port: 0, host: "127.0.0.1" });

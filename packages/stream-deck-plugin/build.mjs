@@ -1,7 +1,9 @@
 // Builds the plugin folder Elgato's app loads: dist/app.mytavora.tavora.sdPlugin with the bundled code (bin/plugin.js),
 // the manifest (its Version from package.json, as Elgato's four parts), the texts, the property inspector and pictures.
 //
-//   node build.mjs [--dev]     --dev: a development build, which looks for a development Tavora's data folder
+//   node build.mjs [--dev] [--out <folder>]
+//     --dev: a development build, which looks for a development Tavora's data folder
+//     --out: where the .sdPlugin folder goes (tests build into a folder of their own)
 //
 // `streamdeck link dist/app.mytavora.tavora.sdPlugin` loads it into Elgato's app while developing.
 import { build } from "esbuild";
@@ -11,7 +13,8 @@ import { fileURLToPath } from "node:url";
 const here = (path) => fileURLToPath(new URL(path, import.meta.url));
 const development = process.argv.includes("--dev");
 const { version } = JSON.parse(readFileSync(here("package.json"), "utf8"));
-const out = here("dist/app.mytavora.tavora.sdPlugin");
+const outAt = process.argv.indexOf("--out");
+const out = outAt > 0 ? `${process.argv[outAt + 1]}/app.mytavora.tavora.sdPlugin` : here("dist/app.mytavora.tavora.sdPlugin");
 
 rmSync(out, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });

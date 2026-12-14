@@ -2,7 +2,7 @@
 // - the Tavora key, which Tavora sets up and draws (its property inspector only says to set it up in Tavora);
 // - Open Tavora, the flame of the ready-made profiles.
 import streamDeck, { SingletonAction, type KeyDownEvent, type WillAppearEvent, type WillDisappearEvent } from "@elgato/streamdeck";
-import type { DeckDevice } from "../../../apps/desktop/src/shared/stream-deck-protocol";
+import { MAX_DEVICES, type DeckDevice } from "../../../apps/desktop/src/shared/stream-deck-protocol";
 import { Bridge } from "./bridge";
 import { Controller, type KeyHandle } from "./controller";
 import { startTavora } from "./launch";
@@ -25,19 +25,18 @@ function handle(context: string): KeyHandle | undefined {
   return {
     setImage: (svg) => void key.setImage(svg === undefined ? undefined : `data:image/svg+xml,${encodeURIComponent(svg)}`).catch(() => {}),
     showAlert: () => void key.showAlert().catch(() => {}),
-    setId: (id) => void key.setSettings({ id }).catch(() => {}),
+    // Only the id changes: whatever else a key's settings hold stays.
+    setId: (id) => void key.getSettings().then((settings) => key.setSettings({ ...settings, id })).catch(() => {}),
   };
 }
 
+/** The devices Tavora can show: connected ones first, at most as many and as big as the protocol takes. */
 function devices(): DeckDevice[] {
-  return [...streamDeck.devices].map((device) => ({
-    id: device.id,
-    name: device.name.slice(0, 200),
-    type: device.type,
-    columns: device.size.columns,
-    rows: device.size.rows,
-    connected: device.isConnected,
-  }));
+  return [...streamDeck.devices]
+    .filter((device) => device.id.length > 0 && device.id.length <= 128 && device.size.columns <= 16 && device.size.rows <= 16)
+    .sort((a, b) => Number(b.isConnected) - Number(a.isConnected))
+    .slice(0, MAX_DEVICES)
+    .map((device) => ({ id: device.id, name: device.name.slice(0, 200), type: device.type, columns: device.size.columns, rows: device.size.rows, connected: device.isConnected }));
 }
 
 let controller: Controller;
