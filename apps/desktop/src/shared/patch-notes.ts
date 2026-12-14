@@ -28,6 +28,18 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    version: "1.0.88",
+    date: "2026-12-14",
+    title: "Getting ready for Stream Deck",
+    notes: [
+      "First steps toward Stream Deck keys for Tavora. Nothing changes for you yet.",
+    ],
+    prs: [
+      { number: 1221, title: "Stream Deck: local connection and action runner (hidden, off by default)" },
+    ],
+    tags: ["overlays", "privacy", "stream-deck", "website"],
+  },
+  {
     version: "1.0.87",
     date: "2026-12-14",
     title: "Take picture no longer freezes Tavora",
