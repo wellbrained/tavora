@@ -24,6 +24,7 @@ afterEach(async () => {
 interface World {
   enabled: boolean;
   front: string | null;
+  running: Set<string>;
   shown: string | null;
   ran: unknown[];
   result: BindingPress;
@@ -33,7 +34,7 @@ interface World {
 }
 
 async function deck(world: Partial<World> = {}) {
-  const state: World = { enabled: true, front: null, shown: "elden", ran: [], result: "done", opened: [], notes: [], windows: 0, ...world };
+  const state: World = { enabled: true, front: null, running: new Set(), shown: "elden", ran: [], result: "done", opened: [], notes: [], windows: 0, ...world };
   let clock = 1_000;
   const created = await StreamDeck.create({
     userData: dir,
@@ -48,6 +49,7 @@ async function deck(world: Partial<World> = {}) {
       },
     },
     gameInFront: () => state.front,
+    gamesRunning: () => state.running,
     workspaceShown: () => state.shown,
     workspaceName: (id) => ({ elden: "Elden Ring", enshrouded: "Enshrouded" })[id] ?? null,
     moduleName: (id) => (id === "tavora.clock-counter" ? "Clock & Counter" : null),
@@ -173,6 +175,52 @@ describe.runIf(process.platform === "win32")("StreamDeck", () => {
     expect(created.store.key("key1")).toMatchObject({ column: 0 });
   });
 
+  it("uses the game running when game overlays don't see one in front", async () => {
+    const { deck: created, state } = await deck({ shown: "elden" });
+    state.running = new Set(["enshrouded"]);
+    expect(created.currentGame()).toBe("enshrouded");
+    state.running = new Set(["enshrouded", "elden"]);
+    expect(created.currentGame()).toBe("elden");
+    state.running = new Set(["enshrouded", "poe2"]);
+    expect(created.currentGame()).toBe("elden");
+    state.front = "poe2";
+    expect(created.currentGame()).toBe("poe2");
+  });
+
+  it("says a key copied to another page is a copy once both have shown", async () => {
+    const { deck: created } = await deck();
+    const client = await plugin();
+    client.send(key("c1", "key1"));
+    await until(() => created.store.key("key1") !== undefined);
+    created.assign("key1", null, { type: "start-stop" });
+    client.send({ t: "disappear", context: "c1" });
+    client.send(key("c2", "key1"));
+    await until(() => client.said.length === 2);
+    const renamed = client.said[1] as Extract<TavoraMessage, { t: "new-id" }>;
+    expect(created.store.key(renamed.id)?.everywhere).toEqual({ type: "start-stop" });
+  });
+
+  it("settles a device's shown keys into one page", async () => {
+    const { deck: created } = await deck();
+    const client = await plugin();
+    client.send(key("c1", "key1"));
+    client.send(key("c2", "key2", 1, 0));
+    await until(() => created.store.all().length === 2 && created.store.all().every((item) => item.page !== ""));
+    expect(new Set(created.store.all().map((item) => item.page)).size).toBe(1);
+  });
+
+  it("needs the game watcher only while on with a key for one game", async () => {
+    const { deck: created, state } = await deck();
+    const client = await plugin();
+    client.send(key("c1", "key1"));
+    await until(() => created.store.key("key1") !== undefined);
+    expect(created.needsWatcher()).toBe(false);
+    created.assign("key1", "elden", { type: "layer" });
+    expect(created.needsWatcher()).toBe(true);
+    state.enabled = false;
+    expect(created.needsWatcher()).toBe(false);
+  });
+
   it("brings Tavora to the front from the Open Tavora key", async () => {
     const { state } = await deck();
     const client = await plugin();
@@ -193,31 +241,59 @@ describe.runIf(process.platform === "win32")("StreamDeck", () => {
 });
 
 describe("StreamDeckStore", () => {
-  it("puts keys seen together on one page, and one moved there joins it", async () => {
+  const at = (id: string, column = 0, row = 0) => ({ context: `c-${id}`, id, device: "d", column, row });
+
+  it("puts keys shown together on one page, and a key moved there joins it", async () => {
     const store = await StreamDeckStore.load(dir);
-    const a = store.sawKey({ context: "c1", id: "a", device: "d", column: 0, row: 0 }, [], 1);
-    const b = store.sawKey({ context: "c2", id: "b", device: "d", column: 1, row: 0 }, ["a"], 2);
-    expect(b.page).toBe(a.page);
-    // Another page.
-    const c = store.sawKey({ context: "c3", id: "c", device: "d", column: 0, row: 0 }, [], 3);
-    expect(c.page).not.toBe(a.page);
-    // c and a show together: they were one page all along.
-    store.sawKey({ context: "c3", id: "c", device: "d", column: 4, row: 2 }, ["a", "b"], 4);
-    expect(new Set(store.all().map((item) => item.page))).toEqual(new Set([a.page]));
+    for (const id of ["a", "b"]) store.sawKey(at(id, id === "a" ? 0 : 1), 1);
+    store.settlePage(["a", "b"]);
+    const page = store.key("a")!.page;
+    expect(page).not.toBe("");
+    expect(store.key("b")!.page).toBe(page);
+    // Another page: c alone.
+    store.sawKey(at("c"), 2);
+    store.settlePage(["c"]);
+    expect(store.key("c")!.page).not.toBe(page);
+    // c moved to a's page: the page most of them were on wins, also when c showed first.
+    store.sawKey(at("c", 4, 2), 3);
+    store.settlePage(["c", "a", "b"]);
+    expect(new Set(store.all().map((item) => item.page))).toEqual(new Set([page]));
     await store.flush();
   });
 
-  it("drops a key whose spot another key of its page took", async () => {
+  it("drops a key that did nothing when another key of its page took its spot, and keeps one that did something", async () => {
     const store = await StreamDeckStore.load(dir);
-    store.sawKey({ context: "c1", id: "a", device: "d", column: 0, row: 0 }, [], 1);
-    store.sawKey({ context: "c2", id: "b", device: "d", column: 0, row: 0 }, ["a"], 2);
-    expect(store.all().map((item) => item.id)).toEqual(["b"]);
+    store.sawKey(at("a"), 1);
+    store.sawKey(at("b", 1), 1);
+    store.settlePage(["a", "b"]);
+    store.assign("b", null, { type: "layer" });
+    // a is replaced by x on the same page (b shows with it), then b by y.
+    store.sawKey(at("x"), 2);
+    store.settlePage(["x", "b"]);
+    store.sawKey(at("y", 1), 3);
+    store.settlePage(["x", "y"]);
+    expect(store.all().map((item) => item.id).sort()).toEqual(["b", "x", "y"]);
+    expect(store.key("b")).toBeDefined();
     await store.flush();
+  });
+
+  it("writes nothing when a key only showed again", async () => {
+    const store = await StreamDeckStore.load(dir);
+    store.sawKey(at("a"), 1);
+    store.settlePage(["a"]);
+    await store.flush();
+    const file = path.join(dir, "stream-deck.json");
+    const before = (await stat(file)).mtimeMs;
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    store.sawKey(at("a"), 5);
+    store.settlePage(["a"]);
+    await store.flush();
+    expect((await stat(file)).mtimeMs).toBe(before);
   });
 
   it("reads only what it understands", async () => {
     const store = await StreamDeckStore.load(dir);
-    store.sawKey({ context: "c1", id: "a", device: "d", column: 0, row: 0 }, [], 1);
+    store.sawKey(at("a"), 1);
     expect(store.assign("a", "elden", { type: "layer" })).toBe(true);
     expect(store.assign("missing", null, { type: "layer" })).toBe(false);
     await store.flush();

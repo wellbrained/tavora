@@ -788,7 +788,7 @@ describe("a binding run from a Stream Deck key", () => {
     world.workspaceId = "poe2";
     world.panels = [];
     expect(streaming.runBinding(binding)).toBe("module-not-running");
-    expect(streaming.runBinding({ ...binding, action: "unknown" })).toBe("module-missing");
+    expect(streaming.runBinding({ ...binding, action: "unknown" })).toBe("action-missing");
     expect(streaming.runBinding({ ...binding, owner: "someone" })).toBe("module-missing");
     world.module = undefined;
     expect(streaming.runBinding(binding)).toBe("module-missing");

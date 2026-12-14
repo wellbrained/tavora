@@ -65,7 +65,7 @@ export function readAction(value: unknown): DeckAction | null {
 }
 
 function readKey(value: unknown): SavedKey | null {
-  if (!isRecord(value) || !text(value.id, 64) || !text(value.device, 128) || !cell(value.column) || !cell(value.row) || !text(value.page, 64)) return null;
+  if (!isRecord(value) || !text(value.id, 64) || !text(value.device, 128) || !cell(value.column) || !cell(value.row) || typeof value.page !== "string" || value.page.length > 64) return null;
   const games: Record<string, DeckAction> = {};
   if (isRecord(value.games)) {
     for (const [workspaceId, saved] of Object.entries(value.games).slice(0, MAX_KEY_GAMES)) {
@@ -147,37 +147,68 @@ export class StreamDeckStore {
   }
 
   /**
-   * A key showed on its device, next to `shown` (the other keys showing there now). It keeps its actions; it moves to
-   * where it is now; its page is theirs (the oldest page, when keys of several show together: they were one all along).
+   * A key showed on its device: it keeps its actions and moves to where it is now. Its page is settled once the keys
+   * showing with it are known (settlePage). Saved only when something other than the time it was seen changed.
    */
-  sawKey(key: DeckKey, shown: readonly string[], now: number): SavedKey {
-    const together = shown.map((id) => this.key(id)).filter((item): item is SavedKey => item !== undefined && item.device === key.device && item.id !== key.id);
-    const pages = [...new Set(together.map((item) => item.page))];
+  sawKey(key: DeckKey, now: number): SavedKey {
     let saved = this.key(key.id);
-    const page = pages.length ? this.oldestPage(pages) : (saved?.page ?? newId());
-    if (pages.length > 1) for (const item of this.keys) if (pages.includes(item.page)) item.page = page;
     if (!saved) {
-      saved = { id: key.id, device: key.device, column: key.column, row: key.row, page, seenAt: now, everywhere: null, games: {} };
+      saved = { id: key.id, device: key.device, column: key.column, row: key.row, page: "", seenAt: now, everywhere: null, games: {} };
       this.keys.push(saved);
       if (this.keys.length > MAX_SAVED_KEYS) this.keys = [...this.keys].sort((a, b) => b.seenAt - a.seenAt).slice(0, MAX_SAVED_KEYS);
+      void this.save();
     } else {
-      // Another key of the same page took this spot before it moved here: that one isn't there any more.
-      Object.assign(saved, { device: key.device, column: key.column, row: key.row, page, seenAt: now });
+      saved.seenAt = now;
+      if (saved.device !== key.device || saved.column !== key.column || saved.row !== key.row) {
+        Object.assign(saved, { device: key.device, column: key.column, row: key.row });
+        void this.save();
+      }
     }
-    this.dropHidden(saved);
-    void this.save();
     return saved;
   }
 
-  /** The page that was seen first of these (the one most keys are likely on). */
-  private oldestPage(pages: readonly string[]): string {
+  /**
+   * The keys showing together on one device now (Elgato's app shows a page's keys in one go): they are one page, the
+   * one most of them were on before; then the one with the most keys saved; then the one seen first. Keys that were on
+   * none start a page of their own. A key moved to another page so joins it, and two pages seen together become one.
+   */
+  settlePage(ids: readonly string[]): void {
+    const together = ids.map((id) => this.key(id)).filter((key): key is SavedKey => key !== undefined);
+    if (!together.length) return;
+    const counts = new Map<string, number>();
+    for (const key of together) if (key.page) counts.set(key.page, (counts.get(key.page) ?? 0) + 1);
+    const saved = (page: string) => this.keys.filter((key) => key.page === page).length;
     const first = (page: string) => Math.min(...this.keys.filter((key) => key.page === page).map((key) => key.seenAt));
-    return [...pages].sort((a, b) => first(a) - first(b) || (a < b ? -1 : 1))[0]!;
+    const page = counts.size ? [...counts.keys()].sort((a, b) => counts.get(b)! - counts.get(a)! || saved(b) - saved(a) || first(a) - first(b) || (a < b ? -1 : 1))[0]! : newId();
+    let changed = false;
+    for (const key of together) {
+      if (key.page === page) continue;
+      key.page = page;
+      changed = true;
+    }
+    const showing = new Set(together);
+    for (const key of together) if (this.dropHidden(key, showing)) changed = true;
+    if (changed) void this.save();
   }
 
-  /** Keys of the same page at the same spot as `key` are gone (the user put another key there). */
-  private dropHidden(key: SavedKey): void {
-    this.keys = this.keys.filter((other) => other === key || other.device !== key.device || other.page !== key.page || other.column !== key.column || other.row !== key.row);
+  /**
+   * A key of the same page at the same spot that does nothing is gone (the user put another key there). One with actions
+   * stays until the user forgets it, so a mix-up of pages never loses what a key was set to do.
+   */
+  private dropHidden(key: SavedKey, showing: ReadonlySet<SavedKey>): boolean {
+    const before = this.keys.length;
+    this.keys = this.keys.filter((other) => showing.has(other) || other.device !== key.device || other.page !== key.page || other.column !== key.column || other.row !== key.row || other.everywhere !== null || Object.keys(other.games).length > 0);
+    return this.keys.length !== before;
+  }
+
+  /** Gives `to` what `from` does (a copied key). */
+  copyActions(from: string, to: string): void {
+    const source = this.key(from);
+    const target = this.key(to);
+    if (!source || !target) return;
+    target.everywhere = source.everywhere;
+    target.games = { ...source.games };
+    void this.save();
   }
 
   /** Sets what a key does everywhere (`game` null) or in one game; null takes it away. False when the key is unknown. */

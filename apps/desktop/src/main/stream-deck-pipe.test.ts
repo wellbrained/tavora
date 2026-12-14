@@ -154,6 +154,41 @@ describe.runIf(process.platform === "win32")("DeckPipe", () => {
     expect(second.said[1]).toEqual({ t: "alert", context: "a" });
   });
 
+  it("ends every connection when stopped, and a stopped server takes no hello", async () => {
+    const { pipe, events } = open();
+    await pipe.start();
+    const { pipe: name, key } = await link();
+    const waiting = await plugin(name);
+    await pipe.stop();
+    await waiting.ended;
+    await pipe.start();
+    const late = await plugin((await link()).pipe);
+    late.send(hello(key));
+    await late.ended;
+    expect(late.said).toEqual([{ t: "refused", reason: "key" }]);
+    expect(events).toEqual([]);
+  });
+
+  it("runs starts and stops in the order asked", async () => {
+    const { pipe } = open();
+    const first = pipe.start();
+    const stopped = pipe.stop();
+    await Promise.all([first, stopped]);
+    expect(pipe.listens).toBe(false);
+    await expect(stat(path.join(dir, LINK_FILE))).rejects.toThrow();
+    await Promise.all([pipe.stop(), pipe.start()]);
+    expect(pipe.listens).toBe(true);
+    expect((await link()).key).toMatch(/^[0-9a-f]{64}$/);
+  });
+
+  it("closes a client that sends too much", async () => {
+    const { pipe } = open();
+    await pipe.start();
+    const client = await plugin((await link()).pipe);
+    client.send("x".repeat(600 * 1024));
+    await client.ended;
+  });
+
   it("lets the plugin go when stopped", async () => {
     const { pipe, events } = open();
     await pipe.start();

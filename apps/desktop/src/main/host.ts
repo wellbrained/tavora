@@ -4901,7 +4901,7 @@ export class Host {
   /** Looks at the running programs while "When a game starts", game overlays or a panel running with its game need it. */
   private syncGameWatcher(): void {
     // A panel that listens for its games (game.running) keeps it running too, so it never hears from a watch that is off.
-    if (this.library.gameStart !== "off" || this.gameOverlays?.needsWatcher() || this.withGameWanted() || this.gameStates?.watched) this.gameWatcher.start();
+    if (this.library.gameStart !== "off" || this.gameOverlays?.needsWatcher() || this.withGameWanted() || this.gameStates?.watched || this.streamDeck?.needsWatcher()) this.gameWatcher.start();
     else this.gameWatcher.stop();
   }
 
@@ -4996,6 +4996,7 @@ export class Host {
       },
       streaming: this.streaming,
       gameInFront: () => this.gameOverlays.frontGame(),
+      gamesRunning: () => this.gameWatcher.runningNow,
       workspaceShown: () => this.workspaceId,
       workspaceName: (id) => names.name(id),
       moduleName: (id) => this.installed.shown(id)?.manifest.name ?? null,
@@ -5006,8 +5007,13 @@ export class Host {
         this.pushStateSoon();
       },
       language: () => this.language,
-      changed: () => this.pushStateSoon(),
+      changed: () => {
+        // A key that does something in one game needs to know which game runs.
+        this.syncGameWatcher();
+        this.pushStateSoon();
+      },
     });
+    this.syncGameWatcher();
   }
 }
 

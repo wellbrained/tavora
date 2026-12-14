@@ -96,7 +96,7 @@ interface PendingHotkey {
 }
 
 /** What a binding run from a Stream Deck key did (Streaming.runBinding). */
-export type BindingPress = OverlayPress | "module-missing" | "module-not-running";
+export type BindingPress = OverlayPress | "module-missing" | "action-missing" | "module-not-running";
 
 export class Streaming {
   private readonly server: OverlayServer;
@@ -405,7 +405,7 @@ export class Streaming {
   runBinding(binding: Omit<HotkeyRecord, "label" | "accelerator">): BindingPress {
     if (isOverlayAction(binding.action)) return this.overlayKeys?.tryPress?.(binding) ?? "overlays-off";
     if (this.options.installed.shown(binding.moduleId)?.owner !== binding.owner) return "module-missing";
-    if (!this.options.installed.shown(binding.moduleId)?.manifest.actions?.some((action) => action.id === binding.action)) return "module-missing";
+    if (!this.options.installed.shown(binding.moduleId)?.manifest.actions?.some((action) => action.id === binding.action)) return "action-missing";
     return this.pressModule(binding) ? "done" : "module-not-running";
   }
 

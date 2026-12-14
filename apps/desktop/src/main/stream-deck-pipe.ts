@@ -7,7 +7,7 @@ import { randomBytes, timingSafeEqual } from "node:crypto";
 import { rm } from "node:fs/promises";
 import net from "node:net";
 import path from "node:path";
-import { MAX_LINE, STREAM_DECK_PROTOCOL, protocolGap, readPluginMessage, type PluginMessage, type TavoraMessage } from "../shared/stream-deck-protocol";
+import { MAX_LINE, STREAM_DECK_PROTOCOL, protocolGap, readPluginMessage, type PluginMessage, type RefusedReason, type TavoraMessage } from "../shared/stream-deck-protocol";
 import { writeFileAtomic } from "./fsutil";
 
 export const LINK_FILE = "stream-deck-link.json";
@@ -47,8 +47,10 @@ interface Listening {
 export class DeckPipe {
   private listening: Listening | null = null;
   private client: net.Socket | null = null;
-  /** Counts starts and stops, so a start that a stop overtook ends quietly. */
-  private turn = 0;
+  /** Every socket open now, said hello or not: a stop ends them all, so none outlives it. */
+  private readonly sockets = new Set<net.Socket>();
+  /** Starts and stops run one after the other, in the order asked. */
+  private queue: Promise<unknown> = Promise.resolve();
 
   constructor(private readonly options: DeckPipeOptions) {}
 
@@ -61,43 +63,55 @@ export class DeckPipe {
     return this.client !== null;
   }
 
-  /** Listens and writes the link file. Does nothing when it listens already. */
-  async start(): Promise<void> {
-    if (this.listening) return;
-    const turn = ++this.turn;
-    const pipe = this.options.pipeName ?? `\\\\.\\pipe\\tavora-stream-deck-${randomBytes(12).toString("hex")}`;
-    const key = randomBytes(32);
-    const server = net.createServer((socket) => this.accept(socket, key));
-    server.maxConnections = 4;
-    await new Promise<void>((resolve, reject) => {
-      server.once("error", reject);
-      server.listen(pipe, () => {
-        server.off("error", reject);
-        resolve();
+  /** Whether it listens now. */
+  get listens(): boolean {
+    return this.listening !== null;
+  }
+
+  private inTurn<T>(work: () => Promise<T>): Promise<T> {
+    const next = this.queue.then(work, work);
+    this.queue = next.catch(() => undefined);
+    return next;
+  }
+
+  /** Listens and writes the link file, after any start or stop asked before. Does nothing when it listens already. */
+  start(): Promise<void> {
+    return this.inTurn(async () => {
+      if (this.listening) return;
+      const pipe = this.options.pipeName ?? `\\\\.\\pipe\\tavora-stream-deck-${randomBytes(12).toString("hex")}`;
+      const key = randomBytes(32);
+      const server: net.Server = net.createServer((socket) => this.accept(socket, server, key));
+      server.maxConnections = 4;
+      await new Promise<void>((resolve, reject) => {
+        server.once("error", reject);
+        server.listen(pipe, () => {
+          server.off("error", reject);
+          resolve();
+        });
       });
+      server.on("error", (error) => console.warn("[tavora] Stream Deck pipe", error.message));
+      this.listening = { server, pipe, key };
+      const link = { version: 1, protocol: STREAM_DECK_PROTOCOL, pipe, key: key.toString("hex"), app: this.options.app };
+      await writeFileAtomic(this.linkFile, `${JSON.stringify(link, null, 2)}\n`);
     });
-    if (turn !== this.turn) {
-      server.close();
-      return;
-    }
-    server.on("error", (error) => console.warn("[tavora] Stream Deck pipe", error.message));
-    this.listening = { server, pipe, key };
-    const link = { version: 1, protocol: STREAM_DECK_PROTOCOL, pipe, key: key.toString("hex"), app: this.options.app };
-    await writeFileAtomic(this.linkFile, `${JSON.stringify(link, null, 2)}\n`);
   }
 
   /**
-   * Stops listening and lets the plugin go. The link file goes too (the plugin's keys say "Turn on in Tavora"), unless
-   * `keepLink` (Tavora quits: its keys say Tavora is closed, and start it from the path in the file).
+   * Stops listening and ends every socket, after any start or stop asked before. The link file goes too (the plugin's
+   * keys say "Turn on in Tavora"), unless `keepLink` (Tavora quits: its keys say Tavora is closed, and start it from the
+   * path in the file).
    */
-  async stop(keepLink = false): Promise<void> {
-    this.turn++;
-    const listening = this.listening;
-    this.listening = null;
-    this.drop();
-    if (listening) await new Promise<void>((resolve) => listening.server.close(() => resolve()));
-    if (keepLink) return;
-    await rm(this.linkFile, { force: true }).catch((error: unknown) => console.warn("[tavora] removing the Stream Deck link failed", error));
+  stop(keepLink = false): Promise<void> {
+    return this.inTurn(async () => {
+      const listening = this.listening;
+      this.listening = null;
+      this.drop();
+      for (const socket of this.sockets) socket.destroy();
+      this.sockets.clear();
+      if (listening) await new Promise<void>((resolve) => listening.server.close(() => resolve()));
+      if (keepLink) return;
+      await rm(this.linkFile, { force: true }).catch((error: unknown) => console.warn("[tavora] removing the Stream Deck link failed", error));
+    });
   }
 
   /** Sends a message to the plugin, if one is connected. */
@@ -115,7 +129,10 @@ export class DeckPipe {
     }
   }
 
-  private accept(socket: net.Socket, key: Buffer): void {
+  private accept(socket: net.Socket, server: net.Server, key: Buffer): void {
+    // A server being stopped takes nobody new.
+    if (this.listening?.server !== server) return void socket.destroy();
+    this.sockets.add(socket);
     socket.setEncoding("utf8");
     let known = false;
     let buffer = "";
@@ -123,9 +140,17 @@ export class DeckPipe {
     let since = Date.now();
     const hello = setTimeout(() => socket.destroy(), HELLO_MS);
     const close = () => socket.destroy();
+    /** Says why, then ends the socket for good; nothing it sends after counts. */
+    const refuse = (reason: RefusedReason) => {
+      buffer = "";
+      socket.removeAllListeners("data");
+      socket.end(`${JSON.stringify({ t: "refused", reason } satisfies TavoraMessage)}\n`, () => socket.destroy());
+      setTimeout(close, 1_000).unref();
+    };
     socket.on("error", () => {});
     socket.on("close", () => {
       clearTimeout(hello);
+      this.sockets.delete(socket);
       if (this.client === socket) {
         this.client = null;
         this.options.events.closed();
@@ -146,16 +171,13 @@ export class DeckPipe {
         if (++lines > MAX_LINES_PER_SECOND) return close();
         const message = readPluginMessage(line);
         if (!known) {
-          if (message?.t !== "hello" || !sameKey(message.key, key)) {
-            socket.end(`${JSON.stringify({ t: "refused", reason: "key" } satisfies TavoraMessage)}\n`);
-            return close();
-          }
+          // Only for the server listening now: one turned off meanwhile (or off and on again) takes no plugin.
+          if (message?.t !== "hello" || !sameKey(message.key, key) || this.listening?.server !== server) return refuse("key");
           clearTimeout(hello);
           const gap = protocolGap(message.protocol);
           if (gap) {
             this.options.events.outdated?.(gap);
-            socket.end(`${JSON.stringify({ t: "refused", reason: gap } satisfies TavoraMessage)}\n`);
-            return;
+            return refuse(gap);
           }
           known = true;
           // A plugin that knows the key replaces the one before: Elgato's app started it again.

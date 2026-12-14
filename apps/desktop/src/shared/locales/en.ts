@@ -2985,7 +2985,9 @@ export const en = {
   "tray.notice.body": "It's in the tray, so it keeps seeing your games. Right-click its icon to quit.",
   "streamDeck.press.overlaysOff": "That Stream Deck key needs game overlays. Turn them on in Settings › Overlays & Streaming.",
   "streamDeck.press.nothingShows": "That Stream Deck key works while overlays show over a game.",
-  "streamDeck.press.notOnKey": "That overlay isn't over this game, or it has no key.",
+  "streamDeck.press.notOnKey": "That overlay needs Show › On a key, over this game.",
   "streamDeck.press.moduleMissing": "{module} isn't installed, so that Stream Deck key can't do anything.",
   "streamDeck.press.moduleNotRunning": "Open {module} in {game} first, then press the key again.",
+  "streamDeck.press.moduleNotRunningHere": "Open {module} first, then press the key again.",
+  "streamDeck.press.actionMissing": "{module} can't do that any more. Pick another action for the key.",
 } as const;
