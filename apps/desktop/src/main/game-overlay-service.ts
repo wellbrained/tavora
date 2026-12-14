@@ -893,6 +893,22 @@ export class GameOverlays {
     return "done";
   }
 
+  /**
+   * What a key of game overlays stands for now, for a Stream Deck key's picture: overlays on (allowed in Settings and not
+   * stopped with the start or stop key), the layer open, or one item shown; `null` for an item that isn't on a key where
+   * keys work now.
+   */
+  keyState(record: Pick<HotkeyRecord, "owner" | "moduleId" | "workspaceId" | "action" | "target">): { on: boolean } | null {
+    // As tryPress decides: a key that can't act now is null.
+    if (record.action === OVERLAY_START_ACTION) return this.canStartStop() ? { on: !this.watch.hidden } : null;
+    if (!this.canStartStop() || !this.showing()) return null;
+    if (record.action === OVERLAY_LAYER_ACTION) return { on: this.layer.status === "open" };
+    if (record.action !== OVERLAY_TOGGLE_ACTION) return null;
+    const placed = this.placedOfKey(record);
+    // One whose page stopped after crashing shows nothing, toggled or not.
+    return placed && placed.item.mode === "toggle" ? { on: this.toggled.has(placed.id) && !this.stopped.has(placed.id) } : null;
+  }
+
   /** Whether the in-game layer is open. */
   get layerOpen(): boolean {
     return this.layer.status === "open";
@@ -917,7 +933,10 @@ export class GameOverlays {
   /** One step of the layer (game-layer.ts), and what it asks for: Esc, the game's keyboard, a look, or a word to the user. */
   private stepLayer(event: LayerEvent): void {
     const { state, effect } = layerStep(this.layer, event);
+    const was = this.layer.status;
     this.layer = state;
+    // A Stream Deck key for the layer shows whether it is open: Settings' state follows the layer opening or closing.
+    if (state.status !== was) queueMicrotask(() => this.options.changed());
     switch (effect.type) {
       case "opened":
         // Esc ends it too; the key is the game's again afterwards.

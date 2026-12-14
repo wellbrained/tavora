@@ -16,7 +16,7 @@ import { StreamDeckStore, newId, type DeckAction, type SavedKey } from "./stream
 export interface StreamDeckOptions {
   userData: string;
   version: string;
-  /** The program that starts Tavora (process.execPath). */
+  /** The program that starts Tavora (process.execPath), or "" when a key can't start it (a development Tavora). */
   app: string;
   /** Whether Stream Deck is on, on this PC (library.pc). */
   enabled(): boolean;
@@ -41,6 +41,16 @@ export interface StreamDeckOptions {
   language(): Language;
   /** Something Settings shows changed. */
   changed(): void;
+  /**
+   * What a key with this action shows now (see KeyFace). Left out, keys show what they do, without their state.
+   */
+  face?(action: DeckAction): KeyFace;
+  /** Draws a key's picture as an SVG document; null leaves the key as the plugin shows it. */
+  paint?(face: KeyFace, language: Language): string | null;
+  /** What drawing needs first (the letters, stream-deck-text.ts loadGlyphs): done once a plugin connects, before any picture. */
+  prepare?(): Promise<void>;
+  /** Tests: a clock for the wait between pictures, which only goes forward (performance.now). */
+  clock?(): number;
   /** Tests: the pipe's name. */
   pipeName?: string;
   now?(): number;
@@ -72,6 +82,67 @@ const PRESS_WORDS: Record<Exclude<BindingPress, "done">, MessageKey> = {
   "module-not-running": "streamDeck.press.moduleNotRunning",
 };
 
+/**
+ * What a key shows, before it is drawn (the picture comes from `paint`): with no action, "Set up"; Open Tavora; one of
+ * the overlay keys with whether it is on now (`on` null: it can't act here now); a module's action by its name and what
+ * it works on.
+ */
+export type KeyFace =
+  | { kind: "set-up" }
+  | { kind: "open" }
+  | { kind: "overlays"; on: boolean | null }
+  | { kind: "layer"; on: boolean | null }
+  | { kind: "overlay"; label: string; on: boolean | null }
+  | { kind: "module"; owner: string; moduleId: string; action: string; label: string };
+
+/** The quickest a key's picture changes: at most once a second (the performance budget, and Elgato's guidelines). */
+export const PICTURE_MS = 1_000;
+
+/** What a key with this action shows when nothing tells its state. */
+export function plainFace(action: DeckAction | null): KeyFace {
+  if (!action) return { kind: "set-up" };
+  switch (action.type) {
+    case "open":
+      return { kind: "open" };
+    case "start-stop":
+      return { kind: "overlays", on: null };
+    case "layer":
+      return { kind: "layer", on: null };
+    case "overlay":
+      return { kind: "overlay", label: action.target, on: null };
+    case "module":
+      return { kind: "module", owner: action.owner, moduleId: action.moduleId, action: action.action, label: action.label };
+  }
+}
+
+/** Where a key's live face comes from (host.ts gives Tavora's game overlays and installed modules). */
+export interface FaceSources {
+  /** Whether an overlay key's thing is on now, or null when it can't act here now (GameOverlays.keyState). */
+  keyState(binding: NonNullable<ReturnType<typeof bindingOf>>): { on: boolean } | null;
+  /** An overlay's name, as Tavora's hotkey dialog names it. */
+  overlayName(binding: NonNullable<ReturnType<typeof bindingOf>>): string;
+  /** A module action's name in Tavora's language, or null when the module isn't installed as it was set. */
+  actionName(owner: string, moduleId: string, action: string): string | null;
+}
+
+/** What a key with this action shows now: the state of Tavora's overlay keys, and a module action's name. */
+export function liveFace(action: DeckAction | null, sources: FaceSources): KeyFace {
+  if (!action) return plainFace(action);
+  const binding = bindingOf(action);
+  switch (action.type) {
+    case "start-stop":
+      return { kind: "overlays", on: sources.keyState(binding!)?.on ?? null };
+    case "layer":
+      return { kind: "layer", on: sources.keyState(binding!)?.on ?? null };
+    case "overlay":
+      return { kind: "overlay", label: sources.overlayName(binding!), on: sources.keyState(binding!)?.on ?? null };
+    case "module":
+      return { kind: "module", owner: action.owner, moduleId: action.moduleId, action: sources.actionName(action.owner, action.moduleId, action.action) ?? action.action, label: action.label };
+    case "open":
+      return plainFace(action);
+  }
+}
+
 /** How long after the last key showed on a device its page is settled: Elgato's app shows a page's keys in one go. */
 export const SETTLE_MS = 300;
 
@@ -100,6 +171,14 @@ export class StreamDeck {
   private readonly shown = new Map<string, string>();
   /** The context each key id was first seen with while this plugin is connected: the same id at another context is a copy. */
   private readonly contexts = new Map<string, string>();
+  /** What each key showing now was last sent (its face and the language, as JSON), and when (`clock`). */
+  private readonly sent = new Map<string, { face: string; at: number }>();
+  /** Whether drawing is ready (`prepare` done) for the plugin connected now. */
+  private ready = false;
+  /** Whether a face or picture failed already (said once in the log, not at every push). */
+  private failed = false;
+  /** Keys whose next picture waits for PICTURE_MS since their last. */
+  private readonly waiting = new Map<string, ReturnType<typeof setTimeout>>();
   /** Devices whose shown keys wait to be settled into a page. */
   private readonly settling = new Map<string, ReturnType<typeof setTimeout>>();
 
@@ -116,11 +195,21 @@ export class StreamDeck {
         connected: (plugin) => {
           this.pluginVersion = plugin.version;
           this.setStatus("connected");
+          this.ready = false;
+          const prepared = this.options.prepare?.() ?? Promise.resolve();
+          void prepared.then(
+            () => {
+              this.ready = true;
+              this.refresh();
+            },
+            (error: unknown) => console.warn("[tavora] Stream Deck pictures couldn't be prepared", error),
+          );
         },
         closed: () => {
           this.settleAll();
           this.shown.clear();
           this.contexts.clear();
+          this.forgetPictures();
           this.devices = [];
           if (this.status === "connected") this.setStatus(this.pipe.listens ? "waiting" : "off");
         },
@@ -186,6 +275,7 @@ export class StreamDeck {
         this.appeared(message.key);
         return;
       case "disappear":
+        this.forgetPictures(message.context);
         if (this.shown.delete(message.context)) this.options.changed();
         return;
       case "press":
@@ -213,6 +303,9 @@ export class StreamDeck {
     }
     this.contexts.set(id, key.context);
     this.shown.set(key.context, id);
+    // A key showing again (another page) is drawn anew: Elgato's app may show it as it was before.
+    this.sent.delete(key.context);
+    this.picture(key.context);
     this.settleLater(key.device);
     this.options.changed();
   }
@@ -285,12 +378,91 @@ export class StreamDeck {
     this.options.notify(translate(this.options.language(), words, { module, game: game ?? "" }));
   }
 
+  // ── Pictures ─────────────────────────────────────────────────────────
+
+  /** What a key shows now. */
+  faceOf(key: SavedKey): KeyFace {
+    const action = this.actionOf(key);
+    return action && this.options.face ? this.options.face(action) : plainFace(action);
+  }
+
+  /**
+   * Something a key may show changed (Tavora's state, the game, an action): every key showing now whose face changed
+   * gets its picture, at most once a second each. Nothing to do while no plugin is connected or no key shows.
+   */
+  refresh(): void {
+    if (this.status !== "connected" || !this.shown.size || !this.options.paint) return;
+    for (const context of this.shown.keys()) this.picture(context);
+  }
+
+  private clock(): number {
+    return this.options.clock?.() ?? performance.now();
+  }
+
+  private picture(context: string): void {
+    if (this.status !== "connected" || !this.ready || !this.options.paint || this.waiting.has(context)) return;
+    const id = this.shown.get(context);
+    const key = id ? this.store.key(id) : undefined;
+    if (!key) return;
+    let face: KeyFace;
+    try {
+      face = this.faceOf(key);
+    } catch (error) {
+      return this.failedOnce(error);
+    }
+    const language = this.options.language();
+    // Words are in Tavora's language: another language is another picture.
+    const text = JSON.stringify([face, language]);
+    const last = this.sent.get(context);
+    if (last?.face === text) return;
+    const wait = last ? last.at + PICTURE_MS - this.clock() : 0;
+    if (wait > 0) {
+      // The newest face is taken when the wait is over, so a key changing fast shows where it ends up.
+      const timer = setTimeout(() => {
+        this.waiting.delete(context);
+        this.picture(context);
+      }, wait);
+      timer.unref?.();
+      this.waiting.set(context, timer);
+      return;
+    }
+    this.sent.set(context, { face: text, at: this.clock() });
+    let svg: string | null;
+    try {
+      svg = this.options.paint(face, language);
+    } catch (error) {
+      return this.failedOnce(error);
+    }
+    if (svg !== null) this.pipe.send({ t: "picture", context, svg });
+  }
+
+  /** A face or picture that failed leaves the key as it is: said once, never in the way of what called (a state push). */
+  private failedOnce(error: unknown): void {
+    if (this.failed) return;
+    this.failed = true;
+    console.warn("[tavora] a Stream Deck key's picture failed", error);
+  }
+
+  /** Forgets what was sent to a key (or every key), and its waiting picture. */
+  private forgetPictures(context?: string): void {
+    for (const [waiting, timer] of this.waiting) {
+      if (context !== undefined && waiting !== context) continue;
+      clearTimeout(timer);
+      this.waiting.delete(waiting);
+    }
+    if (context === undefined) this.sent.clear();
+    else this.sent.delete(context);
+  }
+
   // ── What Settings does ───────────────────────────────────────────────
 
   /** Sets what a key does everywhere (`game` null) or in one game; null takes it away. */
   assign(keyId: string, game: string | null, action: DeckAction | null): boolean {
     const done = this.store.assign(keyId, game, action);
-    if (done) this.options.changed();
+    if (done) {
+      this.refresh();
+      this.options.changed();
+    }
     return done;
   }
 
@@ -303,11 +475,13 @@ export class StreamDeck {
   /** A workspace left the library for good: keys drop what they did in it. */
   forgetWorkspace(workspaceId: string): void {
     this.store.dropActions((action, game) => game === workspaceId || ((action.type === "module" || action.type === "overlay") && action.workspaceId === workspaceId));
+    this.refresh();
   }
 
   /** A module's data was deleted: keys drop its actions. */
   forgetModule(owner: string, moduleId: string): void {
     this.store.dropActions((action) => (action.type === "module" || action.type === "overlay") && action.owner === owner && action.moduleId === moduleId);
+    this.refresh();
   }
 
   /** What Settings shows. */
@@ -326,6 +500,7 @@ export class StreamDeck {
   /** Quitting: the plugin goes and its keys say Tavora is closed; the link file stays, so a key can start Tavora. */
   async shutdown(): Promise<void> {
     this.settleAll();
+    this.forgetPictures();
     await this.pipe.stop(true);
     await this.store.flush();
   }

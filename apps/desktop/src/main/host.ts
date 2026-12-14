@@ -68,7 +68,7 @@ import { sameOwner, settlePanelOwner } from "./module-owner";
 import { PendingQuestions } from "./pending-questions";
 import { OverlayReloads } from "./overlay-reloads";
 import { createOverlayServices } from "./overlay-wiring";
-import { StreamDeck, setStreamDeckOn, streamDeckOn } from "./stream-deck";
+import { StreamDeck, liveFace, setStreamDeckOn, streamDeckOn } from "./stream-deck";
 import { OverlayPictures } from "./overlay-pictures";
 import { installedNotes } from "./module-notes";
 import { ModuleNotesSeen } from "./module-notes-seen";
@@ -4799,6 +4799,8 @@ export class Host {
     // So do the panels running with their game: one of that type added to (or closed in) its workspace takes over.
     this.syncWithGame();
     this.syncConnection();
+    // Stream Deck keys show the state that may have changed (nothing to do while no plugin is connected).
+    this.streamDeck?.refresh();
     // A module that may no longer organize a folder (a version that stopped asking, its folder taken back) loses its
     // Automatic now, so a later yes never brings it back without Tavora's question.
     // Optional: the state may be pushed while Tavora is still being set up.
@@ -4988,7 +4990,8 @@ export class Host {
     this.streamDeck = await StreamDeck.create({
       userData: options.userData,
       version: app.getVersion(),
-      app: process.execPath,
+      // A development Tavora is Electron with the app's folder: started bare from a key it would be an empty Electron.
+      app: app.isPackaged ? process.execPath : "",
       enabled: () => streamDeckOn(this.library),
       saveEnabled: (on) => {
         setStreamDeckOn(this.library, on);
@@ -5007,6 +5010,15 @@ export class Host {
         this.pushStateSoon();
       },
       language: () => this.language,
+      face: (action) =>
+        liveFace(action, {
+          keyState: (binding) => this.gameOverlays.keyState(binding),
+          overlayName: (binding) => this.gameOverlays.dialogNames(binding).label,
+          actionName: (owner, moduleId, id) => {
+            const module = this.installed.shown(moduleId);
+            return module?.owner === owner ? (module.manifest.actions?.find((action) => action.id === id)?.name ?? null) : null;
+          },
+        }),
       changed: () => {
         // A key that does something in one game needs to know which game runs.
         this.syncGameWatcher();
