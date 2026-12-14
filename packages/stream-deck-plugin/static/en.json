@@ -1,0 +1,10 @@
+{
+  "Description": "Keys for Tavora: your overlays, counters, clocks and module actions, set up in Tavora.",
+  "Name": "Tavora",
+  "app.mytavora.tavora.key": { "Name": "Tavora key", "Tooltip": "Set it up in Tavora: Settings › Connections › Stream Deck." },
+  "app.mytavora.tavora.open": { "Name": "Open Tavora", "Tooltip": "Brings Tavora to the front, or starts it." },
+  "Localization": {
+    "setUp": "Set this key up in Tavora.",
+    "where": "Settings › Connections › Stream Deck"
+  }
+}

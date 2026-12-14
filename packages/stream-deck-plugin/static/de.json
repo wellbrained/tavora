@@ -1,0 +1,10 @@
+{
+  "Description": "Tasten für Tavora: deine Overlays, Zähler, Uhren und Aktionen von Modulen, eingerichtet in Tavora.",
+  "Name": "Tavora",
+  "app.mytavora.tavora.key": { "Name": "Tavora-Taste", "Tooltip": "Richte sie in Tavora ein: Einstellungen › Verbindungen › Stream Deck." },
+  "app.mytavora.tavora.open": { "Name": "Tavora öffnen", "Tooltip": "Holt Tavora nach vorne oder startet es." },
+  "Localization": {
+    "setUp": "Richte diese Taste in Tavora ein.",
+    "where": "Einstellungen › Verbindungen › Stream Deck"
+  }
+}

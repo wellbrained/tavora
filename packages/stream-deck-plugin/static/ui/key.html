@@ -1,0 +1,28 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <!-- What the Tavora key shows in Stream Deck's app: setting it up happens in Tavora, so there are no settings here.
+         Elgato's app calls connectElgatoStreamDeckSocket with its language; nothing else is read or sent. -->
+    <style>
+      body { margin: 0; padding: 12px 16px; font: 13px "Segoe UI", sans-serif; color: #d8d8d8; background: transparent; }
+      p { margin: 0 0 4px; }
+      .where { color: #9a9a9a; }
+    </style>
+  </head>
+  <body>
+    <p lang="en" data-lang="en">Set this key up in Tavora.</p>
+    <p lang="en" class="where" data-lang="en">Settings › Connections › Stream Deck</p>
+    <p lang="de" data-lang="de" hidden>Richte diese Taste in Tavora ein.</p>
+    <p lang="de" class="where" data-lang="de" hidden>Einstellungen › Verbindungen › Stream Deck</p>
+    <script>
+      window.connectElgatoStreamDeckSocket = (_port, _uuid, _event, info) => {
+        let language = "en";
+        try {
+          language = JSON.parse(info).application.language === "de" ? "de" : "en";
+        } catch {}
+        for (const line of document.querySelectorAll("[data-lang]")) line.hidden = line.dataset.lang !== language;
+      };
+    </script>
+  </body>
+</html>
