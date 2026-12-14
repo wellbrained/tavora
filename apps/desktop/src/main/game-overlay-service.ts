@@ -75,6 +75,7 @@ import {
   type SeenSize,
 } from "./game-overlays";
 import type { GameOverlaySource } from "./game-overlay-page";
+import type { OverlayReloaded, OverlayReloads } from "./overlay-reloads";
 import type { HotkeyRecord, ShortcutRegistry } from "./hotkeys";
 import type { OverlayPage, OverlaySubject } from "./overlays";
 import type { OverlayPicture, OverlayPictures } from "./overlay-pictures";
@@ -253,6 +254,8 @@ export interface GameOverlayServiceOptions {
   overGameChanged?(module: { owner: string; moduleId: string; workspaceId: string }): void;
   /** Which setups can show now changed (`liveSetups`): a game started or quit, came in front, or got a setup of its own. */
   liveSetupsChanged?(): void;
+  /** Tells a page's window when its module's build changed, so it loads the new one (overlay-reloads.ts). */
+  reloads?: Pick<OverlayReloads, "of">;
   /** How often the window in front is looked at. */
   everyMs?: number;
 }
@@ -1135,6 +1138,7 @@ export class GameOverlays {
         const link = store.peek(subject)?.link;
         return link ? store.watch(link.token, fn) : null;
       },
+      ...this.reloadedOf(subject.moduleId),
       gameBounds: () => this.areaOf(this.windows.setupOf(id) ?? ALL_GAMES),
       minimum,
       moved,
@@ -1145,6 +1149,11 @@ export class GameOverlays {
       activated: () => this.windows.raiseCard(),
       frameText: () => ({ ...frameText(), layoutLabel: translate(this.options.language(), "overlays.layoutLabel") }),
     };
+  }
+
+  /** How a page's window hears that its module's build changed (GameOverlaySource.reloaded); nothing where the host gives no such signal. */
+  private reloadedOf(moduleId: string): { reloaded?: OverlayReloaded } {
+    return this.options.reloads ? { reloaded: this.options.reloads.of(moduleId) } : {};
   }
 
   /** The overlay page of a module, looked up at every request: a module that was removed or replaced by another publisher's stops being served. */
@@ -1609,6 +1618,7 @@ export class GameOverlays {
         const link = store.peek(subject)?.link;
         return link ? store.watch(link.token, fn) : null;
       },
+      ...this.reloadedOf(subject.moduleId),
     };
   }
 
@@ -1629,6 +1639,7 @@ export class GameOverlays {
           if (watchers.size === 0) this.liveWatchers.delete(instanceId);
         };
       },
+      ...this.reloadedOf(panel.moduleId),
     };
   }
 

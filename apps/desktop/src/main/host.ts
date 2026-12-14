@@ -66,6 +66,7 @@ import { checkZipData, recoverInstalls } from "./installer";
 import { Installed, loadInstalledModules, type InstalledModules } from "./installed-modules";
 import { sameOwner, settlePanelOwner } from "./module-owner";
 import { PendingQuestions } from "./pending-questions";
+import { OverlayReloads } from "./overlay-reloads";
 import { createOverlayServices } from "./overlay-wiring";
 import { OverlayPictures } from "./overlay-pictures";
 import { installedNotes } from "./module-notes";
@@ -531,6 +532,8 @@ export class Host {
   private readonly liveConnections: LiveConnections;
   /** Pictures modules hand over for their overlay pages, in memory only (overlay-pictures.ts). */
   private readonly overlayPictures = new OverlayPictures();
+  /** Tells the open overlay pages (over a game, previews, the Overlay page's frames) when their module's build changed (overlay-reloads.ts). */
+  private readonly overlayReloads = new OverlayReloads();
   /** The System info connector: this PC's hardware and usage, read in a worker thread only while a shown panel of a granted module watches. */
   private readonly systemInfo: SystemMonitorThread;
   /** The connection watcher (connection.ts): pings the router and one internet address while System Monitor is in a workspace, and keeps the log of drops. */
@@ -856,6 +859,7 @@ export class Host {
       start: (record, workspace, openedAt) => this.createView(record, workspace, openedAt),
       close: (instanceId) => this.closeView(instanceId),
       forgetTooltips: (moduleId) => this.tooltips?.forgetModule(moduleId),
+      pagesReloaded: (moduleId) => this.overlayReloads.reload(moduleId),
       ownerChanged: (moduleId) => {
         this.connectorQuestions.ownerChanged(moduleId);
         this.organize.ownerChanged(moduleId);
@@ -4909,6 +4913,7 @@ export class Host {
       options: { userData: options.userData, hidden: !!options.hidden, devServer: options.devServer, devTools: options.devTools, hostPreload: options.hostPreload, titleBar: TITLE_BAR_HEIGHT, modulePreload: options.modulePreload, testGameWindow: options.testGameWindow },
       window: this.window,
       pictures: this.overlayPictures,
+      reloads: this.overlayReloads,
       library: this.library,
       workspaces: new LibraryWorkspaces(this.library),
       installed: this.installed,

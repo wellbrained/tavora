@@ -124,6 +124,8 @@ export class GameOverlayWindow {
   /** The item's place as last given (setRect); a panel's window may be bigger, with the arrange frame around it. */
   private place: Rect | null = null;
   private destroyed = false;
+  /** Stops listening for the module's new build (GameOverlaySource.reloaded). */
+  private stopReload: () => void = () => {};
   /** Above every window (the game in front), or among the usual windows, stacked right above the game (window-order.ts). */
   private topmost = true;
   /** Tavora is quitting: the window may close then (an app quit closes every window and must not be held up). */
@@ -169,6 +171,8 @@ export class GameOverlayWindow {
       const contents = window.webContents;
       lockContents(contents);
       contents.on("did-finish-load", () => {
+        // A page loaded again (a new build of its module) starts without the style the one before had.
+        this.opacityCss = undefined;
         void this.applyOpacity().then(() => {
           this.styled = true;
           this.applyWindowOpacity();
@@ -186,6 +190,7 @@ export class GameOverlayWindow {
       window.on("focus", () => this.options.activated?.());
       window.once("closed", () => {
         app.removeListener("before-quit", this.onQuit);
+        this.stopReload();
         const unexpected = !this.destroyed;
         this.destroyed = true;
         // Closed by something other than destroy(): let go of the panel and tell the service, so no dead entry stays.
@@ -196,7 +201,14 @@ export class GameOverlayWindow {
         }
       });
       // A panel brings its own page; this window only holds it.
-      if (!options.panel) void contents.loadURL(GAME_OVERLAY_FRAME_URL).catch(() => this.end());
+      if (!options.panel) {
+        void contents.loadURL(GAME_OVERLAY_FRAME_URL).catch(() => this.end());
+        // The page stays loaded while the window lives: a new build of its module loads here too.
+        this.stopReload =
+          options.source.reloaded?.(() => {
+            if (!this.destroyed && !contents.isDestroyed()) contents.reloadIgnoringCache();
+          }) ?? this.stopReload;
+      }
 
       const frameSession = lockedSession(`game-overlay-frame-${name}`, (url) => url.startsWith("data:"));
       this.frame = new WebContentsView({
@@ -227,6 +239,7 @@ export class GameOverlayWindow {
       // A throw after the window was made must not leave it, its page and the quit listener behind.
       this.destroyed = true;
       app.removeListener("before-quit", this.onQuit);
+      this.stopReload();
       try {
         const { frame } = this as unknown as { frame?: WebContentsView };
         if (frame && !frame.webContents.isDestroyed()) frame.webContents.close();
@@ -489,6 +502,7 @@ export class GameOverlayWindow {
     if (this.destroyed) return;
     this.destroyed = true;
     app.removeListener("before-quit", this.onQuit);
+    this.stopReload();
     this.release();
     // Close the pages' processes too, as the other views do; destroying the window alone can leave them running.
     if (!this.frame.webContents.isDestroyed()) this.frame.webContents.close();

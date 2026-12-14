@@ -34,6 +34,8 @@ const shown: TavoraWorkspace = { id: "valheim", displayName: "Valheim", kind: "g
 /** A ModulePanels over a real Workspaces and Installed, with the panels, pages and panel state written down. */
 function setup(options: { before: InstalledModule[]; records: InstanceRecord[]; open?: string[]; missing?: (module: InstalledModule) => boolean; shownWorkspace?: TavoraWorkspace | null }) {
   const calls: string[] = [];
+  /** The modules whose overlay pages (not panels) were told to load their new build. */
+  const pages: string[] = [];
   const state: WorkspaceState = { version: 3, workspaces: { valheim: { ...emptyWorkspace(), instances: options.records } } };
   const workspaces = new Workspaces(state, { save: () => calls.push("workspace saved") });
   const installed = new Installed(found(options.before), (manifest) => manifest);
@@ -76,12 +78,13 @@ function setup(options: { before: InstalledModule[]; records: InstanceRecord[]; 
     start: (record, _workspace, openedAt) => void (open.add(record.instanceId), calls.push(`start ${record.instanceId}${openedAt === undefined ? "" : " now"}`)),
     close: (id) => void (open.delete(id), calls.push(`close for good ${id}`)),
     forgetTooltips: (id) => void calls.push(`forget tooltips ${id}`),
+    pagesReloaded: (id) => void pages.push(id),
     ownerChanged: (id) => void calls.push(`owner changed ${id}`),
     modulesChanged: async (restarted) => void calls.push(`modules changed${restarted ? ", restarted" : ""}`),
     looked: async () => void calls.push("looked"),
     pushState: () => void calls.push("push"),
   });
-  return { panels, calls, installed, awaiting, instances: () => state.workspaces.valheim!.instances, find: (modules: InstalledModule[], problems?: ModuleProblem[]) => (next = found(modules, problems)) };
+  return { panels, calls, pages, installed, awaiting, instances: () => state.workspaces.valheim!.instances, find: (modules: InstalledModule[], problems?: ModuleProblem[]) => (next = found(modules, problems)) };
 }
 
 describe("ModulePanels", () => {
@@ -190,6 +193,18 @@ describe("ModulePanels", () => {
     panels.reloadViews("local.map");
 
     expect(calls).toEqual(["forget tooltips local.map", "reload one from /modules/local.map", "start two now", "bounds", "push"]);
+  });
+
+  it("tells the overlay pages of a module to load its new build with the same signal its panels get, also with no panel open", async () => {
+    const one = setup({ before: [module("local.map", "local")], records: [], shownWorkspace: null });
+    one.panels.reloadViews("local.map");
+    expect(one.pages).toEqual(["local.map"]);
+
+    // A look that finds the module in another folder (a catalog update, a new build in a development folder) is the same signal.
+    const looked = setup({ before: [module("tavora.notes", "official", "/downloaded/notes"), module("local.other", "local")], records: [] });
+    looked.find([module("tavora.notes", "official", "/shipped/notes"), module("local.other", "local")]);
+    await looked.panels.reload();
+    expect(looked.pages).toEqual(["tavora.notes"]);
   });
 
   it("starts no waiting panel while the module still misses access, or when no workspace is shown", () => {

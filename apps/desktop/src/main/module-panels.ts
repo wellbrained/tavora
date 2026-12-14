@@ -43,6 +43,8 @@ export interface ModulePanelsOptions {
   close: (instanceId: string) => void;
   /** A module's pages start again: its tooltips' skins go with them. */
   forgetTooltips: (moduleId: string) => void;
+  /** A module's pages start again with its new build: so do the overlay pages showing it, which are not panels (overlay-reloads.ts). */
+  pagesReloaded?: (moduleId: string) => void;
   /** A module's open panels start again as another owner's: what their old pages asked the user ends (ConnectorQuestions.ownerChanged, panel-gate.ts). */
   ownerChanged: (moduleId: string) => void;
   /** After a look, once the panels have their types: what else follows the modules (streams, notes, overlays, panels with their game). */
@@ -108,6 +110,8 @@ export class ModulePanels {
     this.options.forgetTooltips(moduleId);
     const current = this.options.installed.get(moduleId);
     for (const view of this.options.views()) if (view.moduleId === moduleId) view.reload(current);
+    // The overlay pages of the module (over a game, previews, the Overlay page) are no panels: they load the new build on this signal too.
+    this.options.pagesReloaded?.(moduleId);
     this.startWaiting(moduleId);
   }
 

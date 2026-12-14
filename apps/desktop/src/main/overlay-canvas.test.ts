@@ -20,6 +20,10 @@ vi.mock("electron", () => {
     loadURL() {
       return Promise.resolve();
     }
+    reloads = 0;
+    reloadIgnoringCache() {
+      this.reloads++;
+    }
     isDestroyed() {
       return this.destroyed;
     }
@@ -88,6 +92,7 @@ vi.mock("./game-overlay-page", () => ({ GAME_OVERLAY_FRAME_URL: "tavora-overlay:
 vi.mock("./game-overlay-window", () => ({ lockContents: () => undefined, lockedSession: () => ({ protocol: { handle: () => undefined } }) }));
 
 import { OverlayCanvas } from "./overlay-canvas";
+import { OverlayReloads } from "./overlay-reloads";
 
 interface FakeView {
   webContents: { destroyed: boolean; sent: [string, unknown][]; emit(event: string): void };
@@ -223,6 +228,50 @@ describe("the Overlay page's canvas under a list or menu", () => {
     canvas.place([frame("a")], BOUNDS, false);
     window.gone = true;
     expect(() => canvas.destroy()).not.toThrow();
+  });
+});
+
+describe("a module's new build in the canvas's live pages", () => {
+  const reloads = new OverlayReloads();
+  const frameOf = (id: string, moduleId: string): LayoutFrame => ({ ...frame(id), source: { ...frame(id).source, reloaded: reloads.of(moduleId) } });
+  const reloadsOf = (view: FakeView) => (view.webContents as unknown as { reloads: number }).reloads;
+
+  it("loads the page of the module that was built again, and no other", async () => {
+    const { canvas, items } = await rig();
+    canvas.place([frameOf("a", "local.campaign"), frameOf("b", "local.other")], BOUNDS, false);
+    reloads.reload("local.campaign");
+    expect(items().map(reloadsOf)).toEqual([1, 0]);
+    reloads.reload("local.campaign");
+    expect(items().map(reloadsOf)).toEqual([2, 0]);
+  });
+
+  it("still hears it when the frame's source is made again at the next look", async () => {
+    const { canvas, items } = await rig();
+    canvas.place([frameOf("a", "local.campaign")], BOUNDS, false);
+    canvas.place([frameOf("a", "local.campaign")], BOUNDS, false);
+    reloads.reload("local.campaign");
+    expect(items().map(reloadsOf)).toEqual([1]);
+  });
+
+  it("stops listening once its frame is gone or the page is left", async () => {
+    const { canvas, items } = await rig();
+    canvas.place([frameOf("a", "local.campaign"), frameOf("b", "local.campaign")], BOUNDS, false);
+    const [gone, kept] = items();
+    canvas.place([frameOf("b", "local.campaign")], BOUNDS, false);
+    reloads.reload("local.campaign");
+    expect([reloadsOf(gone!), reloadsOf(kept!)]).toEqual([0, 1]);
+    canvas.destroy();
+    reloads.reload("local.campaign");
+    expect(reloadsOf(kept!)).toBe(1);
+  });
+
+  it("does nothing for a page that is already closed", async () => {
+    const { canvas, items } = await rig();
+    canvas.place([frameOf("a", "local.campaign")], BOUNDS, false);
+    items()[0]!.webContents.destroyed = true;
+    expect(() => reloads.reload("local.campaign")).not.toThrow();
+    expect(reloadsOf(items()[0]!)).toBe(0);
+    canvas.destroy();
   });
 });
 
