@@ -16,6 +16,8 @@
     "dev": "node --conditions=source scripts/dev.mjs",
     "perf:system-info": "node scripts/perf-system-info.mjs",
     "perf:media": "node scripts/perf-media.mjs",
+    "perf:stream-deck": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/perf-stream-deck.ps1",
+    "perf:stream-deck:analyze": "node scripts/perf-stream-deck-analyze.mjs",
     "perf:workspace-open": "node scripts/perf-workspace-open.mjs"
   },
   "devDependencies": {
