@@ -1,0 +1,43 @@
+{
+  "version": 1,
+  "keys": [
+    {
+      "id": "5f2c9a1e0b7d4e83",
+      "device": "A1B2C3D4E5F6",
+      "column": 3,
+      "row": 0,
+      "page": "9d0e4b6a2c7f1835",
+      "seenAt": 1796140000000,
+      "everywhere": {
+        "type": "start-stop"
+      },
+      "games": {
+        "poe2": {
+          "type": "module",
+          "owner": "official",
+          "moduleId": "tavora.clock-counter",
+          "workspaceId": "poe2",
+          "action": "up",
+          "target": "deaths",
+          "label": "Deaths"
+        },
+        "elden-ring": {
+          "type": "overlay",
+          "owner": "official",
+          "moduleId": "tavora.clock-counter",
+          "workspaceId": "elden-ring",
+          "target": "deaths"
+        }
+      }
+    }
+  ],
+  "devices": [
+    {
+      "id": "A1B2C3D4E5F6",
+      "name": "Stream Deck MK.2",
+      "type": 0,
+      "columns": 5,
+      "rows": 3
+    }
+  ]
+}

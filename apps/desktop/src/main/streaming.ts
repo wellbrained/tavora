@@ -7,7 +7,7 @@ import type { ActionResult, HotkeyRequestView, StreamingView } from "../shared/h
 import { isHotkey } from "../shared/hotkey-keys";
 import { translate, type Language } from "../shared/i18n";
 import { HostError } from "./errors";
-import { isOverlayAction } from "./game-overlay-service";
+import { isOverlayAction, type OverlayPress } from "./game-overlay-service";
 import { OVERLAY_LAYER_ACTION, OVERLAY_START_ACTION } from "./game-overlays";
 import { HotkeyRegistrar, HotkeyStore, sameBinding, type HotkeyRecord, type ShortcutRegistry } from "./hotkeys";
 import { OverlayServer, OverlayStore, overlayUrl, type OverlayLink, type OverlaySubject } from "./overlays";
@@ -74,6 +74,8 @@ export interface OverlayKeys {
   /** Whether the user has a game overlay for this key. */
   has(subject: OverlaySubject): boolean;
   pressed(record: HotkeyRecord): void;
+  /** Does what the key does, saying why when it can't (a Stream Deck key, which shows an alert then). */
+  tryPress?(record: Omit<HotkeyRecord, "label" | "accelerator">): OverlayPress;
   /** Whether the key works over every game (the layer key, a general overlay's key): it collides with any workspace's keys. */
   general(binding: Omit<HotkeyRecord, "label" | "accelerator">): boolean;
   /**
@@ -92,6 +94,9 @@ interface PendingHotkey {
   error: string | null;
   resolve(result: HotkeySetResult): void;
 }
+
+/** What a binding run from a Stream Deck key did (Streaming.runBinding). */
+export type BindingPress = OverlayPress | "module-missing" | "module-not-running";
 
 export class Streaming {
   private readonly server: OverlayServer;
@@ -362,7 +367,7 @@ export class Streaming {
   }
 
   /** Whether the record's module has an item on screen over a game or the screen, and a panel of its workspace runs for it. */
-  private runsForOverlay(record: HotkeyRecord, listeners: readonly HotkeyListener[]): boolean {
+  private runsForOverlay(record: Omit<HotkeyRecord, "label" | "accelerator">, listeners: readonly HotkeyListener[]): boolean {
     if (!this.overlayKeys?.showing() || !this.overlayKeys.moduleShowing(record)) return false;
     return listeners.some((panel) => panel.moduleId === record.moduleId && panel.workspaceId === record.workspaceId);
   }
@@ -375,15 +380,33 @@ export class Streaming {
    */
   private pressed(record: HotkeyRecord): void {
     if (isOverlayAction(record.action)) return this.overlayKeys?.pressed(record);
+    this.pressModule(record);
+  }
+
+  /** A module's action, to the panel the press goes to; whether there was one. */
+  private pressModule(record: Omit<HotkeyRecord, "label" | "accelerator">): boolean {
     const listeners = this.panelListeners();
     // A key of a workspace not shown works only for a panel of that workspace running behind the module's item on screen.
     const shown = this.options.workspaceId() === record.workspaceId;
-    if (!shown && !this.runsForOverlay(record, listeners)) return;
+    if (!shown && !this.runsForOverlay(record, listeners)) return false;
     const inSight = (item: HotkeyListener) => (item.inSight?.() ?? true ? 1 : 0);
     const panel = listeners
       .filter((item) => item.moduleId === record.moduleId && (item.workspaceId ?? record.workspaceId) === record.workspaceId)
       .sort((a, b) => inSight(b) - inSight(a) || b.usedAt - a.usedAt)[0];
     panel?.hotkeyPressed({ action: record.action, target: record.target });
+    return panel !== undefined;
+  }
+
+  /**
+   * Runs what a hotkey of this binding runs, by the same rules, for a Stream Deck key (stream-deck.ts), which has no key
+   * of the keyboard: `done`, or why it couldn't, so the key can say so. A module's action needs the module installed as
+   * it was set and one of its panels running in the binding's workspace, as a hotkey does.
+   */
+  runBinding(binding: Omit<HotkeyRecord, "label" | "accelerator">): BindingPress {
+    if (isOverlayAction(binding.action)) return this.overlayKeys?.tryPress?.(binding) ?? "overlays-off";
+    if (this.options.installed.shown(binding.moduleId)?.owner !== binding.owner) return "module-missing";
+    if (!this.options.installed.shown(binding.moduleId)?.manifest.actions?.some((action) => action.id === binding.action)) return "module-missing";
+    return this.pressModule(binding) ? "done" : "module-not-running";
   }
 
   private changed(): void {

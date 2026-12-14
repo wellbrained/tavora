@@ -285,6 +285,9 @@ export const toggleBinding = (overlay: GameOverlaySubject) => ({ owner: overlay.
 export const startStopBinding = () => ({ owner: LAYER_OWNER, moduleId: LAYER_OWNER, workspaceId: ALL_GAMES, action: OVERLAY_START_ACTION, target: "start-stop" });
 
 /** Whether a hotkey is one of game overlays (they are listed in Settings > Overlays, not in Streaming). */
+/** What a press of a game overlays key did (GameOverlays.tryPress). */
+export type OverlayPress = "done" | "overlays-off" | "nothing-shows" | "not-on-key";
+
 export const isOverlayAction = (action: string) => action === OVERLAY_TOGGLE_ACTION || action === OVERLAY_LAYER_ACTION || action === OVERLAY_START_ACTION;
 
 export class GameOverlays {
@@ -860,20 +863,34 @@ export class GameOverlays {
   }
 
   pressed(record: HotkeyRecord): void {
+    this.tryPress(record);
+  }
+
+  /**
+   * Does what a key of game overlays does (a hotkey, or a Stream Deck key); `done`, or why it couldn't: overlays are off
+   * in Settings, nothing shows over the game now, or the overlay isn't on a key where it shows now.
+   */
+  tryPress(record: Pick<HotkeyRecord, "owner" | "moduleId" | "workspaceId" | "action" | "target">): OverlayPress {
     if (record.action === OVERLAY_START_ACTION) {
-      if (this.canStartStop()) this.options.startStop?.();
-      return;
+      if (!this.canStartStop()) return "overlays-off";
+      this.options.startStop?.();
+      return "done";
     }
-    if (!this.showing()) return;
-    if (record.action === OVERLAY_LAYER_ACTION) return this.stepLayer({ type: "key", look: this.layerLook() });
+    if (!this.canStartStop()) return "overlays-off";
+    if (!this.showing()) return "nothing-shows";
+    if (record.action === OVERLAY_LAYER_ACTION) {
+      this.stepLayer({ type: "key", look: this.layerLook() });
+      return "done";
+    }
     const placed = this.placedOfKey(record);
-    if (!placed || placed.item.mode !== "toggle") return;
+    if (!placed || placed.item.mode !== "toggle") return "not-on-key";
     if (!this.toggled.delete(placed.id)) this.toggled.add(placed.id);
     // Toggling is the user asking for it, also for a page that crashed too often.
     this.revive(placed.id);
     this.tick();
     // The Overlay layout shows it too.
     this.options.changed();
+    return "done";
   }
 
   /** Whether the in-game layer is open. */
