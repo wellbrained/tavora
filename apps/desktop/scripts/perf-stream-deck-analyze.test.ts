@@ -5,7 +5,7 @@ const FREQ = 10_000_000;
 
 /** A made-up run: each phase 50 s; frames every `ms` (a 50 ms hitch in live), CPU seconds as given. */
 function run(withFrames: boolean) {
-  const marks = [`freq ${FREQ}`, "start 0"];
+  const marks = [`freq ${FREQ}`, "game Enshrouded.exe", "start 0"];
   const cpu = ["processes tavora streamdeck plugin"];
   const frames = ["Application,ProcessID,TimeInQPC,MsBetweenPresents"];
   let at = FREQ;

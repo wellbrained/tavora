@@ -24,6 +24,8 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
+# The process name, without .exe however it was given.
+$Game = [System.IO.Path]::GetFileNameWithoutExtension($Game)
 if (-not $NoGame -and -not (Get-Process $Game -ErrorAction SilentlyContinue)) { throw "$Game is not running." }
 if (-not (Get-Process StreamDeck -ErrorAction SilentlyContinue)) { throw "Elgato's Stream Deck app is not running." }
 
@@ -45,21 +47,29 @@ function Say($text) {
 }
 function Mark($name) { "$name $([System.Diagnostics.Stopwatch]::GetTimestamp())" | Add-Content $phases }
 
-# Tavora's plugin runs in the Node that Elgato's app brings; it is found by its folder in the command line.
-$plugin = Get-CimInstance Win32_Process -Filter "Name like 'node%'" | Where-Object { $_.CommandLine -like "*app.mytavora.tavora*" } | Select-Object -First 1
-if (-not $plugin) { Write-Warning "Tavora's plugin isn't running: is it installed, and Stream Deck on in Tavora?" }
+# Tavora's plugin runs in the Node that Elgato's app brings; it is found by its folder in the command line, at every
+# sample, as Elgato's app may start it again meanwhile.
+function PluginProcess {
+  $found = Get-CimInstance Win32_Process -Filter "Name like 'node%'" | Where-Object { $_.CommandLine -like "*app.mytavora.tavora*" } | Select-Object -First 1
+  if ($found) { Get-Process -Id $found.ProcessId -ErrorAction SilentlyContinue } else { $null }
+}
+if (-not (PluginProcess)) { Write-Warning "Tavora's plugin isn't running: is it installed, and Stream Deck on in Tavora?" }
 
-# CPU seconds so far: Tavora (installed, or a development Electron from a Tavora folder), Elgato's app, the plugin.
+# CPU seconds so far, as numbers: Tavora (installed, or a development Electron from a Tavora folder), Elgato's app, the
+# plugin. Only what runs at that moment counts, so a process that ends or starts again mid-phase can make a phase off.
 function CpuNow {
   $tavora = Get-Process Tavora, electron -ErrorAction SilentlyContinue | Where-Object { $_.Name -ne "electron" -or $_.Path -like "*avora*" }
   $deck = Get-Process StreamDeck -ErrorAction SilentlyContinue
-  $node = if ($plugin) { Get-Process -Id $plugin.ProcessId -ErrorAction SilentlyContinue } else { $null }
-  $sum = { param($p) [double](($p | Measure-Object -Property CPU -Sum).Sum) }
-  "{0} {1} {2}" -f (& $sum $tavora), (& $sum $deck), (& $sum $node)
+  $node = PluginProcess
+  [double[]]@(@($tavora, $deck, $node) | ForEach-Object { [double](($_ | Measure-Object -Property CPU -Sum).Sum) })
 }
-function CpuSince($before) {
-  $a = $before.Split(" "); $b = (CpuNow).Split(" ")
-  (0..2 | ForEach-Object { [math]::Round([double]$b[$_] - [double]$a[$_], 3) }) -join " "
+# The CPU seconds since `before`, as text with a dot whatever Windows' language; a negative one (a process ended) is
+# said, and written as it is.
+function CpuSince([double[]]$before) {
+  $now = CpuNow
+  $used = 0..2 | ForEach-Object { [math]::Round($now[$_] - $before[$_], 3) }
+  if (@($used | Where-Object { $_ -lt 0 }).Count) { Write-Warning "A measured process ended during this phase: its CPU is off." }
+  ($used | ForEach-Object { $_.ToString([cultureinfo]::InvariantCulture) }) -join " "
 }
 
 $plan = @(
@@ -67,13 +77,15 @@ $plan = @(
   @{ name = "idle"; say = "Phase idle. Switch to the page with Tavora keys. Leave them as they are." },
   @{ name = "live"; say = "Phase live. Start the stopwatch key, or press an overlay key every few seconds." }
 )
-$total = $LeadIn + 3 * $plan.Count * $PhaseSeconds + 5
+# Time to spare for the spoken steps and the samples; what PresentMon captures after the end is left out anyway.
+$total = $LeadIn + 3 * $plan.Count * $PhaseSeconds + 120
 
 if (-not $NoGame) {
   $pmArgs = "--process_name $Game.exe --output_file `"$csv`" --qpc_time --timed $total --terminate_after_timed --stop_existing_session --no_console_stats"
   Start-Process -FilePath $PresentMon -ArgumentList $pmArgs -Verb RunAs -WindowStyle Minimized
 }
 "freq $([System.Diagnostics.Stopwatch]::Frequency)" | Set-Content $phases
+"game $Game.exe" | Add-Content $phases
 "processes tavora streamdeck plugin" | Set-Content $cpu
 Mark "start"
 
@@ -85,11 +97,13 @@ for ($round = 1; $round -le 3; $round++) {
   foreach ($p in $plan) {
     Say "Round $round. $($p.say)"
     Start-Sleep -Seconds 10
-    $c0 = CpuNow
+    # Each CPU sample is taken next to its mark, so both cover the same seconds.
     Mark "$($p.name)$round"
+    $c0 = CpuNow
     Start-Sleep -Seconds ($PhaseSeconds - 10)
+    $used = CpuSince $c0
     Mark "end$round$($p.name)"
-    "$($p.name)$round $(CpuSince $c0)" | Add-Content $cpu
+    "$($p.name)$round $used" | Add-Content $cpu
   }
 }
 Mark "end"

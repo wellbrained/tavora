@@ -32,8 +32,10 @@ export function frameStats(times, seconds) {
 }
 
 /** One run, read from its folder's files (frames.csv is missing for a -NoGame run). */
-export function analyze({ phasesText, cpuText, framesCsv, game = "enshrouded.exe" }) {
+export function analyze({ phasesText, cpuText, framesCsv }) {
   const marks = Object.fromEntries(phasesText.trim().split(/\r?\n/).map((line) => line.split(" ")));
+  // The game the run measured (an older run without the line: Enshrouded).
+  const game = (marks.game ?? "enshrouded.exe").toLowerCase();
   const frequency = Number(marks.freq);
   const cpu = Object.fromEntries(
     cpuText
