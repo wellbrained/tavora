@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { hotkeyAria, hotkeyFromInput, hotkeyKeys, isHotkey } from "./hotkey-keys";
+import { createModifierWatch, hotkeyAria, hotkeyFromInput, hotkeyKeys, isHotkey, modifierOf } from "./hotkey-keys";
 
 const press = (code: string, mods: Partial<Record<"ctrlKey" | "altKey" | "shiftKey" | "metaKey", boolean>> = {}) => ({
   code,
@@ -41,6 +41,75 @@ describe("hotkeyFromInput", () => {
   ])("refuses %j: %s", (input, problem) => {
     expect(hotkeyFromInput(input)).toEqual({ problem });
   });
+});
+
+describe("createModifierWatch", () => {
+  const watch = () => createModifierWatch();
+
+  it("answers with the modifier when it was pressed and let go on its own", () => {
+    const w = watch();
+    w.down("ShiftLeft");
+    expect(w.up("ShiftLeft")).toEqual(["Shift"]);
+  });
+
+  it("names every modifier of the press, in a fixed order, once the last one is let go", () => {
+    const w = watch();
+    w.down("ShiftRight");
+    w.down("ControlLeft");
+    expect(w.up("ControlLeft")).toBeNull();
+    expect(w.up("ShiftRight")).toEqual(["Ctrl", "Shift"]);
+  });
+
+  it("counts both sides of a modifier as one", () => {
+    const w = watch();
+    w.down("AltLeft");
+    w.down("AltRight");
+    expect(w.up("AltLeft")).toBeNull();
+    expect(w.up("AltRight")).toEqual(["Alt"]);
+  });
+
+  it("stays quiet when another key came through with the modifier", () => {
+    const w = watch();
+    w.down("ShiftLeft");
+    w.down("F9");
+    expect(w.up("F9")).toBeNull();
+    expect(w.up("ShiftLeft")).toBeNull();
+  });
+
+  it("starts over for the next press", () => {
+    const w = watch();
+    w.down("ControlLeft");
+    w.down("KeyK");
+    w.up("ControlLeft");
+    w.down("MetaLeft");
+    expect(w.up("MetaLeft")).toEqual(["Super"]);
+  });
+
+  it("forgets a press when reset (the window lost focus with a key held)", () => {
+    const w = watch();
+    w.down("ShiftLeft");
+    w.reset();
+    expect(w.up("ShiftLeft")).toBeNull();
+    w.down("AltLeft");
+    expect(w.up("AltLeft")).toEqual(["Alt"]);
+  });
+
+  it("ignores the release of a key that is not a modifier", () => {
+    const w = watch();
+    expect(w.up("F9")).toBeNull();
+  });
+});
+
+describe("modifierOf", () => {
+  it.each([
+    ["ControlLeft", "Ctrl"],
+    ["AltRight", "Alt"],
+    ["ShiftLeft", "Shift"],
+    ["MetaLeft", "Super"],
+    ["OSRight", "Super"],
+  ])("reads %s as %s", (code, modifier) => expect(modifierOf(code)).toBe(modifier));
+
+  it.each(["KeyK", "F9", "CapsLock", ""])("reads %j as no modifier", (code) => expect(modifierOf(code)).toBeNull());
 });
 
 describe("isHotkey", () => {
