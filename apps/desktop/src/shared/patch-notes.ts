@@ -28,6 +28,19 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    version: "1.0.85",
+    date: "2026-12-14",
+    title: "A hint when a hotkey key doesn't come through",
+    notes: [
+      "If you press a key with Shift, Ctrl, Alt or Win and only the modifier comes through, the hotkey dialog now says so.",
+      "If no key comes through for a few seconds, it says another app may be using it.",
+    ],
+    prs: [
+      { number: 1217, title: "Hotkey dialog: say when only a modifier or no key comes through" },
+    ],
+    tags: ["hotkeys"],
+  },
+  {
     version: "1.0.84",
     date: "2026-12-13",
     title: "Item pictures and clearer panels",
