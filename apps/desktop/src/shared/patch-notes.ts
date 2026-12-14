@@ -28,6 +28,18 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    version: "1.0.86",
+    date: "2026-12-14",
+    title: "Overlays show new builds",
+    notes: [
+      "The Overlay page, overlay previews and overlays over your game now load a module's new version as soon as it is built or updated.",
+    ],
+    prs: [
+      { number: 1218, title: "Overlay pages load a module's new build" },
+    ],
+    tags: ["modules", "overlays"],
+  },
+  {
     version: "1.0.85",
     date: "2026-12-14",
     title: "A hint when a hotkey key doesn't come through",
