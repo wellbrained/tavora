@@ -28,6 +28,18 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    version: "1.0.92",
+    date: "2026-12-15",
+    title: "Getting ready for Stream Deck",
+    notes: [
+      "Keys from Tavora's ready-made Stream Deck profiles come set up. Nothing changes for you yet.",
+    ],
+    prs: [
+      { number: 1229, title: "Stream Deck: ready-made profiles" },
+    ],
+    tags: ["stream-deck"],
+  },
+  {
     version: "1.0.91",
     date: "2026-12-15",
     title: "Getting ready for Stream Deck",
