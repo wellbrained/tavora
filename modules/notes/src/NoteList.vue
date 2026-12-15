@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // The list of notes: search, the scratchpad, pinned notes, then the rest.
-import { NotebookPen, PanelLeftClose, PanelLeftOpen, Pin, Plus } from "@lucide/vue";
+import { NotebookPen, PanelLeftClose, PanelLeftOpen, Pin, Plus, Settings } from "@lucide/vue";
 import { cn, useFocusRecovery } from "@tavora/official-ui";
 import { Button } from "@tavora/official-ui/components/ui/button";
 import { EmptyState } from "@tavora/official-ui/components/ui/empty-state";
@@ -22,6 +22,7 @@ const emit = defineEmits<{
   reorder: [id: string, target: string, after: boolean];
   move: [id: string, delta: -1 | 1];
   toggleCollapsed: [];
+  settings: [];
 }>();
 
 const query = defineModel<string>("query", { required: true });
@@ -129,6 +130,9 @@ function railTitle(entry: NoteEntry): string {
     <Button variant="ghost" size="icon-sm" class="mt-2 flex-none" data-testid="new-note" :aria-label="t('list.new')" :title="t('list.new')" @click="emit('create')">
       <Plus />
     </Button>
+    <Button variant="ghost" size="icon-sm" class="mt-1 flex-none" data-testid="settings" :aria-label="t('list.settings')" :title="t('list.settings')" @click="emit('settings')">
+      <Settings />
+    </Button>
     <ul role="list" class="mt-2 flex min-h-0 w-full flex-1 flex-col items-center gap-2 overflow-y-auto p-1.5">
       <li v-for="entry in railNotes" :key="entry.id">
         <Button
@@ -161,12 +165,15 @@ function railTitle(entry: NoteEntry): string {
         class="flex-1"
         data-testid="search"
         data-focus-empty
-        :placeholder="t('list.search')"
+        :placeholder="t('list.searchShort')"
         :aria-label="t('list.search')"
         :clear-label="t('list.clearSearch')"
       />
       <Button variant="ghost" size="icon-sm" class="flex-none" data-testid="new-note" :aria-label="t('list.new')" :title="t('list.new')" @click="emit('create')">
         <Plus />
+      </Button>
+      <Button variant="ghost" size="icon-sm" class="flex-none" data-testid="settings" :aria-label="t('list.settings')" :title="t('list.settings')" @click="emit('settings')">
+        <Settings />
       </Button>
       <Button v-if="!narrow" variant="ghost" size="icon-sm" class="flex-none" data-testid="collapse-sidebar" :aria-label="t('list.collapse')" :title="t('list.collapse')" @click="emit('toggleCollapsed')">
         <PanelLeftClose />

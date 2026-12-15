@@ -20,7 +20,7 @@ import type { CheckedMenu } from "./module-menu";
 import type {TooltipRequest,TooltipAnchor,TooltipSkin} from "@tavora/sdk/protocol";
 import { pointerOverAnchor } from "./tooltip-pointer";
 import type { PanelContent, PanelLaunch } from "./panel-content";
-import { LIMITS, type PanelOpenManyResult, type PanelOpenResult } from "@tavora/sdk/protocol";
+import { LIMITS, type PanelOpenManyResult, type PanelOpenResult, type PanelOverGameToggle } from "@tavora/sdk/protocol";
 import type { ModuleFileDialogs, PanelFileDialogs } from "./file-dialogs";
 import { PanelSession, type PanelConnectors } from "./panel-session";
 import type { BlobStore } from "./blobs";
@@ -123,6 +123,11 @@ export interface ModuleViewOptions {
   setDialogTitle(title: string | null): void;
   /** panel.setLive from this panel (size already checked): what its live view over the game shows; null shows nothing. */
   setLive(state: JsonValue | null): void;
+  /**
+   * panel.toggleOverGame from this panel (after its module's hotkey press was taken): opens the in-game layer with the
+   * module's panel, or closes it. A host without game overlays answers `unavailable`.
+   */
+  toggleOverGame?(): PanelOverGameToggle;
   /** The module's settings shared by every workspace (storage.app). */
   appSettings: ModuleStore;
   /** The module's files shared by every workspace (blobs.app). */
@@ -861,6 +866,11 @@ export class ModuleView implements PanelViewAdapter {
         },
         isMaximized: () => this.maximized,
         isOverGame: () => this.overGame !== null,
+        toggleOverGame: async () => {
+          // Only the module's own hotkey, which the user set, opens the layer: a page can't take the game's keyboard on its own.
+          await this.gate.enter("panel.toggleOverGame");
+          return this.options.toggleOverGame?.() ?? "unavailable";
+        },
         setMaximized: async (maximized) => {
           // Covering the other panels takes a click, so a page cannot take over the workspace on its own.
           if (maximized) {

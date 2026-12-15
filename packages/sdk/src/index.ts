@@ -113,6 +113,7 @@ import {
   type NetworkResponse,
   type OverlayLinkResult,
   type GameOverlayResult,
+  type PanelOverGameToggle,
   type OverlaySource,
   type PageResponse,
   type PanelContent,
@@ -167,6 +168,7 @@ export type {
   HotkeySetResult,
   OverlayLinkResult,
   GameOverlayResult,
+  PanelOverGameToggle,
   OverlaySource,
   OverlayPictureInfo,
   OverlayPictureType,
@@ -239,7 +241,7 @@ export { AUDIO_TYPES, BLOB_ID, BLOB_TYPES, DEFAULT_THEME_FONT, OVERLAY_FONT_PATH
 const MENU_TIMEOUT_MS = 60 * 60_000;
 
 /** Version of this SDK package, sent to the host during the handshake. */
-export const SDK_VERSION = "0.5.7";
+export const SDK_VERSION = "0.5.8";
 
 /**
  * The oldest Tavora that has everything this SDK version offers, worked out from the table of calls
@@ -403,6 +405,18 @@ export interface TavoraSDK {
     isOverGame(): Promise<boolean>;
     /** Fires when this panel goes over the game or comes back to its slot. An older Tavora (see `isOverGame`) never fires it. */
     onOverGameChange(fn: (over: boolean) => void): Unsubscribe;
+    /**
+     * Opens Tavora's in-game layer with just this module's panel over the game, taking the keyboard, so the user can type in
+     * it at once; when the layer is open, closes it and gives the game its keyboard back. Call it from `hotkeys.onPress`:
+     * only right after a press of one of the module's own hotkeys (one press, one call), never from a click.
+     *
+     * The panel is one of this module's from this workspace that the user put over the game (Show in game, or the Overlay
+     * page) and that is in a setup on screen now: this one when it is, else the one used last. With none, Tavora tells the
+     * user where to add it and answers `unavailable`. `off`: overlays are off in Settings or stopped. Needs Tavora 1.0.94
+     * or newer (`PANEL_TOGGLE_OVER_GAME_TAVORA` in `@tavora/sdk/protocol`): check `sdk.supports("panel.toggleOverGame")`;
+     * an older one throws UNKNOWN_METHOD.
+     */
+    toggleOverGame(): Promise<PanelOverGameToggle>;
     /**
      * Shows this panel big in a dialog centred over the workspace, above the other panels (the rail and header stay in
      * sight, dimmed), with the module's name and a close button: for settings or details that don't fit a small panel. It
@@ -1467,6 +1481,7 @@ async function createClient(port: MessagePort, requestTimeoutMs: number): Promis
       },
       onMaximizedChange: (fn) => on("panel.maximized", ({ maximized }) => fn(maximized)),
       isOverGame: () => call("panel.isOverGame"),
+      toggleOverGame: () => call("panel.toggleOverGame"),
       onOverGameChange: (fn) => on("panel.overGame", ({ over }) => fn(over)),
       openDialog: async (size) => {
         await call("panel.setDialog", { open: true, ...size });

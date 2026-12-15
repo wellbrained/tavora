@@ -53,6 +53,7 @@ function makeContext(instanceId = INSTANCE, moduleId = "local.example.a"): Bridg
     navigated: () => {},
     isMaximized: () => false,
     isOverGame: () => false,
+    toggleOverGame: async () => "opened",
     setMaximized: () => Promise.resolve(),
     setDialog: () => Promise.resolve(),
     setDialogTitle: () => {},
@@ -319,6 +320,15 @@ describe("panel content", () => {
     over = true;
     expect(await call(p, "panel.isOverGame")).toMatchObject({ ok: true, result: true });
     expect(await call(p, "panel.isOverGame", { over: true })).toMatchObject({ error: { code: "INVALID_PARAMS" } });
+  });
+
+  it("hands panel.toggleOverGame to the panel, which takes the hotkey press, and refuses params", async () => {
+    const toggle = vi.fn(async () => "closed" as const);
+    const p = await connected({ ...makeContext(), toggleOverGame: toggle });
+    expect(await call(p, "panel.toggleOverGame")).toMatchObject({ ok: true, result: "closed" });
+    expect(toggle).toHaveBeenCalledTimes(1);
+    expect(await call(p, "panel.toggleOverGame", { open: true })).toMatchObject({ error: { code: "INVALID_PARAMS" } });
+    expect(toggle).toHaveBeenCalledTimes(1);
   });
 
   it("says whether one of the module's games runs, checking the id, and is unknown to a host without it", async () => {

@@ -7,7 +7,7 @@ const GAME: Rect = { x: 0, y: 0, width: 1920, height: 1080 };
 const SCREEN: Rect = { x: 0, y: 0, width: 2560, height: 1440 };
 
 const look = (change: Partial<LayerLook> = {}): LayerLook => ({ front: "elden", frontWindow: "w1", foregroundWindow: "w1", exclusive: false, ...change });
-const open = (change: Partial<Extract<LayerState, { status: "open" }>> = {}): LayerState => ({ status: "open", game: "elden", window: "w1", mode: "use", ...change });
+const open = (change: Partial<Extract<LayerState, { status: "open" }>> = {}): LayerState => ({ status: "open", game: "elden", window: "w1", mode: "use", only: null, ...change });
 
 describe("layerStep", () => {
   const cases: { name: string; state: LayerState; event: LayerEvent; next: LayerState; effect: string; refocus?: boolean }[] = [
@@ -19,6 +19,9 @@ describe("layerStep", () => {
       next: open({ game: null, window: "desk" }),
       effect: "opened",
     },
+    { name: "a module's hotkey opens it for its one panel", state: LAYER_CLOSED, event: { type: "key", look: look(), only: "p1" }, next: open({ only: "p1" }), effect: "opened" },
+    { name: "a module's hotkey closes an open layer, whatever it shows", state: open(), event: { type: "key", look: look(), only: "p1" }, next: LAYER_CLOSED, effect: "closed", refocus: true },
+    { name: "one for a panel keeps to it in Arrange", state: open({ only: "p1" }), event: { type: "mode", mode: "arrange" }, next: open({ only: "p1", mode: "arrange" }), effect: "changed" },
     { name: "the key says why instead over a game that owns the screen", state: LAYER_CLOSED, event: { type: "key", look: look({ exclusive: true }) }, next: LAYER_CLOSED, effect: "exclusive" },
     { name: "the key closes an open layer and gives the game the keyboard", state: open({ mode: "arrange" }), event: { type: "key", look: look() }, next: LAYER_CLOSED, effect: "closed", refocus: true },
     { name: "Esc closes it and gives the game the keyboard", state: open(), event: { type: "close", refocus: true }, next: LAYER_CLOSED, effect: "closed", refocus: true },
@@ -228,6 +231,19 @@ describe("layerScene", () => {
     expect(ids(layerScene(input({ elden: { panels: [todos] } }, { layer: open() })))).toEqual(["panel use", "live off"]);
     expect(ids(layerScene(input({ elden: { panels: [todos] } }, { layer: open({ mode: "arrange" }) })))).toEqual(["panel arrange", "live off"]);
     expect(layerScene(input({ elden: { panels: [todos] } }, { layer: open() })).items[0]).toMatchObject({ id: panelWindowId("p1"), instanceId: "p1", setup: "elden" });
+  });
+
+  it("shows just its one panel when a module's hotkey opened it, and veils only that panel's live view", () => {
+    const notes = panel("n1", { moduleId: "tavora.notes" });
+    const todos = panel("p1");
+    const scene = layerScene(input({ elden: { panels: [todos, notes] } }, { layer: open({ only: "n1" }) }));
+    expect(scene.items.map((item) => [item.id, item.look === null ? "hidden" : "veiled" in item.look ? item.look.veiled : item.look.mode])).toEqual([
+      [panelWindowId("n1"), "use"],
+      [liveWindowId("p1"), false],
+      [liveWindowId("n1"), true],
+    ]);
+    // Closed, it says nothing: the live views are as always.
+    expect(layerScene(input({ elden: { panels: [todos, notes] } }, { layer: LAYER_CLOSED })).items.map((item) => item.kind)).toEqual(["live", "live"]);
   });
 
   it("passes on the handle of the game window in front", () => {

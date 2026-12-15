@@ -296,6 +296,18 @@ describe("panel.overGame", () => {
     expect(bridge.context.isOverGame()).toBe(false);
     expect(told()).toEqual([{ over: true }, { over: false }]);
   });
+
+  it("opens the layer from panel.toggleOverGame only right after one of the module's hotkeys, once per press", async () => {
+    const toggle = vi.fn(() => "opened" as const);
+    const view = make({ ...bridged, toggleOverGame: toggle });
+    view.connect();
+    const context = (view as unknown as { bridge: { context: { toggleOverGame(): Promise<string> } } }).bridge.context;
+    await expect(context.toggleOverGame()).rejects.toMatchObject({ code: "PERMISSION_DENIED" });
+    view.hotkeyPressed({ action: "open-note", target: "note" });
+    await expect(context.toggleOverGame()).resolves.toBe("opened");
+    await expect(context.toggleOverGame()).rejects.toMatchObject({ code: "PERMISSION_DENIED" });
+    expect(toggle).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe("panels.openMany", () => {
@@ -1002,6 +1014,8 @@ describe("guarded calls", () => {
     name: string;
     /** Whether it is refused over the game too (GATED_CALLS `window`). */
     overGame: boolean;
+    /** Whether only a press of the module's own hotkey lets it through, never a click (GATED_CALLS `press: "hotkey"`). */
+    hotkey?: true;
     call(context: Context): Promise<unknown>;
   }
   /** The spies a guarded call would reach once allowed; none may be called by a refused call. */
@@ -1034,6 +1048,7 @@ describe("guarded calls", () => {
     organizeAutomatic: vi.fn(async () => true),
     accountsSignIn: vi.fn(async () => null),
     accountsSignOut: vi.fn(async () => false),
+    toggleOverGame: vi.fn(() => "opened"),
   });
   const ROWS: Row[] = [
     { name: "links.open", overGame: true, call: (c) => c.openLink("https://example.com/") },
@@ -1044,6 +1059,7 @@ describe("guarded calls", () => {
     { name: "panels.openMany", overGame: true, call: (c) => c.openPanels(["map"]) },
     { name: "panel.setMaximized", overGame: true, call: (c) => c.setMaximized(true) },
     { name: "panel.setDialog", overGame: false, call: (c) => c.setDialog(true, "medium") },
+    { name: "panel.toggleOverGame", overGame: false, hotkey: true, call: (c) => c.toggleOverGame() },
     { name: "leaderboards.show", overGame: true, call: (c) => c.leaderboards.show() },
     { name: "leaderboards.hide", overGame: false, call: (c) => c.leaderboards.hide() },
     { name: "files.pickReadOnly", overGame: true, call: (c) => c.readOnlyFiles.pick([".txt"], false) },
@@ -1089,6 +1105,7 @@ describe("guarded calls", () => {
       openPanels: spies.openPanels,
       setMaximized: spies.setMaximized,
       setDialog: spies.setDialog,
+      toggleOverGame: spies.toggleOverGame,
       leaderboards: { status: async () => null, show: spies.leaderboardsShow, hide: spies.leaderboardsHide },
       pickReadOnly: spies.pickReadOnly,
       showMenu: spies.showMenu,
@@ -1237,6 +1254,15 @@ describe("guarded calls", () => {
   it("a fresh press gets each call past its check, which uses the press up", async () => {
     for (const row of ROWS) {
       const { view, context } = guarded();
+      if (row.hotkey) {
+        // A click is no hotkey; a press of the module's hotkey lets it through once.
+        view.noteGesture();
+        await expect(row.call(context), row.name).rejects.toMatchObject({ code: "PERMISSION_DENIED" });
+        view.hotkeyPressed({ action: "start", target: "item-1" });
+        await expect(row.call(context), row.name).resolves.not.toThrow();
+        await expect(row.call(context), row.name).rejects.toMatchObject({ code: "PERMISSION_DENIED" });
+        continue;
+      }
       view.noteGesture();
       // files.showInFolder then looks for a file this test never picked; the press is what counts here.
       await row.call(context).catch((error: { code?: string }) => expect(error.code, row.name).not.toBe("PERMISSION_DENIED"));

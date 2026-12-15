@@ -24,6 +24,7 @@ import {
 import { cn, errorMessage } from "@tavora/official-ui";
 import { Button } from "@tavora/official-ui/components/ui/button";
 import { Input } from "@tavora/official-ui/components/ui/input";
+import { Kbd } from "@tavora/official-ui/components/ui/kbd";
 import { Toggle } from "@tavora/official-ui/components/ui/toggle";
 import { isComposing } from "@tavora/official-ui/lib/keys";
 import {
@@ -72,8 +73,11 @@ import { handleNotePaste } from "./paste";
 import { isTooBigToSave, type NotesStore } from "./store";
 import { showNote } from "./showNote";
 import { textExtensions } from "./textExtensions";
+import "./note-content.css";
 
-const props = defineProps<{ store: NotesStore; noteId: string; entry: NoteEntry | undefined; narrow: boolean; look: TextStyle }>();
+/** `game`: the panel is over the game, with the lighter toolbar (the `lead` slot first, the main marks only) and a line on how to close it. */
+const props = defineProps<{ store: NotesStore; noteId: string; entry: NoteEntry | undefined; narrow: boolean; look: TextStyle; game?: boolean }>();
+defineSlots<{ lead?: () => unknown }>();
 const emit = defineEmits<{ back: []; togglePin: []; clear: []; saveAsNote: []; setStyle: [patch: Partial<TextStyle>]; openLink: [href: string]; notice: [message: string] }>();
 
 /** How long typing must pause before the note is handed to the document store, which saves it at once. */
@@ -424,6 +428,8 @@ function setTextStyle(level: 0 | 1 | 2 | 3) {
 }
 
 interface Tool {
+  /** The editor's name for what it does (a mark or a node). */
+  name: string;
   label: string;
   icon: typeof Bold;
   active: boolean;
@@ -449,6 +455,7 @@ const toolGroups = computed((): Tool[][] => {
   const e = editor.value;
   if (!e) return [];
   const toggle = (label: string, icon: typeof Bold, name: string, minWidth: number, run: () => void): Tool => ({
+    name,
     label,
     icon,
     active: e.isActive(name),
@@ -479,10 +486,14 @@ const toolGroups = computed((): Tool[][] => {
 const room = computed(() => width.value - (props.narrow ? 40 : 0) - (props.noteId === SCRATCHPAD_ID ? 64 : 0) - 64);
 
 const lookVars = computed(() => ({ "--note-font": fontStack(props.look.font), "--note-size": `${sizePx(props.look.size)}px` }));
+/** Over the game only the main marks, in one group: the rest waits for the full panel. */
+const GAME_TOOLS = ["bold", "italic", "bulletList", "taskList"];
 const shownGroups = computed(() =>
-  toolGroups.value.map((group) => group.filter((tool) => tool.minWidth <= room.value)).filter((group) => group.length),
+  props.game
+    ? [toolGroups.value.flat().filter((tool) => GAME_TOOLS.includes(tool.name))]
+    : toolGroups.value.map((group) => group.filter((tool) => tool.minWidth <= room.value)).filter((group) => group.length),
 );
-const moreTools = computed(() => toolGroups.value.flat().filter((tool) => tool.minWidth > room.value));
+const moreTools = computed(() => (props.game ? [] : toolGroups.value.flat().filter((tool) => tool.minWidth > room.value)));
 
 const scratchpadEmpty = computed(() => editor.value?.isEmpty ?? true);
 
@@ -493,8 +504,9 @@ const statusText = (state: SaveState): string => (state === "idle" ? "" : t(`sav
   <!-- Ctrl is read from the pointer too, so links show the hand cursor without the focus being here. -->
   <section ref="root" class="flex h-full min-w-0 flex-col" @keydown.capture="onLinkKey" @keydown="onModifierKey" @keyup="onModifierKey" @pointermove="onModifierKey" :data-ctrl="ctrlHeld" :aria-label="t('editor.note')" data-testid="note-editor" :data-loaded="loadedNote ?? ''">
     <Toolbar variant="bar" :label="t('editor.toolbar')">
+      <slot name="lead" />
       <Button
-        v-if="narrow"
+        v-if="narrow && !game"
         variant="ghost"
         size="icon-sm"
         class="flex-none"
@@ -506,66 +518,68 @@ const statusText = (state: SaveState): string => (state === "idle" ? "" : t(`sav
         <PanelLeftOpen />
       </Button>
       <div class="flex min-w-0 flex-1 items-center gap-0.5 overflow-hidden" role="group" :aria-label="t('editor.formatting')">
-        <DropdownMenu>
-          <DropdownMenuTrigger as-child>
-            <Button variant="ghost" size="icon-sm" :aria-label="t('editor.textStyle')" :title="t('editor.textStyle')">
-              <Heading />
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="start">
-            <DropdownMenuItem v-for="style in textStyles" :key="style.level" @select="setTextStyle(style.level)">
-              {{ style.label }}
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
-        <DropdownMenu>
-          <DropdownMenuTrigger as-child>
-            <Button variant="ghost" size="icon-sm" class="flex-none" data-testid="appearance" :aria-label="t('editor.appearance')" :title="t('editor.appearance')">
-              <Type />
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="start">
-            <DropdownMenuLabel>{{ t("editor.font") }}</DropdownMenuLabel>
-            <DropdownMenuRadioGroup :model-value="shownFont(look.font)">
-              <DropdownMenuRadioItem v-for="font in FONTS" :key="font.id" :value="font.id" :data-testid="`font-${font.id}`" @select.prevent="emit('setStyle', { font: font.id })">
-                <span :style="{ fontFamily: font.stack }">{{ font.id === "inter" ? t("font.tavora") : font.name }}</span>
-              </DropdownMenuRadioItem>
-            </DropdownMenuRadioGroup>
-            <DropdownMenuSeparator />
-            <DropdownMenuLabel>{{ t("editor.size") }}</DropdownMenuLabel>
-            <DropdownMenuRadioGroup :model-value="shownSize(look.size)">
-              <DropdownMenuRadioItem v-for="size in SIZES" :key="size.id" :value="size.id" :data-testid="`size-${size.id}`" @select.prevent="emit('setStyle', { size: size.id })">
-                {{ t(`size.${size.id}`) }}
-              </DropdownMenuRadioItem>
-            </DropdownMenuRadioGroup>
-            <DropdownMenuSeparator />
-            <p class="text-muted-foreground px-2 py-1.5 text-xs">{{ noteId === SCRATCHPAD_ID ? t("editor.appliesScratchpad") : t("editor.appliesNotes") }}</p>
-          </DropdownMenuContent>
-        </DropdownMenu>
-        <DropdownMenu @update:open="refreshImageUsage">
-          <DropdownMenuTrigger as-child>
-            <Button variant="ghost" size="icon-sm" class="flex-none" data-testid="insert-image" :aria-label="t('image.insert')" :title="t('image.insert')">
-              <ImagePlus />
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="start" class="min-w-60">
-            <DropdownMenuItem data-testid="image-choose" @select="chooseImages()">{{ t("image.choose") }}</DropdownMenuItem>
-            <DropdownMenuSeparator />
-            <DropdownMenuLabel>{{ t("image.quality") }}</DropdownMenuLabel>
-            <DropdownMenuRadioGroup :model-value="store.imageQuality.value">
-              <DropdownMenuRadioItem v-for="quality in (['optimized', 'original'] as const)" :key="quality" :value="quality" :data-testid="`quality-${quality}`" @select.prevent="store.setImageQuality(quality)">
-                <span class="flex flex-col">
-                  <span>{{ t(`image.${quality}`) }}</span>
-                  <span class="text-muted-foreground text-xs">{{ t(`image.${quality}Hint`) }}</span>
-                </span>
-              </DropdownMenuRadioItem>
-            </DropdownMenuRadioGroup>
-            <template v-if="imageUsage">
+        <template v-if="!game">
+          <DropdownMenu>
+            <DropdownMenuTrigger as-child>
+              <Button variant="ghost" size="icon-sm" :aria-label="t('editor.textStyle')" :title="t('editor.textStyle')">
+                <Heading />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="start">
+              <DropdownMenuItem v-for="style in textStyles" :key="style.level" @select="setTextStyle(style.level)">
+                {{ style.label }}
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+          <DropdownMenu>
+            <DropdownMenuTrigger as-child>
+              <Button variant="ghost" size="icon-sm" class="flex-none" data-testid="appearance" :aria-label="t('editor.appearance')" :title="t('editor.appearance')">
+                <Type />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="start">
+              <DropdownMenuLabel>{{ t("editor.font") }}</DropdownMenuLabel>
+              <DropdownMenuRadioGroup :model-value="shownFont(look.font)">
+                <DropdownMenuRadioItem v-for="font in FONTS" :key="font.id" :value="font.id" :data-testid="`font-${font.id}`" @select.prevent="emit('setStyle', { font: font.id })">
+                  <span :style="{ fontFamily: font.stack }">{{ font.id === "inter" ? t("font.tavora") : font.name }}</span>
+                </DropdownMenuRadioItem>
+              </DropdownMenuRadioGroup>
               <DropdownMenuSeparator />
-              <p class="text-muted-foreground px-2 py-1.5 text-xs" data-testid="image-usage">{{ t("image.usage", { used: formatMegabytes(imageUsage.bytes), total: formatMegabytes(imageUsage.maxBytes) }) }}</p>
-            </template>
-          </DropdownMenuContent>
-        </DropdownMenu>
+              <DropdownMenuLabel>{{ t("editor.size") }}</DropdownMenuLabel>
+              <DropdownMenuRadioGroup :model-value="shownSize(look.size)">
+                <DropdownMenuRadioItem v-for="size in SIZES" :key="size.id" :value="size.id" :data-testid="`size-${size.id}`" @select.prevent="emit('setStyle', { size: size.id })">
+                  {{ t(`size.${size.id}`) }}
+                </DropdownMenuRadioItem>
+              </DropdownMenuRadioGroup>
+              <DropdownMenuSeparator />
+              <p class="text-muted-foreground px-2 py-1.5 text-xs">{{ noteId === SCRATCHPAD_ID ? t("editor.appliesScratchpad") : t("editor.appliesNotes") }}</p>
+            </DropdownMenuContent>
+          </DropdownMenu>
+          <DropdownMenu @update:open="refreshImageUsage">
+            <DropdownMenuTrigger as-child>
+              <Button variant="ghost" size="icon-sm" class="flex-none" data-testid="insert-image" :aria-label="t('image.insert')" :title="t('image.insert')">
+                <ImagePlus />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="start" class="min-w-60">
+              <DropdownMenuItem data-testid="image-choose" @select="chooseImages()">{{ t("image.choose") }}</DropdownMenuItem>
+              <DropdownMenuSeparator />
+              <DropdownMenuLabel>{{ t("image.quality") }}</DropdownMenuLabel>
+              <DropdownMenuRadioGroup :model-value="store.imageQuality.value">
+                <DropdownMenuRadioItem v-for="quality in (['optimized', 'original'] as const)" :key="quality" :value="quality" :data-testid="`quality-${quality}`" @select.prevent="store.setImageQuality(quality)">
+                  <span class="flex flex-col">
+                    <span>{{ t(`image.${quality}`) }}</span>
+                    <span class="text-muted-foreground text-xs">{{ t(`image.${quality}Hint`) }}</span>
+                  </span>
+                </DropdownMenuRadioItem>
+              </DropdownMenuRadioGroup>
+              <template v-if="imageUsage">
+                <DropdownMenuSeparator />
+                <p class="text-muted-foreground px-2 py-1.5 text-xs" data-testid="image-usage">{{ t("image.usage", { used: formatMegabytes(imageUsage.bytes), total: formatMegabytes(imageUsage.maxBytes) }) }}</p>
+              </template>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </template>
         <template v-for="(group, index) in shownGroups" :key="index">
           <span class="bg-border mx-1 h-4 w-px flex-none" aria-hidden="true" />
           <Toggle
@@ -602,7 +616,8 @@ const statusText = (state: SaveState): string => (state === "idle" ? "" : t(`sav
         :data-state="saveState"
         :title="saveState === 'error' ? saveError : undefined"
       >{{ adding > 0 ? t("image.adding") : statusText(saveState) }}</span>
-      <template v-if="noteId === SCRATCHPAD_ID">
+      <template v-if="game" />
+      <template v-else-if="noteId === SCRATCHPAD_ID">
         <Button
           variant="ghost"
           size="icon-sm"
@@ -647,7 +662,7 @@ const statusText = (state: SaveState): string => (state === "idle" ? "" : t(`sav
     <div class="min-h-0 flex-1 overflow-y-auto" :style="lookVars" @scroll.passive="(linkPopover = null), updateImageBar()">
       <div class="mx-auto max-w-[760px] px-4 py-3">
         <Input
-          v-if="noteId !== SCRATCHPAD_ID"
+          v-if="noteId !== SCRATCHPAD_ID && !game"
           ref="titleInput"
           v-model="titleDraft"
           variant="bare"
@@ -665,6 +680,9 @@ const statusText = (state: SaveState): string => (state === "idle" ? "" : t(`sav
         <EditorContent :editor="editor" />
       </div>
     </div>
+    <footer v-if="game" class="text-muted-foreground flex flex-none items-center justify-end gap-1.5 border-t px-3 py-1.5 text-xs" data-testid="game-footer">
+      <Kbd>Esc</Kbd><span>{{ t("game.closes") }}</span>
+    </footer>
     <input ref="fileInput" type="file" multiple class="hidden" :accept="store.acceptAttribute" data-testid="image-file" @change="onFilePicked" />
     <ImageBar v-if="imageBar" v-bind="imageBar" @set="setImage" @open="openSelectedImage" @remove="removeSelectedImage" />
     <ImageLightbox v-if="lightbox" :src="store.blobUrl(lightbox)" @close="lightbox = null" />
@@ -674,109 +692,12 @@ const statusText = (state: SaveState): string => (state === "idle" ? "" : t(`sav
 </template>
 
 <style>
+/* The text area itself has no outline; the editor shows where you type with its caret. */
 .note-content {
-  /* Contains the pictures the text flows around. */
-  display: flow-root;
-  font-family: var(--note-font, inherit);
-  font-size: var(--note-size, 14px);
-  min-height: 60vh;
   outline: none;
-  overflow-wrap: anywhere;
-}
-.note-content > * + * {
-  margin-top: 8px;
-}
-.note-content h1 {
-  color: var(--primary);
-  font-size: 1.43em;
-  line-height: 1.3;
-  font-weight: 600;
-  margin-top: 16px;
-}
-.note-content h2 {
-  color: var(--primary);
-  font-size: 1.14em;
-  line-height: 1.375;
-  font-weight: 600;
-  margin-top: 16px;
-}
-.note-content h3 {
-  font-size: 1em;
-  line-height: 1.43;
-  font-weight: 600;
-  margin-top: 12px;
-}
-.note-content > :first-child {
-  margin-top: 0;
-}
-.note-content ul,
-.note-content ol {
-  padding-left: 22px;
-}
-.note-content ul {
-  list-style: disc;
-}
-.note-content ol {
-  list-style: decimal;
-}
-.note-content li > p {
-  margin: 0;
-}
-.note-content ul[data-type="taskList"] {
-  list-style: none;
-  padding-left: 2px;
-}
-.note-content ul[data-type="taskList"] li {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-}
-.note-content ul[data-type="taskList"] li > label {
-  flex: none;
-  margin-top: 2px;
-}
-.note-content ul[data-type="taskList"] li > label input {
-  width: 16px;
-  height: 16px;
-}
-.note-content ul[data-type="taskList"] li > div {
-  flex: 1;
-  min-width: 0;
-}
-.note-content ul[data-type="taskList"] li[data-checked="true"] > div {
-  color: var(--muted-foreground);
-  text-decoration: line-through;
-}
-.note-content blockquote {
-  border-left: 3px solid var(--border);
-  padding-left: 12px;
-  color: var(--muted-foreground);
-}
-.note-content code {
-  font-family: var(--font-mono);
-  font-size: 0.93em;
-  background: var(--muted);
-  border-radius: var(--radius-sm);
-  padding: 1px 4px;
-}
-.note-content pre {
-  background: var(--card);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  padding: 8px 12px;
-  overflow-x: auto;
-}
-.note-content pre code {
-  background: none;
-  padding: 0;
 }
 [data-ctrl="true"] .note-content a {
   cursor: pointer;
-}
-.note-content a {
-  color: var(--primary);
-  text-decoration: underline;
-  text-underline-offset: 2px;
 }
 .note-image {
   position: relative;
@@ -830,11 +751,6 @@ const statusText = (state: SaveState): string => (state === "idle" ? "" : t(`sav
 }
 .note-image-missing::after {
   content: "";
-}
-.note-content hr {
-  border: none;
-  border-top: 1px solid var(--border);
-  margin: 16px 0;
 }
 .note-content p.is-editor-empty:first-child::before {
   content: attr(data-placeholder);

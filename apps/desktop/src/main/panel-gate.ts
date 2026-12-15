@@ -48,9 +48,10 @@ export interface CallNeeds {
   /**
    * A click or key press in the page, one per call. `"sometimes"`: only for what the method names (a pinned tooltip,
    * opening the dialog, maximizing, joining a voice channel or muting); `"or-media-hotkey"`: or a press of the module's
-   * hotkey for that very media control (MEDIA_HOTKEY_ACTIONS).
+   * hotkey for that very media control (MEDIA_HOTKEY_ACTIONS); `"hotkey"`: only a press of one of the module's own
+   * hotkeys for this panel, never a click.
    */
-  press?: true | "sometimes" | "or-media-hotkey";
+  press?: true | "sometimes" | "or-media-hotkey" | "hotkey";
 }
 
 /** A call that is clicked for: it can't be made while the panel runs out of sight with its game. */
@@ -133,6 +134,8 @@ export const GATED_CALLS = {
   "panels.openMany": windowed,
   "panel.setMaximized": { inSight: true, window: true, press: "sometimes" },
   "panel.setDialog": { inSight: true, press: "sometimes" },
+  // Opens the in-game layer with the module's panel, or closes it: only from the module's own hotkey, which the user set.
+  "panel.toggleOverGame": { inSight: true, press: "hotkey" },
   "ui.showMenu": windowed,
   "ui.tooltip.show": { inSight: true, press: "sometimes" },
 } as const satisfies Partial<Record<CallName, CallNeeds>>;
@@ -227,6 +230,8 @@ export class PanelGate {
   private toldFor: Press | null = null;
   /** The last press of one of the module's media hotkeys for this panel (MEDIA_HOTKEY_ACTIONS): it allows that one media.control. */
   private mediaHotkey: { action: MediaAction; at: number } | null = null;
+  /** The last press of any of the module's hotkeys for this panel: it allows one call that takes only a hotkey (`press: "hotkey"`). */
+  private hotkey: { at: number; used: boolean } | null = null;
   /** Calls waiting for a click report that is still on its way. */
   private readonly waiters = new Set<() => void>();
 
@@ -247,6 +252,7 @@ export class PanelGate {
     // Object.hasOwn: an action id like `constructor` must not find something of Object's.
     const media = Object.hasOwn(MEDIA_HOTKEY_ACTIONS, action) ? MEDIA_HOTKEY_ACTIONS[action] : undefined;
     this.mediaHotkey = media ? { action: media, at: Date.now() } : null;
+    this.hotkey = { at: Date.now(), used: false };
   }
 
   /** Uses the last press up, so it allows nothing more, here or through the session that shares it (a closed panel's). */
@@ -311,6 +317,12 @@ export class PanelGate {
       return null;
     }
     if (!needs.press) return null;
+    if (needs.press === "hotkey") {
+      const press = this.hotkey;
+      if (!press || press.used || Date.now() - press.at > GESTURE_MS) throw new HostError("PERMISSION_DENIED", `${as.detail ?? call} must be called right after one of the module's hotkeys was pressed`);
+      press.used = true;
+      return null;
+    }
     if (!unused(this.press)) {
       await new Promise<void>((resolve) => {
         const done = () => {

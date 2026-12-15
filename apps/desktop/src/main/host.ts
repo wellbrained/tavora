@@ -3722,6 +3722,7 @@ export class Host {
       openPanel: (type, content) => this.openRelatedPanel(record, type, content),
       openPanels: async (types) => this.openPanels(record, types),
       setLive: (state) => this.gameOverlays.setLive(record.instanceId, module.owner, state),
+      toggleOverGame: () => this.gameOverlays.toggleOverGame({ owner: module.owner, moduleId: record.moduleId, workspaceId: workspace.id, instanceId: record.instanceId }),
       setMaximized: (maximized) => this.window.webContents.send("host:shortcut", `${maximized ? "maximize" : "restore"}:${record.instanceId}`),
       setDialog: (open, size, how) => (open ? this.panelDialogs.open(record.instanceId, module, size, how?.byClick ?? true) : this.panelDialogs.close(record.instanceId)),
       setDialogTitle: (title) => this.panelDialogs.setTitle(record.instanceId, title),

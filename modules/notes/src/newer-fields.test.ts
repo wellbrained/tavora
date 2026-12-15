@@ -27,6 +27,6 @@ it("keeps a newer version's fields in the order of the notes", async () => {
 it("keeps what a newer version kept in the panel's state when the layout is saved", () => {
   const other = otherPanelState({ selected: "a", sidebarWidth: 200, collapsed: false, pinnedFirst: true, view: { zoom: 2 } });
   expect(other).toEqual({ pinnedFirst: true, view: { zoom: 2 } });
-  expect(panelStateToSave(other, { selected: "b", sidebarWidth: 240, collapsed: true })).toEqual({ pinnedFirst: true, view: { zoom: 2 }, selected: "b", sidebarWidth: 240, collapsed: true });
+  expect(panelStateToSave(other, { selected: "b", sidebarWidth: 240, collapsed: true, gameNote: "scratchpad" })).toEqual({ pinnedFirst: true, view: { zoom: 2 }, selected: "b", sidebarWidth: 240, collapsed: true, gameNote: "scratchpad" });
   expect(otherPanelState(undefined)).toEqual({});
 });

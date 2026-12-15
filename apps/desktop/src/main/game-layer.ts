@@ -16,9 +16,10 @@ import type { PanelWindowMaker, WindowMaker } from "./game-layer-windows";
 /**
  * The in-game layer: closed, or open over a game in front (`game`) or over the screen (`game` null) with no game in
  * front. `window` is the window it opened over (another window of the program, a restart say, is not that one). It
- * always opens in Use; the mode is kept in memory only.
+ * always opens in Use; the mode is kept in memory only. `only`: the one panel (instance id) it shows, when a module's own
+ * hotkey opened it for that panel (panel.toggleOverGame); null shows every panel on screen, as the layer key does.
  */
-export type LayerState = { status: "closed" } | { status: "open"; game: string | null; window: string | null; mode: LayerMode };
+export type LayerState = { status: "closed" } | { status: "open"; game: string | null; window: string | null; mode: LayerMode; only: string | null };
 
 export const LAYER_CLOSED: LayerState = { status: "closed" };
 
@@ -34,8 +35,8 @@ export interface LayerLook {
 }
 
 export type LayerEvent =
-  /** The layer key (only while something shows for the keys). */
-  | { type: "key"; look: LayerLook }
+  /** The layer key (only while something shows for the keys), or a module's hotkey for one panel (`only`). */
+  | { type: "key"; look: LayerLook; only?: string }
   /** Esc or the card's Close (`refocus`: the game gets the keyboard back), or Tavora coming to the front (not). */
   | { type: "close"; refocus: boolean }
   /** Use or Arrange, from the card. */
@@ -61,7 +62,7 @@ export function layerStep(state: LayerState, event: LayerEvent): { state: LayerS
       const { front, frontWindow, foregroundWindow, exclusive } = event.look;
       if (front !== null && exclusive) return { state, effect: { type: "exclusive" } };
       // Always in Use: the user opens it to work in a panel; Arrange is one click away on the card.
-      return { state: { status: "open", game: front, window: front !== null ? frontWindow : foregroundWindow, mode: "use" }, effect: { type: "opened" } };
+      return { state: { status: "open", game: front, window: front !== null ? frontWindow : foregroundWindow, mode: "use", only: event.only ?? null }, effect: { type: "opened" } };
     }
     case "close":
       return state.status === "open" ? { state: LAYER_CLOSED, effect: { type: "closed", refocus: event.refocus } } : { state, effect: NONE };
@@ -297,8 +298,11 @@ export function layerScene(input: SceneInput): LayerScene {
   }
   // Panels are over the game (or the screen) only while the layer is open. A panel takes input in Use; in Arrange its
   // frame covers it.
+  // Opened for one panel (a module's own hotkey): just that one is over the game; the overlays stay as always.
+  const only = layerOpen && layer.status === "open" ? layer.only : null;
   if (layerOpen) {
     for (const { setup, item: panel } of panels.values()) {
+      if (only !== null && panel.instanceId !== only) continue;
       const where = input.areaOf(setup);
       if (!where) continue;
       const id = panelWindowId(panel.instanceId);
@@ -331,7 +335,9 @@ export function layerScene(input: SceneInput): LayerScene {
       overlayVisible({ enabled: active, gameInFront: placed !== undefined, mode: settings.mode, toggledOn: input.toggled.has(id), layerOpen: false });
     if (placed && where && visible) {
       const setup = placed.setup;
-      const look: LiveLook = { rect: placeItem(settings, where), zoom: contentScale(where.height), mode: "off", z: placed.item.z ?? null, opacity: settings.opacity, veiled: layerOpen };
+      // Veiled only behind its own panel: one the layer leaves out (opened for another panel) stays as it is.
+      const veiled = layerOpen && (only === null || only === instanceId);
+      const look: LiveLook = { rect: placeItem(settings, where), zoom: contentScale(where.height), mode: "off", z: placed.item.z ?? null, opacity: settings.opacity, veiled };
       items.push({ id, kind: "live", instanceId, setup, look, make: () => input.make.live(panel, id, setup) });
     } else items.push({ id, kind: "live", instanceId, setup: placed?.setup ?? null, look: null });
   }

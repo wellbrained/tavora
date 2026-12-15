@@ -2,6 +2,10 @@
 
 What changed in `@tavora/create-module`, newest first.
 
+## 0.1.91
+
+- New modules use `@tavora/sdk` 0.5.8: a module's own hotkey can open its panel over the game (`panel.toggleOverGame`).
+
 ## 0.1.90
 
 - New modules use `@tavora/sdk` 0.5.7 and `@tavora/official-ui` 0.8.0.

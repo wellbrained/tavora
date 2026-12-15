@@ -1,3 +1,13 @@
+## 0.5.8
+
+A module's own hotkey can open its panel over the game. `tavora.panel.toggleOverGame()` opens Tavora's in-game layer with just one panel of the module over the game, taking the keyboard so the user can type at once, or closes the layer when it is open (the game gets its keyboard back). It comes with the next Tavora (`PANEL_TOGGLE_OVER_GAME_TAVORA` in `protocol.ts`, 1.0.94; the number is given when it merges), so `MIN_TAVORA` stays (Tavora 0.21.43).
+
+- Only right after a press of one of the module's own hotkeys (`hotkeys.onPress`), one press for one call; a click doesn't allow it. PERMISSION_DENIED otherwise.
+- The panel is one the user put over the game (Show in game, or the Overlay page) in a setup on screen now: the one asking when it is, else the module's panel from the same workspace used last. Nothing is added to a setup: with none, Tavora tells the user (over a game) where to add it and answers `unavailable`, as it does over a game that owns the screen. `off` while overlays are off in Settings or stopped.
+- The layer then shows only that panel (overlays stay as always) and opens in Use; Esc, the layer key or the module's key again close it. The panel hears `panel.onOverGameChange` as with the layer key.
+- On an older Tavora it throws UNKNOWN_METHOD: check `sdk.supports("panel.toggleOverGame")`.
+- `@tavora/sdk/testing`: the memory host takes the call (a gesture when gestures are enforced) and moves the panel over the game or back (`host.panelOverGame`).
+
 ## 0.5.7
 
 Picture-sheet cells in the shared tooltip. A tooltip's `image` can be one cell of a picture sheet instead of a path: `{ sheet, x, y, width, height }` (`TooltipSheetCell`), so a module with many small pictures (gems, items) ships a few sheets instead of a file each. It comes with the next Tavora (`TOOLTIP_SHEET_TAVORA` in `protocol.ts`, 1.0.83; the number is given when it merges), so `MIN_TAVORA` stays (Tavora 0.21.43).

@@ -13,6 +13,7 @@ export const en = {
   "list.label": "Notes",
   "list.toolbar": "Note list tools",
   "list.search": "Search notes",
+  "list.searchShort": "Search",
   "list.clearSearch": "Clear search",
   "list.new": "New note",
   "list.pinned": "Pinned",
@@ -125,6 +126,28 @@ export const en = {
   "time.minutes.one": "{count} min ago",
   "time.minutes.other": "{count} min ago",
   "time.yesterday": "Yesterday",
+
+  "list.settings": "Settings",
+
+  "settings.title": "Settings",
+  "settings.openError": "Can't open the settings right now.",
+  "over.title": "Over the game",
+  "over.intro": "Open your notes while you play.",
+  "over.key": "Note key",
+  "over.keyHint": "Opens this game's notes over your game. Press it again or Esc to close.",
+  "over.keyName": "Notes",
+  "over.keySet": "Key set",
+  "over.noKey": "No key",
+  "over.set": "Set",
+  "over.change": "Change",
+  "over.needsNewer": "Needs a newer Tavora.",
+  "over.keyFailed": "Can't set the key right now.",
+  "over.screen": "On screen",
+  "over.keep": "Keep on screen",
+  "over.keepHint": "Shows the start of the note while you play. To edit it, use the key.",
+
+  "game.switch": "Switch note",
+  "game.closes": "closes",
 } as const;
 
 export const de: Record<keyof typeof en, string> = {
@@ -141,6 +164,7 @@ export const de: Record<keyof typeof en, string> = {
   "list.label": "Notizen",
   "list.toolbar": "Werkzeuge der Notizliste",
   "list.search": "Notizen durchsuchen",
+  "list.searchShort": "Suchen",
   "list.clearSearch": "Suche löschen",
   "list.new": "Neue Notiz",
   "list.pinned": "Angeheftet",
@@ -253,4 +277,26 @@ export const de: Record<keyof typeof en, string> = {
   "time.minutes.one": "vor {count} Min.",
   "time.minutes.other": "vor {count} Min.",
   "time.yesterday": "Gestern",
+
+  "list.settings": "Einstellungen",
+
+  "settings.title": "Einstellungen",
+  "settings.openError": "Die Einstellungen lassen sich gerade nicht öffnen.",
+  "over.title": "Über dem Spiel",
+  "over.intro": "Öffne deine Notizen, während du spielst.",
+  "over.key": "Notiztaste",
+  "over.keyHint": "Öffnet die Notizen dieses Spiels über deinem Spiel. Noch mal drücken oder Esc schließt sie.",
+  "over.keyName": "Notizen",
+  "over.keySet": "Taste festgelegt",
+  "over.noKey": "Keine Taste",
+  "over.set": "Festlegen",
+  "over.change": "Ändern",
+  "over.needsNewer": "Braucht ein neueres Tavora.",
+  "over.keyFailed": "Die Taste lässt sich gerade nicht festlegen.",
+  "over.screen": "Auf dem Bildschirm",
+  "over.keep": "Immer sichtbar",
+  "over.keepHint": "Zeigt den Anfang der Notiz, während du spielst. Zum Bearbeiten nimmst du die Taste.",
+
+  "game.switch": "Notiz wechseln",
+  "game.closes": "schließt",
 };

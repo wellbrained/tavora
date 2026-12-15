@@ -334,6 +334,26 @@ describe("panel", () => {
     expect(over.mock.calls).toEqual([[true], [false]]);
   });
 
+  it("opens and closes the layer with the panel from a hotkey press, and needs the press when gestures are enforced", async () => {
+    const { sdk, host } = createMemoryHost({ gestures: "enforce" });
+    const over = vi.fn();
+    sdk.panel.onOverGameChange(over);
+    expect(sdk.supports("panel.toggleOverGame")).toBe(true);
+    expect(await failure(sdk.panel.toggleOverGame())).toMatchObject({ code: "PERMISSION_DENIED" });
+    host.gesture();
+    expect(await sdk.panel.toggleOverGame()).toBe("opened");
+    expect(host.panelOverGame).toBe(true);
+    host.gesture();
+    expect(await sdk.panel.toggleOverGame()).toBe("closed");
+    expect(over.mock.calls).toEqual([[true], [false]]);
+  });
+
+  it("has no toggleOverGame on a Tavora older than PANEL_TOGGLE_OVER_GAME_TAVORA", async () => {
+    const { sdk } = createMemoryHost({ version: "1.0.93" });
+    expect(sdk.supports("panel.toggleOverGame")).toBe(false);
+    expect(await failure(sdk.panel.toggleOverGame())).toMatchObject({ code: "UNKNOWN_METHOD" });
+  });
+
   it("has no over-the-game signal on a Tavora older than PANEL_OVER_GAME_TAVORA", async () => {
     const { sdk, host } = createMemoryHost({ version: "0.24.89" });
     const over = vi.fn();

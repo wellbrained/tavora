@@ -18,7 +18,7 @@
 // This service keeps the setups, the keys, the live states and the Overlay layout's source, and looks. What the layer
 // shows is decided in game-layer.ts (`layerStep` for the layer, `layerScene` for every window), and the windows are made
 // to do it by game-layer-windows.ts (`LayerWindows`), over Electron's windows (game-layer-electron.ts) or a test's.
-import type { GameOverlayResult, JsonValue, OverlaySource } from "@tavora/sdk/protocol";
+import type { GameOverlayResult, JsonValue, OverlaySource, PanelOverGameToggle } from "@tavora/sdk/protocol";
 import type { GameOverlaysView } from "../shared/host-api";
 import { translate, type Language } from "../shared/i18n";
 import { DEFAULT_RECT, REFERENCE_HEIGHT, anchorOf, type AnchoredRect, type LegacyRect } from "../shared/overlay-anchor";
@@ -907,6 +907,37 @@ export class GameOverlays {
     const placed = this.placedOfKey(record);
     // One whose page stopped after crashing shows nothing, toggled or not.
     return placed && placed.item.mode === "toggle" ? { on: this.toggled.has(placed.id) && !this.stopped.has(placed.id) } : null;
+  }
+
+  /**
+   * panel.toggleOverGame from a panel of `panel`'s module, right after the user pressed one of its hotkeys (the panel's
+   * gate took that press): an open layer closes and the game gets its keyboard back; a closed one opens with just one
+   * panel of the module from that workspace, the one asking when it is in a setup whose keys work now, else the one used
+   * last, which takes the keyboard. With none there, a game in front hears where to add it. Nothing is added to a setup
+   * here: the user puts the panel over the game (Show in game, or the Overlay page).
+   */
+  toggleOverGame(panel: { owner: string; moduleId: string; workspaceId: string; instanceId: string }): PanelOverGameToggle {
+    if (!this.canStartStop() || this.watch.hidden) return "off";
+    if (this.layer.status === "open") {
+      this.stepLayer({ type: "close", refocus: true });
+      return "closed";
+    }
+    const same = (item: InGamePanel) => item.owner === panel.owner && item.moduleId === panel.moduleId && item.workspaceId === panel.workspaceId;
+    const placed = this.showing() ? [...placedPanels(this.store, this.keySetups()).values()].map(({ item }) => item).filter(same) : [];
+    const usedAt = (item: InGamePanel) => this.options.panels?.info(item.instanceId)?.usedAt ?? 0;
+    const chosen = placed.find((item) => item.instanceId === panel.instanceId) ?? placed.sort((a, b) => usedAt(b) - usedAt(a))[0];
+    if (!chosen) {
+      // Said only over a game: pressed in Tavora's window or on the desktop, there is no game to add it to.
+      if (this.frontGame() !== null) {
+        const module = this.options.installed.shown(panel.moduleId)?.manifest.name ?? panel.moduleId;
+        this.options.shell.notify(translate(this.options.language(), "overlays.panelNotPlaced", { module }));
+      }
+      return "unavailable";
+    }
+    // The user asked for it: a panel whose page crashed too often over the game gets another chance.
+    this.revive(panelWindowId(chosen.instanceId));
+    this.stepLayer({ type: "key", look: this.layerLook(), only: chosen.instanceId });
+    return this.layerOpen ? "opened" : "unavailable";
   }
 
   /** Whether the in-game layer is open. */

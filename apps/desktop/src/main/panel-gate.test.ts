@@ -59,6 +59,8 @@ const BEFORE = {
   "panel.setMaximized": { grant: null, grantFirst: null, systemMonitor: false, inSight: true, window: "always", press: "some" },
   "panels.open": { grant: null, grantFirst: null, systemMonitor: false, inSight: true, window: "always", press: "always" },
   "panels.openMany": { grant: null, grantFirst: null, systemMonitor: false, inSight: true, window: "always", press: "always" },
+  // New with notes over the game: opens or closes the in-game layer with the module's panel, only from its own hotkey.
+  "panel.toggleOverGame": { grant: null, grantFirst: null, systemMonitor: false, inSight: true, window: "never", press: "hotkey" },
   "systemInfo.apps": { grant: "systemInfo", grantFirst: true, systemMonitor: true, inSight: false, window: "never", press: "never" },
   "systemInfo.clearConnectionLog": { grant: "systemInfo", grantFirst: true, systemMonitor: true, inSight: true, window: "never", press: "always" },
   "systemInfo.connectionLog": { grant: "systemInfo", grantFirst: true, systemMonitor: false, inSight: false, window: "never", press: "never" },
@@ -362,6 +364,26 @@ describe("a panel's gate", () => {
     const notMedia = expect(g.enter("discord.connect")).rejects.toMatchObject({ code: "PERMISSION_DENIED" });
     await vi.advanceTimersByTimeAsync(250);
     await notMedia;
+  });
+
+  it("lets a press of any of the module's hotkeys allow one toggleOverGame, within the window, and never a click", async () => {
+    vi.useFakeTimers();
+    const { gate: g } = gate();
+    // A click is no hotkey.
+    g.notePress();
+    await expect(g.enter("panel.toggleOverGame")).rejects.toMatchObject({ code: "PERMISSION_DENIED", message: expect.stringContaining("hotkeys") });
+    g.noteHotkey("open-note");
+    await expect(g.enter("panel.toggleOverGame")).resolves.toBeUndefined();
+    // Used up.
+    await expect(g.enter("panel.toggleOverGame")).rejects.toMatchObject({ code: "PERMISSION_DENIED" });
+    g.noteHotkey("play-pause");
+    vi.advanceTimersByTime(GESTURE_MS + 1);
+    await expect(g.enter("panel.toggleOverGame")).rejects.toMatchObject({ code: "PERMISSION_DENIED" });
+    // The hotkey's press is not a click for anything else.
+    g.noteHotkey("open-note");
+    const other = expect(g.enter("links.open")).rejects.toMatchObject({ code: "PERMISSION_DENIED" });
+    await vi.advanceTimersByTimeAsync(250);
+    await other;
   });
 
   it("uses up a closed panel's last press", () => {

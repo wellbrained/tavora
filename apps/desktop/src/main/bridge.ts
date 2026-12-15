@@ -52,6 +52,7 @@ import {
   type PanelLaunch,
   type PanelOpenManyResult,
   type PanelOpenResult,
+  type PanelOverGameToggle,
   type TavoraTheme,
   type TavoraViewport,
   type TavoraWorkspace,
@@ -173,6 +174,11 @@ export interface BridgeContext {
   isMaximized(): boolean;
   /** Whether the panel is over the game now: lent to the in-game layer while the user holds it open. */
   isOverGame(): boolean;
+  /**
+   * panel.toggleOverGame: opens the in-game layer with this module's panel over the game, or closes it. Throws
+   * PERMISSION_DENIED unless one of the module's hotkeys was just pressed for this panel.
+   */
+  toggleOverGame(): Promise<PanelOverGameToggle>;
   /**
    * game.running: whether a game of the module's manifest `games` runs now (PERMISSION_DENIED for any other). Absent from
    * a host without it.
@@ -765,6 +771,7 @@ const handlers = new Map<string, Handler>([
 
   ["panel.isMaximized", (s, params) => (noParams(params), s.context.isMaximized())],
   ["panel.isOverGame", (s, params) => (noParams(params), s.context.isOverGame())],
+  ["panel.toggleOverGame", (s, params) => (noParams(params), s.context.toggleOverGame())],
   // Connected accounts: no capability (the manifest names them). Signing in and out take a click (the session's gate).
   ["accounts.list", (s, params) => (noParams(params), accountsContext(s).list())],
   [
