@@ -30,54 +30,6 @@ export const PATCH_NOTES: readonly PatchNote[] = [
   {
     version: "1.0.93",
     date: "2026-12-15",
-    title: "Getting ready for Stream Deck",
-    notes: [
-      "Setting a hotkey will also take a Stream Deck key. Nothing changes for you yet.",
-    ],
-    prs: [
-      { number: 1230, title: "Stream Deck: Set key takes a Stream Deck key" },
-    ],
-    tags: ["hotkeys", "privacy", "stream-deck", "website"],
-  },
-  {
-    version: "1.0.92",
-    date: "2026-12-15",
-    title: "Getting ready for Stream Deck",
-    notes: [
-      "Keys from Tavora's ready-made Stream Deck profiles come set up. Nothing changes for you yet.",
-    ],
-    prs: [
-      { number: 1229, title: "Stream Deck: ready-made profiles" },
-    ],
-    tags: ["stream-deck"],
-  },
-  {
-    version: "1.0.91",
-    date: "2026-12-15",
-    title: "Getting ready for Stream Deck",
-    notes: [
-      "The Stream Deck page is ready in development builds. Nothing changes for you yet.",
-    ],
-    prs: [
-      { number: 1227, title: "Stream Deck: the settings page (development builds only)" },
-    ],
-    tags: ["overlays", "settings", "stream-deck"],
-  },
-  {
-    version: "1.0.90",
-    date: "2026-12-15",
-    title: "Getting ready for Stream Deck",
-    notes: [
-      "Tavora can now draw Stream Deck keys. Nothing changes for you yet.",
-    ],
-    prs: [
-      { number: 1226, title: "Stream Deck: key pictures, Clock & Counter live (hidden)" },
-    ],
-    tags: ["overlays", "stream-deck"],
-  },
-  {
-    version: "1.0.89",
-    date: "2026-12-14",
     title: "Smoother overlay pictures and clearer hotkeys",
     notes: [
       "Taking a picture of your game on the Overlay page no longer stops the whole app for a few seconds. The button says \"Taking picture…\" while it works, and the page tells you what to check if it didn't work.",
@@ -85,13 +37,17 @@ export const PATCH_NOTES: readonly PatchNote[] = [
       "The Overlay page, overlay previews and overlays over your game now load a module's new version as soon as it is built or updated.",
     ],
     prs: [
+      { number: 1230, title: "Stream Deck: Set key takes a Stream Deck key" },
+      { number: 1229, title: "Stream Deck: ready-made profiles" },
+      { number: 1227, title: "Stream Deck: the settings page (development builds only)" },
+      { number: 1226, title: "Stream Deck: key pictures, Clock & Counter live (hidden)" },
       { number: 1223, title: "Stream Deck: words as Inter outlines, live key faces (hidden)" },
       { number: 1221, title: "Stream Deck: local connection and action runner (hidden, off by default)" },
       { number: 1219, title: "Take picture: capture only the game's window, off the main process" },
       { number: 1218, title: "Overlay pages load a module's new build" },
       { number: 1217, title: "Hotkey dialog: say when only a modifier or no key comes through" },
     ],
-    tags: ["hotkeys", "modules", "overlays", "privacy", "stream-deck", "website"],
+    tags: ["hotkeys", "modules", "overlays", "privacy", "settings", "stream-deck", "website"],
   },
   {
     version: "1.0.84",
