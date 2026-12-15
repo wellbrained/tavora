@@ -30,6 +30,7 @@ function setup(status: BridgeStatus = "connected", canStart = true) {
       },
       openUrl: (url) => void log.push(`open ${url}`),
       offlinePicture: (face: OfflineFace) => `<${face}/>`,
+      showProfile: (on: boolean) => void log.push(`profile ${on}`),
     },
     bridge,
   );
@@ -75,6 +76,14 @@ describe("the plugin's keys", () => {
     ]);
   });
 
+  it("passes on whether to show the Tavora profile, and goes back when Tavora is gone", () => {
+    const { controller, bridge, log } = setup();
+    controller.heard({ t: "profile", show: true });
+    bridge.status = "closed";
+    controller.statusChanged("closed");
+    expect(log).toEqual(["profile true", "profile false"]);
+  });
+
   it("shows on every key why Tavora can't draw it", () => {
     const { controller, bridge, log } = setup();
     controller.keyAppeared("c1", { id: "a" }, "dev", { column: 0, row: 0 });
@@ -82,7 +91,7 @@ describe("the plugin's keys", () => {
     for (const [status, face] of [["off", "turn-on"], ["closed", "closed"], ["update-tavora", "update-tavora"], ["update-plugin", "update-plugin"]] as const) {
       bridge.status = status;
       controller.statusChanged(status);
-      expect(log.slice(-2)).toEqual([`c1 image <${face}/>`, `c2 image <${face}/>`]);
+      expect(log.filter((line) => !line.startsWith("profile")).slice(-2)).toEqual([`c1 image <${face}/>`, `c2 image <${face}/>`]);
     }
   });
 

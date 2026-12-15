@@ -8,6 +8,7 @@ import { Controller, type KeyHandle } from "./controller";
 import { startTavora } from "./launch";
 import { linkFile } from "./link";
 import { offlinePicture } from "./pictures";
+import { ProfileSwitch } from "./profiles";
 
 /** Set by build.mjs: the plugin's version, and whether this is a development build (it looks for a development Tavora). */
 declare const PLUGIN_VERSION: string;
@@ -39,6 +40,11 @@ function devices(): DeckDevice[] {
     .map((device) => ({ id: device.id, name: device.name.slice(0, 200), type: device.type, columns: device.size.columns, rows: device.size.rows, connected: device.isConnected }));
 }
 
+const profiles = new ProfileSwitch({
+  devices: () => [...streamDeck.devices].filter((device) => device.isConnected).map((device) => ({ id: device.id, type: device.type })),
+  switchTo: (device, profile) => streamDeck.profiles.switchToProfile(device, profile),
+});
+
 let controller: Controller;
 const bridge = new Bridge({
   linkFile: linkFile(process.env, DEVELOPMENT),
@@ -54,6 +60,7 @@ controller = new Controller(
     startTavora: (app) => startTavora(app),
     openUrl: (url) => void streamDeck.system.openUrl(url).catch(() => {}),
     offlinePicture: (face) => offlinePicture(face, language()),
+    showProfile: (on) => void profiles.show(on),
   },
   bridge,
 );

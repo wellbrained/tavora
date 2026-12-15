@@ -25,6 +25,8 @@ export interface ControllerHost {
   openUrl(url: string): void;
   /** The picture for a key while Tavora can't draw it, in the language of Elgato's app. */
   offlinePicture(face: OfflineFace): string | undefined;
+  /** Shows the Tavora profile (a game runs), or the profile before. */
+  showProfile?(on: boolean): void;
 }
 
 /** Where updating the plugin is explained. */
@@ -53,6 +55,8 @@ export class Controller {
       return;
     }
     if (status === "starting") return;
+    // No Tavora to say the game ended: the user's own profile comes back.
+    this.host.showProfile?.(false);
     for (const key of this.keys.all()) this.host.key(key.context)?.setImage(this.host.offlinePicture(FACES[status]));
   }
 
@@ -101,6 +105,9 @@ export class Controller {
         return;
       case "new-id":
         if (this.keys.renamed(message.context, message.id)) this.host.key(message.context)?.setId(message.id);
+        return;
+      case "profile":
+        this.host.showProfile?.(message.show);
         return;
     }
   }
