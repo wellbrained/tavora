@@ -65,6 +65,23 @@ async function mount(options: { version?: string; state?: JsonValue; keep?: bool
 }
 
 const $ = (selector: string) => document.querySelector<HTMLElement>(selector);
+
+/**
+ * Opens a kit menu from its trigger with ArrowDown (which only opens, so asking again is safe) and waits for `item`: the
+ * menu's content comes in through a portal after its open state, a few ticks later on some machines.
+ */
+async function openMenu(trigger: string, item: string): Promise<HTMLElement> {
+  const button = $(trigger);
+  if (!button) throw new Error(`no ${trigger}`);
+  button.focus();
+  for (let tries = 0; tries < 40; tries++) {
+    if (tries % 10 === 0) button.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true }));
+    await settle(25);
+    const found = $(item);
+    if (found) return found;
+  }
+  throw new Error(`${item} did not show after opening ${trigger}`);
+}
 const place = () => $("[data-testid=notes-app]")?.dataset.place;
 const pressKey = (host: MemoryHost) => host.emit("hotkeys.pressed", { action: OPEN_ACTION, target: KEY_TARGET });
 const liveText = (host: MemoryHost) => readLiveNote(host.live)?.blocks.map((block) => block.runs.map((run) => run.text).join(""));
@@ -162,11 +179,8 @@ describe("keep on screen", () => {
     expect(liveText(host)).toEqual(["Farm the east gate"]);
     host.setPanelOverGame(true);
     await settle();
-    // Picked from the switcher.
-    const switcher = $("[data-testid=game-note-switch]")!;
-    switcher.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
-    await settle();
-    $("[data-testid=game-note-n2]")!.click();
+    // Picked from the switcher, opened from the keyboard as a user would.
+    (await openMenu("[data-testid=game-note-switch]", "[data-testid=game-note-n2]")).click();
     await settle(300);
     expect(host.state).toMatchObject({ gameNote: "n2" });
     expect(liveText(host)).toEqual(["Build ideas"]);
