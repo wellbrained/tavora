@@ -30,64 +30,20 @@ export const PATCH_NOTES: readonly PatchNote[] = [
   {
     version: "1.0.89",
     date: "2026-12-14",
-    title: "Getting ready for Stream Deck",
+    title: "Smoother overlay pictures and clearer hotkeys",
     notes: [
-      "More steps toward Stream Deck keys for Tavora. Nothing changes for you yet.",
-    ],
-    prs: [
-      { number: 1223, title: "Stream Deck: words as Inter outlines, live key faces (hidden)" },
-    ],
-    tags: ["overlays", "stream-deck"],
-  },
-  {
-    version: "1.0.88",
-    date: "2026-12-14",
-    title: "Getting ready for Stream Deck",
-    notes: [
-      "First steps toward Stream Deck keys for Tavora. Nothing changes for you yet.",
-    ],
-    prs: [
-      { number: 1221, title: "Stream Deck: local connection and action runner (hidden, off by default)" },
-    ],
-    tags: ["overlays", "privacy", "stream-deck", "website"],
-  },
-  {
-    version: "1.0.87",
-    date: "2026-12-14",
-    title: "Take picture no longer freezes Tavora",
-    notes: [
-      "Taking a picture of your game on the Overlay page no longer stops the whole app for a few seconds.",
-      "The button says \"Taking picture…\" while it works, and the page tells you what to check when it didn't work.",
-    ],
-    prs: [
-      { number: 1219, title: "Take picture: capture only the game's window, off the main process" },
-    ],
-    tags: ["overlays", "privacy", "website"],
-  },
-  {
-    version: "1.0.86",
-    date: "2026-12-14",
-    title: "Overlays show new builds",
-    notes: [
+      "Taking a picture of your game on the Overlay page no longer stops the whole app for a few seconds. The button says \"Taking picture…\" while it works, and the page tells you what to check if it didn't work.",
+      "If you press a key with Shift, Ctrl, Alt or Win and only the modifier comes through, the hotkey dialog now says so. If no key comes through for a few seconds, it says another app may be using it.",
       "The Overlay page, overlay previews and overlays over your game now load a module's new version as soon as it is built or updated.",
     ],
     prs: [
+      { number: 1223, title: "Stream Deck: words as Inter outlines, live key faces (hidden)" },
+      { number: 1221, title: "Stream Deck: local connection and action runner (hidden, off by default)" },
+      { number: 1219, title: "Take picture: capture only the game's window, off the main process" },
       { number: 1218, title: "Overlay pages load a module's new build" },
-    ],
-    tags: ["modules", "overlays"],
-  },
-  {
-    version: "1.0.85",
-    date: "2026-12-14",
-    title: "A hint when a hotkey key doesn't come through",
-    notes: [
-      "If you press a key with Shift, Ctrl, Alt or Win and only the modifier comes through, the hotkey dialog now says so.",
-      "If no key comes through for a few seconds, it says another app may be using it.",
-    ],
-    prs: [
       { number: 1217, title: "Hotkey dialog: say when only a modifier or no key comes through" },
     ],
-    tags: ["hotkeys"],
+    tags: ["hotkeys", "modules", "overlays", "privacy", "stream-deck", "website"],
   },
   {
     version: "1.0.84",
