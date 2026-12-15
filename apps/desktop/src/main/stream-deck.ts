@@ -5,7 +5,9 @@
 // (the game in front, else the workspace open in Tavora), or its action for everywhere. It runs it as its hotkey would
 // (Streaming.runBinding): a press counts like a click. One that can't do anything gets Stream Deck's alert and a line
 // in Tavora saying why; one with no action opens Tavora at the key, to set it up.
+import type { JsonValue } from "@tavora/sdk/protocol";
 import { translate, type Language, type MessageKey } from "../shared/i18n";
+import { CLOCK_COUNTER, clockFace, type ClockFace } from "./stream-deck-clock";
 import type { Library } from "./library";
 import { MAX_KEYS, type DeckDevice, type DeckKey, type PluginMessage } from "../shared/stream-deck-protocol";
 import { layerBinding, startStopBinding, toggleBinding } from "./game-overlay-service";
@@ -93,7 +95,11 @@ export type KeyFace =
   | { kind: "overlays"; on: boolean | null }
   | { kind: "layer"; on: boolean | null }
   | { kind: "overlay"; label: string; on: boolean | null }
-  | { kind: "module"; owner: string; moduleId: string; action: string; label: string };
+  /** A module's action: its icon (a Lucide line icon of a built-in module, or the module's own picture by its id), the action's name, and what Clock & Counter shows of the item now. */
+  | { kind: "module"; owner: string; moduleId: string; action: string; label: string; icon: KeyIcon | null; live?: ClockFace };
+
+/** A module's icon on a key: one of the line icons of the built-in modules, or the module's own picture (drawn by `paint`). */
+export type KeyIcon = { line: string } | { picture: string };
 
 /** The quickest a key's picture changes: at most once a second (the performance budget, and Elgato's guidelines). */
 export const PICTURE_MS = 1_000;
@@ -111,7 +117,7 @@ export function plainFace(action: DeckAction | null): KeyFace {
     case "overlay":
       return { kind: "overlay", label: action.target, on: null };
     case "module":
-      return { kind: "module", owner: action.owner, moduleId: action.moduleId, action: action.action, label: action.label };
+      return { kind: "module", owner: action.owner, moduleId: action.moduleId, action: action.action, label: action.label, icon: null };
   }
 }
 
@@ -123,6 +129,11 @@ export interface FaceSources {
   overlayName(binding: NonNullable<ReturnType<typeof bindingOf>>): string;
   /** A module action's name in Tavora's language, or null when the module isn't installed as it was set. */
   actionName(owner: string, moduleId: string, action: string): string | null;
+  /** A module's icon on a key, or null for none. */
+  icon?(owner: string, moduleId: string): KeyIcon | null;
+  /** What a module last told the overlay of one of its items (Clock & Counter), or undefined. */
+  published?(subject: { owner: string; moduleId: string; workspaceId: string; key: string }): JsonValue | undefined;
+  now?(): number;
 }
 
 /** What a key with this action shows now: the state of Tavora's overlay keys, and a module action's name. */
@@ -136,12 +147,27 @@ export function liveFace(action: DeckAction | null, sources: FaceSources): KeyFa
       return { kind: "layer", on: sources.keyState(binding!)?.on ?? null };
     case "overlay":
       return { kind: "overlay", label: sources.overlayName(binding!), on: sources.keyState(binding!)?.on ?? null };
-    case "module":
-      return { kind: "module", owner: action.owner, moduleId: action.moduleId, action: sources.actionName(action.owner, action.moduleId, action.action) ?? action.action, label: action.label };
+    case "module": {
+      const face: KeyFace = {
+        kind: "module",
+        owner: action.owner,
+        moduleId: action.moduleId,
+        action: sources.actionName(action.owner, action.moduleId, action.action) ?? action.action,
+        label: action.label,
+        icon: sources.icon?.(action.owner, action.moduleId) ?? null,
+      };
+      if (action.moduleId !== CLOCK_COUNTER) return face;
+      const live = clockFace(sources.published?.({ owner: action.owner, moduleId: action.moduleId, workspaceId: action.workspaceId, key: action.target }), sources.now?.() ?? Date.now());
+      return live ? { ...face, live } : face;
+    }
     case "open":
       return plainFace(action);
   }
 }
+
+/** Most item states kept for keys. */
+export const MAX_STATES = 500;
+const stateId = (subject: { owner: string; moduleId: string; workspaceId: string; key: string }) => JSON.stringify([subject.owner, subject.moduleId, subject.workspaceId, subject.key]);
 
 /** How long after the last key showed on a device its page is settled: Elgato's app shows a page's keys in one go. */
 export const SETTLE_MS = 300;
@@ -173,6 +199,12 @@ export class StreamDeck {
   private readonly contexts = new Map<string, string>();
   /** What each key showing now was last sent (its face and the language, as JSON), and when (`clock`). */
   private readonly sent = new Map<string, { face: string; at: number }>();
+  /** What modules last told the overlays of their items, for keys that show them (Clock & Counter): in memory only. */
+  private readonly states = new Map<string, JsonValue>();
+  /** A refresh after publishes waits for the next microtask. */
+  private refreshing = false;
+  /** Runs once a second while a key shows a running clock. */
+  private ticking: ReturnType<typeof setInterval> | null = null;
   /** Whether drawing is ready (`prepare` done) for the plugin connected now. */
   private ready = false;
   /** Whether a face or picture failed already (said once in the log, not at every push). */
@@ -212,6 +244,7 @@ export class StreamDeck {
           this.forgetPictures();
           this.devices = [];
           if (this.status === "connected") this.setStatus(this.pipe.listens ? "waiting" : "off");
+          this.tickWhileRunning();
         },
         // A plugin that can't talk to this Tavora says so, unless one that can is connected.
         outdated: (side) => {
@@ -277,6 +310,7 @@ export class StreamDeck {
       case "disappear":
         this.forgetPictures(message.context);
         if (this.shown.delete(message.context)) this.options.changed();
+        this.tickWhileRunning();
         return;
       case "press":
         this.pressed(message.context);
@@ -306,6 +340,7 @@ export class StreamDeck {
     // A key showing again (another page) is drawn anew: Elgato's app may show it as it was before.
     this.sent.delete(key.context);
     this.picture(key.context);
+    this.tickWhileRunning();
     this.settleLater(key.device);
     this.options.changed();
   }
@@ -391,30 +426,32 @@ export class StreamDeck {
    * gets its picture, at most once a second each. Nothing to do while no plugin is connected or no key shows.
    */
   refresh(): void {
-    if (this.status !== "connected" || !this.shown.size || !this.options.paint) return;
-    for (const context of this.shown.keys()) this.picture(context);
+    if (this.status !== "connected" || !this.shown.size || !this.options.paint) {
+      this.tickWhileRunning();
+      return;
+    }
+    let running = false;
+    for (const context of this.shown.keys()) if (StreamDeck.runs(this.picture(context))) running = true;
+    this.tickWhileRunning(running);
   }
 
   private clock(): number {
     return this.options.clock?.() ?? performance.now();
   }
 
-  private picture(context: string): void {
-    if (this.status !== "connected" || !this.ready || !this.options.paint || this.waiting.has(context)) return;
+  /** Draws a key if its face changed (and its wait is over); answers its face now, or null. */
+  private picture(context: string): KeyFace | null {
+    if (this.status !== "connected" || !this.ready || !this.options.paint) return null;
     const id = this.shown.get(context);
     const key = id ? this.store.key(id) : undefined;
-    if (!key) return;
-    let face: KeyFace;
-    try {
-      face = this.faceOf(key);
-    } catch (error) {
-      return this.failedOnce(error);
-    }
+    if (!key) return null;
+    const face = this.safeFace(key);
+    if (!face || this.waiting.has(context)) return face;
     const language = this.options.language();
     // Words are in Tavora's language: another language is another picture.
     const text = JSON.stringify([face, language]);
     const last = this.sent.get(context);
-    if (last?.face === text) return;
+    if (last?.face === text) return face;
     const wait = last ? last.at + PICTURE_MS - this.clock() : 0;
     if (wait > 0) {
       // The newest face is taken when the wait is over, so a key changing fast shows where it ends up.
@@ -424,16 +461,17 @@ export class StreamDeck {
       }, wait);
       timer.unref?.();
       this.waiting.set(context, timer);
-      return;
+      return face;
     }
     this.sent.set(context, { face: text, at: this.clock() });
-    let svg: string | null;
+    let svg: string | null = null;
     try {
       svg = this.options.paint(face, language);
     } catch (error) {
-      return this.failedOnce(error);
+      this.failedOnce(error);
     }
     if (svg !== null) this.pipe.send({ t: "picture", context, svg });
+    return face;
   }
 
   /** A face or picture that failed leaves the key as it is: said once, never in the way of what called (a state push). */
@@ -441,6 +479,70 @@ export class StreamDeck {
     if (this.failed) return;
     this.failed = true;
     console.warn("[tavora] a Stream Deck key's picture failed", error);
+  }
+
+  /**
+   * A module told the overlay of one of its items what it shows (Streaming's overlay.publish): kept for keys (only
+   * Clock & Counter's, the newest MAX_STATES), and the keys follow. `null` forgets it (the item is gone).
+   */
+  published(subject: { owner: string; moduleId: string; workspaceId: string; key: string }, state: JsonValue | null): void {
+    if (subject.moduleId !== CLOCK_COUNTER) return;
+    const id = stateId(subject);
+    this.states.delete(id);
+    if (state !== null) {
+      this.states.set(id, state);
+      if (this.states.size > MAX_STATES) this.states.delete(this.states.keys().next().value!);
+    }
+    // Many publishes in a row (a module telling every item at once) make one refresh.
+    if (this.refreshing) return;
+    this.refreshing = true;
+    queueMicrotask(() => {
+      this.refreshing = false;
+      this.refresh();
+    });
+  }
+
+  /** Drops the item states that match (their workspace or module is gone). */
+  private forgetStates(test: (subject: [owner: string, moduleId: string, workspaceId: string, key: string]) => boolean): void {
+    for (const id of [...this.states.keys()]) if (test(JSON.parse(id) as [string, string, string, string])) this.states.delete(id);
+  }
+
+  /** What a module last told an item's overlay, for liveFace. */
+  stateOf(subject: { owner: string; moduleId: string; workspaceId: string; key: string }): JsonValue | undefined {
+    return this.states.get(stateId(subject));
+  }
+
+  /** Whether a face is a clock that runs: its key changes every second. */
+  private static runs(face: KeyFace | null): boolean {
+    return face?.kind === "module" && face.live?.kind === "clock" && face.live.running;
+  }
+
+  /** A key's face, or null when working it out failed (said once). */
+  private safeFace(key: SavedKey): KeyFace | null {
+    try {
+      return this.faceOf(key);
+    } catch (error) {
+      this.failedOnce(error);
+      return null;
+    }
+  }
+
+  /** A running clock on a key counts every second; nothing runs while none does. `known` says it, when refresh worked it out. */
+  private tickWhileRunning(known?: boolean): void {
+    const running =
+      known ??
+      (this.status === "connected" &&
+        [...this.shown.values()].some((id) => {
+          const key = this.store.key(id);
+          return key !== undefined && StreamDeck.runs(this.safeFace(key));
+        }));
+    if (running && !this.ticking) {
+      this.ticking = setInterval(() => this.refresh(), PICTURE_MS);
+      this.ticking.unref?.();
+    } else if (!running && this.ticking) {
+      clearInterval(this.ticking);
+      this.ticking = null;
+    }
   }
 
   /** Forgets what was sent to a key (or every key), and its waiting picture. */
@@ -475,12 +577,14 @@ export class StreamDeck {
   /** A workspace left the library for good: keys drop what they did in it. */
   forgetWorkspace(workspaceId: string): void {
     this.store.dropActions((action, game) => game === workspaceId || ((action.type === "module" || action.type === "overlay") && action.workspaceId === workspaceId));
+    this.forgetStates(([, , workspace]) => workspace === workspaceId);
     this.refresh();
   }
 
   /** A module's data was deleted: keys drop its actions. */
   forgetModule(owner: string, moduleId: string): void {
     this.store.dropActions((action) => (action.type === "module" || action.type === "overlay") && action.owner === owner && action.moduleId === moduleId);
+    this.forgetStates(([stateOwner, module]) => stateOwner === owner && module === moduleId);
     this.refresh();
   }
 
@@ -501,6 +605,8 @@ export class StreamDeck {
   async shutdown(): Promise<void> {
     this.settleAll();
     this.forgetPictures();
+    if (this.ticking) clearInterval(this.ticking);
+    this.ticking = null;
     await this.pipe.stop(true);
     await this.store.flush();
   }

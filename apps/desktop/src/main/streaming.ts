@@ -62,6 +62,11 @@ export interface StreamingOptions {
   changed(): void;
   /** Which overlay links OBS has open changed (streamedSubjects): the panels feeding them follow. */
   streamsChanged?(): void;
+  /**
+   * What a module told the overlay of one of its items (overlay.publish; null: overlay.remove), whatever the grants:
+   * Stream Deck keys show some of it (stream-deck.ts, Clock & Counter), in memory only.
+   */
+  published?(subject: OverlaySubject, state: JsonValue | null): void;
   /** The pictures modules handed over for their overlay pages (overlay-pictures.ts), the one store the host keeps; a link's page shows its module's. */
   pictures: Pick<OverlayPictures, "get">;
 }
@@ -190,8 +195,12 @@ export class Streaming {
         // Otherwise a module could fill the disk, or keep feeding a link it lost the right to.
         const own = subject(key);
         if (this.overlayGranted(module.manifest.id, module.owner) || this.overlayKeys?.has(own)) this.overlays.publish(own, state);
+        this.options.published?.(own, state);
       },
-      remove: (key: string) => this.overlays.remove(subject(key)),
+      remove: (key: string) => {
+        this.overlays.remove(subject(key));
+        this.options.published?.(subject(key), null);
+      },
       copyLink: async (key: string): Promise<OverlayLinkResult> => {
         if (!(await granted())) return "denied";
         const link = this.overlays.link(subject(key));

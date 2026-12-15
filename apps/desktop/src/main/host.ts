@@ -69,6 +69,8 @@ import { PendingQuestions } from "./pending-questions";
 import { OverlayReloads } from "./overlay-reloads";
 import { createOverlayServices } from "./overlay-wiring";
 import { StreamDeck, liveFace, setStreamDeckOn, streamDeckOn } from "./stream-deck";
+import { MODULE_LINE_ICONS, paintKey } from "./stream-deck-picture";
+import { loadGlyphs } from "./stream-deck-text";
 import { OverlayPictures } from "./overlay-pictures";
 import { installedNotes } from "./module-notes";
 import { ModuleNotesSeen } from "./module-notes-seen";
@@ -4954,6 +4956,12 @@ export class Host {
         streamsChanged: () => {
           if (this.gameOverlays) this.syncOverlayPanels();
         },
+        // Stream Deck keys show Clock & Counter's items as their overlays do (made after the overlays: nothing before).
+        // Only Tavora's own Clock & Counter, as installed: another module can't take its place on a key.
+        published: (subject, state) => {
+          const module = this.installed.shown(subject.moduleId);
+          if (module?.owner === subject.owner && module.provenance === "official") this.streamDeck?.published(subject, state);
+        },
         // A game started or quit (or came in front): the panels behind its setup's items run, those of setups that can't show rest.
         liveSetupsChanged: () => {
           if (this.gameOverlays) this.syncOverlayPanels();
@@ -5018,7 +5026,12 @@ export class Host {
             const module = this.installed.shown(moduleId);
             return module?.owner === owner ? (module.manifest.actions?.find((action) => action.id === id)?.name ?? null) : null;
           },
+          // A built-in module's line icon, as in Tavora's own UI; another module's picture.
+          icon: (_owner, moduleId) => (Object.hasOwn(MODULE_LINE_ICONS, moduleId) ? { line: MODULE_LINE_ICONS[moduleId]! } : this.moduleInfo.get(moduleId)?.icon ? { picture: moduleId } : null),
+          published: (subject) => this.streamDeck?.stateOf(subject),
         }),
+      paint: (face, language) => paintKey(face, language, (moduleId) => this.moduleInfo.get(moduleId)?.icon ?? null),
+      prepare: loadGlyphs,
       changed: () => {
         // A key that does something in one game needs to know which game runs.
         this.syncGameWatcher();

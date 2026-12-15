@@ -2990,4 +2990,7 @@ export const en = {
   "streamDeck.press.moduleNotRunning": "Open {module} in {game} first, then press the key again.",
   "streamDeck.press.moduleNotRunningHere": "Open {module} first, then press the key again.",
   "streamDeck.press.actionMissing": "{module} can't do that any more. Pick another action for the key.",
+  "streamDeck.key.setUp": "Set up",
+  "streamDeck.key.overlays": "Overlays",
+  "streamDeck.key.inGame": "In game",
 } as const;

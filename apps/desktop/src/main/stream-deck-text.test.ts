@@ -9,7 +9,7 @@ describe("words on key pictures", () => {
   it("has the letters of English and German words, and of numbers and times at the heavier weight", () => {
     expect(drawable("Overlays · Zählen: Größe", 600)).toBe(true);
     expect(drawable("Łódź Ærø", 600)).toBe(true);
-    expect(drawable("1:02:34 17/50", 700)).toBe(true);
+    expect(drawable("1:02:34 17/50 12.3k/1.2M", 700)).toBe(true);
     expect(drawable("Deaths", 700)).toBe(false);
     expect(drawable("日本", 600)).toBe(false);
   });

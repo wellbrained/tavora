@@ -47,6 +47,8 @@ export interface OverlayHostPorts {
   startStopOverlays(): void;
   /** Which overlay links OBS has open changed: the panels feeding them keep running or may stop. */
   streamsChanged?(): void;
+  /** What a module told one of its item's overlays (Streaming's `published`), for Stream Deck keys. */
+  published?(subject: { owner: string; moduleId: string; workspaceId: string; key: string }, state: import("@tavora/sdk/protocol").JsonValue | null): void;
   /** Which overlay setups can show now changed (a game started or quit): the panels behind their items run or rest. */
   liveSetupsChanged?(): void;
   /** A module's game overlays in one workspace changed (the Overlay page added or removed one): its panels there hear it. */
@@ -132,6 +134,7 @@ export async function createOverlayServices(wiring: OverlayWiring): Promise<Over
     language: ports.language,
     changed: ports.changed,
     ...(ports.streamsChanged ? { streamsChanged: ports.streamsChanged } : {}),
+    ...(ports.published ? { published: ports.published } : {}),
     pictures: wiring.pictures,
   });
   const gameOverlays = await GameOverlays.create({
