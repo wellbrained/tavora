@@ -40,7 +40,7 @@ export const GROUPS = [
 export const ABOUT_SECTION = "about";
 
 /** Pages that open from a row on another page, with a way back; their parent stays lit in the menu. */
-export const SUB_PAGES = { workspaces: "games", trash: "games", "patch-notes": "about", licences: "about" } as const;
+export const SUB_PAGES = { workspaces: "games", trash: "games", "patch-notes": "about", licences: "about", "stream-deck": "connections" } as const;
 
 /** The developer pages, as tabs under one menu entry. The first is Your modules. */
 export const DEVELOPER_TABS = ["development", "dev-folders", "dev-publishing", "dev-help"] as const;
@@ -121,6 +121,9 @@ export const SETTING_SECTIONS: readonly (readonly [id: string, section: Settings
   ["auto-update-modules", "modules"],
   ["new-modules", "modules"],
   ["module-files", "modules"],
+  ["stream-deck", "connections"],
+  ["stream-deck-use", "stream-deck"],
+  ["stream-deck-profiles", "stream-deck"],
   ["module-grants", "connections"],
   ["folder-grants", "connections"],
   ["organize-files", "connections"],

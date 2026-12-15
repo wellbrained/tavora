@@ -5,7 +5,7 @@
 // only once an installed module asks for them (hiddenSettingIds), and so does Organize files. A search result opens its row. Running while its
 // game runs (main/with-game.ts) is a switch per module instead: off is kept as an answer, so the module doesn't ask
 // again, and on starts it at once if its game runs.
-import { Cpu, FileClock, Folder, FolderPen, Gamepad2, Globe, Headphones, KeyRound, Music, Sparkles, Trophy } from "@lucide/vue";
+import { Cpu, FileClock, Folder, FolderPen, Gamepad2, Globe, Grid3x3, Headphones, KeyRound, Music, Sparkles, Trophy } from "@lucide/vue";
 import { computed, reactive, watch } from "vue";
 import { AnimatedList } from "@tavora/official-ui/components/ui/animated-list";
 import { Button } from "@tavora/official-ui/components/ui/button";
@@ -23,8 +23,20 @@ import { folderLabel } from "../../folder-label";
 import { revokeModule, type ModuleView } from "./grants";
 import SettingExpand from "./SettingExpand.vue";
 import SettingGroup from "./SettingGroup.vue";
+import SettingRow from "./SettingRow.vue";
+import type { SettingsSection } from "./settings-index";
 
 const props = defineProps<{ highlight: string | null }>();
+const emit = defineEmits<{ show: [section: SettingsSection] }>();
+
+/** Stream Deck, on top as a device (Nik, 2026-12-15: "devices should be on top"); null while Tavora doesn't offer it yet. */
+const streamDeck = computed(() => state.value?.streamDeck ?? null);
+const streamDeckSummary = computed(() => {
+  const deck = streamDeck.value;
+  if (!deck?.enabled) return t("streamDeck.off");
+  const count = deck.devices.filter((device) => device.connected).length;
+  return count ? t("streamDeck.on", { count }) : t("streamDeck.onNone");
+});
 
 const modules = computed(() => state.value?.modules ?? []);
 const granted = (connector: string) => modules.value.filter((module) => module.permissions.granted.connectors.includes(connector as never)).length;
@@ -93,8 +105,21 @@ function leaveBoards(module: ModuleView) {
 </script>
 
 <template>
-  <p class="text-muted-foreground mb-6 text-sm">{{ t("connections.intro") }}</p>
-  <SettingGroup>
+  <!-- With Stream Deck offered, the devices come first and the module rows follow in a group of their own. -->
+  <SettingGroup v-if="streamDeck" :title="t('settings.group.devices')">
+    <SettingRow
+      :label="t('settings.stream-deck.label')"
+      :description="streamDeckSummary"
+      :icon="Grid3x3"
+      opens
+      setting="stream-deck"
+      :highlighted="highlight === 'stream-deck'"
+      data-testid="connections-open-stream-deck"
+      @open="emit('show', 'stream-deck')"
+    />
+  </SettingGroup>
+  <p v-else class="text-muted-foreground mb-6 text-sm">{{ t("connections.intro") }}</p>
+  <SettingGroup :title="streamDeck ? t('settings.group.forModules') : undefined" :description="streamDeck ? t('connections.intro') : undefined">
     <SettingExpand
       v-model:open="open['module-grants']"
       :label="t('settings.module-grants.label')"

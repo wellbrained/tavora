@@ -68,7 +68,10 @@ import { sameOwner, settlePanelOwner } from "./module-owner";
 import { PendingQuestions } from "./pending-questions";
 import { OverlayReloads } from "./overlay-reloads";
 import { createOverlayServices } from "./overlay-wiring";
-import { StreamDeck, liveFace, setStreamDeckOn, streamDeckOn } from "./stream-deck";
+import { StreamDeck, liveFace, setStreamDeckOn, setStreamDeckProfilesOn, streamDeckOn, streamDeckProfilesOn } from "./stream-deck";
+import { readAction } from "./stream-deck-store";
+import { actionValue } from "../shared/stream-deck-view";
+import type { DeckActionOption } from "../shared/stream-deck-view";
 import { MODULE_LINE_ICONS, paintKey } from "./stream-deck-picture";
 import { loadGlyphs } from "./stream-deck-text";
 import { OverlayPictures } from "./overlay-pictures";
@@ -417,6 +420,15 @@ interface Prepared {
   /** The design styles found at start (styles.ts). */
   styles: Awaited<ReturnType<typeof discoverStyles>>;
 }
+
+
+/**
+ * Whether Settings offers Stream Deck: in a development Tavora only, until the whole feature is done (plugin, page,
+ * pictures; released as 1.1.0 on Nik's word). The pieces run as they would; only the way there is hidden.
+ */
+const STREAM_DECK_OFFERED = !app.isPackaged;
+/** Where the plugin is: the guide until the Marketplace listing is up (then its address goes here). */
+const STREAM_DECK_PLUGIN_URL = "https://docs.mytavora.app/guide/stream-deck";
 
 export class Host {
   private readonly data: DataRegistry;
@@ -1978,6 +1990,9 @@ export class Host {
     );
     ipcMain.handle("host:releases", async (event, copies: unknown): Promise<Releases | null> => (fromHost(event) ? this.moduleCatalog.releases(copies) : null));
     ipcMain.handle("host:catalog-icon", async (event, moduleId: unknown): Promise<string | null> => (fromHost(event) && isModuleId(moduleId) ? this.moduleCatalog.icon(moduleId) : null));
+    ipcMain.handle("host:stream-deck-pictures", (event, device: unknown): Record<string, string> =>
+      fromHost(event) && STREAM_DECK_OFFERED && typeof device === "string" && device.length <= 128 ? (this.streamDeck?.pictures(device) ?? {}) : {},
+    );
     ipcMain.handle("host:steam-library", async (event, profile: unknown): Promise<SteamLibraryResult> => {
       if (!fromHost(event) || typeof profile !== "string") return { status: "error", error: translate(this.language, "error.notUnderstood") };
       if (!this.library.onlineSearch) return { status: "error", error: translate(this.language, "error.onlineOff") };
@@ -2472,6 +2487,22 @@ export class Host {
         this.applyTheme();
       }),
       "set-stream-overlays": (action) => this.streaming.setOverlays(action.enabled),
+      "set-stream-deck": (action) => this.streamDeck?.setEnabled(action.enabled),
+      "set-stream-deck-profiles": (action) => this.streamDeck?.setProfileSwitch(action.enabled),
+      "stream-deck-assign": (action) => {
+        let parsed: unknown = null;
+        try {
+          parsed = action.action === null ? null : JSON.parse(action.action);
+        } catch {
+          return;
+        }
+        const deckAction = parsed === null ? null : readAction(parsed);
+        if (parsed !== null && !deckAction) return;
+        // A game is one of the library's workspaces.
+        if (action.game !== null && !Object.hasOwn(this.library.workspaces, action.game)) return;
+        this.streamDeck?.assign(action.keyId, action.game, deckAction);
+      },
+      "stream-deck-forget": (action) => this.streamDeck?.forget((key) => key.id === action.keyId),
       "set-game-overlays": saved((action) => {
         this.library.gameOverlays = action.enabled;
         // Off closes every overlay, the veil and the panels in the layer at once.
@@ -2588,6 +2619,9 @@ export class Host {
       "open-developer-link": (action) => this.openDeveloperLink(action.link),
       "open-legal-page": (action) => this.openLegalPage(action.page),
       "open-support-page": () => this.openSupportPage(),
+      "open-stream-deck-plugin": () => {
+        if (STREAM_DECK_OFFERED && !this.options.hidden) void shell.openExternal(STREAM_DECK_PLUGIN_URL).catch((error: unknown) => console.error("[tavora]", error));
+      },
       "open-community": (action) => this.openCommunity(action.via),
       "reload-modules": async () => void (await this.modulePanels.reload()),
       "remove-module": (action) => this.lifecycle.remove(action.moduleId),
@@ -4763,6 +4797,7 @@ export class Host {
       streaming: this.streaming.view(),
       gameOverlays: this.gameOverlays.view(),
       hotkeyRequest: this.streaming.request(),
+      streamDeck: STREAM_DECK_OFFERED ? (this.streamDeck?.view() ?? null) : null,
       moduleFiles: { folder: this.files.root(), custom: this.files.custom, available: this.files.available, moving: this.files.moving },
       snapshots: workspace.snapshots.map(({ id, name, savedAt }) => ({ id, name, savedAt })),
       notice: this.notice,
@@ -4916,6 +4951,49 @@ export class Host {
     this.layout?.close();
   }
 
+  /**
+   * What a Stream Deck key can do, for Settings: Tavora's own actions, every overlay and panel in the setups, and the
+   * module actions Tavora knows a target of (from their hotkeys, and from keys set already).
+   */
+  private streamDeckActions(): DeckActionOption[] {
+    const say = (key: MessageKey) => translate(this.language, key);
+    const options: DeckActionOption[] = [];
+    const add = (option: Omit<DeckActionOption, "value">) => {
+      const value = actionValue(option.action);
+      if (!options.some((other) => other.value === value)) options.push({ ...option, value });
+    };
+    const tavora = say("streamDeck.group.tavora");
+    add({ action: { type: "start-stop" }, label: say("overlays.startKeyLabel"), group: tavora, workspaceId: null });
+    add({ action: { type: "layer" }, label: say("overlays.layerLabel"), group: tavora, workspaceId: null });
+    add({ action: { type: "open" }, label: say("streamDeck.action.open"), group: tavora, workspaceId: null });
+    const overlays = say("streamDeck.group.overlays");
+    for (const item of this.gameOverlays.keyItems()) {
+      const { owner, moduleId, workspaceId, target } = item.binding;
+      add({ action: { type: "overlay", owner, moduleId, workspaceId, target }, label: item.label, group: overlays, workspaceId: item.workspaceId });
+    }
+    const moduleName = (moduleId: string) => this.installed.shown(moduleId)?.manifest.name ?? moduleId;
+    for (const hotkey of this.streaming.hotkeyViews()) {
+      add({
+        action: { type: "module", owner: hotkey.owner, moduleId: hotkey.moduleId, workspaceId: hotkey.workspaceId, action: hotkey.action, target: hotkey.target, label: hotkey.label },
+        label: `${hotkey.label} · ${hotkey.actionName}`,
+        group: hotkey.moduleName,
+        workspaceId: hotkey.workspaceId,
+      });
+    }
+    // What keys do already stays on offer, also an overlay that is gone (so the Picker shows what the key does).
+    for (const key of this.streamDeck?.store.all() ?? []) {
+      for (const action of [key.everywhere, ...Object.values(key.games)]) {
+        if (action?.type === "module") {
+          const name = this.installed.shown(action.moduleId)?.manifest.actions?.find((one) => one.id === action.action)?.name ?? action.action;
+          add({ action, label: `${action.label} · ${name}`, group: moduleName(action.moduleId), workspaceId: action.workspaceId });
+        } else if (action?.type === "overlay") {
+          add({ action, label: translate(this.language, "streamDeck.gone", { name: action.target }), group: overlays, workspaceId: action.workspaceId });
+        }
+      }
+    }
+    return options;
+  }
+
   /** Stream overlays, game overlays, overlay previews and the Overlay page, wired from the objects that own what they read (overlay-wiring.ts). */
   private async startOverlays(): Promise<void> {
     const { options } = this;
@@ -5012,7 +5090,18 @@ export class Host {
       workspaceName: (id) => names.name(id),
       moduleName: (id) => this.installed.shown(id)?.manifest.name ?? null,
       showWindow: () => this.showWindow(),
-      openKey: () => this.openSetting("stream-deck"),
+      openKey: (keyId) => {
+        this.streamDeck?.focusKey(keyId);
+        if (STREAM_DECK_OFFERED) this.openSetting("stream-deck");
+        else this.showWindow();
+      },
+      profileSwitch: () => streamDeckProfilesOn(this.library),
+      saveProfileSwitch: (on) => {
+        setStreamDeckProfilesOn(this.library, on);
+        this.saveLibrary();
+      },
+      gamePlaying: () => this.gameWatcher.runningNow.size > 0,
+      actionOptions: () => this.streamDeckActions(),
       notify: (message) => {
         this.notice = message;
         this.pushStateSoon();

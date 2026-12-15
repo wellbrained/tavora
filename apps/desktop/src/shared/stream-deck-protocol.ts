@@ -66,7 +66,12 @@ export type TavoraMessage =
   /** Stream Deck's own alert on the key: the press couldn't do anything (Tavora says why in its window). */
   | { t: "alert"; context: string }
   /** Another key had this key's id (a copied key or profile): the plugin keeps this one from now on. */
-  | { t: "new-id"; context: string; id: string };
+  | { t: "new-id"; context: string; id: string }
+  /**
+   * Show the Tavora profile on every device that has one (a game runs and the user wants it), or go back to the profile
+   * shown before. Sent when it changes and once after the welcome. An older plugin drops it, as anything it doesn't know.
+   */
+  | { t: "profile"; show: boolean };
 
 function device(value: unknown): DeckDevice | null {
   if (!isRecord(value) || !isText(value.id, 128) || value.id === "" || !isText(value.name, 200) || !isCount(value.type, 255)) return null;
@@ -134,6 +139,8 @@ export function readTavoraMessage(line: string): TavoraMessage | null {
       return isText(value.context, 128) ? { t: "alert", context: value.context } : null;
     case "new-id":
       return isText(value.context, 128) && isId(value.id) ? { t: "new-id", context: value.context, id: value.id } : null;
+    case "profile":
+      return typeof value.show === "boolean" ? { t: "profile", show: value.show } : null;
     default:
       return null;
   }

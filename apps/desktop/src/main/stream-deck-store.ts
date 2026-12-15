@@ -5,7 +5,10 @@
 import path from "node:path";
 import { isRecord } from "../shared/is-record";
 import type { DeckDevice, DeckKey } from "../shared/stream-deck-protocol";
+import type { DeckAction } from "../shared/stream-deck-view";
 import { SAVED_FILES, SavedFile } from "./saved-file";
+
+export type { DeckAction };
 
 export const STREAM_DECK_FILE = "stream-deck.json";
 
@@ -13,16 +16,6 @@ export const STREAM_DECK_FILE = "stream-deck.json";
 export const MAX_SAVED_KEYS = 400;
 /** Most games one key has an action for. */
 export const MAX_KEY_GAMES = 100;
-
-/** What a key does: one of the hotkey actions (hotkeys.ts, game-overlays.ts), or opening Tavora. */
-export type DeckAction =
-  | { type: "start-stop" }
-  | { type: "layer" }
-  | { type: "open" }
-  /** Shows or hides one game overlay or panel that is on a key ($overlay): its module, workspace and key or panel. */
-  | { type: "overlay"; owner: string; moduleId: string; workspaceId: string; target: string }
-  /** One of a module's manifest actions on one of its targets, in the workspace it was set for. */
-  | { type: "module"; owner: string; moduleId: string; workspaceId: string; action: string; target: string; label: string };
 
 export interface SavedKey {
   id: string;
@@ -42,6 +35,8 @@ export interface SavedKey {
 export type SavedDevice = Omit<DeckDevice, "connected">;
 
 const text = (value: unknown, max = 200): value is string => typeof value === "string" && value.length > 0 && value.length <= max;
+/** A workspace id a key's games may be kept under: never a name every object has (`__proto__`). */
+const gameId = (value: unknown): value is string => text(value) && value !== "__proto__" && value !== "constructor" && value !== "prototype";
 const cell = (value: unknown): value is number => Number.isInteger(value) && (value as number) >= 0 && (value as number) <= 15;
 
 export function readAction(value: unknown): DeckAction | null {
@@ -70,7 +65,7 @@ function readKey(value: unknown): SavedKey | null {
   if (isRecord(value.games)) {
     for (const [workspaceId, saved] of Object.entries(value.games).slice(0, MAX_KEY_GAMES)) {
       const action = readAction(saved);
-      if (action && text(workspaceId)) games[workspaceId] = action;
+      if (action && gameId(workspaceId)) games[workspaceId] = action;
     }
   }
   return {
@@ -215,6 +210,7 @@ export class StreamDeckStore {
   assign(id: string, game: string | null, action: DeckAction | null): boolean {
     const key = this.key(id);
     if (!key) return false;
+    if (game !== null && !gameId(game)) return false;
     if (game === null) key.everywhere = action;
     else if (action) {
       if (!(game in key.games) && Object.keys(key.games).length >= MAX_KEY_GAMES) return false;

@@ -1720,6 +1720,23 @@ export class GameOverlays {
     return { label: overlay ? this.nameOf(overlay) : binding.target, module: where(binding.workspaceId), action: translate(language, "overlays.toggleAction") };
   }
 
+  /**
+   * Every overlay and panel in the user's setups, once each, as the binding a key for it uses and its name: what a
+   * Stream Deck key can show or hide (Settings > Connections > Stream Deck).
+   */
+  keyItems(): { binding: ReturnType<typeof toggleBinding>; label: string; workspaceId: string }[] {
+    const items = new Map<string, { binding: ReturnType<typeof toggleBinding>; label: string; workspaceId: string }>();
+    for (const overlay of this.store.all()) {
+      const binding = toggleBinding(overlay);
+      items.set(JSON.stringify(binding), { binding, label: this.dialogNames(binding).label, workspaceId: overlay.workspaceId });
+    }
+    for (const panel of this.store.panels()) {
+      const binding = toggleBinding({ owner: panel.owner, moduleId: panel.moduleId, workspaceId: panel.workspaceId, key: panel.instanceId });
+      items.set(JSON.stringify(binding), { binding, label: this.dialogNames(binding).label, workspaceId: panel.workspaceId });
+    }
+    return [...items.values()];
+  }
+
   /** Whether the user has this overlay in some setup (a key can be set only for one that exists). */
   has(subject: GameOverlaySubject): boolean {
     return this.store.find(subject) !== undefined;
