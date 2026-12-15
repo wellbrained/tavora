@@ -2992,4 +2992,7 @@ export const de: Record<keyof typeof en, string> = {
   "streamDeck.press.moduleNotRunning": "Öffne zuerst {module} in {game} und drück die Taste dann noch mal.",
   "streamDeck.press.moduleNotRunningHere": "Öffne zuerst {module} und drück die Taste dann noch mal.",
   "streamDeck.press.actionMissing": "{module} kann das nicht mehr. Wähl eine andere Aktion für die Taste.",
+  "streamDeck.key.setUp": "Einrichten",
+  "streamDeck.key.overlays": "Overlays",
+  "streamDeck.key.inGame": "Im Spiel",
 };

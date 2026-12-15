@@ -33,7 +33,7 @@ const MODULE: GrantedModule = {
   },
 };
 
-async function setup({ held = [] as string[] } = {}) {
+async function setup({ held = [] as string[], published = [] as unknown[] } = {}) {
   const registered = new Map<string, () => void>();
   const shortcuts: ShortcutRegistry = {
     register: (accelerator, callback) => {
@@ -79,6 +79,7 @@ async function setup({ held = [] as string[] } = {}) {
     language: () => "en",
     changed: () => {},
     streamsChanged: () => void world.streamChanges++,
+    published: (subject, state) => void published.push([subject.key, state]),
   });
   return { streaming, registered, heard, world, hotkeys: streaming.hotkeysFor(MODULE, "poe2"), overlay: streaming.overlayFor(MODULE, "poe2") };
 }
@@ -768,6 +769,20 @@ describe("the start or stop key", () => {
     streaming.restoreKey({ ...start, label: "Overlays", accelerator: "F8" });
     streaming.sync();
     expect(streaming.keyOf(start)).toEqual({ accelerator: "F8", taken: true });
+  });
+});
+
+describe("what modules tell their items' overlays", () => {
+  it("reaches Stream Deck keys whatever the grants, and a removed item too", async () => {
+    const published: unknown[] = [];
+    const { overlay, world } = await setup({ published });
+    world.granted = false;
+    overlay.publish("deaths", { kind: "counter", value: 2 });
+    overlay.remove("deaths");
+    expect(published).toEqual([
+      ["deaths", { kind: "counter", value: 2 }],
+      ["deaths", null],
+    ]);
   });
 });
 
