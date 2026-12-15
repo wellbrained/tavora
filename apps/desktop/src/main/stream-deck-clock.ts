@@ -41,5 +41,17 @@ export function clockText(seconds: number): string {
   return h > 0 ? `${h}:${String(m).padStart(2, "0")}:${s}` : `${m}:${s}`;
 }
 
-/** A counter as a key shows it: 17, or 17/50 with a goal. */
-export const counterText = (value: number, goal: number | null): string => (goal === null ? String(value) : `${value}/${goal}`);
+/** A number short enough for a key: 9999 as it is, then 12.3k, 123k, 1.2M (a counter goes up to a billion). */
+export function shortNumber(value: number): string {
+  const sign = value < 0 ? "-" : "";
+  const size = Math.abs(Math.trunc(value));
+  if (size < 10_000) return `${sign}${size}`;
+  const [unit, scale] = size < 1_000_000 ? ["k", 1_000] : size < 1_000_000_000 ? ["M", 1_000_000] : ["B", 1_000_000_000];
+  const scaled = size / (scale as number);
+  // One decimal below 100 (12.3k), none above (123k); never "100.0k".
+  const text = scaled < 100 ? (Math.floor(scaled * 10) / 10).toFixed(1).replace(/\.0$/, "") : String(Math.floor(scaled));
+  return `${sign}${text}${unit}`;
+}
+
+/** A counter as a key shows it: 17, or 17/50 with a goal; big numbers shortened. */
+export const counterText = (value: number, goal: number | null): string => (goal === null ? shortNumber(value) : `${shortNumber(value)}/${shortNumber(goal)}`);

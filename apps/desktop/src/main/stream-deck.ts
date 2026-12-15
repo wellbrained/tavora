@@ -201,6 +201,8 @@ export class StreamDeck {
   private readonly sent = new Map<string, { face: string; at: number }>();
   /** What modules last told the overlays of their items, for keys that show them (Clock & Counter): in memory only. */
   private readonly states = new Map<string, JsonValue>();
+  /** A refresh after publishes waits for the next microtask. */
+  private refreshing = false;
   /** Runs once a second while a key shows a running clock. */
   private ticking: ReturnType<typeof setInterval> | null = null;
   /** Whether drawing is ready (`prepare` done) for the plugin connected now. */
@@ -308,6 +310,7 @@ export class StreamDeck {
       case "disappear":
         this.forgetPictures(message.context);
         if (this.shown.delete(message.context)) this.options.changed();
+        this.tickWhileRunning();
         return;
       case "press":
         this.pressed(message.context);
@@ -337,6 +340,7 @@ export class StreamDeck {
     // A key showing again (another page) is drawn anew: Elgato's app may show it as it was before.
     this.sent.delete(key.context);
     this.picture(key.context);
+    this.tickWhileRunning();
     this.settleLater(key.device);
     this.options.changed();
   }
@@ -426,30 +430,28 @@ export class StreamDeck {
       this.tickWhileRunning();
       return;
     }
-    for (const context of this.shown.keys()) this.picture(context);
-    this.tickWhileRunning();
+    let running = false;
+    for (const context of this.shown.keys()) if (StreamDeck.runs(this.picture(context))) running = true;
+    this.tickWhileRunning(running);
   }
 
   private clock(): number {
     return this.options.clock?.() ?? performance.now();
   }
 
-  private picture(context: string): void {
-    if (this.status !== "connected" || !this.ready || !this.options.paint || this.waiting.has(context)) return;
+  /** Draws a key if its face changed (and its wait is over); answers its face now, or null. */
+  private picture(context: string): KeyFace | null {
+    if (this.status !== "connected" || !this.ready || !this.options.paint) return null;
     const id = this.shown.get(context);
     const key = id ? this.store.key(id) : undefined;
-    if (!key) return;
-    let face: KeyFace;
-    try {
-      face = this.faceOf(key);
-    } catch (error) {
-      return this.failedOnce(error);
-    }
+    if (!key) return null;
+    const face = this.safeFace(key);
+    if (!face || this.waiting.has(context)) return face;
     const language = this.options.language();
     // Words are in Tavora's language: another language is another picture.
     const text = JSON.stringify([face, language]);
     const last = this.sent.get(context);
-    if (last?.face === text) return;
+    if (last?.face === text) return face;
     const wait = last ? last.at + PICTURE_MS - this.clock() : 0;
     if (wait > 0) {
       // The newest face is taken when the wait is over, so a key changing fast shows where it ends up.
@@ -459,16 +461,17 @@ export class StreamDeck {
       }, wait);
       timer.unref?.();
       this.waiting.set(context, timer);
-      return;
+      return face;
     }
     this.sent.set(context, { face: text, at: this.clock() });
-    let svg: string | null;
+    let svg: string | null = null;
     try {
       svg = this.options.paint(face, language);
     } catch (error) {
-      return this.failedOnce(error);
+      this.failedOnce(error);
     }
     if (svg !== null) this.pipe.send({ t: "picture", context, svg });
+    return face;
   }
 
   /** A face or picture that failed leaves the key as it is: said once, never in the way of what called (a state push). */
@@ -490,7 +493,18 @@ export class StreamDeck {
       this.states.set(id, state);
       if (this.states.size > MAX_STATES) this.states.delete(this.states.keys().next().value!);
     }
-    this.refresh();
+    // Many publishes in a row (a module telling every item at once) make one refresh.
+    if (this.refreshing) return;
+    this.refreshing = true;
+    queueMicrotask(() => {
+      this.refreshing = false;
+      this.refresh();
+    });
+  }
+
+  /** Drops the item states that match (their workspace or module is gone). */
+  private forgetStates(test: (subject: [owner: string, moduleId: string, workspaceId: string, key: string]) => boolean): void {
+    for (const id of [...this.states.keys()]) if (test(JSON.parse(id) as [string, string, string, string])) this.states.delete(id);
   }
 
   /** What a module last told an item's overlay, for liveFace. */
@@ -498,20 +512,30 @@ export class StreamDeck {
     return this.states.get(stateId(subject));
   }
 
-  /** A running clock on a key counts every second; nothing runs while none does. */
-  private tickWhileRunning(): void {
-    const running = this.status === "connected" && [...this.shown.values()].some((id) => {
-      const key = this.store.key(id);
-      if (!key) return false;
-      const face = (() => {
-        try {
-          return this.faceOf(key);
-        } catch {
-          return null;
-        }
-      })();
-      return face?.kind === "module" && face.live?.kind === "clock" && face.live.running;
-    });
+  /** Whether a face is a clock that runs: its key changes every second. */
+  private static runs(face: KeyFace | null): boolean {
+    return face?.kind === "module" && face.live?.kind === "clock" && face.live.running;
+  }
+
+  /** A key's face, or null when working it out failed (said once). */
+  private safeFace(key: SavedKey): KeyFace | null {
+    try {
+      return this.faceOf(key);
+    } catch (error) {
+      this.failedOnce(error);
+      return null;
+    }
+  }
+
+  /** A running clock on a key counts every second; nothing runs while none does. `known` says it, when refresh worked it out. */
+  private tickWhileRunning(known?: boolean): void {
+    const running =
+      known ??
+      (this.status === "connected" &&
+        [...this.shown.values()].some((id) => {
+          const key = this.store.key(id);
+          return key !== undefined && StreamDeck.runs(this.safeFace(key));
+        }));
     if (running && !this.ticking) {
       this.ticking = setInterval(() => this.refresh(), PICTURE_MS);
       this.ticking.unref?.();
@@ -553,12 +577,14 @@ export class StreamDeck {
   /** A workspace left the library for good: keys drop what they did in it. */
   forgetWorkspace(workspaceId: string): void {
     this.store.dropActions((action, game) => game === workspaceId || ((action.type === "module" || action.type === "overlay") && action.workspaceId === workspaceId));
+    this.forgetStates(([, , workspace]) => workspace === workspaceId);
     this.refresh();
   }
 
   /** A module's data was deleted: keys drop its actions. */
   forgetModule(owner: string, moduleId: string): void {
     this.store.dropActions((action) => (action.type === "module" || action.type === "overlay") && action.owner === owner && action.moduleId === moduleId);
+    this.forgetStates(([stateOwner, module]) => stateOwner === owner && module === moduleId);
     this.refresh();
   }
 

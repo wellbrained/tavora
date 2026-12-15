@@ -300,7 +300,33 @@ describe.runIf(process.platform === "win32")("StreamDeck", () => {
     expect(created.stateOf({ ...item, moduleId: "community.other" })).toBeUndefined();
     created.published(item, null);
     expect(created.stateOf(item)).toBeUndefined();
+    // A workspace or module that goes takes its items' states along.
+    created.published(item, { kind: "counter", label: "Deaths", value: 3, goal: null });
+    created.forgetWorkspace("elden");
+    expect(created.stateOf(item)).toBeUndefined();
+    created.published(item, { kind: "counter", label: "Deaths", value: 3, goal: null });
+    created.forgetModule("official", "tavora.clock-counter");
+    expect(created.stateOf(item)).toBeUndefined();
   });
+
+  it("starts the clock's tick when its key shows while it runs", async () => {
+    let created!: StreamDeck;
+    ({ deck: created } = await deck({}, {
+      face: (action) => liveFace(action, { keyState: () => null, overlayName: () => "", actionName: () => "Start/Pause", published: (subject) => created.stateOf(subject), now: Date.now }),
+      paint: (face) => JSON.stringify(face),
+    }));
+    const run = { owner: "official", moduleId: "tavora.clock-counter", workspaceId: "elden", key: "run" };
+    created.published(run, { kind: "clock", label: "Run", look: {}, clock: { kind: "stopwatch", format: "m:ss", since: Date.now(), counted: 0, duration: 0, repeat: false, doneText: "" }, lastLap: null });
+    const client = await plugin();
+    client.send(key("c1", "key1"));
+    await until(() => created.store.key("key1") !== undefined);
+    created.assign("key1", null, { type: "module", owner: "official", moduleId: "tavora.clock-counter", workspaceId: "elden", action: "start-pause", target: "run", label: "Run" });
+    // Another page and back: the key shows again, still running.
+    client.send({ t: "disappear", context: "c1" });
+    client.send(key("c1", "key1"));
+    const shown = client.drawn.length;
+    await until(() => client.drawn.length >= shown + 2);
+  }, 10_000);
 
   it("draws a running clock every second, and stops when it stops", async () => {
     let created!: StreamDeck;

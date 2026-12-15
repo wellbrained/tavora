@@ -64,7 +64,7 @@ export function lookOf(face: KeyFace, language: Language): KeyLook {
       if (face.live?.kind === "counter") return { glyph: { text: counterText(face.live.value, face.live.goal) }, label: face.live.label || face.action, badge: "hash" };
       if (face.live?.kind === "clock") return { glyph: { text: clockText(face.live.seconds) }, label: face.live.label || face.action, badge: "timer", led: face.live.running ? "on" : "off", dim: !face.live.running };
       const icon = face.icon;
-      const glyph = icon && "picture" in icon ? { picture: icon.picture } : { icon: icon && "line" in icon && icon.line in ICONS ? icon.line : "puzzle" };
+      const glyph = icon && "picture" in icon ? { picture: icon.picture } : { icon: icon && "line" in icon && Object.hasOwn(ICONS, icon.line) ? icon.line : "puzzle" };
       return { glyph, label: face.action };
     }
   }
@@ -94,7 +94,7 @@ export function drawKey(look: KeyLook, picture: (moduleId: string) => string | n
   } else if ("icon" in look.glyph) {
     const size = words ? (two ? 50 : 62) : 80;
     const y = words ? (two ? 18 : 22 + (64 - size) / 2) : 72 - size / 2;
-    glyph = `<g transform="translate(${72 - size / 2} ${y}) scale(${size / 24})" fill="none" stroke="${colour}" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">${drawn(ICONS[look.glyph.icon] ?? ICONS.puzzle!)}</g>`;
+    glyph = `<g transform="translate(${72 - size / 2} ${y}) scale(${size / 24})" fill="none" stroke="${colour}" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">${drawn(Object.hasOwn(ICONS, look.glyph.icon) ? ICONS[look.glyph.icon]! : ICONS.puzzle!)}</g>`;
   } else if ("picture" in look.glyph) {
     const address = picture(look.glyph.picture);
     const size = words ? (two ? 52 : 60) : 80;
@@ -103,11 +103,12 @@ export function drawKey(look: KeyLook, picture: (moduleId: string) => string | n
         ? `<image href="${address}" x="${72 - size / 2}" y="${words ? (two ? 16 : 24) : 72 - size / 2}" width="${size}" height="${size}" opacity="${look.dim ? 0.5 : 1}"/>`
         : `<g transform="translate(${72 - 31} 24) scale(${62 / 24})" fill="none" stroke="${colour}" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">${drawn(ICONS.puzzle!)}</g>`;
   } else {
-    const size = fitSize(look.glyph.text, 700, 110, 54, 24);
+    // A number or time: as big as fits, down to 16 px (counterText keeps it short: "99.9k/999k" at most).
+    const size = fitSize(look.glyph.text, 700, 120, 54, 16);
     glyph = textSvg(look.glyph.text, { x: 72, y: words ? 80 : 90, size, weight: 700, fill: colour });
   }
   const badge = look.badge
-    ? `<g transform="translate(16 15) scale(${22 / 24})" fill="none" stroke="${COLOUR.muted}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${drawn(ICONS[look.badge] ?? [])}</g>`
+    ? `<g transform="translate(16 15) scale(${22 / 24})" fill="none" stroke="${COLOUR.muted}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${drawn(Object.hasOwn(ICONS, look.badge) ? ICONS[look.badge]! : [])}</g>`
     : "";
   const led =
     look.led === "on"

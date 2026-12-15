@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { clockFace, clockText, counterText } from "./stream-deck-clock";
+import { clockFace, clockText, counterText, shortNumber } from "./stream-deck-clock";
 
 const clock = (fields: Record<string, unknown>) => ({ kind: "clock", label: "Run", look: {}, clock: { kind: "stopwatch", format: "m:ss", since: null, counted: 0, duration: 0, repeat: false, doneText: "", ...fields }, lastLap: null });
 
@@ -28,6 +28,11 @@ describe("Clock & Counter on keys", () => {
     expect(clockFace({ kind: "group", look: {}, line: "a" }, 0)).toBeNull();
     expect(clockFace(clock({ counted: "x" }), 0)).toBeNull();
     expect(clockFace(clock({ kind: "countdown", duration: 0 }), 0)).toBeNull();
+  });
+
+  it("shortens big numbers so they fit a key", () => {
+    expect([9_999, 12_345, 99_999, 123_456, 1_234_567, 1_000_000_000, -12_345].map(shortNumber)).toEqual(["9999", "12.3k", "99.9k", "123k", "1.2M", "1B", "-12.3k"]);
+    expect(counterText(1_000_000, 5_000_000)).toBe("1M/5M");
   });
 
   it("writes times as m:ss, and h:mm:ss from an hour", () => {

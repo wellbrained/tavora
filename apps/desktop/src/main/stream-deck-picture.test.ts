@@ -42,6 +42,13 @@ describe("key pictures", () => {
     expect(svg).not.toContain("<text");
   });
 
+  it("fits a long counter on the key", async () => {
+    const { measure } = await import("./stream-deck-text");
+    const svg = drawKey({ glyph: { text: "99.9k/999k" }, label: "Kills" });
+    const size = Number(/scale\(([\d.]+) /.exec(svg)![1]) * 1000;
+    expect(measure("99.9k/999k", size, 700)).toBeLessThanOrEqual(120);
+  });
+
   it("draws two lines and big numbers", () => {
     expect(drawKey({ glyph: { flame: true }, dim: true, label: ["Turn on", "in Tavora"] })).toContain('filter="url(#grey)"');
     expect(drawKey({ glyph: { text: "1:02:34" }, label: "Run", led: "off", dim: true })).toContain('fill="#9a958c"');

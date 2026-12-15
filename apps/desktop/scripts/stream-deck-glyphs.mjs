@@ -16,8 +16,8 @@ const fromSubsetFont = createRequire(createRequire(root("package.json")).resolve
 const hb = await import(pathToFileURL(fromSubsetFont.resolve("harfbuzzjs")).href);
 const { decompress } = fromSubsetFont("wawoff2");
 
-/** Words at 600; numbers and times (a counter's 17/50, a clock's 1:02:34) at 700, so only what those use. */
-const WEIGHTS = { 600: null, 700: new Set("0123456789:/.,-+−% ") };
+/** Words at 600; numbers and times (a counter's 17/50 or 12.3k, a clock's 1:02:34) at 700, so only what those use. */
+const WEIGHTS = { 600: null, 700: new Set("0123456789:/.,-+−% kMB") };
 /** The table's units per em: fewer digits per point than Inter's 2048, still finer than a 144 px key needs. */
 const UNITS = 1000;
 /** The letters whose pairs get kerning: what labels are mostly made of. */
