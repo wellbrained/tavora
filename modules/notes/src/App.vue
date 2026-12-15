@@ -1,17 +1,24 @@
 <script setup lang="ts">
 // Notes: a list and an editor side by side, or one at a time when the panel
 // is narrow. Every Notes panel of a workspace shows the same notes; which note a
-// panel shows is that panel's own state.
+// panel shows is that panel's own state. Over the game (the in-game layer, opened
+// by the note key or the layer key) the panel shows one note with a lighter
+// toolbar; with Keep on screen the top of that note stays over the game
+// (panel.setLive, drawn by overlay.ts) while the layer is closed.
 import { connectModule, errorMessage } from "@tavora/official-ui";
 import { bindDrag } from "@tavora/official-ui/lib/bind-drag";
+import { settingsDialogSize } from "@tavora/official-ui/components/ui/module-settings";
 import { handleUndoKey, Toaster, toast, undoable } from "@tavora/official-ui/components/ui/toast";
 import type { JsonValue, TavoraSDK } from "@tavora/sdk";
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from "vue";
+import GameNoteSwitcher from "./GameNoteSwitcher.vue";
 import NoteEditor from "./NoteEditor.vue";
 import NoteList from "./NoteList.vue";
+import Settings from "./Settings.vue";
 import { setLanguage, t } from "./i18n";
 import { de, en } from "./locales";
-import { collectImageIds, emptyContent, leftEmpty, otherPanelState, panelStateToSave, restoreCleared, nudged, reordered, SCRATCHPAD_ID, sections, UNTITLED, type NoteData, type NoteEntry, type RichText } from "./notes";
+import { collectImageIds, emptyContent, leftEmpty, otherPanelState, panelStateToSave, parseNote, restoreCleared, nudged, reordered, SCRATCHPAD_ID, sections, sizePx, UNTITLED, type NoteData, type NoteEntry, type RichText } from "./notes";
+import { buildLiveNote, KEY_TARGET, OPEN_ACTION, OVER_GAME_KEY, parseOverGame, type LiveColors, type OverGameSettings } from "./overGame";
 import { createNotesStore, type NotesStore } from "./store";
 
 /** Below this width the list and the editor take turns. */
@@ -53,19 +60,159 @@ const order = computed(() => store.value?.order.value ?? []);
 /** The scratchpad as the list shows it before anything has been saved to it. */
 const scratchpadEntry = computed(() => sections(entries.value.values()).scratchpad);
 
-/** What a panel remembers for itself: its note and how its sidebar looks. */
+/** What a panel remembers for itself: its note, how its sidebar looks, and the note it shows over the game. */
 interface PanelState {
   selected?: string;
   sidebarWidth?: number;
   collapsed?: boolean;
+  gameNote?: string;
 }
 
 /** What a newer version kept in the panel's state besides; saved back as it was. */
 let otherState: Record<string, JsonValue> = {};
 
 function saveLayout() {
-  void sdk.value?.panel.setState(panelStateToSave(otherState, { selected: selectedId.value, sidebarWidth: sidebarWidth.value, collapsed: collapsed.value }) satisfies PanelState);
+  // Over the game the panel shows its game note for a while; the note it shows in its slot is the one it keeps.
+  const selected = place.value === "game" && slotNote !== null ? slotNote : selectedId.value;
+  void sdk.value?.panel.setState(panelStateToSave(otherState, { selected, sidebarWidth: sidebarWidth.value, collapsed: collapsed.value, gameNote: gameNote.value }) satisfies PanelState);
 }
+
+// ── Where the panel is: its slot, its settings dialog, or over the game ──
+
+type Place = "slot" | "dialog" | "game";
+const place = ref<Place>("slot");
+/** Tavora says the panel came to `to` (true) or left it (false). */
+function moved(to: Exclude<Place, "slot">, there: boolean) {
+  if (there) place.value = to;
+  else if (place.value === to) place.value = "slot";
+}
+
+/** The note shown over the game: the scratchpad at first, then the one picked there last. */
+const gameNote = ref(SCRATCHPAD_ID);
+/** The note the panel showed in its slot before it went over the game, shown again when it comes back. */
+let slotNote: string | null = null;
+const noteExists = (id: string) => id === SCRATCHPAD_ID || entries.value.has(id);
+/** The game note, or the scratchpad once it was deleted. */
+const shownGameNote = computed(() => (noteExists(gameNote.value) ? gameNote.value : SCRATCHPAD_ID));
+/** Going over the game and back runs one after the other, so a quick open and close can't cross. */
+let gameMoves: Promise<void> = Promise.resolve();
+
+function goOverGame() {
+  gameMoves = gameMoves
+    .then(async () => {
+      if (place.value !== "game" || !store.value) return;
+      slotNote ??= selectedId.value;
+      await select(shownGameNote.value);
+      // The layer gave the panel the keyboard: typing goes straight into the note.
+      await editor.value?.focus();
+    })
+    .catch(() => undefined);
+}
+
+function backFromGame() {
+  gameMoves = gameMoves
+    .then(async () => {
+      if (place.value === "game") return;
+      const back = slotNote;
+      slotNote = null;
+      if (back !== null && noteExists(back)) await select(back);
+      saveLayout();
+    })
+    .catch(() => undefined);
+}
+
+watch(place, (now, before) => {
+  if (now === "game") goOverGame();
+  else if (before === "game") backFromGame();
+});
+
+/** Another note picked over the game: it is the game note from now on. */
+async function pickGameNote(id: string) {
+  gameNote.value = id;
+  saveLayout();
+  await select(id);
+  await editor.value?.focus();
+}
+
+// ── Settings ─────────────────────────────────────────────────────────
+
+const overGame = shallowRef<OverGameSettings>(parseOverGame(null));
+/** Whether this Tavora opens the note from its key (panel.toggleOverGame). */
+const canOpenOverGame = ref(false);
+const hasKey = ref(false);
+const keyNote = ref<string | null>(null);
+/** When the settings last saved something, for the settings' "Saved". */
+const savedAt = ref<number>();
+
+function openSettings() {
+  void sdk.value?.panel.openDialog(settingsDialogSize({ pages: 1, rows: 2 })).catch(() => showNotice(t("settings.openError")));
+}
+
+async function setKeepOnScreen(on: boolean) {
+  overGame.value = { ...overGame.value, keepOnScreen: on };
+  await sdk.value?.storage.set(OVER_GAME_KEY, overGame.value);
+  savedAt.value = Date.now();
+}
+
+async function refreshKey() {
+  const bindings = await sdk.value?.hotkeys.list().catch(() => null);
+  if (bindings) hasKey.value = bindings.some((binding) => binding.action === OPEN_ACTION && binding.target === KEY_TARGET);
+}
+
+/** Opens Tavora's hotkey dialog for the note key; Tavora says which key it is, Notes only learns that there is one. */
+async function setKey() {
+  keyNote.value = null;
+  try {
+    await sdk.value?.hotkeys.set(OPEN_ACTION, KEY_TARGET, t("over.keyName"));
+    await refreshKey();
+  } catch {
+    keyNote.value = t("over.keyFailed");
+  }
+}
+
+// ── Keep on screen: the live view over the game ──────────────────────
+
+/** The theme's colours, as the panel has them now, for the live view (its page has no theme of its own). */
+function readColors(): LiveColors {
+  const css = getComputedStyle(document.documentElement);
+  const read = (name: string) => css.getPropertyValue(name).trim();
+  return { text: read("--foreground"), heading: read("--primary"), muted: read("--muted-foreground"), plate: read("--card"), border: read("--border"), code: read("--muted") };
+}
+const colors = shallowRef<LiveColors>(readColors());
+/** How long the live view waits for typing to settle before it follows. */
+const LIVE_MS = 250;
+let liveTimer: ReturnType<typeof setTimeout> | undefined;
+/** Counts the live view's updates, so a slow read never sends an older note after a newer one. */
+let liveRun = 0;
+
+function scheduleLive() {
+  clearTimeout(liveTimer);
+  liveTimer = setTimeout(() => void pushLive(), LIVE_MS);
+}
+
+/** The game note as saved: the shown one from its open document, any other read from the store. */
+async function gameNoteData(notes: NotesStore, connected: TavoraSDK, id: string): Promise<NoteData | null> {
+  if (id === SCRATCHPAD_ID) return notes.scratchpad.data;
+  if (notes.selectedId.value === id && notes.current.value) return notes.current.value.data;
+  const doc = await connected.documents.get(id);
+  return doc ? parseNote(doc.data) : null;
+}
+
+async function pushLive() {
+  const run = ++liveRun;
+  const connected = sdk.value;
+  const notes = store.value;
+  if (!connected || !notes) return;
+  if (!overGame.value.keepOnScreen) return void connected.panel.setLive(null).catch(() => undefined);
+  const id = shownGameNote.value;
+  const data = await gameNoteData(notes, connected, id).catch(() => null);
+  if (run !== liveRun || !overGame.value.keepOnScreen) return;
+  const look = id === SCRATCHPAD_ID ? notes.appearance.value.scratchpad : notes.appearance.value.notes;
+  const state = data ? buildLiveNote(data.content, { font: look.font, size: sizePx(look.size) }, colors.value) : null;
+  void connected.panel.setLive(state).catch(() => undefined);
+}
+
+watch([() => overGame.value.keepOnScreen, shownGameNote, () => store.value?.appearance.value, colors], scheduleLive);
 
 function toggleCollapsed() {
   collapsed.value = !collapsed.value;
@@ -129,7 +276,7 @@ onMounted(async () => {
     setLanguage(connection.language);
     cleanup.push(connection.onLanguage(setLanguage), connection.dispose);
     const notes = await createNotesStore(connected);
-    const [state] = await Promise.all([connected.panel.getState<PanelState>(), notes.load(), notes.loadAppearance(), notes.loadImageQuality()]);
+    const [state, savedOverGame] = await Promise.all([connected.panel.getState<PanelState>(), connected.storage.get(OVER_GAME_KEY), notes.load(), notes.loadAppearance(), notes.loadImageQuality()]);
     if (unmounted) {
       void notes.dispose().catch(() => undefined);
       return;
@@ -137,10 +284,41 @@ onMounted(async () => {
     otherState = otherPanelState(state);
     if (typeof state?.sidebarWidth === "number" && Number.isFinite(state.sidebarWidth)) sidebarWidth.value = clampSidebar(state.sidebarWidth);
     collapsed.value = state?.collapsed === true;
+    if (typeof state?.gameNote === "string") gameNote.value = state.gameNote;
+    overGame.value = parseOverGame(savedOverGame);
+    canOpenOverGame.value = connected.supports("panel.toggleOverGame");
     notes.onBeforeSwitch(() => editor.value?.flush());
     cleanup.push(connected.lifecycle.onSuspend(flushNow), connected.lifecycle.onDispose(flushNow));
+    // The note key: Tavora opens the layer with this module's panel over the game, or closes it.
+    cleanup.push(
+      connected.hotkeys.onPress(({ action }) => {
+        if (action === OPEN_ACTION && canOpenOverGame.value) void connected.panel.toggleOverGame().catch(() => undefined);
+      }),
+    );
+    cleanup.push(connected.panel.onDialogChange((open) => moved("dialog", open)));
+    // The live view follows the game note: typed here (its document), or saved by another panel.
+    cleanup.push(
+      notes.onChange((change) => change.id === shownGameNote.value && scheduleLive()),
+      connected.documents.onChange((change) => change.id === shownGameNote.value && scheduleLive()),
+      connection.onTheme(() => (colors.value = readColors())),
+    );
+    // A page that (re)loads while over the game asks; a change while it runs comes as an event and wins over a late
+    // answer. An older Tavora has neither and keeps the full panel there.
+    let heardOverGame = false;
+    cleanup.push(
+      connected.panel.onOverGameChange((over) => {
+        heardOverGame = true;
+        moved("game", over);
+      }),
+    );
+    const overGameNow = connected.supports("panel.isOverGame") ? connected.panel.isOverGame().catch(() => false) : Promise.resolve(false);
     sdk.value = connected;
     store.value = notes;
+    if ((await overGameNow) && !heardOverGame) moved("game", true);
+    // Over the game before the notes were there (an event came first): show the game note now.
+    if (place.value === "game") goOverGame();
+    scheduleLive();
+    void refreshKey();
     await nextTick();
     // What shows first is in the page: Tavora shows the panel now instead of waiting a moment.
     void connected.panel.ready();
@@ -159,6 +337,7 @@ watch(selectedId, () => {
 
 onBeforeUnmount(() => {
   unmounted = true;
+  clearTimeout(liveTimer);
   cleanup.forEach((fn) => fn());
   const notes = store.value;
   // The editor hands its last typing to the note's document first; then the documents are saved and closed.
@@ -277,9 +456,19 @@ async function move(id: string, delta: -1 | 1) {
   <p v-if="!store" class="text-muted-foreground p-4 text-sm" data-testid="status">
     {{ error ? t("connectError") : t("loading") }}
   </p>
-  <div v-else class="flex h-full min-h-0" data-testid="notes-app" :data-narrow="narrow">
+  <Settings
+    v-else-if="place === 'dialog'"
+    :keep-on-screen="overGame.keepOnScreen"
+    :has-key="hasKey"
+    :can-open="canOpenOverGame"
+    :key-note="keyNote"
+    :saved-at="savedAt"
+    @update:keep-on-screen="setKeepOnScreen"
+    @set-key="setKey"
+  />
+  <div v-else class="flex h-full min-h-0" data-testid="notes-app" :data-narrow="narrow" :data-place="place">
     <aside
-      v-show="!narrow || showList"
+      v-show="place !== 'game' && (!narrow || showList)"
       :class="narrow ? 'w-full' : 'relative flex-none border-r'"
       :style="narrow ? undefined : { width: `${collapsed ? RAIL_PX : sidebarWidth}px` }"
       class="bg-card h-full min-w-0"
@@ -302,6 +491,7 @@ async function move(id: string, delta: -1 | 1) {
         @reorder="reorder"
         @move="move"
         @toggle-collapsed="toggleCollapsed"
+        @settings="openSettings"
       />
       <div
         v-if="!narrow && !collapsed"
@@ -319,13 +509,14 @@ async function move(id: string, delta: -1 | 1) {
         @dblclick="resetSidebarWidth"
       />
     </aside>
-    <main v-show="!narrow || !showList" class="h-full min-w-0 flex-1">
+    <main v-show="place === 'game' || !narrow || !showList" class="h-full min-w-0 flex-1">
       <NoteEditor
         ref="editor"
         :store="store"
         :note-id="selectedId"
         :entry="selected"
         :narrow="narrow"
+        :game="place === 'game'"
         :look="selectedId === SCRATCHPAD_ID ? store.appearance.value.scratchpad : store.appearance.value.notes"
         @set-style="(patch) => store!.setStyle(selectedId === SCRATCHPAD_ID ? 'scratchpad' : 'notes', patch)"
         @back="showList = true"
@@ -334,7 +525,11 @@ async function move(id: string, delta: -1 | 1) {
         @save-as-note="saveAsNote"
         @open-link="openLink"
         @notice="showNotice"
-      />
+      >
+        <template v-if="place === 'game'" #lead>
+          <GameNoteSwitcher :entries="entries" :order="order" :selected-id="selectedId" @select="pickGameNote" />
+        </template>
+      </NoteEditor>
     </main>
     <Toaster />
   </div>

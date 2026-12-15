@@ -11,7 +11,7 @@ import type { OverlayWindow, OverlayWindowRequest } from "./game-layer-windows";
 import type { OverlayPanel } from "./game-overlay-window";
 import type { VeilWindow } from "./game-veil-window";
 import type { LayerCard, LayerCardRequest } from "./game-layer-card";
-import { GameOverlayStore, OVERLAY_LAYER_ACTION, OVERLAY_TOGGLE_ACTION, type OverlayScope, type Rect, type WindowMode } from "./game-overlays";
+import { EXCLUSIVE_FULLSCREEN, GameOverlayStore, OVERLAY_LAYER_ACTION, OVERLAY_TOGGLE_ACTION, panelWindowId, type OverlayScope, type Rect, type WindowMode } from "./game-overlays";
 import type { LayerCardContent } from "../shared/layer-card";
 import type { HotkeyRecord, ShortcutRegistry } from "./hotkeys";
 import { OverlayStore } from "./overlays";
@@ -1585,6 +1585,84 @@ describe("a panel in the game", () => {
     expect(first!.focusedPanel).toBe(1);
     expect(second!.focusedPanel).toBe(0);
     expect(first!.log.filter((step, at) => first!.log.indexOf(step) === at)).toEqual(["rect", "show", "use", "raise", "focus"]);
+  });
+
+  describe("opened by its module's own hotkey (panel.toggleOverGame)", () => {
+    const asking = (instanceId = PANEL, workspaceId = "elden") => ({ owner: "official", moduleId: TODOS.manifest.id, workspaceId, instanceId });
+
+    it("opens the layer with just that panel, which takes the keyboard, and the next press or Esc closes it for the game", async () => {
+      const { service, world } = await setup();
+      world.panelNames.set(SECOND, "Notes");
+      add(service);
+      add(service, SECOND);
+      world.panelUsed.set(PANEL, 100);
+      // The one asking wins over the one used last.
+      expect(service.toggleOverGame(asking(SECOND))).toBe("opened");
+      expect(service.layerMode).toBe("use");
+      const [window] = panelWindows(world);
+      expect(panelWindows(world)).toHaveLength(1);
+      expect(window!.request.id).toBe(panelWindowId(SECOND));
+      expect(window!.focusedPanel).toBe(1);
+      const focused = world.focused;
+      expect(service.toggleOverGame(asking(SECOND))).toBe("closed");
+      expect(window!.destroyed).toBe(true);
+      expect(world.focused).toBe(focused + 1);
+      // Esc too.
+      expect(service.toggleOverGame(asking())).toBe("opened");
+      world.registered.get("Escape")!();
+      expect(service.layerOpen).toBe(false);
+    });
+
+    it("takes the panel of the module used last when the one asking isn't over this game, and never one of another workspace", async () => {
+      const { service, world } = await setup();
+      world.panelNames.set(SECOND, "Notes");
+      add(service);
+      add(service, SECOND);
+      world.panelUsed.set(SECOND, 100);
+      expect(service.toggleOverGame(asking("0a1b2c3d-0000-4000-8000-0000000000ff"))).toBe("opened");
+      expect(panelWindows(world).map((window) => window.request.id)).toEqual([panelWindowId(SECOND)]);
+      service.toggleOverGame(asking());
+      expect(service.toggleOverGame(asking(PANEL, "personal"))).toBe("unavailable");
+      expect(service.layerOpen).toBe(false);
+    });
+
+    it("closes a layer the layer key opened, and the layer key closes one it opened", async () => {
+      const { service, world, key } = await setup();
+      add(service);
+      service.pressed(layerKey(key));
+      expect(service.toggleOverGame(asking())).toBe("closed");
+      expect(service.toggleOverGame(asking())).toBe("opened");
+      service.pressed(layerKey(key));
+      expect(service.layerOpen).toBe(false);
+      expect(world.notices).toEqual([]);
+    });
+
+    it("says where to add the panel over a game without one, nothing elsewhere, and does nothing while overlays are off", async () => {
+      const { service, world } = await setup();
+      show(service);
+      expect(service.toggleOverGame(asking())).toBe("unavailable");
+      expect(world.notices).toEqual(["Add To-Dos to this game on the Overlay page first."]);
+      world.foreground = null;
+      service.tick();
+      expect(service.toggleOverGame(asking())).toBe("unavailable");
+      expect(world.notices).toHaveLength(1);
+      service.setHidden(true);
+      expect(service.toggleOverGame(asking())).toBe("off");
+      service.setHidden(false);
+      world.enabled = false;
+      expect(service.toggleOverGame(asking())).toBe("off");
+    });
+
+    it("says why instead over a game that owns the screen", async () => {
+      const { service, world } = await setup();
+      add(service);
+      world.foreground = { program: GAME_EXE, bounds: { ...SCREEN }, notification: EXCLUSIVE_FULLSCREEN };
+      service.tick();
+      const before = world.notices.length;
+      expect(service.toggleOverGame(asking())).toBe("unavailable");
+      expect(service.layerOpen).toBe(false);
+      expect(world.notices.length).toBeGreaterThan(before);
+    });
   });
 
   it("is kept where the user put it, relative to the game, and closing its frame stops showing it in game", async () => {

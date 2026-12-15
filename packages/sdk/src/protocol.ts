@@ -950,6 +950,13 @@ export type OverlayLinkResult = "copied" | "off" | "denied";
  * user can remove one in the Overlay layout.
  */
 export type GameOverlayResult = "shown" | "off" | "full";
+/**
+ * What `panel.toggleOverGame` did: `opened` the in-game layer with the module's panel, `closed` it (the game has its
+ * keyboard back), did nothing because overlays are `off` (in Settings, or stopped), or nothing because no panel of the
+ * module from this workspace can show over what is in front now (`unavailable`: none is in a setup on screen, or the game
+ * owns the screen).
+ */
+export type PanelOverGameToggle = "opened" | "closed" | "off" | "unavailable";
 
 /**
  * One thing a panel can show over the game on its own (overlay.setSources): a clock, a counter, a group of counters as one
@@ -1213,6 +1220,12 @@ export interface Methods {
    * its spot there and see-through. `PANEL_OVER_GAME_TAVORA` and newer.
    */
   "panel.isOverGame": { params: undefined; result: boolean };
+  /**
+   * Opens the in-game layer with just this module's panel over the game, taking the keyboard, or closes the layer when it
+   * is open. Only right after a press of one of the module's own hotkeys (`hotkeys.onPress`). `PANEL_TOGGLE_OVER_GAME_TAVORA`
+   * and newer.
+   */
+  "panel.toggleOverGame": { params: undefined; result: PanelOverGameToggle };
   /**
    * Whether a game the manifest names in `games` runs now, as Tavora sees it (the same as for panels that run with
    * their game). Yes or no only: nothing about the game's process, window or memory, and never another game (a game the
@@ -3208,6 +3221,12 @@ export const PICK_IN_FOLDER_TAVORA = "1.0.3";
  */
 export const PANEL_OVER_GAME_TAVORA = "0.24.90";
 /**
+ * The first Tavora that opens the in-game layer for a panel from its module's own hotkey (`panel.toggleOverGame`): the
+ * one place that number is written. Set it to the version the pull request merges as, right before merging, then run
+ * `pnpm --filter @tavora/docs protocol`. Too low, and a module asks an older Tavora, which answers UNKNOWN_METHOD.
+ */
+export const PANEL_TOGGLE_OVER_GAME_TAVORA = "1.0.94";
+/**
  * The first Tavora that sends the design style with the theme (`TavoraTheme.style`): the one place that number is
  * written. Set it to the version the pull request merges as, right before merging, then run
  * `pnpm --filter @tavora/docs protocol`. An older Tavora leaves `style` out, which means Classic.
@@ -3245,6 +3264,7 @@ export const METHOD_INFO: Readonly<Record<CallName, MethodInfo>> = {
   "panel.isMaximized": call("0.20.20"),
   "panel.setMaximized": call("0.20.20", null, flag("maximized", "making it fill the workspace")),
   "panel.isOverGame": later(PANEL_OVER_GAME_TAVORA),
+  "panel.toggleOverGame": later(PANEL_TOGGLE_OVER_GAME_TAVORA, null, true),
   "game.running": later(GAME_RUNNING_TAVORA),
   "panel.setDialog": later("0.21.95", null, flag("open", "opening")),
   "panel.setDialogTitle": later("0.23.71"),

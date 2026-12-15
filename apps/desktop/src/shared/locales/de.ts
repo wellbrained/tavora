@@ -2309,6 +2309,7 @@ export const de: Record<keyof typeof en, string> = {
   "overlays.card.closeHint": "Tavora im Spiel schließen",
   "overlays.toggleAction": "Ein- oder ausblenden",
   "overlays.exclusiveHint": "Stell das Spiel auf Rahmenlos, um Overlays zu sehen.",
+  "overlays.panelNotPlaced": "Füg {module} erst auf der Overlay-Seite zu diesem Spiel hinzu.",
   "overlays.stopped": "Dieses Overlay funktioniert nicht mehr. Zeig es noch mal im Spiel, um es erneut zu versuchen.",
   "overlays.button.open": "Overlay",
   "overlays.rail.hint": "Ordne an, was über deinen Spielen zu sehen ist",

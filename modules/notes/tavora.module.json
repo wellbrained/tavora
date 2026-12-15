@@ -3,16 +3,20 @@
   "id": "tavora.notes",
   "name": "Notes",
   "description": "Notes for this game, with a scratchpad, pins and search. Saved as you type.",
-  "version": "0.6.135",
+  "version": "0.6.136",
   "apiVersion": "1",
   "entry": "dist/index.html",
+  "overlay": "dist/overlay.html",
   "changelog": "changelog.json",
   "games": [],
+  "inGame": true,
+  "actions": [{ "id": "open-note", "name": "Open over the game" }],
   "viewport": { "minWidth": 300, "minHeight": 240, "preferredWidth": 640, "preferredHeight": 600 },
   "translations": {
     "de": {
       "name": "Notizen",
-      "description": "Notizen für dieses Spiel, mit Notizblock, Pins und Suche. Wird beim Tippen gespeichert."
+      "description": "Notizen für dieses Spiel, mit Notizblock, Pins und Suche. Wird beim Tippen gespeichert.",
+      "actions": { "open-note": "Über dem Spiel öffnen" }
     }
   },
   "permissions": { "network": [] }

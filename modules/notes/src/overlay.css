@@ -1,0 +1,52 @@
+/* The note over the game while the in-game layer is closed: the top of the note on a plate, read-only and
+   click-through, in the editor's text style (note-content.css) and the theme's colours the panel sent (overlay.ts). */
+/* rules-allow-file: color, color-fallback, radius, font-family the overlay page has no theme: the panel sends its colours, these are the fallbacks */
+html,
+body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: transparent;
+}
+
+.live-note {
+  /* The editor's fonts by the names note-content.css and notes.ts use: Tavora's own comes from watchOverlay. */
+  --font-sans: var(--tavora-font-sans, "Inter Variable", system-ui, sans-serif);
+  --font-mono: "JetBrains Mono Variable", ui-monospace, monospace;
+  box-sizing: border-box;
+  height: 100%;
+  padding: 12px 16px;
+  overflow: hidden;
+  border: 1px solid var(--border, rgb(255 255 255 / 0.12));
+  border-radius: 10px;
+  background: var(--card, rgb(24 24 27));
+  color: var(--foreground, #fafafa);
+  font-family: var(--font-sans);
+  line-height: 1.45;
+  user-select: none;
+  pointer-events: none;
+}
+
+.live-note[hidden] {
+  display: none;
+}
+
+/* The editor keeps room to click below the text; the live view shows only what there is. */
+.live-note .note-content {
+  min-height: 0;
+}
+
+.live-note p {
+  margin: 0;
+  white-space: pre-wrap;
+}
+
+.live-note ul,
+.live-note ol {
+  margin: 0;
+}
+
+.live-note ul[data-type="taskList"] li > label input {
+  margin: 0;
+  accent-color: var(--primary, #f59e0b);
+}

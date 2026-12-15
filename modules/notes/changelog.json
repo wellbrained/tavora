@@ -1,5 +1,12 @@
 [
   {
+    "version": "0.6.136",
+    "date": "2026-12-15",
+    "notes": [
+      "Notes can open over your game with a key of your own, and stay on screen while you play."
+    ]
+  },
+  {
     "version": "0.6.135",
     "date": "2026-12-13",
     "notes": [

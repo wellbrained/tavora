@@ -869,6 +869,12 @@ const handlers: Handlers = {
   "panel.navigated": () => null,
   "panel.isMaximized": (panel) => panel.maximized,
   "panel.isOverGame": (panel) => panel.overGame,
+  // As in Tavora with this panel the one over the game: it goes over the game, or back, and hears it.
+  "panel.toggleOverGame": (panel) => {
+    const over = !panel.overGame;
+    setPanelOverGame(panel, over);
+    return over ? "opened" : "closed";
+  },
   "panel.setMaximized": (panel, { maximized }) => {
     if (typeof maximized !== "boolean") fail("INVALID_PARAMS", "params.maximized must be a boolean");
     setMaximized(panel, maximized);
@@ -1582,6 +1588,7 @@ export function createMemoryHost(options: MemoryHostOptions = {}): { sdk: Tavora
       setMaximized: async (maximized) => void (await call("panel.setMaximized", { maximized })),
       onMaximizedChange: (fn) => on("panel.maximized", ({ maximized }) => fn(maximized)),
       isOverGame: () => call("panel.isOverGame"),
+      toggleOverGame: () => call("panel.toggleOverGame"),
       onOverGameChange: (fn) => on("panel.overGame", ({ over }) => fn(over)),
       openDialog: async (size) => void (await call("panel.setDialog", { open: true, ...size })),
       closeDialog: async () => void (await call("panel.setDialog", { open: false })),
