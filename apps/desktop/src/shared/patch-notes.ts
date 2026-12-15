@@ -28,6 +28,18 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    version: "1.0.90",
+    date: "2026-12-15",
+    title: "Getting ready for Stream Deck",
+    notes: [
+      "Tavora can now draw Stream Deck keys. Nothing changes for you yet.",
+    ],
+    prs: [
+      { number: 1226, title: "Stream Deck: key pictures, Clock & Counter live (hidden)" },
+    ],
+    tags: ["overlays", "stream-deck"],
+  },
+  {
     version: "1.0.89",
     date: "2026-12-14",
     title: "Smoother overlay pictures and clearer hotkeys",
