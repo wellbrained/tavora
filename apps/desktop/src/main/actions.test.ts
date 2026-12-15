@@ -40,6 +40,11 @@ const ACCEPTED: [{ type: string; [field: string]: unknown }][] = [
   [{ type: "set-tab-overflow", mode: "arrows" }],
   [{ type: "set-toasts", position: "bottom-right" }],
   [{ type: "set-stream-overlays", enabled: true }],
+  [{ type: "set-stream-deck", enabled: true }],
+  [{ type: "set-stream-deck-profiles", enabled: false }],
+  [{ type: "stream-deck-assign", keyId: "k1", game: "elden", action: '{"type":"layer"}' }],
+  [{ type: "stream-deck-assign", keyId: "k1", game: null, action: null }],
+  [{ type: "stream-deck-forget", keyId: "k1" }],
   [{ type: "set-overlay-port", port: 47820 }],
   [{ type: "set-game-overlays", enabled: true }],
   [{ type: "set-overlays-stay", enabled: false }],
@@ -289,6 +294,7 @@ const ACCEPTED: [{ type: string; [field: string]: unknown }][] = [
   [{ type: "open-legal-page", page: "privacy" }],
   [{ type: "open-legal-page", page: "imprint" }],
   [{ type: "open-support-page" }],
+  [{ type: "open-stream-deck-plugin" }],
   [{ type: "open-community", via: "discord" }],
   [{ type: "open-community", via: "email" }],
   [{ type: "install-module" }],
@@ -709,6 +715,9 @@ describe("parseAction", () => {
     [{ type: "cloud-copy-other-key" }],
     [{ type: "cloud-copy-other-key", key: 5 }],
     [{ type: "cloud-copy-other-key", key: "x".repeat(201) }],
+    [{ type: "stream-deck-assign", keyId: "k1", game: 5, action: null }],
+    [{ type: "stream-deck-assign", keyId: "x".repeat(65), game: null, action: null }],
+    [{ type: "stream-deck-forget" }],
   ])("rejects %j", (action) => {
     expect(parseAction(action)).toBeNull();
   });

@@ -497,20 +497,25 @@ export class Streaming {
           workspaceName: this.options.workspaces.name(link.workspaceId) ?? link.workspaceId,
           key: link.key,
         })),
-      hotkeys: this.hotkeys.all().filter((record) => !isOverlayAction(record.action)).map((record) => ({
-          owner: record.owner,
-          workspaceId: record.workspaceId,
-          workspaceName: this.options.workspaces.name(record.workspaceId) ?? record.workspaceId,
-          moduleId: record.moduleId,
-          moduleName: this.options.installed.shown(record.moduleId)?.manifest.name ?? record.moduleId,
-          action: record.action,
-          actionName: this.actionName(record),
-          target: record.target,
-          label: record.label,
-          accelerator: record.accelerator,
-          taken: this.registrar.taken.has(record.accelerator),
-        })),
+      hotkeys: this.hotkeyViews(),
     };
+  }
+
+  /** Every hotkey set for a module action, in every workspace, as Settings lists them. */
+  hotkeyViews(): StreamingView["hotkeys"] {
+    return this.hotkeys.all().filter((record) => !isOverlayAction(record.action)).map((record) => ({
+      owner: record.owner,
+      workspaceId: record.workspaceId,
+      workspaceName: this.options.workspaces.name(record.workspaceId) ?? record.workspaceId,
+      moduleId: record.moduleId,
+      moduleName: this.options.installed.shown(record.moduleId)?.manifest.name ?? record.moduleId,
+      action: record.action,
+      actionName: this.actionName(record),
+      target: record.target,
+      label: record.label,
+      accelerator: record.accelerator,
+      taken: this.registrar.taken.has(record.accelerator),
+      }));
   }
 
   request(): HotkeyRequestView | null {

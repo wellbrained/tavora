@@ -373,6 +373,10 @@ describe.runIf(process.platform === "win32")("StreamDeck", () => {
     expect(created.needsWatcher()).toBe(false);
     created.setProfileSwitch(true);
     expect(created.needsWatcher()).toBe(true);
+    await until(() => profiles().length === 3);
+    // Turned off while the Tavora profile shows: back to the user's own first.
+    await created.setEnabled(false);
+    expect(profiles().at(-1)).toEqual({ t: "profile", show: false });
   });
 
   it("gives Settings the devices, keys, actions and a key to open at", async () => {
@@ -486,6 +490,14 @@ describe("StreamDeckStore", () => {
     store.settlePage(["a"]);
     await store.flush();
     expect((await stat(file)).mtimeMs).toBe(before);
+  });
+
+  it("never keeps a game under a name every object has", async () => {
+    const store = await StreamDeckStore.load(dir);
+    store.sawKey(at("a"), 1);
+    expect(store.assign("a", "__proto__", { type: "layer" })).toBe(false);
+    expect(Object.keys(store.key("a")!.games)).toEqual([]);
+    await store.flush();
   });
 
   it("reads only what it understands", async () => {

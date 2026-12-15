@@ -35,6 +35,8 @@ export interface SavedKey {
 export type SavedDevice = Omit<DeckDevice, "connected">;
 
 const text = (value: unknown, max = 200): value is string => typeof value === "string" && value.length > 0 && value.length <= max;
+/** A workspace id a key's games may be kept under: never a name every object has (`__proto__`). */
+const gameId = (value: unknown): value is string => text(value) && value !== "__proto__" && value !== "constructor" && value !== "prototype";
 const cell = (value: unknown): value is number => Number.isInteger(value) && (value as number) >= 0 && (value as number) <= 15;
 
 export function readAction(value: unknown): DeckAction | null {
@@ -63,7 +65,7 @@ function readKey(value: unknown): SavedKey | null {
   if (isRecord(value.games)) {
     for (const [workspaceId, saved] of Object.entries(value.games).slice(0, MAX_KEY_GAMES)) {
       const action = readAction(saved);
-      if (action && text(workspaceId)) games[workspaceId] = action;
+      if (action && gameId(workspaceId)) games[workspaceId] = action;
     }
   }
   return {
@@ -208,6 +210,7 @@ export class StreamDeckStore {
   assign(id: string, game: string | null, action: DeckAction | null): boolean {
     const key = this.key(id);
     if (!key) return false;
+    if (game !== null && !gameId(game)) return false;
     if (game === null) key.everywhere = action;
     else if (action) {
       if (!(game in key.games) && Object.keys(key.games).length >= MAX_KEY_GAMES) return false;

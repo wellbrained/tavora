@@ -3055,4 +3055,6 @@ export const de: Record<keyof typeof en, string> = {
   "streamDeck.forget": "Diese Taste vergessen",
   "streamDeck.forgetText": "Sie ist gerade nicht auf deinem Stream Deck. Vergiss sie, wenn du sie in der Stream-Deck-App entfernt hast.",
   "streamDeck.keyPicture": "Das Bild der Taste",
+  "streamDeck.failed": "Stream Deck konnte nicht starten. Schalte es aus und wieder an.",
+  "streamDeck.gone": "{name} (nicht mehr da)",
 };

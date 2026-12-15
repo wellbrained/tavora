@@ -3053,4 +3053,6 @@ export const en = {
   "streamDeck.forget": "Forget this key",
   "streamDeck.forgetText": "It isn't on your Stream Deck now. Forget it if you removed it in Stream Deck's app.",
   "streamDeck.keyPicture": "The key's picture",
+  "streamDeck.failed": "Stream Deck couldn't start. Turn it off and on again.",
+  "streamDeck.gone": "{name} (gone)",
 } as const;

@@ -321,6 +321,7 @@ export class StreamDeck {
   async setEnabled(on: boolean): Promise<void> {
     this.options.saveEnabled(on);
     if (on) return this.start();
+    this.profileBack();
     await this.pipe.stop();
     this.statusFromPipe();
   }
@@ -417,6 +418,13 @@ export class StreamDeck {
     if (show === this.profileSent) return;
     this.profileSent = show;
     this.pipe.send({ t: "profile", show });
+  }
+
+  /** Before the plugin goes (turned off, Tavora quits): back to the user's own profile, if the Tavora one shows. */
+  private profileBack(): void {
+    if (this.status !== "connected" || !this.profileSent) return;
+    this.profileSent = false;
+    this.pipe.send({ t: "profile", show: false });
   }
 
   /** The switch "Tavora profile in games". Off while a game runs goes back to the profile from before. */
@@ -692,6 +700,7 @@ export class StreamDeck {
 
   /** Quitting: the plugin goes and its keys say Tavora is closed; the link file stays, so a key can start Tavora. */
   async shutdown(): Promise<void> {
+    this.profileBack();
     this.settleAll();
     this.forgetPictures();
     if (this.ticking) clearInterval(this.ticking);

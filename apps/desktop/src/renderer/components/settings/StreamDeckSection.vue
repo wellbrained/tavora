@@ -17,6 +17,7 @@ import { actionValue, type DeckAction, type DeckDeviceView, type DeckKeyView } f
 import { act, api, state } from "../../host";
 import { t } from "../../i18n";
 import WorkspaceIcon from "../WorkspaceIcon.vue";
+import { focusSeen } from "./stream-deck-focus";
 import SettingGroup from "./SettingGroup.vue";
 import SettingRow from "./SettingRow.vue";
 
@@ -29,9 +30,11 @@ const deck = computed(() => state.value?.streamDeck ?? null);
 const library = computed(() => state.value!.library);
 
 /** What the page shows: one value for the whole page. */
-const status = computed<"off" | "missing" | "update-plugin" | "update-tavora" | "no-device" | "devices">(() => {
+const status = computed<"off" | "failed" | "missing" | "update-plugin" | "update-tavora" | "no-device" | "devices">(() => {
   const view = deck.value;
   if (!view?.enabled) return "off";
+  // On, but Tavora couldn't open where the plugin connects.
+  if (view.status === "off") return "failed";
   if (view.status === "update-plugin" || view.status === "update-tavora") return view.status;
   if (view.status !== "connected") return "missing";
   return view.devices.length ? "devices" : "no-device";
@@ -42,6 +45,7 @@ const statusLine = computed(() => {
   if (!view?.enabled) return null;
   if (view.status === "connected") return { text: t("streamDeck.connected", { version: view.plugin ?? "" }), problem: false };
   if (view.status === "waiting") return { text: t("streamDeck.waiting"), problem: true };
+  if (view.status === "off") return { text: t("streamDeck.failed"), problem: true };
   return null;
 });
 
@@ -52,19 +56,24 @@ const device = computed<DeckDeviceView | null>(() => deck.value?.devices.find((i
 const isPedal = computed(() => device.value?.type === PEDAL);
 const deviceKeys = computed(() => (device.value ? (deck.value?.keys ?? []).filter((key) => key.device === device.value!.id) : []));
 
-/** The pages of the device: the one shown now first, then the others in the order they were seen. */
+/** The pages of the device, numbered in the order Tavora first saw them (a number stays with its page); the one shown now says so. */
 const pages = computed(() => {
   const keys = deviceKeys.value;
   const shown = keys.find((key) => key.showing)?.page;
-  const ids = [...new Set(keys.map((key) => key.page))].sort((a, b) => Number(b === shown) - Number(a === shown));
-  return ids.map((id, index) => ({ id, shownNow: id === shown, number: index + 1 }));
+  const ids = [...new Set(keys.map((key) => key.page))];
+  const listed = ids.map((id, index) => ({ id, shownNow: id === shown, number: index + 1 }));
+  // The page on the device now first, so the grid opens on it.
+  return listed.sort((a, b) => Number(b.shownNow) - Number(a.shownNow));
 });
 const pageId = ref<string | null>(null);
 const page = computed(() => pages.value.find((item) => item.id === pageId.value) ?? pages.value[0] ?? null);
 const pageOptions = computed(() => pages.value.map((item) => ({ value: item.id, label: item.shownNow ? t("streamDeck.shownNow") : t("streamDeck.page", { number: item.number }), testid: `stream-deck-page-${item.number}` })));
 const pagePick = computed({
   get: () => page.value?.id ?? "",
-  set: (id: string) => (pageId.value = id),
+  set: (id: string) => {
+    pageId.value = id;
+    keyId.value = null;
+  },
 });
 
 // The Stream Deck is hardware: its body, keys' corners and pedals keep their own colours in every theme.
@@ -95,11 +104,13 @@ const keySize = computed(() => Math.min(84, Math.floor(560 / Math.max(1, device.
 const keyId = ref<string | null>(null);
 const key = computed<DeckKeyView | null>(() => deviceKeys.value.find((item) => item.id === keyId.value) ?? pageKeys.value[0] ?? null);
 
-// A press on a key that does nothing yet opens the page at it.
+// A press on a key that does nothing yet opens the page at it: each press once, not again when the page opens later.
 watch(
   () => deck.value?.focus?.seq,
   () => {
     const focus = deck.value?.focus;
+    if (!focus || focus.seq <= focusSeen.seq) return;
+    focusSeen.seq = focus.seq;
     const focused = focus ? deck.value?.keys.find((item) => item.id === focus.keyId) : undefined;
     if (!focused) return;
     deviceId.value = focused.device;
@@ -160,8 +171,10 @@ const otherGames = computed(() =>
 /** A new game row starts with what the key does everywhere, else the first action there is for that game. */
 function addGame(game: string) {
   if (!key.value) return;
+  const fits = (action: DeckAction | null) => action !== null && (!("workspaceId" in action) || action.workspaceId === game);
   const first = deck.value?.actions.find((option) => option.workspaceId === null || option.workspaceId === game)?.action ?? null;
-  const action = key.value.everywhere ?? first;
+  // What it does everywhere, when that can be done in this game too (another game's overlay or counter can't).
+  const action = fits(key.value.everywhere) ? key.value.everywhere : first;
   if (action) void act({ type: "stream-deck-assign", keyId: key.value.id, game, action: JSON.stringify(action) });
 }
 

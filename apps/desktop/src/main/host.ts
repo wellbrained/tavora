@@ -2498,6 +2498,8 @@ export class Host {
         }
         const deckAction = parsed === null ? null : readAction(parsed);
         if (parsed !== null && !deckAction) return;
+        // A game is one of the library's workspaces.
+        if (action.game !== null && !Object.hasOwn(this.library.workspaces, action.game)) return;
         this.streamDeck?.assign(action.keyId, action.game, deckAction);
       },
       "stream-deck-forget": (action) => this.streamDeck?.forget((key) => key.id === action.keyId),
@@ -4970,7 +4972,7 @@ export class Host {
       add({ action: { type: "overlay", owner, moduleId, workspaceId, target }, label: item.label, group: overlays, workspaceId: item.workspaceId });
     }
     const moduleName = (moduleId: string) => this.installed.shown(moduleId)?.manifest.name ?? moduleId;
-    for (const hotkey of this.streaming.view().hotkeys) {
+    for (const hotkey of this.streaming.hotkeyViews()) {
       add({
         action: { type: "module", owner: hotkey.owner, moduleId: hotkey.moduleId, workspaceId: hotkey.workspaceId, action: hotkey.action, target: hotkey.target, label: hotkey.label },
         label: `${hotkey.label} · ${hotkey.actionName}`,
@@ -4978,11 +4980,15 @@ export class Host {
         workspaceId: hotkey.workspaceId,
       });
     }
+    // What keys do already stays on offer, also an overlay that is gone (so the Picker shows what the key does).
     for (const key of this.streamDeck?.store.all() ?? []) {
       for (const action of [key.everywhere, ...Object.values(key.games)]) {
-        if (action?.type !== "module") continue;
-        const name = this.installed.shown(action.moduleId)?.manifest.actions?.find((one) => one.id === action.action)?.name ?? action.action;
-        add({ action, label: `${action.label} · ${name}`, group: moduleName(action.moduleId), workspaceId: action.workspaceId });
+        if (action?.type === "module") {
+          const name = this.installed.shown(action.moduleId)?.manifest.actions?.find((one) => one.id === action.action)?.name ?? action.action;
+          add({ action, label: `${action.label} · ${name}`, group: moduleName(action.moduleId), workspaceId: action.workspaceId });
+        } else if (action?.type === "overlay") {
+          add({ action, label: translate(this.language, "streamDeck.gone", { name: action.target }), group: overlays, workspaceId: action.workspaceId });
+        }
       }
     }
     return options;
