@@ -28,6 +28,18 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    version: "1.0.93",
+    date: "2026-12-15",
+    title: "Getting ready for Stream Deck",
+    notes: [
+      "Setting a hotkey will also take a Stream Deck key. Nothing changes for you yet.",
+    ],
+    prs: [
+      { number: 1230, title: "Stream Deck: Set key takes a Stream Deck key" },
+    ],
+    tags: ["hotkeys", "privacy", "stream-deck", "website"],
+  },
+  {
     version: "1.0.92",
     date: "2026-12-15",
     title: "Getting ready for Stream Deck",
