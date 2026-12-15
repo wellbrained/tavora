@@ -1,3 +1,4 @@
+import type { StreamDeckView } from "./stream-deck-view";
 import type { FileRulesView } from "./file-rules";
 import type { Language, LanguageSetting, MessageKey } from "./i18n";
 // Contract between the trusted host UI (renderer) and the main process.
@@ -1148,6 +1149,8 @@ export interface HostViewState {
   streaming: StreamingView;
   /** Settings > Overlays: Game overlays over the user's games. */
   gameOverlays: GameOverlaysView;
+  /** Settings > Connections > Stream Deck; null while the page isn't offered (an installed Tavora, until it is ready). */
+  streamDeck: StreamDeckView | null;
   /** Tavora's hotkey dialog, opened by a module's hotkeys.set; null while it is closed. */
   hotkeyRequest: HotkeyRequestView | null;
   /**
@@ -1693,6 +1696,8 @@ export interface TavoraHostApi {
   modulePage(moduleId: string): Promise<ModulePageResult>;
   /** The icon of a module from the last catalog list, as a checked data address, or null. Never rejects. */
   catalogIcon(moduleId: string): Promise<string | null>;
+  /** The pictures of a Stream Deck's keys Tavora knows, by key id (SVG documents), for Settings' grid. */
+  streamDeckPictures(device: string): Promise<Record<string, string>>;
   /** A catalog module's ratings and reviews, and the user's own rating. Never rejects. */
   catalogReviews(moduleId: string): Promise<CatalogReviewsResult>;
   /** Of these release copies, which still need publishing, and installs and ratings of the listed ones, from one look at the catalog; null when it can't be reached. Never rejects. */

@@ -10,6 +10,7 @@ import { translate, type Language, type MessageKey } from "../shared/i18n";
 import { CLOCK_COUNTER, clockFace, type ClockFace } from "./stream-deck-clock";
 import type { Library } from "./library";
 import { MAX_KEYS, type DeckDevice, type DeckKey, type PluginMessage } from "../shared/stream-deck-protocol";
+import type { DeckActionOption, DeckDeviceView, StreamDeckView } from "../shared/stream-deck-view";
 import { layerBinding, startStopBinding, toggleBinding } from "./game-overlay-service";
 import type { BindingPress, Streaming } from "./streaming";
 import { DeckPipe } from "./stream-deck-pipe";
@@ -23,6 +24,13 @@ export interface StreamDeckOptions {
   /** Whether Stream Deck is on, on this PC (library.pc). */
   enabled(): boolean;
   saveEnabled(on: boolean): void;
+  /** Whether keys switch to the Tavora profile while a game runs (library.pc; on unless turned off). */
+  profileSwitch?(): boolean;
+  saveProfileSwitch?(on: boolean): void;
+  /** Whether a game of the library runs now (the game watcher's). */
+  gamePlaying?(): boolean;
+  /** The actions Settings offers for keys (host.ts: Tavora's, the overlays on a key, the module actions it knows). */
+  actionOptions?(): DeckActionOption[];
   streaming: Pick<Streaming, "runBinding">;
   /** The game in front now (game overlays know it while they look), or null. */
   gameInFront(): string | null;
@@ -74,6 +82,19 @@ export function setStreamDeckOn(library: Pick<Library, "pc">, on: boolean): void
 
 /** Where the plugin stands, for Settings. */
 export type PluginStatus = "off" | "waiting" | "connected" | "update-tavora" | "update-plugin";
+
+/** Where the profile switch is kept: in the library's `pc`, "off" when turned off (on unless the user turned it off). */
+const PROFILE_KEY = "streamDeckProfiles";
+
+export const streamDeckProfilesOn = (library: Pick<Library, "pc">): boolean => library.pc[PROFILE_KEY] !== "off";
+
+export function setStreamDeckProfilesOn(library: Pick<Library, "pc">, on: boolean): void {
+  if (!on) library.pc = { ...library.pc, [PROFILE_KEY]: "off" };
+  else {
+    const { [PROFILE_KEY]: _gone, ...rest } = library.pc;
+    library.pc = rest;
+  }
+}
 
 const PRESS_WORDS: Record<Exclude<BindingPress, "done">, MessageKey> = {
   "overlays-off": "streamDeck.press.overlaysOff",
@@ -201,6 +222,12 @@ export class StreamDeck {
   private readonly sent = new Map<string, { face: string; at: number }>();
   /** What modules last told the overlays of their items, for keys that show them (Clock & Counter): in memory only. */
   private readonly states = new Map<string, JsonValue>();
+  /** What the plugin was last told about the Tavora profile (a plugin that just connected shows the user's own). */
+  private profileSent = false;
+  /** Raised whenever a key's picture may have changed, so Settings asks for them again. */
+  private pictureRound = 0;
+  /** A key the user pressed to set it up, for Settings to open at. */
+  private focus: { keyId: string; seq: number } | null = null;
   /** A refresh after publishes waits for the next microtask. */
   private refreshing = false;
   /** Runs once a second while a key shows a running clock. */
@@ -227,6 +254,9 @@ export class StreamDeck {
         connected: (plugin) => {
           this.pluginVersion = plugin.version;
           this.setStatus("connected");
+          // A new plugin shows the user's own profile: it hears once the Tavora profile should show.
+          this.profileSent = false;
+          this.syncProfile();
           this.ready = false;
           const prepared = this.options.prepare?.() ?? Promise.resolve();
           void prepared.then(
@@ -373,7 +403,51 @@ export class StreamDeck {
 
   /** Whether the game watcher has to run for Stream Deck: on, with a key that does something in one game. */
   needsWatcher(): boolean {
-    return this.options.enabled() && this.store.all().some((key) => Object.keys(key.games).length > 0);
+    return this.options.enabled() && (this.profileSwitchOn() || this.store.all().some((key) => Object.keys(key.games).length > 0));
+  }
+
+  private profileSwitchOn(): boolean {
+    return this.options.profileSwitch?.() ?? false;
+  }
+
+  /** Tells the plugin to show the Tavora profile while a game runs (and the switch is on), and to go back after. */
+  private syncProfile(): void {
+    if (this.status !== "connected") return;
+    const show = this.profileSwitchOn() && (this.options.gamePlaying?.() ?? false);
+    if (show === this.profileSent) return;
+    this.profileSent = show;
+    this.pipe.send({ t: "profile", show });
+  }
+
+  /** The switch "Tavora profile in games". Off while a game runs goes back to the profile from before. */
+  setProfileSwitch(on: boolean): void {
+    this.options.saveProfileSwitch?.(on);
+    this.syncProfile();
+    this.options.changed();
+  }
+
+  /** Settings opens at this key (a press on a key that does nothing yet). */
+  focusKey(keyId: string): void {
+    this.focus = { keyId, seq: (this.focus?.seq ?? 0) + 1 };
+    this.options.changed();
+  }
+
+  /** The pictures of a device's keys (every key Tavora knows there, showing or not), for Settings' grid. */
+  pictures(device: string): Record<string, string> {
+    const pictures: Record<string, string> = {};
+    if (!this.options.paint) return pictures;
+    for (const key of this.store.all()) {
+      if (key.device !== device) continue;
+      const face = this.safeFace(key);
+      if (!face) continue;
+      try {
+        const svg = this.options.paint(face, this.options.language());
+        if (svg !== null) pictures[key.id] = svg;
+      } catch (error) {
+        this.failedOnce(error);
+      }
+    }
+    return pictures;
   }
 
   /**
@@ -426,6 +500,7 @@ export class StreamDeck {
    * gets its picture, at most once a second each. Nothing to do while no plugin is connected or no key shows.
    */
   refresh(): void {
+    this.syncProfile();
     if (this.status !== "connected" || !this.shown.size || !this.options.paint) {
       this.tickWhileRunning();
       return;
@@ -471,6 +546,7 @@ export class StreamDeck {
       this.failedOnce(error);
     }
     if (svg !== null) this.pipe.send({ t: "picture", context, svg });
+    this.pictureRound++;
     return face;
   }
 
@@ -562,6 +638,7 @@ export class StreamDeck {
   assign(keyId: string, game: string | null, action: DeckAction | null): boolean {
     const done = this.store.assign(keyId, game, action);
     if (done) {
+      this.pictureRound++;
       this.refresh();
       this.options.changed();
     }
@@ -589,15 +666,27 @@ export class StreamDeck {
   }
 
   /** What Settings shows. */
-  view() {
+  view(): StreamDeckView {
+    const showing = new Set(this.shown.values());
+    const connected = new Set(this.devices.filter((device) => device.connected).map((device) => device.id));
+    // The devices connected now first, then the ones seen before (an unplugged one says Not connected).
+    const devices: DeckDeviceView[] = [
+      ...this.devices.filter((device) => device.connected),
+      ...this.store
+        .knownDevices()
+        .filter((device) => !connected.has(device.id))
+        .map((device) => ({ ...device, connected: false })),
+    ];
     return {
       enabled: this.options.enabled(),
+      profileSwitch: this.profileSwitchOn(),
       status: this.status,
       plugin: this.pluginVersion,
-      devices: this.devices,
-      knownDevices: this.store.knownDevices(),
-      keys: this.store.all().map((key) => ({ ...key, showing: [...this.shown.values()].includes(key.id) })),
-      game: this.currentGame(),
+      devices,
+      keys: this.store.all().map((key) => ({ id: key.id, device: key.device, column: key.column, row: key.row, page: key.page, showing: showing.has(key.id), everywhere: key.everywhere, games: { ...key.games } })),
+      pictures: this.pictureRound,
+      actions: this.options.enabled() ? (this.options.actionOptions?.() ?? []) : [],
+      focus: this.focus,
     };
   }
 

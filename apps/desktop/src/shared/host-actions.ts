@@ -294,6 +294,15 @@ export function hostActionTable(c: HostChecks) {
       choice: oneOf("set", "remove", "cancel"),
       accelerator: optional(text(40)),
     },
+    // Stream Deck (main/stream-deck.ts)
+    /** Settings > Connections > Stream Deck: the switch that lets the plugin connect. */
+    "set-stream-deck": { enabled: bool },
+    /** The Tavora profile while a game runs. */
+    "set-stream-deck-profiles": { enabled: bool },
+    /** What a key does everywhere (`game` null) or in one game; `action` null takes it away (checked again in main). */
+    "stream-deck-assign": { keyId: text(64), game: nullable(text(200)), action: nullable(text(2000)) },
+    /** Forgets a key that isn't on a device now. */
+    "stream-deck-forget": { keyId: text(64) },
     /** Settings > Overlays: the Game overlays switch. */
     "set-game-overlays": { enabled: bool },
     /** Settings > Overlays: overlays stay when the user leaves the game window. */
@@ -420,6 +429,8 @@ export function hostActionTable(c: HostChecks) {
     "open-legal-page": { page: oneOf(...LEGAL_PAGES) },
     /** Opens Tavora's Ko-fi page, where people can support it. */
     "open-support-page": {},
+    /** Where the Tavora plugin for Stream Deck is, in the user's browser. */
+    "open-stream-deck-plugin": {},
     /** Opens Tavora's Discord in the browser, or a new email to Tavora in the mail app: to ask for a module or share an idea. */
     "open-community": { via: oneOf(...COMMUNITY_VIA) },
     /** Looks for modules again, after the user changed their modules folder. */

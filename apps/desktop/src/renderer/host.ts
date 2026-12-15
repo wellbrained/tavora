@@ -223,7 +223,9 @@ watch(
 );
 
 /** Places the search leaves out on this run: the account until accounts are on. */
-export const hiddenSettings = computed<ReadonlySet<SettingsPlace>>(() => new Set<SettingsPlace>(account.value?.enabled ? [] : ["account"]));
+export const hiddenSettings = computed<ReadonlySet<SettingsPlace>>(
+  () => new Set<SettingsPlace>([...(account.value?.enabled ? [] : (["account"] as const)), ...(state.value?.streamDeck ? [] : (["stream-deck"] as const))]),
+);
 
 /** The settings for overlays over a game, on PCs that can show them. */
 export const GAME_OVERLAY_SETTINGS = ["game-overlays", "overlay-layer-key", "overlay-start-key", "overlays-stay", "overlay-sidebar"] as const;
@@ -251,6 +253,8 @@ export const hiddenSettingIds = computed<ReadonlySet<string>>(
       // Until an installed module may ask to save files (a folder's `save`), or Tavora keeps a save.
       ...(state.value?.modules.some((module) => module.permissions.asks.folders.some((key) => (folderView(key)?.save.length ?? 0) > 0)) || state.value?.folderSaves?.length ? [] : ["saved-files"]),
       ...(state.value?.gameOverlays.supported ? [] : GAME_OVERLAY_SETTINGS),
+      // Stream Deck, while Tavora doesn't offer it yet (main/host.ts STREAM_DECK_OFFERED).
+      ...(state.value?.streamDeck ? [] : ["stream-deck", "stream-deck-use", "stream-deck-profiles"]),
       // Panel styles belong to Classic; in another style the row is hidden, so search doesn't lead there.
       ...(state.value && state.value.appearance.styleId !== CLASSIC_STYLE ? ["panel-style"] : []),
     ]),

@@ -5,7 +5,10 @@
 import path from "node:path";
 import { isRecord } from "../shared/is-record";
 import type { DeckDevice, DeckKey } from "../shared/stream-deck-protocol";
+import type { DeckAction } from "../shared/stream-deck-view";
 import { SAVED_FILES, SavedFile } from "./saved-file";
+
+export type { DeckAction };
 
 export const STREAM_DECK_FILE = "stream-deck.json";
 
@@ -13,16 +16,6 @@ export const STREAM_DECK_FILE = "stream-deck.json";
 export const MAX_SAVED_KEYS = 400;
 /** Most games one key has an action for. */
 export const MAX_KEY_GAMES = 100;
-
-/** What a key does: one of the hotkey actions (hotkeys.ts, game-overlays.ts), or opening Tavora. */
-export type DeckAction =
-  | { type: "start-stop" }
-  | { type: "layer" }
-  | { type: "open" }
-  /** Shows or hides one game overlay or panel that is on a key ($overlay): its module, workspace and key or panel. */
-  | { type: "overlay"; owner: string; moduleId: string; workspaceId: string; target: string }
-  /** One of a module's manifest actions on one of its targets, in the workspace it was set for. */
-  | { type: "module"; owner: string; moduleId: string; workspaceId: string; action: string; target: string; label: string };
 
 export interface SavedKey {
   id: string;

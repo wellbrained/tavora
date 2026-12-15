@@ -24,6 +24,7 @@ const api: TavoraHostApi = {
   catalogPage: (moduleId) => ipcRenderer.invoke("host:catalog-page", moduleId),
   modulePage: (moduleId) => ipcRenderer.invoke("host:module-page", moduleId),
   catalogIcon: (moduleId) => ipcRenderer.invoke("host:catalog-icon", moduleId),
+  streamDeckPictures: (device) => ipcRenderer.invoke("host:stream-deck-pictures", device),
   catalogReviews: (moduleId) => ipcRenderer.invoke("host:catalog-reviews", moduleId),
   releases: (copies) => ipcRenderer.invoke("host:releases", copies),
   toasts: {

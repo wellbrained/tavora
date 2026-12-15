@@ -22,6 +22,7 @@ import AboutSection from "./AboutSection.vue";
 import AppearanceSection from "./AppearanceSection.vue";
 import BrowserSection from "./BrowserSection.vue";
 import ConnectionsSection from "./ConnectionsSection.vue";
+import StreamDeckSection from "./StreamDeckSection.vue";
 import DevelopmentSection from "./DevelopmentSection.vue";
 import DevFoldersSection from "./DevFoldersSection.vue";
 import DevHelpSection from "./DevHelpSection.vue";
@@ -326,7 +327,8 @@ function onSearchKey(event: KeyboardEvent) {
                 <GamesSection v-else-if="section === 'games'" :highlight="highlight" @show="show" />
                 <ShortcutsSection v-else-if="section === 'shortcuts'" />
                 <ModulesSection v-else-if="section === 'modules'" :highlight="highlight" />
-                <ConnectionsSection v-else-if="section === 'connections'" :highlight="highlight" />
+                <ConnectionsSection v-else-if="section === 'connections'" :highlight="highlight" @show="show" />
+                <StreamDeckSection v-else-if="section === 'stream-deck'" :highlight="highlight" />
                 <OverlaysSection v-else-if="section === 'overlays'" :highlight="highlight" />
                 <BrowserSection v-else-if="section === 'browser'" :highlight="highlight" />
                 <DevelopmentSection v-else-if="section === 'development'" :highlight="highlight" @show="show" />

@@ -351,6 +351,53 @@ describe.runIf(process.platform === "win32")("StreamDeck", () => {
     expect(client.drawn.length).toBe(stopped);
   }, 15_000);
 
+  it("tells the plugin to show the Tavora profile while a game runs, if the switch is on", async () => {
+    let playing = false;
+    let switchOn = true;
+    const { deck: created } = await deck({}, { profileSwitch: () => switchOn, saveProfileSwitch: (on) => void (switchOn = on), gamePlaying: () => playing });
+    const client = await plugin();
+    const profiles = () => client.said.filter((message) => message.t === "profile");
+    // No game: nothing to say (the plugin shows the user's own profile).
+    created.refresh();
+    expect(profiles()).toEqual([]);
+    playing = true;
+    created.refresh();
+    await until(() => profiles().length === 1);
+    expect(profiles()[0]).toEqual({ t: "profile", show: true });
+    // Nothing changed: nothing more is said.
+    created.refresh();
+    created.setProfileSwitch(false);
+    await until(() => profiles().length === 2);
+    expect(profiles()[1]).toEqual({ t: "profile", show: false });
+    expect(switchOn).toBe(false);
+    expect(created.needsWatcher()).toBe(false);
+    created.setProfileSwitch(true);
+    expect(created.needsWatcher()).toBe(true);
+  });
+
+  it("gives Settings the devices, keys, actions and a key to open at", async () => {
+    const options = [{ value: '{"type":"layer"}', action: { type: "layer" } as const, label: "Tavora over game", group: "Tavora", workspaceId: null }];
+    const { deck: created, state } = await deck({}, { actionOptions: () => options, paint: (face) => `<svg>${face.kind}</svg>` });
+    const client = await plugin();
+    client.send({ t: "devices", devices: [{ id: "dev-1", name: "Stream Deck MK.2", type: 0, columns: 5, rows: 3, connected: true }] });
+    client.send(key("c1", "key1", 2, 1));
+    await until(() => created.view().keys.length === 1);
+    const view = created.view();
+    expect(view).toMatchObject({ enabled: true, status: "connected", plugin: "1.0.0.0", actions: options, focus: null });
+    expect(view.devices).toEqual([{ id: "dev-1", name: "Stream Deck MK.2", type: 0, columns: 5, rows: 3, connected: true }]);
+    expect(view.keys[0]).toMatchObject({ id: "key1", column: 2, row: 1, showing: true, everywhere: null, games: {} });
+    expect(created.pictures("dev-1")).toEqual({ key1: "<svg>set-up</svg>" });
+    expect(created.pictures("other")).toEqual({});
+    created.focusKey("key1");
+    created.focusKey("key1");
+    expect(created.view().focus).toEqual({ keyId: "key1", seq: 2 });
+    // Unplugged: it stays listed, not connected; off, no actions are offered.
+    client.send({ t: "devices", devices: [] });
+    await until(() => created.view().devices[0]?.connected === false);
+    state.enabled = false;
+    expect(created.view().actions).toEqual([]);
+  });
+
   it("brings Tavora to the front from the Open Tavora key", async () => {
     const { state } = await deck();
     const client = await plugin();
