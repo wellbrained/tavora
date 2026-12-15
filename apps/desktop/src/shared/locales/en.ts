@@ -2495,6 +2495,7 @@ export const en = {
   "hotkey.for": "{label} in {module}",
   "hotkey.press": "Press the keys you want",
   "hotkey.hint": "Use Ctrl, Alt or Win with a key, or an F-key or number-pad key. The game won't get this key.",
+  "hotkey.streamDeck": "Or press a key on your Stream Deck.",
   "hotkey.now": "Now",
   "hotkey.swallowed": "Only {keys} came through. If you pressed a key with it, another app may be using that combination.",
   "hotkey.idle": "Nothing happens when you press a key? Another app may be using it.",

@@ -2496,6 +2496,7 @@ export const de: Record<keyof typeof en, string> = {
   "hotkey.title": "Hotkey für {action}",
   "hotkey.for": "{label} in {module}",
   "hotkey.press": "Drück die Tasten, die du willst",
+  "hotkey.streamDeck": "Oder drück eine Taste auf deinem Stream Deck.",
   "hotkey.hint": "Nimm Strg, Alt oder Win mit einer Taste, oder eine F-Taste oder Ziffernblock-Taste. Das Spiel bekommt diese Taste dann nicht.",
   "hotkey.now": "Jetzt",
   "hotkey.swallowed": "Es kam nur {keys} an. Falls du noch eine Taste gedrückt hast, nutzt vielleicht eine andere App diese Kombination.",

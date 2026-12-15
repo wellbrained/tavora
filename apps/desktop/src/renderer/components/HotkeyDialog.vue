@@ -136,6 +136,7 @@ function answer(choice: "set" | "remove" | "cancel") {
     </div>
     <Notice v-if="modifiersOnly" variant="info" data-testid="hotkey-modifiers-only">{{ t("hotkey.swallowed", { keys: modifierNames }) }}</Notice>
     <p class="text-muted-foreground text-sm">{{ t("hotkey.hint") }}</p>
+    <p v-if="request.streamDeck" class="text-muted-foreground text-sm" data-testid="hotkey-stream-deck">{{ t("hotkey.streamDeck") }}</p>
     <p v-if="error" class="text-destructive text-sm" role="alert" data-testid="hotkey-error">{{ error }}</p>
     <DialogFooter>
       <DialogButton v-if="request.current" type="button" variant="danger" :icon="Trash2" class="mr-auto" data-testid="hotkey-remove" @click="answer('remove')">{{ t("hotkey.remove") }}</DialogButton>

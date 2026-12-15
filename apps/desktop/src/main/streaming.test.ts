@@ -99,6 +99,17 @@ describe("the hotkey dialog", () => {
     expect(heard).toEqual([{ action: "start-pause", target: "item-1" }]);
   });
 
+  it("hands its action to a Stream Deck key, then closes as cancelled with the module's keys as they were", async () => {
+    const { streaming, hotkeys } = await setup();
+    expect(streaming.asked()).toBeNull();
+    const asked = hotkeys.set("start-pause", "item-1", "Boss timer");
+    expect(streaming.asked()).toEqual({ binding: { owner: MODULE.owner, moduleId: MODULE.manifest.id, workspaceId: "poe2", action: "start-pause", target: "item-1" }, label: "Boss timer" });
+    streaming.answeredOnDeck();
+    expect(await asked).toBe("cancelled");
+    expect(streaming.request()).toBeNull();
+    expect(hotkeys.list()).toEqual([]);
+  });
+
   it("sends a press to one panel only, the one used last", async () => {
     const { streaming, registered, heard, world, hotkeys } = await setup();
     const other: HotkeyBinding[] = [];

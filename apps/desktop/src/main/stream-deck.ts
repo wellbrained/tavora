@@ -11,6 +11,7 @@ import { CLOCK_COUNTER, clockFace, type ClockFace } from "./stream-deck-clock";
 import type { Library } from "./library";
 import { MAX_KEYS, type DeckDevice, type DeckKey, type PluginMessage } from "../shared/stream-deck-protocol";
 import type { DeckActionOption, DeckDeviceView, StreamDeckView } from "../shared/stream-deck-view";
+import { OVERLAY_LAYER_ACTION, OVERLAY_START_ACTION, OVERLAY_TOGGLE_ACTION } from "./game-overlays";
 import { layerBinding, startStopBinding, toggleBinding } from "./game-overlay-service";
 import type { BindingPress, Streaming } from "./streaming";
 import { DeckPipe } from "./stream-deck-pipe";
@@ -31,13 +32,16 @@ export interface StreamDeckOptions {
   gamePlaying?(): boolean;
   /** The actions Settings offers for keys (host.ts: Tavora's, the overlays on a key, the module actions it knows). */
   actionOptions?(): DeckActionOption[];
-  streaming: Pick<Streaming, "runBinding">;
+  /** `asked` and `answeredOnDeck`: a key pressed while Tavora's hotkey dialog is open takes its action instead. */
+  streaming: Pick<Streaming, "runBinding"> & Partial<Pick<Streaming, "asked" | "answeredOnDeck">>;
   /** The game in front now (game overlays know it while they look), or null. */
   gameInFront(): string | null;
   /** The library games running now (the game watcher's), for when game overlays aren't looking. */
   gamesRunning(): ReadonlySet<string>;
   /** The workspace open in Tavora now, or null. */
   workspaceShown(): string | null;
+  /** Whether a workspace is one of the library's (a key's action for one is kept only then); left out, any is. */
+  isWorkspace?(workspaceId: string): boolean;
   /** A workspace's name, for the words of a press that couldn't act. */
   workspaceName(workspaceId: string): string | null;
   /** A module's name in Tavora's language, or null when it isn't installed. */
@@ -192,6 +196,27 @@ const stateId = (subject: { owner: string; moduleId: string; workspaceId: string
 
 /** How long after the last key showed on a device its page is settled: Elgato's app shows a page's keys in one go. */
 export const SETTLE_MS = 300;
+
+/**
+ * What a key does when it is pressed while Tavora's hotkey dialog is open for `binding` (Q1, decided with Nik
+ * 2026-12-15): Tavora's own keys everywhere, an overlay's or a module's for its workspace. Null for a key a Stream Deck
+ * key can't take.
+ */
+export function deckActionFor(binding: { owner: string; moduleId: string; workspaceId: string; action: string; target: string }, label: string): { action: DeckAction; workspace: string | null } | null {
+  switch (binding.action) {
+    case OVERLAY_START_ACTION:
+      return { action: { type: "start-stop" }, workspace: null };
+    case OVERLAY_LAYER_ACTION:
+      return { action: { type: "layer" }, workspace: null };
+    case OVERLAY_TOGGLE_ACTION:
+      return { action: { type: "overlay", owner: binding.owner, moduleId: binding.moduleId, workspaceId: binding.workspaceId, target: binding.target }, workspace: binding.workspaceId };
+  }
+  if (binding.action.startsWith("$")) return null;
+  return {
+    action: { type: "module", owner: binding.owner, moduleId: binding.moduleId, workspaceId: binding.workspaceId, action: binding.action, target: binding.target, label },
+    workspace: binding.workspaceId,
+  };
+}
 
 /** The hotkey binding an action runs, or null for opening Tavora. */
 export function bindingOf(action: DeckAction) {
@@ -482,6 +507,7 @@ export class StreamDeck {
     const id = this.shown.get(context);
     const key = id ? this.store.key(id) : undefined;
     if (!key) return;
+    if (this.takeDialog(key, context)) return;
     const action = this.actionOf(key);
     if (!action) return this.options.openKey(key.id);
     const binding = bindingOf(action);
@@ -493,6 +519,31 @@ export class StreamDeck {
     const game = action.type === "module" ? this.options.workspaceName(action.workspaceId) : null;
     const words = result === "module-not-running" && game === null ? "streamDeck.press.moduleNotRunningHere" : PRESS_WORDS[result];
     this.options.notify(translate(this.options.language(), words, { module, game: game ?? "" }));
+  }
+
+  /** What a key pressed now would take from Tavora's hotkey dialog, or null (none open, or one a key can't take). */
+  private dialogAction(): ReturnType<typeof deckActionFor> {
+    const asked = this.options.streaming.asked?.();
+    const taken = asked ? deckActionFor(asked.binding, asked.label) : null;
+    return taken && (taken.workspace === null || (this.options.isWorkspace?.(taken.workspace) ?? true)) ? taken : null;
+  }
+
+  /** Whether Tavora's hotkey dialog can take a key now: says so ("Or press a key on your Stream Deck"). */
+  takesDialogKey(): boolean {
+    return this.status === "connected" && this.shown.size > 0 && this.dialogAction() !== null;
+  }
+
+  /**
+   * A key pressed while Tavora's hotkey dialog is open: it does the dialog's action from now on, and the dialog closes.
+   * One that can't take it (it has actions for too many games) gets Stream Deck's alert and does nothing else; the
+   * dialog stays open. False when no dialog a key can take is open.
+   */
+  private takeDialog(key: SavedKey, context: string): boolean {
+    const taken = this.dialogAction();
+    if (!taken) return false;
+    if (this.assign(key.id, taken.workspace, taken.action)) this.options.streaming.answeredOnDeck?.();
+    else this.pipe.send({ t: "alert", context });
+    return true;
   }
 
   // ── Pictures ─────────────────────────────────────────────────────────
