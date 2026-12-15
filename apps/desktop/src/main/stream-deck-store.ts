@@ -4,7 +4,7 @@
 // that a key was deleted, so a key stays until the user forgets it; its page is the keys seen together with it.
 import path from "node:path";
 import { isRecord } from "../shared/is-record";
-import type { DeckDevice, DeckKey } from "../shared/stream-deck-protocol";
+import { READY_KEYS, type DeckDevice, type DeckKey } from "../shared/stream-deck-protocol";
 import type { DeckAction } from "../shared/stream-deck-view";
 import { SAVED_FILES, SavedFile } from "./saved-file";
 
@@ -16,6 +16,12 @@ export const STREAM_DECK_FILE = "stream-deck.json";
 export const MAX_SAVED_KEYS = 400;
 /** Most games one key has an action for. */
 export const MAX_KEY_GAMES = 100;
+
+/** What the ready-made profiles' set-up keys do (Overlays and In game), by their ids. */
+const READY_ACTIONS: ReadonlyMap<string, DeckAction> = new Map<string, DeckAction>([
+  [READY_KEYS.overlays, { type: "start-stop" }],
+  [READY_KEYS.inGame, { type: "layer" }],
+]);
 
 export interface SavedKey {
   id: string;
@@ -148,7 +154,9 @@ export class StreamDeckStore {
   sawKey(key: DeckKey, now: number): SavedKey {
     let saved = this.key(key.id);
     if (!saved) {
-      saved = { id: key.id, device: key.device, column: key.column, row: key.row, page: "", seenAt: now, everywhere: null, games: {} };
+      // A key of a ready-made profile comes set up; once known, it is the user's like any other (forgotten, it comes set up again).
+      const ready = READY_ACTIONS.get(key.id);
+      saved = { id: key.id, device: key.device, column: key.column, row: key.row, page: "", seenAt: now, everywhere: ready ? { ...ready } : null, games: {} };
       this.keys.push(saved);
       if (this.keys.length > MAX_SAVED_KEYS) this.keys = [...this.keys].sort((a, b) => b.seenAt - a.seenAt).slice(0, MAX_SAVED_KEYS);
       void this.save();

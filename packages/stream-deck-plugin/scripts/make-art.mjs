@@ -3,8 +3,10 @@
 //   German, drawn by Tavora's key painter (apps/desktop/src/main/stream-deck-picture.ts), so they match its live keys;
 // - static/imgs: the action icons and the plugin's category icon (the flame in white, as Elgato asks), and the pictures
 //   a key has before anything draws it;
-// - with --png, static/imgs/plugin/icon.png and icon@2x.png (256 and 512 px, Elgato wants PNG there), drawn by Edge or
-//   Chrome through playwright-core (from packages/sdk), as the docs' key pack is.
+// - with --png, static/imgs/plugin/icon.png and icon@2x.png (256 and 512 px, Elgato wants PNG there) and the ready-made
+//   profiles' folder key (art/folder-clock.png), drawn by Edge or Chrome through playwright-core (from packages/sdk), as
+//   the docs' key pack is;
+// - then the ready-made profiles (make-profiles.mjs), which hold that folder key.
 //
 //   node packages/stream-deck-plugin/scripts/make-art.mjs [--png]
 //
@@ -15,6 +17,7 @@ import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { writeProfiles } from "./make-profiles.mjs";
 
 const here = (file) => fileURLToPath(new URL(`../${file}`, import.meta.url));
 const repo = (file) => fileURLToPath(new URL(`../../../${file}`, import.meta.url));
@@ -49,6 +52,9 @@ export const OFFLINE_LOOKS = {
     "update-plugin": { glyph: { icon: "refresh-cw" }, label: ["Plugin", "aktualisieren"] },
   },
 };
+
+/** The Clock & Counter folder key of the ready-made profiles (the module's name, so the same in every language). */
+export const FOLDER_LOOK = { glyph: { icon: "timer" }, badge: "folder", label: ["Clock &", "Counter"] };
 
 /** The flame's outline in one colour: the two flames' outer shapes, for Elgato's white icons. */
 function whiteFlame() {
@@ -96,10 +102,16 @@ async function writeIcons(drawKey) {
   const browser = await chromium.launch({ channel: "msedge" }).catch(() => chromium.launch({ channel: "chrome" }));
   try {
     const svg = drawKey({ glyph: { flame: true } }).replace('width="144" height="144"', 'width="256" height="256"');
-    for (const [name, scale] of [["icon.png", 1], ["icon@2x.png", 2]]) {
-      const page = await browser.newPage({ deviceScaleFactor: scale, viewport: { width: 256, height: 256 } });
-      await page.setContent(`<!doctype html><body style="margin:0;background:transparent">${svg}</body>`);
-      writeFileSync(here(`static/imgs/plugin/${name}`), await page.locator("body > svg").screenshot({ omitBackground: true }));
+    // The ready-made profiles' folder key (Stream Deck's own folder action, so a picture of its own, 144 px).
+    for (const [file, picture, size, scale] of [
+      ["static/imgs/plugin/icon.png", svg, 256, 1],
+      ["static/imgs/plugin/icon@2x.png", svg, 256, 2],
+      ["art/folder-clock.png", drawKey(FOLDER_LOOK), 144, 1],
+    ]) {
+      const page = await browser.newPage({ deviceScaleFactor: scale, viewport: { width: size, height: size } });
+      await page.setContent(`<!doctype html><body style="margin:0;background:transparent">${picture}</body>`);
+      mkdirSync(path.dirname(here(file)), { recursive: true });
+      writeFileSync(here(file), await page.locator("body > svg").screenshot({ omitBackground: true }));
       await page.close();
     }
   } finally {
@@ -114,5 +126,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
     writeFileSync(here(file), text);
   }
   if (process.argv.includes("--png")) await writeIcons(drawKey);
-  console.log(`Wrote ${Object.keys(files).length} files${process.argv.includes("--png") ? " and the plugin icons" : ""}.`);
+  // The ready-made profiles hold the folder key's picture: made again after it.
+  const profiles = writeProfiles();
+  console.log(`Wrote ${Object.keys(files).length} files${process.argv.includes("--png") ? ", the plugin icons" : ""} and ${profiles} profiles.`);
 }

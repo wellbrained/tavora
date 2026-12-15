@@ -18,6 +18,12 @@ export const MAX_LINE = 256 * 1024;
 export const MAX_KEYS = 512;
 export const MAX_DEVICES = 16;
 
+/**
+ * The ids of the keys in the plugin's ready-made profiles that come set up: Tavora gives a key with one of these ids its
+ * action the first time it sees it (main/stream-deck-store.ts). Their other keys have no id and get one as usual.
+ */
+export const READY_KEYS = { overlays: "tavora-overlays", inGame: "tavora-in-game" } as const;
+
 const ID = /^[A-Za-z0-9_-]{1,64}$/;
 const isId = (value: unknown): value is string => typeof value === "string" && ID.test(value);
 const isText = (value: unknown, max: number): value is string => typeof value === "string" && value.length <= max;

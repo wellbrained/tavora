@@ -15,6 +15,12 @@
   "Nodejs": { "Version": "24" },
   "Software": { "MinimumVersion": "7.1" },
   "OS": [{ "Platform": "windows", "MinimumVersion": "10" }],
+  "Profiles": [
+    { "Name": "profiles/Tavora 15", "DeviceType": 0, "DontAutoSwitchWhenInstalled": true },
+    { "Name": "profiles/Tavora 6", "DeviceType": 1, "DontAutoSwitchWhenInstalled": true },
+    { "Name": "profiles/Tavora 32", "DeviceType": 2, "DontAutoSwitchWhenInstalled": true },
+    { "Name": "profiles/Tavora 8", "DeviceType": 9, "DontAutoSwitchWhenInstalled": true }
+  ],
   "Actions": [
     {
       "UUID": "app.mytavora.tavora.key",
