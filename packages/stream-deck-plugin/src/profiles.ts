@@ -17,24 +17,43 @@ export interface ProfileHost {
   switchTo(device: string, profile?: string): Promise<void>;
 }
 
-/** Switches devices to the Tavora profile and back, remembering which it switched. */
+/**
+ * Switches devices to the Tavora profile and back, remembering which it switched. Every change runs after the one
+ * before (one queue), and each run does what is wanted by then, so a quick on and off can't leave a device behind.
+ */
 export class ProfileSwitch {
   private readonly switched = new Set<string>();
+  private wanted = false;
+  private queue: Promise<void> = Promise.resolve();
 
   constructor(private readonly host: ProfileHost) {}
 
   /** Shows the Tavora profile on every device that has one, or puts back the profile before on those it switched. */
-  async show(on: boolean): Promise<void> {
-    if (on) {
+  show(on: boolean): Promise<void> {
+    this.wanted = on;
+    return this.run();
+  }
+
+  /** A device came or went: one that comes while the Tavora profile shows gets it too; one that left is forgotten. */
+  devicesChanged(): Promise<void> {
+    const connected = new Set(this.host.devices().map((device) => device.id));
+    for (const device of this.switched) if (!connected.has(device)) this.switched.delete(device);
+    return this.run();
+  }
+
+  private run(): Promise<void> {
+    this.queue = this.queue.then(() => this.settle());
+    return this.queue;
+  }
+
+  private async settle(): Promise<void> {
+    if (this.wanted) {
       for (const device of this.host.devices()) {
         const profile = PROFILES[device.type];
         if (!profile || this.switched.has(device.id)) continue;
-        try {
-          await this.host.switchTo(device.id, profile);
-          this.switched.add(device.id);
-        } catch {
-          // The profile isn't installed (the user said no when Stream Deck asked): this device stays as it is.
-        }
+        this.switched.add(device.id);
+        // The profile isn't installed (the user said no when Stream Deck asked): this device stays as it is.
+        await this.host.switchTo(device.id, profile).catch(() => this.switched.delete(device.id));
       }
       return;
     }

@@ -97,7 +97,10 @@ class OpenTavora extends SingletonAction {
 streamDeck.actions.registerAction(new TavoraKey());
 streamDeck.actions.registerAction(new OpenTavora());
 for (const event of [streamDeck.devices.onDeviceDidConnect, streamDeck.devices.onDeviceDidDisconnect, streamDeck.devices.onDeviceDidChange]) {
-  event.call(streamDeck.devices, () => controller.devicesChanged());
+  event.call(streamDeck.devices, () => {
+    controller.devicesChanged();
+    void profiles.devicesChanged();
+  });
 }
 streamDeck.system.onSystemDidWakeUp(() => bridge.wake());
 void streamDeck.connect().then(() => bridge.start());
