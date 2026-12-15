@@ -28,6 +28,18 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    version: "1.0.91",
+    date: "2026-12-15",
+    title: "Getting ready for Stream Deck",
+    notes: [
+      "The Stream Deck page is ready in development builds. Nothing changes for you yet.",
+    ],
+    prs: [
+      { number: 1227, title: "Stream Deck: the settings page (development builds only)" },
+    ],
+    tags: ["overlays", "settings", "stream-deck"],
+  },
+  {
     version: "1.0.90",
     date: "2026-12-15",
     title: "Getting ready for Stream Deck",
