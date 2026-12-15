@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { READY_KEYS, STREAM_DECK_PROTOCOL, readTavoraMessage, type TavoraMessage } from "../shared/stream-deck-protocol";
-import { PICTURE_MS, StreamDeck, liveFace, type KeyFace } from "./stream-deck";
+import { PICTURE_MS, StreamDeck, deckActionFor, liveFace, type KeyFace } from "./stream-deck";
 import { LINK_FILE } from "./stream-deck-pipe";
 import { StreamDeckStore } from "./stream-deck-store";
 import type { BindingPress } from "./streaming";
@@ -155,6 +155,47 @@ describe.runIf(process.platform === "win32")("StreamDeck", () => {
       { owner: "tavora", moduleId: "tavora", workspaceId: "$all", action: "$start-stop", target: "start-stop" },
     ]);
     expect(client.said).toEqual([{ t: "welcome", tavora: "1.0.87" }]);
+  });
+
+  it("takes the action of Tavora's open hotkey dialog when a key is pressed, instead of doing its own", async () => {
+    const module = { owner: "official", moduleId: "tavora.clock-counter", workspaceId: "enshrouded", action: "up", target: "deaths" };
+    let asked: { binding: typeof module; label: string } | null = { binding: module, label: "Deaths" };
+    let answered = 0;
+    let workspaces = new Set(["elden"]);
+    const { deck: created, state } = await deck(
+      {},
+      {
+        isWorkspace: (id) => workspaces.has(id),
+        streaming: {
+          runBinding: (binding) => {
+            state.ran.push(binding);
+            return "done";
+          },
+          asked: () => asked,
+          answeredOnDeck: () => {
+            answered++;
+            asked = null;
+          },
+        },
+      },
+    );
+    expect(created.takesDialogKey()).toBe(false);
+    const client = await plugin();
+    client.send(key("c1", "key1"));
+    await until(() => created.store.key("key1") !== undefined);
+    created.assign("key1", null, { type: "layer" });
+    // Not a workspace of the library (gone while the dialog was open): the key can't take it.
+    expect(created.takesDialogKey()).toBe(false);
+    workspaces = new Set(["elden", "enshrouded"]);
+    expect(created.takesDialogKey()).toBe(true);
+    client.send({ t: "press", context: "c1" });
+    await until(() => answered === 1);
+    expect(state.ran).toEqual([]);
+    expect(created.store.key("key1")).toMatchObject({ everywhere: { type: "layer" }, games: { enshrouded: { type: "module", ...module, label: "Deaths" } } });
+    expect(created.takesDialogKey()).toBe(false);
+    // The dialog is closed: the next press does what the key does.
+    client.send({ t: "press", context: "c1" });
+    await until(() => state.ran.length === 1);
   });
 
   it("alerts and says why when a press can't do anything", async () => {
@@ -418,6 +459,18 @@ describe.runIf(process.platform === "win32")("StreamDeck", () => {
     await created.store.flush();
     const again = await StreamDeckStore.load(dir);
     expect(again.all()).toMatchObject([{ id: "key1", column: 2, row: 1, games: { elden: { type: "overlay", target: "deaths" } } }]);
+  });
+});
+
+describe("a key pressed while the hotkey dialog is open", () => {
+  it("takes Tavora's own keys everywhere, an overlay's or a module's for its workspace, and nothing else of Tavora's", () => {
+    const tavora = { owner: "tavora", moduleId: "tavora", workspaceId: "$all" };
+    expect(deckActionFor({ ...tavora, action: "$start-stop", target: "start-stop" }, "")).toEqual({ action: { type: "start-stop" }, workspace: null });
+    expect(deckActionFor({ ...tavora, action: "$layer", target: "layer" }, "")).toEqual({ action: { type: "layer" }, workspace: null });
+    const item = { owner: "official", moduleId: "tavora.clock-counter", workspaceId: "elden" };
+    expect(deckActionFor({ ...item, action: "$overlay", target: "k1" }, "Deaths")).toEqual({ action: { type: "overlay", ...item, target: "k1" }, workspace: "elden" });
+    expect(deckActionFor({ ...item, action: "up", target: "deaths" }, "Deaths")).toEqual({ action: { type: "module", ...item, action: "up", target: "deaths", label: "Deaths" }, workspace: "elden" });
+    expect(deckActionFor({ ...tavora, action: "$arrange", target: "x" }, "")).toBeNull();
   });
 });
 

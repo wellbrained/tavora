@@ -532,6 +532,17 @@ export class Streaming {
     };
   }
 
+  /** What the hotkey dialog sets now, for a Stream Deck key pressed while it is open; null while it is closed. */
+  asked(): { binding: PendingHotkey["binding"]; label: string } | null {
+    const pending = this.pending;
+    return pending ? { binding: { ...pending.binding }, label: pending.label } : null;
+  }
+
+  /** A Stream Deck key took the dialog's action: the dialog closes. The module hears "cancelled": its own keys didn't change. */
+  answeredOnDeck(): void {
+    if (this.pending) this.close("cancelled");
+  }
+
   /** Writes the last overlay states and leaves keys and the overlay server running (the cloud copy saves before it copies). */
   save(): Promise<void> {
     return this.overlays.save();

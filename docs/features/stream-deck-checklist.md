@@ -52,6 +52,7 @@ Tick what works; for what doesn't, write what you did and what you saw. Items ma
 - [ ] A key with an action for Enshrouded and another for everywhere: in Enshrouded it does Enshrouded's; on the desktop it does the other.
 - [ ] A press that can't act (a module not open in that game, overlays off) shows Stream Deck's yellow alert and says why in Tavora.
 - [ ] A key with nothing set opens Tavora at that key.
+- [ ] A module's *Set key* (e.g. a Clock & Counter counter's hotkey) says *Or press a key on your Stream Deck.* while the plugin is connected and a Tavora key shows (not otherwise). Pressing a Tavora key closes the dialog; the key now does that action in that game, shows it, and its hotkey is unchanged. The same from Settings › Overlays (*Start or stop overlays*: everywhere) and an overlay's *Set key*.
 
 ## Pictures *(pictures)*
 

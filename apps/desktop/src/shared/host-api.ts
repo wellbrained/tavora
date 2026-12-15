@@ -1250,6 +1250,8 @@ export interface HotkeyRequestView {
   current: string | null;
   /** Why the last key was refused, in the user's language. */
   error: string | null;
+  /** A Tavora key on a Stream Deck can take the action too: press it while the dialog is open. */
+  streamDeck?: boolean;
 }
 
 /** A file in Tavora's question before it organizes: where it is below its home, and the folders and name it gets. */
