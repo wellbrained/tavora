@@ -36,14 +36,24 @@ body {
   min-height: 0;
 }
 
+/* The page has no reset of its own (the panel has the kit's): the browser's margins go, so the text sits as in the
+   editor, where note-content.css spaces the blocks. */
+.live-note :is(h1, h2, h3, p, ul, ol, blockquote, pre) {
+  margin-block-end: 0;
+  margin-inline: 0;
+}
+
 .live-note p {
-  margin: 0;
   white-space: pre-wrap;
 }
 
-.live-note ul,
-.live-note ol {
+/* A paragraph inside a quote or a checklist item; the editor's list items say it for theirs. */
+.live-note :is(blockquote, li > div) > p {
   margin: 0;
+}
+
+.live-note pre {
+  font-size: inherit;
 }
 
 .live-note ul[data-type="taskList"] li > label input {

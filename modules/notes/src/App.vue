@@ -124,6 +124,8 @@ function backFromGame() {
 watch(place, (now, before) => {
   if (now === "game") goOverGame();
   else if (before === "game") backFromGame();
+  // The key may have been changed or removed in Tavora's own list meanwhile.
+  if (now === "dialog") void refreshKey();
 });
 
 /** Another note picked over the game: it is the game note from now on. */
@@ -275,6 +277,8 @@ onMounted(async () => {
     // The components read the module's own translator; it follows the language the handle reports.
     setLanguage(connection.language);
     cleanup.push(connection.onLanguage(setLanguage), connection.dispose);
+    // The theme is on the page now: the live view takes its colours.
+    colors.value = readColors();
     const notes = await createNotesStore(connected);
     const [state, savedOverGame] = await Promise.all([connected.panel.getState<PanelState>(), connected.storage.get(OVER_GAME_KEY), notes.load(), notes.loadAppearance(), notes.loadImageQuality()]);
     if (unmounted) {
@@ -296,6 +300,18 @@ onMounted(async () => {
       }),
     );
     cleanup.push(connected.panel.onDialogChange((open) => moved("dialog", open)));
+    // Another Notes panel of this workspace may have changed Keep on screen: read it again when this one comes back.
+    cleanup.push(
+      connected.lifecycle.onResume(() => {
+        void connected.storage
+          .get(OVER_GAME_KEY)
+          .then((saved) => {
+            const next = parseOverGame(saved);
+            if (next.keepOnScreen !== overGame.value.keepOnScreen) overGame.value = next;
+          })
+          .catch(() => undefined);
+      }),
+    );
     // The live view follows the game note: typed here (its document), or saved by another panel.
     cleanup.push(
       notes.onChange((change) => change.id === shownGameNote.value && scheduleLive()),
