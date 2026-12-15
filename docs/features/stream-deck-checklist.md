@@ -60,6 +60,20 @@ Tick what works; for what doesn't, write what you did and what you saw. Items ma
 - [ ] A running stopwatch counts every second; a counter changes when counted from its panel.
 - [ ] A module key shows the module's icon and the action's name.
 
+## Ready-made profiles
+
+The profiles are made by `packages/stream-deck-plugin/scripts/make-profiles.mjs` in the format of Elgato's own bundled
+profiles; this is the check that Elgato's app takes them. If it doesn't, export the four profiles from Elgato's app
+once instead (one per size, laid out as in the approved previews) and hand them over.
+
+- [ ] Installing the plugin adds a *Tavora* profile for your device, without switching to it. MK.2, Mini, Neo and XL each get theirs, if at hand.
+- [ ] Its main page: the flame (*Open Tavora*), *Overlays*, *In game*, the *Clock & Counter* folder, then keys that say *Set up*.
+- [ ] *Overlays* and *In game* work at once, without setting them up; in Tavora's page they show as set to *Start or stop overlays* and *Tavora over game*.
+- [ ] The folder opens with Stream Deck's Back key first, then keys that say *Set up*; Back returns to the main page.
+- [ ] *Tavora profile in games* on: starting a game switches every device with a Tavora profile to it; closing the game puts back the profile you had. Off: nothing switches.
+- [ ] Plug a Stream Deck in while a game runs: it switches too. Quit Tavora while the game runs: the profile you had comes back.
+- [ ] The profile on two devices of the same size: setting up a key on one doesn't change the other.
+
 ## Updates
 
 - [ ] An older plugin with a newer Tavora: the keys say *Update plugin*; a press opens the guide. A newer plugin with an older Tavora: *Update Tavora*; a press opens Tavora. (Check by hand only if a protocol change is ever made.)

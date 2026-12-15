@@ -3,7 +3,7 @@ import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { STREAM_DECK_PROTOCOL, readTavoraMessage, type TavoraMessage } from "../shared/stream-deck-protocol";
+import { READY_KEYS, STREAM_DECK_PROTOCOL, readTavoraMessage, type TavoraMessage } from "../shared/stream-deck-protocol";
 import { PICTURE_MS, StreamDeck, liveFace, type KeyFace } from "./stream-deck";
 import { LINK_FILE } from "./stream-deck-pipe";
 import { StreamDeckStore } from "./stream-deck-store";
@@ -475,6 +475,21 @@ describe("StreamDeckStore", () => {
     store.settlePage(["x", "y"]);
     expect(store.all().map((item) => item.id).sort()).toEqual(["b", "x", "y"]);
     expect(store.key("b")).toBeDefined();
+    await store.flush();
+  });
+
+  it("sets up the ready-made profiles' Overlays and In game keys the first time it sees them, and only then", async () => {
+    const store = await StreamDeckStore.load(dir);
+    store.sawKey(at(READY_KEYS.overlays), 1);
+    store.sawKey(at(READY_KEYS.inGame, 1), 1);
+    store.sawKey(at("plain", 2), 1);
+    expect(store.key(READY_KEYS.overlays)!.everywhere).toEqual({ type: "start-stop" });
+    expect(store.key(READY_KEYS.inGame)!.everywhere).toEqual({ type: "layer" });
+    expect(store.key("plain")!.everywhere).toBeNull();
+    // The user changed it: it stays changed.
+    store.assign(READY_KEYS.overlays, null, null);
+    store.sawKey(at(READY_KEYS.overlays), 2);
+    expect(store.key(READY_KEYS.overlays)!.everywhere).toBeNull();
     await store.flush();
   });
 
