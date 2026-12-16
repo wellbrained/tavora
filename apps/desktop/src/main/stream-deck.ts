@@ -458,7 +458,12 @@ export class StreamDeck {
    * the user's own switch).
    */
   private syncProfile(now = false): void {
-    if (this.wantsProfile() === this.session) return;
+    if (this.wantsProfile() === this.session) {
+      // Back to how it was before the change held: the change doesn't count.
+      if (this.sessionTimer) clearTimeout(this.sessionTimer);
+      this.sessionTimer = null;
+      return;
+    }
     if (now) return this.settleSession();
     if (this.sessionTimer) return;
     this.sessionTimer = setTimeout(() => {
