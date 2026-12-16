@@ -28,6 +28,18 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    version: "1.0.95",
+    date: "2026-12-16",
+    title: "Stream Deck profile stays put",
+    notes: [
+      "The Tavora profile on a Stream Deck switches once when a game starts and once when it ends. Not out yet.",
+    ],
+    prs: [
+      { number: 1233, title: "Stream Deck: switch to the Tavora profile once per game" },
+    ],
+    tags: ["stream-deck"],
+  },
+  {
     version: "1.0.94",
     date: "2026-12-15",
     title: "Notes over your game",
