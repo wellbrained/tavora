@@ -99,6 +99,9 @@ const until = async (test: () => boolean) => {
   expect(test()).toBe(true);
 };
 
+/** How long a game starting or ending has to hold in these tests (the real wait is PROFILE_DEBOUNCE_MS). */
+const DELAY = 60;
+
 const key = (context: string, id: string, column = 0, row = 0) => ({ t: "appear", key: { context, id, device: "dev-1", column, row } });
 
 describe.runIf(process.platform === "win32")("StreamDeck", () => {
@@ -370,32 +373,55 @@ describe.runIf(process.platform === "win32")("StreamDeck", () => {
   }, 10_000);
 
   it("draws a running clock every second, and stops when it stops", async () => {
-    let created!: StreamDeck;
-    ({ deck: created } = await deck({}, {
-      face: (action) => liveFace(action, { keyState: () => null, overlayName: () => "", actionName: () => "Start/Pause", published: (subject) => created.stateOf(subject), now: Date.now }),
-      paint: (face) => JSON.stringify(face),
-    }));
-    const client = await plugin();
-    client.send(key("c1", "key1"));
-    await until(() => client.drawn.length === 1);
-    created.assign("key1", null, { type: "module", owner: "official", moduleId: "tavora.clock-counter", workspaceId: "elden", action: "start-pause", target: "run", label: "Run" });
-    const run = { owner: "official", moduleId: "tavora.clock-counter", workspaceId: "elden", key: "run" };
-    const stopwatch = (since: number | null) => ({ kind: "clock", label: "Run", look: {}, clock: { kind: "stopwatch", format: "m:ss", since, counted: 0, duration: 0, repeat: false, doneText: "" }, lastLap: null });
-    created.published(run, stopwatch(Date.now() - 5_000));
-    await until(() => client.drawn.length >= 4);
-    expect(client.drawn.at(-1)).toContain('"running":true');
-    created.published(run, stopwatch(null));
-    await new Promise((resolve) => setTimeout(resolve, PICTURE_MS + 200));
-    const stopped = client.drawn.length;
-    expect(client.drawn.at(-1)).toContain('"running":false');
-    await new Promise((resolve) => setTimeout(resolve, PICTURE_MS * 2));
-    expect(client.drawn.length).toBe(stopped);
+    // The clock's seconds are fake time (only the interval and Date, and the wait between pictures is a clock the test
+    // moves), so nothing depends on the real clock; the pipe and `until` keep real timers.
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "Date"] });
+    try {
+      let at = 0;
+      const second = () => {
+        at += PICTURE_MS;
+        vi.advanceTimersByTime(PICTURE_MS);
+      };
+      let created!: StreamDeck;
+      ({ deck: created } = await deck({}, {
+        clock: () => at,
+        face: (action) => liveFace(action, { keyState: () => null, overlayName: () => "", actionName: () => "Start/Pause", published: (subject) => created.stateOf(subject), now: () => Date.now() }),
+        paint: (face) => JSON.stringify(face),
+      }));
+      const client = await plugin();
+      client.send(key("c1", "key1"));
+      await until(() => client.drawn.length === 1);
+      const run = { owner: "official", moduleId: "tavora.clock-counter", workspaceId: "elden", key: "run" };
+      const stopwatch = (since: number | null) => ({ kind: "clock", label: "Run", look: {}, clock: { kind: "stopwatch", format: "m:ss", since, counted: 0, duration: 0, repeat: false, doneText: "" }, lastLap: null });
+      created.published(run, stopwatch(Date.now() - 5_000));
+      await Promise.resolve();
+      // A picture waits PICTURE_MS since the last: the key gets its action once that has passed.
+      second();
+      created.assign("key1", null, { type: "module", owner: "official", moduleId: "tavora.clock-counter", workspaceId: "elden", action: "start-pause", target: "run", label: "Run" });
+      await until(() => client.drawn.length === 2);
+      expect(client.drawn.at(-1)).toContain('"running":true');
+      for (let seconds = 1; seconds <= 2; seconds++) {
+        second();
+        await until(() => client.drawn.length === 2 + seconds);
+        expect(client.drawn.at(-1)).toContain('"running":true');
+      }
+      at += PICTURE_MS;
+      created.published(run, stopwatch(null));
+      await until(() => client.drawn.length === 5);
+      expect(client.drawn.at(-1)).toContain('"running":false');
+      // Stopped: no more ticks.
+      for (let seconds = 0; seconds < 3; seconds++) second();
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      expect(client.drawn.length).toBe(5);
+    } finally {
+      vi.useRealTimers();
+    }
   }, 15_000);
 
   it("tells the plugin to show the Tavora profile while a game runs, if the switch is on", async () => {
     let playing = false;
     let switchOn = true;
-    const { deck: created } = await deck({}, { profileSwitch: () => switchOn, saveProfileSwitch: (on) => void (switchOn = on), gamePlaying: () => playing });
+    const { deck: created } = await deck({}, { profileSwitch: () => switchOn, saveProfileSwitch: (on) => void (switchOn = on), gamePlaying: () => playing, profileDelay: DELAY });
     const client = await plugin();
     const profiles = () => client.said.filter((message) => message.t === "profile");
     // No game: nothing to say (the plugin shows the user's own profile).
@@ -418,6 +444,91 @@ describe.runIf(process.platform === "win32")("StreamDeck", () => {
     // Turned off while the Tavora profile shows: back to the user's own first.
     await created.setEnabled(false);
     expect(profiles().at(-1)).toEqual({ t: "profile", show: false });
+  });
+
+  describe("the Tavora profile moves once per game", () => {
+    async function setup() {
+      const world = { playing: false };
+      const { deck: created } = await deck({}, { profileSwitch: () => true, gamePlaying: () => world.playing, profileDelay: DELAY });
+      const client = await plugin();
+      return { created, world, client, profiles: () => client.said.filter((message) => message.t === "profile") };
+    }
+    const settled = () => new Promise((resolve) => setTimeout(resolve, DELAY * 4));
+
+    it("sends show once when a game starts and hide once when it ends", async () => {
+      const { created, world, profiles } = await setup();
+      world.playing = true;
+      created.refresh();
+      created.refresh();
+      await settled();
+      created.refresh();
+      expect(profiles()).toEqual([{ t: "profile", show: true }]);
+      world.playing = false;
+      created.refresh();
+      await settled();
+      created.refresh();
+      expect(profiles()).toEqual([{ t: "profile", show: true }, { t: "profile", show: false }]);
+    });
+
+    it("leaves a flicker of a game running inside the delay alone, both ways", async () => {
+      const { created, world, profiles } = await setup();
+      world.playing = true;
+      created.refresh();
+      world.playing = false;
+      created.refresh();
+      await settled();
+      expect(profiles()).toEqual([]);
+      world.playing = true;
+      created.refresh();
+      await settled();
+      world.playing = false;
+      created.refresh();
+      world.playing = true;
+      created.refresh();
+      await settled();
+      created.refresh();
+      expect(profiles()).toEqual([{ t: "profile", show: true }]);
+    });
+
+    it("says nothing again when the plugin reconnects during the same game", async () => {
+      const { created, world, client, profiles } = await setup();
+      world.playing = true;
+      created.refresh();
+      await until(() => profiles().length === 1);
+      client.close();
+      await until(() => created.view().status === "waiting");
+      const again = await plugin();
+      await until(() => created.view().status === "connected");
+      await settled();
+      created.refresh();
+      expect(again.said.filter((message) => message.t === "profile")).toEqual([]);
+      expect(profiles()).toHaveLength(1);
+    });
+
+    it("says nothing to a plugin that connects with no game running", async () => {
+      const { created, client } = await setup();
+      client.close();
+      await until(() => created.view().status === "waiting");
+      const again = await plugin();
+      await settled();
+      created.refresh();
+      expect(again.said.filter((message) => message.t === "profile")).toEqual([]);
+    });
+
+    it("tells a plugin that connects again about a game that ended while it was away", async () => {
+      const { created, world, client, profiles } = await setup();
+      world.playing = true;
+      created.refresh();
+      await until(() => profiles().length === 1);
+      client.close();
+      await until(() => created.view().status === "waiting");
+      world.playing = false;
+      created.refresh();
+      await settled();
+      const again = await plugin();
+      await until(() => again.said.some((message) => message.t === "profile"));
+      expect(again.said.filter((message) => message.t === "profile")).toEqual([{ t: "profile", show: false }]);
+    });
   });
 
   it("gives Settings the devices, keys, actions and a key to open at", async () => {

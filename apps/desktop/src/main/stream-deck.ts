@@ -65,6 +65,8 @@ export interface StreamDeckOptions {
   prepare?(): Promise<void>;
   /** Tests: a clock for the wait between pictures, which only goes forward (performance.now). */
   clock?(): number;
+  /** Tests: how long a game starting or ending has to hold before the profile follows (PROFILE_DEBOUNCE_MS). */
+  profileDelay?: number;
   /** Tests: the pipe's name. */
   pipeName?: string;
   now?(): number;
@@ -194,6 +196,9 @@ export function liveFace(action: DeckAction | null, sources: FaceSources): KeyFa
 export const MAX_STATES = 500;
 const stateId = (subject: { owner: string; moduleId: string; workspaceId: string; key: string }) => JSON.stringify([subject.owner, subject.moduleId, subject.workspaceId, subject.key]);
 
+/** How long "a game runs" has to stay changed before it counts as a game starting or ending (a short flicker doesn't). */
+export const PROFILE_DEBOUNCE_MS = 2_500;
+
 /** How long after the last key showed on a device its page is settled: Elgato's app shows a page's keys in one go. */
 export const SETTLE_MS = 300;
 
@@ -247,8 +252,12 @@ export class StreamDeck {
   private readonly sent = new Map<string, { face: string; at: number }>();
   /** What modules last told the overlays of their items, for keys that show them (Clock & Counter): in memory only. */
   private readonly states = new Map<string, JsonValue>();
-  /** What the plugin was last told about the Tavora profile (a plugin that just connected shows the user's own). */
-  private profileSent = false;
+  /** Whether a game session counts as running: a game runs (and the switch is on) for PROFILE_DEBOUNCE_MS without a break. */
+  private session = false;
+  /** Whether the plugin was told to show the Tavora profile and not yet told to go back. */
+  private profileShown = false;
+  /** Waits for a change of "a game runs" to hold before it counts as a start or an end. */
+  private sessionTimer: ReturnType<typeof setTimeout> | null = null;
   /** Raised whenever a key's picture may have changed, so Settings asks for them again. */
   private pictureRound = 0;
   /** A key the user pressed to set it up, for Settings to open at. */
@@ -279,9 +288,9 @@ export class StreamDeck {
         connected: (plugin) => {
           this.pluginVersion = plugin.version;
           this.setStatus("connected");
-          // A new plugin shows the user's own profile: it hears once the Tavora profile should show.
-          this.profileSent = false;
-          this.syncProfile();
+          // A plugin that connects (again) is told nothing about a game already running: it keeps what it shows, so a
+          // restart or a dropped line never moves the profile. It only hears a game end it missed.
+          this.catchUpProfile();
           this.ready = false;
           const prepared = this.options.prepare?.() ?? Promise.resolve();
           void prepared.then(
@@ -347,6 +356,7 @@ export class StreamDeck {
     this.options.saveEnabled(on);
     if (on) return this.start();
     this.profileBack();
+    this.stopSession();
     await this.pipe.stop();
     this.statusFromPipe();
   }
@@ -436,26 +446,70 @@ export class StreamDeck {
     return this.options.profileSwitch?.() ?? false;
   }
 
-  /** Tells the plugin to show the Tavora profile while a game runs (and the switch is on), and to go back after. */
-  private syncProfile(): void {
-    if (this.status !== "connected") return;
-    const show = this.profileSwitchOn() && (this.options.gamePlaying?.() ?? false);
-    if (show === this.profileSent) return;
-    this.profileSent = show;
-    this.pipe.send({ t: "profile", show });
+  /** Whether a game runs now and the switch is on. */
+  private wantsProfile(): boolean {
+    return this.profileSwitchOn() && (this.options.gamePlaying?.() ?? false);
+  }
+
+  /**
+   * Tells the plugin once when a game session starts (show the Tavora profile) and once when it ends (go back), never
+   * in between: a plugin that reconnects, restarts or wakes keeps its own state, and a profile the user picked during
+   * the game stays. A change of "a game runs" counts only after it held for PROFILE_DEBOUNCE_MS (`now`: at once, for
+   * the user's own switch).
+   */
+  private syncProfile(now = false): void {
+    if (this.wantsProfile() === this.session) return;
+    if (now) return this.settleSession();
+    if (this.sessionTimer) return;
+    this.sessionTimer = setTimeout(() => {
+      this.sessionTimer = null;
+      this.settleSession();
+    }, this.options.profileDelay ?? PROFILE_DEBOUNCE_MS);
+    this.sessionTimer.unref?.();
+  }
+
+  private settleSession(): void {
+    if (this.sessionTimer) clearTimeout(this.sessionTimer);
+    this.sessionTimer = null;
+    const session = this.wantsProfile();
+    if (session === this.session) return;
+    this.session = session;
+    if (session) {
+      // A start the plugin isn't there to hear is missed: the user's own profile stays, which is fine.
+      if (this.status !== "connected") return;
+      this.profileShown = true;
+      this.pipe.send({ t: "profile", show: true });
+    } else {
+      this.catchUpProfile();
+    }
+  }
+
+  /** The plugin hears that the game ended, if it was told to show the Tavora profile and no session runs now. */
+  private catchUpProfile(): void {
+    if (this.session || !this.profileShown || this.status !== "connected") return;
+    this.profileShown = false;
+    this.pipe.send({ t: "profile", show: false });
   }
 
   /** Before the plugin goes (turned off, Tavora quits): back to the user's own profile, if the Tavora one shows. */
   private profileBack(): void {
-    if (this.status !== "connected" || !this.profileSent) return;
-    this.profileSent = false;
+    if (this.status !== "connected" || !this.profileShown) return;
+    this.profileShown = false;
     this.pipe.send({ t: "profile", show: false });
+  }
+
+  /** No game session counts any more (Stream Deck turned off or Tavora quits). */
+  private stopSession(): void {
+    if (this.sessionTimer) clearTimeout(this.sessionTimer);
+    this.sessionTimer = null;
+    this.session = false;
+    this.profileShown = false;
   }
 
   /** The switch "Tavora profile in games". Off while a game runs goes back to the profile from before. */
   setProfileSwitch(on: boolean): void {
     this.options.saveProfileSwitch?.(on);
-    this.syncProfile();
+    this.syncProfile(true);
     this.options.changed();
   }
 
@@ -752,6 +806,7 @@ export class StreamDeck {
   /** Quitting: the plugin goes and its keys say Tavora is closed; the link file stays, so a key can start Tavora. */
   async shutdown(): Promise<void> {
     this.profileBack();
+    this.stopSession();
     this.settleAll();
     this.forgetPictures();
     if (this.ticking) clearInterval(this.ticking);

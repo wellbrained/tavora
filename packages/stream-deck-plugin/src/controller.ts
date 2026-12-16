@@ -32,6 +32,9 @@ export interface ControllerHost {
 /** Where updating the plugin is explained. */
 export const UPDATE_PLUGIN_URL = "https://docs.mytavora.app/guide/stream-deck";
 
+/** How long the line to Tavora can be gone before the user's own profile comes back. */
+export const PROFILE_GRACE_MS = 10_000;
+
 const FACES: Record<Exclude<BridgeStatus, "connected" | "starting">, OfflineFace> = {
   off: "turn-on",
   closed: "closed",
@@ -41,6 +44,8 @@ const FACES: Record<Exclude<BridgeStatus, "connected" | "starting">, OfflineFace
 
 export class Controller {
   readonly keys = new KeyBook();
+  /** Waits for Tavora to come back before the user's own profile does. */
+  private grace: ReturnType<typeof setTimeout> | null = null;
 
   constructor(
     private readonly host: ControllerHost,
@@ -50,14 +55,31 @@ export class Controller {
   /** The line to Tavora changed: connected, it hears what shows now; otherwise every key says why it can't act. */
   statusChanged(status: BridgeStatus): void {
     if (status === "connected") {
+      // Back in time: the profile stays as it is.
+      this.stopGrace();
       this.bridge.send({ t: "devices", devices: this.host.devices() });
       for (const key of this.keys.all()) this.bridge.send({ t: "appear", key });
       return;
     }
     if (status === "starting") return;
-    // No Tavora to say the game ended: the user's own profile comes back.
-    this.host.showProfile?.(false);
+    // No Tavora to say the game ended: the user's own profile comes back, unless Tavora is back first (it restarts, the
+    // line drops for a moment).
+    this.startGrace();
     for (const key of this.keys.all()) this.host.key(key.context)?.setImage(this.host.offlinePicture(FACES[status]));
+  }
+
+  private startGrace(): void {
+    if (this.grace) return;
+    this.grace = setTimeout(() => {
+      this.grace = null;
+      this.host.showProfile?.(false);
+    }, PROFILE_GRACE_MS);
+    this.grace.unref?.();
+  }
+
+  private stopGrace(): void {
+    if (this.grace) clearTimeout(this.grace);
+    this.grace = null;
   }
 
   devicesChanged(): void {

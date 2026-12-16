@@ -10,6 +10,9 @@ export const PROFILES: Record<number, string> = {
   9: "profiles/Tavora 8",
 };
 
+/** How long a switched device can be gone before it counts as new when it comes back. */
+export const DEVICE_GRACE_MS = 10_000;
+
 export interface ProfileHost {
   /** The connected devices. */
   devices(): { id: string; type: number }[];
@@ -23,6 +26,8 @@ export interface ProfileHost {
  */
 export class ProfileSwitch {
   private readonly switched = new Set<string>();
+  /** Switched devices that are gone, until they are forgotten. */
+  private readonly leaving = new Map<string, ReturnType<typeof setTimeout>>();
   private wanted = false;
   private queue: Promise<void> = Promise.resolve();
 
@@ -34,11 +39,29 @@ export class ProfileSwitch {
     return this.run();
   }
 
-  /** A device came or went: one that comes while the Tavora profile shows gets it too; one that left is forgotten. */
+  /**
+   * A device came or went: one that comes while the Tavora profile shows gets it too. One that left is forgotten only
+   * after DEVICE_GRACE_MS, so a USB drop or a wake doesn't switch it again when it comes back.
+   */
   devicesChanged(): Promise<void> {
     const connected = new Set(this.host.devices().map((device) => device.id));
-    for (const device of this.switched) if (!connected.has(device)) this.switched.delete(device);
+    for (const device of this.switched) {
+      if (connected.has(device)) this.stopForgetting(device);
+      else if (!this.leaving.has(device)) {
+        const timer = setTimeout(() => {
+          this.leaving.delete(device);
+          if (!this.host.devices().some((now) => now.id === device)) this.switched.delete(device);
+        }, DEVICE_GRACE_MS);
+        timer.unref?.();
+        this.leaving.set(device, timer);
+      }
+    }
     return this.run();
+  }
+
+  private stopForgetting(device: string): void {
+    clearTimeout(this.leaving.get(device));
+    this.leaving.delete(device);
   }
 
   private run(): Promise<void> {
@@ -59,6 +82,7 @@ export class ProfileSwitch {
     }
     for (const device of [...this.switched]) {
       this.switched.delete(device);
+      this.stopForgetting(device);
       await this.host.switchTo(device).catch(() => {});
     }
   }
