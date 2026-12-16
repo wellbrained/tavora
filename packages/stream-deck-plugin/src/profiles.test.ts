@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { ProfileSwitch } from "./profiles";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { DEVICE_GRACE_MS, ProfileSwitch } from "./profiles";
 
 describe("the Tavora profile while a game runs", () => {
   it("shows it on every device that has one, and puts back the one before only where it switched", async () => {
@@ -38,16 +38,54 @@ describe("the Tavora profile while a game runs", () => {
     expect(calls).toEqual(["mk2 profiles/Tavora 15", "mk2 back"]);
   });
 
-  it("gives a device that comes during a game the profile, and forgets one that left", async () => {
-    const calls: string[] = [];
-    let devices = [{ id: "mk2", type: 0 }];
-    const profiles = new ProfileSwitch({ devices: () => devices, switchTo: async (device, profile) => void calls.push(`${device} ${profile ?? "back"}`) });
-    await profiles.show(true);
-    devices = [{ id: "xl", type: 2 }];
-    await profiles.devicesChanged();
-    await profiles.show(false);
-    expect(calls).toEqual(["mk2 profiles/Tavora 15", "xl profiles/Tavora 32", "xl back"]);
-    await profiles.devicesChanged();
-    expect(calls).toHaveLength(3);
+  describe("devices coming and going", () => {
+    beforeEach(() => void vi.useFakeTimers());
+    afterEach(() => void vi.useRealTimers());
+
+    it("gives a device that comes during a game the profile, and forgets one that left for good", async () => {
+      const calls: string[] = [];
+      let devices = [{ id: "mk2", type: 0 }];
+      const profiles = new ProfileSwitch({ devices: () => devices, switchTo: async (device, profile) => void calls.push(`${device} ${profile ?? "back"}`) });
+      await profiles.show(true);
+      devices = [{ id: "xl", type: 2 }];
+      await profiles.devicesChanged();
+      vi.advanceTimersByTime(DEVICE_GRACE_MS);
+      // mk2 is forgotten now, so it isn't sent back when the game ends; xl is.
+      await profiles.show(false);
+      expect(calls).toEqual(["mk2 profiles/Tavora 15", "xl profiles/Tavora 32", "xl back"]);
+      await profiles.devicesChanged();
+      expect(calls).toHaveLength(3);
+    });
+
+    it("doesn't switch a device again that drops and comes back in time", async () => {
+      const calls: string[] = [];
+      let devices = [{ id: "mk2", type: 0 }];
+      const profiles = new ProfileSwitch({ devices: () => devices, switchTo: async (device, profile) => void calls.push(`${device} ${profile ?? "back"}`) });
+      await profiles.show(true);
+      devices = [];
+      await profiles.devicesChanged();
+      vi.advanceTimersByTime(DEVICE_GRACE_MS - 1);
+      devices = [{ id: "mk2", type: 0 }];
+      await profiles.devicesChanged();
+      // The old timer is gone: a later drop gets its own wait.
+      vi.advanceTimersByTime(DEVICE_GRACE_MS);
+      await profiles.devicesChanged();
+      expect(calls).toEqual(["mk2 profiles/Tavora 15"]);
+      await profiles.show(false);
+      expect(calls).toEqual(["mk2 profiles/Tavora 15", "mk2 back"]);
+    });
+
+    it("switches a device that was gone for longer again when it comes back", async () => {
+      const calls: string[] = [];
+      let devices = [{ id: "mk2", type: 0 }];
+      const profiles = new ProfileSwitch({ devices: () => devices, switchTo: async (device, profile) => void calls.push(`${device} ${profile ?? "back"}`) });
+      await profiles.show(true);
+      devices = [];
+      await profiles.devicesChanged();
+      vi.advanceTimersByTime(DEVICE_GRACE_MS);
+      devices = [{ id: "mk2", type: 0 }];
+      await profiles.devicesChanged();
+      expect(calls).toEqual(["mk2 profiles/Tavora 15", "mk2 profiles/Tavora 15"]);
+    });
   });
 });

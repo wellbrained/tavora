@@ -73,6 +73,7 @@ once instead (one per size, laid out as in the approved previews) and hand them 
 - [ ] The folder opens with Stream Deck's Back key first, then keys that say *Set up*; Back returns to the main page.
 - [ ] *Tavora profile in games* on: starting a game switches every device with a Tavora profile to it; closing the game puts back the profile you had. Off: nothing switches.
 - [ ] Plug a Stream Deck in while a game runs: it switches too. Quit Tavora while the game runs: the profile you had comes back.
+- [ ] Pick another profile by hand while a game runs, or restart Tavora or the plugin: nothing switches back until the game ends and the next one starts.
 - [ ] The profile on two devices of the same size: setting up a key on one doesn't change the other.
 
 ## Updates

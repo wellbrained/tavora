@@ -1,7 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PluginMessage } from "../../../apps/desktop/src/shared/stream-deck-protocol";
 import type { BridgeStatus } from "./bridge";
-import { Controller, UPDATE_PLUGIN_URL, type OfflineFace } from "./controller";
+import { Controller, PROFILE_GRACE_MS, UPDATE_PLUGIN_URL, type OfflineFace } from "./controller";
 
 function setup(status: BridgeStatus = "connected", canStart = true) {
   const sent: PluginMessage[] = [];
@@ -76,12 +76,46 @@ describe("the plugin's keys", () => {
     ]);
   });
 
-  it("passes on whether to show the Tavora profile, and goes back when Tavora is gone", () => {
-    const { controller, bridge, log } = setup();
-    controller.heard({ t: "profile", show: true });
-    bridge.status = "closed";
-    controller.statusChanged("closed");
-    expect(log).toEqual(["profile true", "profile false"]);
+  describe("the Tavora profile", () => {
+    beforeEach(() => void vi.useFakeTimers());
+    afterEach(() => void vi.useRealTimers());
+
+    it("passes on whether to show it, and goes back once Tavora has been gone for a while", () => {
+      const { controller, bridge, log } = setup();
+      controller.heard({ t: "profile", show: true });
+      bridge.status = "closed";
+      controller.statusChanged("closed");
+      vi.advanceTimersByTime(PROFILE_GRACE_MS - 1);
+      expect(log).toEqual(["profile true"]);
+      vi.advanceTimersByTime(1);
+      expect(log).toEqual(["profile true", "profile false"]);
+    });
+
+    it("stays when Tavora comes back in time, however often the line drops", () => {
+      const { controller, bridge, log } = setup();
+      controller.heard({ t: "profile", show: true });
+      for (let drop = 0; drop < 3; drop++) {
+        bridge.status = "closed";
+        controller.statusChanged("closed");
+        vi.advanceTimersByTime(PROFILE_GRACE_MS - 1);
+        bridge.status = "starting";
+        controller.statusChanged("starting");
+        bridge.status = "connected";
+        controller.statusChanged("connected");
+      }
+      vi.advanceTimersByTime(PROFILE_GRACE_MS * 3);
+      expect(log).toEqual(["profile true"]);
+    });
+
+    it("counts the wait from the first drop, not from every status in a row", () => {
+      const { controller, bridge, log } = setup();
+      bridge.status = "closed";
+      controller.statusChanged("closed");
+      vi.advanceTimersByTime(PROFILE_GRACE_MS - 1);
+      controller.statusChanged("closed");
+      vi.advanceTimersByTime(1);
+      expect(log).toEqual(["profile false"]);
+    });
   });
 
   it("shows on every key why Tavora can't draw it", () => {
