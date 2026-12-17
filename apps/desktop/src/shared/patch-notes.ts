@@ -28,6 +28,18 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    version: "1.0.96",
+    date: "2026-12-17",
+    title: "Stream Deck profile only when you want it",
+    notes: [
+      "Tavora profile in games is off until you turn it on. Not out yet.",
+    ],
+    prs: [
+      { number: 1234, title: "Stream Deck: Tavora profile in games is off until you turn it on" },
+    ],
+    tags: ["stream-deck"],
+  },
+  {
     version: "1.0.95",
     date: "2026-12-16",
     title: "Stream Deck profile stays put",
