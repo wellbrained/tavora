@@ -30,18 +30,6 @@ export const PATCH_NOTES: readonly PatchNote[] = [
   {
     version: "1.0.98",
     date: "2026-12-17",
-    title: "Share bars and meters while loading",
-    notes: [
-      "While a panel loads, share bars and meters show as a plain grey bar.",
-    ],
-    prs: [
-      { number: 1237, title: "Kit 0.9.1: skeleton turns share bars and meters into one muted block" },
-    ],
-    tags: ["calculator", "clock-counter", "notes", "pdf-viewer", "publishing", "system-monitor", "todos", "ui-kit", "whiteboard"],
-  },
-  {
-    version: "1.0.97",
-    date: "2026-12-17",
     title: "Notes over your game",
     notes: [
       "Set a note key in the Notes settings (the gear next to the search). It opens this game's scratchpad over your game, and you can type right away.",
@@ -51,9 +39,11 @@ export const PATCH_NOTES: readonly PatchNote[] = [
       "If you press a key with Shift, Ctrl, Alt or Win and only the modifier comes through, the hotkey dialog now says so. If no key comes through for a few seconds, it says another app may be using it.",
       "The Overlay page, overlay previews and overlays over your game now load a module's new version as soon as it is built or updated.",
       "Long values in a tooltip wrap at spaces instead of splitting in the middle of a word.",
+      "While a panel loads, share bars and meters show as a plain grey bar.",
       "For module makers: a bar split into coloured shares, and wider zoom cards.",
     ],
     prs: [
+      { number: 1237, title: "Kit 0.9.1: skeleton turns share bars and meters into one muted block" },
       { number: 1235, title: "Kit 0.9.0: ShareBar, ZoomTip width, tooltips break at spaces" },
       { number: 1234, title: "Stream Deck: Tavora profile in games is off until you turn it on" },
       { number: 1233, title: "Stream Deck: switch to the Tavora profile once per game" },
