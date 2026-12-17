@@ -30,63 +30,22 @@ export const PATCH_NOTES: readonly PatchNote[] = [
   {
     version: "1.0.97",
     date: "2026-12-17",
-    title: "Tooltips keep words whole",
-    notes: [
-      "Long values in a tooltip wrap at spaces instead of splitting in the middle of a word.",
-    ],
-    prs: [
-      { number: 1235, title: "Kit 0.9.0: ShareBar, ZoomTip width, tooltips break at spaces" },
-    ],
-    tags: ["calculator", "clock-counter", "notes", "pdf-viewer", "publishing", "system-monitor", "todos", "ui-kit", "whiteboard"],
-  },
-  {
-    version: "1.0.96",
-    date: "2026-12-17",
-    title: "Stream Deck profile only when you want it",
-    notes: [
-      "Tavora profile in games is off until you turn it on. Not out yet.",
-    ],
-    prs: [
-      { number: 1234, title: "Stream Deck: Tavora profile in games is off until you turn it on" },
-    ],
-    tags: ["stream-deck"],
-  },
-  {
-    version: "1.0.95",
-    date: "2026-12-16",
-    title: "Stream Deck profile stays put",
-    notes: [
-      "The Tavora profile on a Stream Deck switches once when a game starts and once when it ends. Not out yet.",
-    ],
-    prs: [
-      { number: 1233, title: "Stream Deck: switch to the Tavora profile once per game" },
-    ],
-    tags: ["stream-deck"],
-  },
-  {
-    version: "1.0.94",
-    date: "2026-12-15",
     title: "Notes over your game",
     notes: [
       "Set a note key in the Notes settings (the gear next to the search). It opens this game's scratchpad over your game, and you can type right away.",
       "Press the key again or Esc to go back to your game. Switch to another note from the small menu at the top.",
       "Turn on Keep on screen to see the start of the note while you play. Set where it sits and how see-through it is on the Overlay page.",
-    ],
-    prs: [
-      { number: 1232, title: "Notes over the game: a note key, a switcher and Keep on screen" },
-    ],
-    tags: ["calculator", "clock-counter", "modules", "notes", "overlays", "pdf-viewer", "privacy", "publishing", "sdk", "system-monitor", "todos", "ui-kit", "website", "whiteboard", "workspace"],
-  },
-  {
-    version: "1.0.93",
-    date: "2026-12-15",
-    title: "Smoother overlay pictures and clearer hotkeys",
-    notes: [
       "Taking a picture of your game on the Overlay page no longer stops the whole app for a few seconds. The button says \"Taking picture…\" while it works, and the page tells you what to check if it didn't work.",
       "If you press a key with Shift, Ctrl, Alt or Win and only the modifier comes through, the hotkey dialog now says so. If no key comes through for a few seconds, it says another app may be using it.",
       "The Overlay page, overlay previews and overlays over your game now load a module's new version as soon as it is built or updated.",
+      "Long values in a tooltip wrap at spaces instead of splitting in the middle of a word.",
+      "For module makers: a bar split into coloured shares, and wider zoom cards.",
     ],
     prs: [
+      { number: 1235, title: "Kit 0.9.0: ShareBar, ZoomTip width, tooltips break at spaces" },
+      { number: 1234, title: "Stream Deck: Tavora profile in games is off until you turn it on" },
+      { number: 1233, title: "Stream Deck: switch to the Tavora profile once per game" },
+      { number: 1232, title: "Notes over the game: a note key, a switcher and Keep on screen" },
       { number: 1230, title: "Stream Deck: Set key takes a Stream Deck key" },
       { number: 1229, title: "Stream Deck: ready-made profiles" },
       { number: 1227, title: "Stream Deck: the settings page (development builds only)" },
@@ -97,7 +56,7 @@ export const PATCH_NOTES: readonly PatchNote[] = [
       { number: 1218, title: "Overlay pages load a module's new build" },
       { number: 1217, title: "Hotkey dialog: say when only a modifier or no key comes through" },
     ],
-    tags: ["hotkeys", "modules", "overlays", "privacy", "settings", "stream-deck", "website"],
+    tags: ["calculator", "clock-counter", "hotkeys", "modules", "notes", "overlays", "pdf-viewer", "privacy", "publishing", "sdk", "settings", "stream-deck", "system-monitor", "todos", "ui-kit", "website", "whiteboard", "workspace"],
   },
   {
     version: "1.0.84",
