@@ -1,5 +1,12 @@
 [
   {
+    "version": "0.1.139",
+    "date": "2026-12-17",
+    "notes": [
+      "Tooltips no longer break words in the middle."
+    ]
+  },
+  {
     "version": "0.1.138",
     "date": "2026-12-15",
     "notes": [
