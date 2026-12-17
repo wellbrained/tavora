@@ -25,7 +25,7 @@
   --tavora-tooltip-radius:var(--radius,8px);--tavora-tooltip-compact-radius:max(0px,calc(var(--tavora-tooltip-radius) - 1px));
   --tavora-tooltip-pad-y:10px;--tavora-tooltip-pad-x:12px;
   --tavora-panel-tooltip-title-size:15px;--tavora-panel-tooltip-text-size:13px;--tavora-panel-tooltip-small-size:12px;
-  position:fixed;z-index:1000;pointer-events:none;box-sizing:border-box;padding:var(--tavora-tooltip-pad-y) var(--tavora-tooltip-pad-x);border:1px solid var(--tavora-tooltip-line);border-radius:var(--tavora-tooltip-radius);background:var(--tavora-tooltip-surface);color:var(--tavora-tooltip-text);box-shadow:var(--tavora-tooltip-shadow);font-family:var(--tavora-font-sans,system-ui,sans-serif);font-size:var(--tavora-panel-tooltip-text-size);line-height:1.4;overflow-wrap:anywhere}
+  position:fixed;z-index:1000;pointer-events:none;box-sizing:border-box;padding:var(--tavora-tooltip-pad-y) var(--tavora-tooltip-pad-x);border:1px solid var(--tavora-tooltip-line);border-radius:var(--tavora-tooltip-radius);background:var(--tavora-tooltip-surface);color:var(--tavora-tooltip-text);box-shadow:var(--tavora-tooltip-shadow);font-family:var(--tavora-font-sans,system-ui,sans-serif);font-size:var(--tavora-panel-tooltip-text-size);line-height:1.4;overflow-wrap:break-word}
 .tavora-tooltip .tavora-tooltip-title{font-size:var(--tavora-panel-tooltip-title-size);font-weight:600;line-height:1.35;margin:0}
 /* The card's own text; not a card's inside it (ItemTooltip's item card brings its own). :where adds no weight. */
 .tavora-tooltip p:where(:not([data-slot=item-card] *)){font-size:var(--tavora-panel-tooltip-text-size);line-height:1.45;margin:3px 0 0;color:var(--tavora-tooltip-muted)}
@@ -63,6 +63,10 @@
 .tavora-tooltip hr+.tavora-tooltip-rows,.tavora-tooltip [data-slot=separator]:not([data-orientation=vertical])+.tavora-tooltip-rows{margin-top:0}
 .tavora-tooltip-rows dt{color:var(--tavora-tooltip-muted)}
 .tavora-tooltip-rows dd{margin:0;text-align:right;font-variant-numeric:tabular-nums}
+/* Words break at spaces. Inside a word only when that one word is wider than the card (an account name, a link), so a
+   value never pokes out. Labels keep their whole width first (the 1fr column holds its longest word): only the values
+   may give way, and they take what is left. */
+.tavora-tooltip-rows dd{min-width:0}
 .tavora-tooltip-rows dd[data-trend=better]{color:var(--tavora-tooltip-success)}.tavora-tooltip-rows dd[data-trend=worse]{color:var(--tavora-tooltip-destructive)}
 /* Several values per row sit a little closer, under right-aligned headings; a unit hangs just after the values, left
    aligned, so "12 %" and "3.5 min" keep their numbers in line: its negative margin takes back all but 4 px of the
@@ -136,6 +140,7 @@
 .tavora-tooltip-text [data-accent]{color:var(--tavora-tooltip-accent)}
 .tavora-tooltip-text strong{font-weight:600}
 .tavora-tooltip-tags{display:flex;flex-wrap:wrap;gap:4px;margin:6px 0 0;padding:0;list-style:none}
+.tavora-tooltip-tags>*{min-width:0;max-width:100%}
 .tavora-tooltip-tags:first-child{margin-top:0}
 .tavora-tooltip-list{margin:6px 0 0;padding:0;list-style:none;font-size:var(--tavora-panel-tooltip-text-size);line-height:1.6}
 .tavora-tooltip-list:first-child,.tavora-tooltip-heading+.tavora-tooltip-list,.tavora-tooltip-heading+.tavora-tooltip-tags,.tavora-tooltip-heading+.tavora-tooltip-icons{margin-top:0}

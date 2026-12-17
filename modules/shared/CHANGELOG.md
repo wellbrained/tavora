@@ -2,6 +2,12 @@
 
 What changed in `@tavora/official-ui`, newest first.
 
+## 0.9.0
+
+- New `ShareBar` (`components/ui/share-bar`): one bar split by share, each part in its own colour (`parts` of `{ label, value, color }`, any CSS colour), in the sizes of `Meter`. Parts have a 2 px gap and at least 3 px of width; a part of 0, a negative or an odd number isn't drawn, and with nothing to show it is an empty track. Screen readers hear the bar's `aria-label` and every part's name and amount.
+- `ZoomTip` takes a `width` (`sm`, `md`, `lg` or pixels), passed on to `Tooltip`, so a canvas card can be wider than `sm`.
+- In every tooltip, text breaks at spaces. A value in `TooltipRows` that has no room no longer pushes the labels into one letter per line, and a word breaks inside only when it alone is wider than the card. Tags in a card stay inside it too.
+
 ## 0.8.0
 
 - `ItemCard` and `ItemTooltip` take one cell of a picture sheet as the card's `image`: `{ sheet, x, y, width, height }`, in the sheet's pixels. The card cuts the cell out and shows it like a picture of its own, in every layout, so many small pictures can share one file. Cells needn't be square. A cell with numbers it can't use, one past the sheet's edge, a sheet over 4,096 pixels each way, or a sheet the page can't load or read back (another site without CORS) shows no picture; the rest of the card stays. Needs `@tavora/sdk` 0.5.7.
