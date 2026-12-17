@@ -2503,6 +2503,7 @@ export class Host {
         this.streamDeck?.assign(action.keyId, action.game, deckAction);
       },
       "stream-deck-forget": (action) => this.streamDeck?.forget((key) => key.id === action.keyId),
+      "stream-deck-use-profile": (action) => void this.streamDeck?.useProfile(action.device),
       "set-game-overlays": saved((action) => {
         this.library.gameOverlays = action.enabled;
         // Off closes every overlay, the veil and the panels in the layer at once.

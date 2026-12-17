@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { READY_KEYS } from "../../../apps/desktop/src/shared/stream-deck-protocol";
+import { READY_KEYS, READY_PROFILE_TYPES } from "../../../apps/desktop/src/shared/stream-deck-protocol";
 import { DEVICES, READY, folderOf, makeProfiles } from "../scripts/make-profiles.mjs";
 import { PROFILES } from "./profiles";
 
@@ -24,5 +24,7 @@ describe("the ready-made profiles", () => {
     expect(byType).toEqual(PROFILES);
     expect(Object.fromEntries(manifest.Profiles.map((profile) => [profile.DeviceType, profile.Name]))).toEqual(PROFILES);
     expect(READY).toEqual(READY_KEYS);
+    // Settings offers "Use the Tavora profile" for exactly these device types.
+    expect([...READY_PROFILE_TYPES].sort()).toEqual(Object.keys(PROFILES).map(Number).sort());
   });
 });

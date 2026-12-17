@@ -24,6 +24,33 @@ export interface DeckDeviceView {
   connected: boolean;
 }
 
+/** Elgato's device types, by the name of the model. The original 15-key Stream Deck is told apart from the MK.2 by nothing, so it reads MK.2. */
+const MODELS: Record<number, string> = {
+  0: "Stream Deck MK.2",
+  1: "Stream Deck Mini",
+  2: "Stream Deck XL",
+  5: "Stream Deck Pedal",
+  7: "Stream Deck Plus",
+  9: "Stream Deck Neo",
+};
+
+/**
+ * The names of devices, in the order given: the model from the device type (Elgato's app names its decks "Stream Deck",
+ * "Stream Deck 2", …), a second one of the same model with " (2)", a third with " (3)". A type without a model keeps the
+ * name Elgato's app gave.
+ */
+export function deviceNames(devices: readonly { id: string; name: string; type: number }[]): Map<string, string> {
+  const seen = new Map<string, number>();
+  const names = new Map<string, string>();
+  for (const device of devices) {
+    const model = MODELS[device.type] ?? device.name;
+    const count = (seen.get(model) ?? 0) + 1;
+    seen.set(model, count);
+    names.set(device.id, count > 1 ? `${model} (${count})` : model);
+  }
+  return names;
+}
+
 export interface DeckKeyView {
   id: string;
   device: string;

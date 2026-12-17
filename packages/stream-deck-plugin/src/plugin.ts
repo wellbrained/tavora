@@ -61,6 +61,7 @@ controller = new Controller(
     openUrl: (url) => void streamDeck.system.openUrl(url).catch(() => {}),
     offlinePicture: (face) => offlinePicture(face, language()),
     showProfile: (on) => void profiles.show(on),
+    useProfile: (device) => void profiles.use(device),
   },
   bridge,
 );

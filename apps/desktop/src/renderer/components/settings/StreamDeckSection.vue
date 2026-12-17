@@ -3,7 +3,7 @@
 // plugin connect, the Tavora profile while a game runs, then the user's Stream Decks: the devices on the left, the
 // device's real grid on the right with the Tavora keys as they look now (other spots are empty outlines), and below
 // it what the picked key does everywhere and in each game. Keys are added and moved in Elgato's app only.
-import { ArrowUpRight, ChevronDown, Trash2 } from "@lucide/vue";
+import { ArrowUpRight, ChevronDown, GripVertical, LayoutTemplate, Trash2 } from "@lucide/vue";
 import { computed, ref, watch } from "vue";
 import { Button } from "@tavora/official-ui/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@tavora/official-ui/components/ui/dropdown-menu";
@@ -13,6 +13,7 @@ import { Picker, type PickerOption } from "@tavora/official-ui/components/ui/pic
 import { SegmentedControl } from "@tavora/official-ui/components/ui/segmented-control";
 import { Switch } from "@tavora/official-ui/components/ui/switch";
 import { cn } from "@tavora/official-ui/lib/utils";
+import { hasReadyProfile } from "../../../shared/stream-deck-protocol";
 import { actionValue, type DeckAction, type DeckDeviceView, type DeckKeyView } from "../../../shared/stream-deck-view";
 import { act, api, state } from "../../host";
 import { t } from "../../i18n";
@@ -25,6 +26,8 @@ defineProps<{ highlight: string | null }>();
 
 /** Elgato's device type of the Stream Deck Pedal: no screens, three pedals. */
 const PEDAL = 5;
+/** The key of the guide's picture in `pictures` (not an id a key can have; main/stream-deck.ts). */
+const GUIDE_KEY = "$guide";
 
 const deck = computed(() => state.value?.streamDeck ?? null);
 const library = computed(() => state.value!.library);
@@ -85,10 +88,14 @@ const PEDAL_BODY = "mt-6 flex items-end gap-4 rounded-[26px] bg-[#0e0c0b] px-6 p
 const KEY = "overflow-hidden rounded-[11px]";
 // rules-allow: color the gap around a picked key is the body's black
 const PICKED = "ring-primary ring-2 ring-offset-[3px] ring-offset-[#0e0c0b]";
-// rules-allow: radius, palette an empty spot of the hardware grid: a faint outline in its colours
-const EMPTY = "rounded-[11px] border-2 border-dashed border-white/12";
+// rules-allow: color, radius, palette an empty spot of the hardware grid: a plain dark key in its colours
+const EMPTY = "rounded-[11px] bg-[#16130f] ring-1 ring-white/5 ring-inset";
 // rules-allow: color, radius, palette a pedal of the hardware, in its own colours
 const PEDAL_FACE = "flex h-[150px] w-[104px] flex-col items-center justify-end rounded-[16px] border border-white/10 bg-[#24201c] p-3 text-center text-xs font-medium text-[#f2ece0]";
+/** What the right side of the page shows for the device: the guide until its first Tavora key exists, then the grid (or the pedals). */
+const content = computed<"guide" | "grid" | "pedals">(() => (!deviceKeys.value.length ? "guide" : isPedal.value ? "pedals" : "grid"));
+/** The ready-made Tavora profile is one click away on a connected device that has one (not the Stream Deck + or the Pedal). */
+const canUseProfile = computed(() => device.value !== null && device.value.connected && hasReadyProfile(device.value.type));
 const pageKeys = computed(() => deviceKeys.value.filter((key) => key.page === page.value?.id));
 
 /** The grid of the device as it is: a Tavora key where one is, an empty spot elsewhere. */
@@ -155,9 +162,9 @@ function assign(game: string | null, value: string) {
   void act({ type: "stream-deck-assign", keyId: key.value.id, game, action: action ? JSON.stringify(action) : null });
 }
 
-/** The games the key has an action for, by name. */
+/** The games the key has a row for, by name: those with an action and those just added. */
 const keyGames = computed(() =>
-  Object.keys(key.value?.games ?? {})
+  [...new Set([...Object.keys(key.value?.games ?? {}), ...pendingGames.value])]
     .map((id) => library.value.workspaces[id])
     .filter((workspace) => workspace !== undefined)
     .sort((a, b) => a.name.localeCompare(b.name)),
@@ -165,24 +172,25 @@ const keyGames = computed(() =>
 /** The games of the library the key has nothing for yet. */
 const otherGames = computed(() =>
   Object.values(library.value.workspaces)
-    .filter((workspace) => workspace.kind === "game" && !(workspace.id in (key.value?.games ?? {})))
+    .filter((workspace) => workspace.kind === "game" && !(workspace.id in (key.value?.games ?? {})) && !pendingGames.value.includes(workspace.id))
     .sort((a, b) => a.name.localeCompare(b.name)),
 );
-/** A new game row starts with what the key does everywhere, else the first action there is for that game. */
+/** Games added to the picked key that have no action yet: the row waits empty on this page until one is picked (nothing is saved before). */
+const pendingGames = ref<string[]>([]);
+watch(
+  () => key.value?.id,
+  () => (pendingGames.value = []),
+);
+/** A new game row starts empty: the user picks what the key does there. */
 function addGame(game: string) {
-  if (!key.value) return;
-  const fits = (action: DeckAction | null) => action !== null && (!("workspaceId" in action) || action.workspaceId === game);
-  const first = deck.value?.actions.find((option) => option.workspaceId === null || option.workspaceId === game)?.action ?? null;
-  // What it does everywhere, when that can be done in this game too (another game's overlay or counter can't).
-  const action = fits(key.value.everywhere) ? key.value.everywhere : first;
-  if (action) void act({ type: "stream-deck-assign", keyId: key.value.id, game, action: JSON.stringify(action) });
+  if (!pendingGames.value.includes(game)) pendingGames.value = [...pendingGames.value, game];
 }
-
-const keyTitle = computed(() => {
-  const view = key.value;
-  if (!view) return "";
-  return isPedal.value ? t("streamDeck.pedalTitle", { number: view.column + 1 }) : t("streamDeck.keyTitle", { column: view.column + 1, row: view.row + 1 });
-});
+function removeGame(game: string) {
+  pendingGames.value = pendingGames.value.filter((id) => id !== game);
+  if (key.value && game in key.value.games) assign(game, "none");
+}
+/** Whether the key does the same in this game as everywhere: the row says so and keeps it. */
+const sameAsEverywhere = (game: string) => key.value?.everywhere != null && actionValue(key.value.games[game] ?? null) === actionValue(key.value.everywhere);
 
 /** A pedal's words: what it does everywhere, or Set up. */
 const pedalLabel = (pedal: DeckKeyView | null) => {
@@ -235,10 +243,36 @@ const pedalLabel = (pedal: DeckKeyView | null) => {
           </ul>
 
           <div class="flex min-w-0 flex-1 flex-col items-center gap-5 px-6 py-6">
-            <template v-if="!deviceKeys.length">
-              <p class="text-muted-foreground my-auto text-sm" data-testid="stream-deck-no-keys">{{ t("streamDeck.noKeys") }}</p>
-            </template>
-            <template v-else-if="!isPedal">
+            <!-- No Tavora key yet: a short guide instead of an empty grid. -->
+            <div v-if="content === 'guide'" class="flex w-full flex-col gap-5" data-testid="stream-deck-guide">
+              <h4 class="text-base font-semibold">{{ t("streamDeck.guideTitle") }}</h4>
+              <div v-if="canUseProfile" class="flex items-center gap-4 rounded-lg border p-4">
+                <span class="bg-muted text-muted-foreground flex size-10 flex-none items-center justify-center rounded-lg border"><LayoutTemplate class="size-5" aria-hidden="true" /></span>
+                <div class="flex min-w-0 flex-1 flex-col gap-0.5">
+                  <span class="font-medium">{{ t("streamDeck.profileTitle") }}</span>
+                  <span class="text-muted-foreground text-sm">{{ t("streamDeck.profileText", { device: device.name }) }}</span>
+                </div>
+                <Button variant="secondary" class="flex-none" data-testid="stream-deck-use-profile" @click="act({ type: 'stream-deck-use-profile', device: device.id })">{{ t("streamDeck.useProfile") }}</Button>
+              </div>
+              <div class="flex gap-4 rounded-lg border p-4">
+                <span class="bg-muted text-muted-foreground flex size-10 flex-none items-center justify-center rounded-lg border"><GripVertical class="size-5" aria-hidden="true" /></span>
+                <div class="flex min-w-0 flex-1 flex-col gap-3">
+                  <span class="font-medium">{{ canUseProfile ? t("streamDeck.ownTitle") : t("streamDeck.guideTitle") }}</span>
+                  <ol class="text-muted-foreground flex flex-col gap-2 text-sm">
+                    <li v-for="step in ['streamDeck.step1', 'streamDeck.step2', 'streamDeck.step3'] as const" :key="step" class="flex gap-2.5">
+                      <span class="bg-muted text-foreground flex size-5 flex-none items-center justify-center rounded-full text-xs font-semibold" aria-hidden="true">{{ step.slice(-1) }}</span>
+                      <span>{{ t(step) }}</span>
+                    </li>
+                  </ol>
+                  <div v-if="pictures[GUIDE_KEY]" class="flex items-center gap-3 pt-1" aria-hidden="true">
+                    <span :class="cn(KEY, 'block size-[60px] [&>svg]:size-full')" v-html="pictures[GUIDE_KEY]" />
+                    <span class="text-muted-foreground text-lg">→</span>
+                    <span :class="cn(EMPTY, 'size-[60px]')" />
+                  </div>
+                </div>
+              </div>
+            </div>
+            <template v-else-if="content === 'grid'">
               <div v-if="pages.length > 1" class="flex flex-col gap-2 self-start">
                 <!-- rules-allow: all-caps a small label naming a group, as SettingGroup's headings and the approved previews -->
                 <span class="text-muted-foreground text-xs font-semibold tracking-wider uppercase">{{ t("streamDeck.pages") }}</span>
@@ -266,7 +300,7 @@ const pedalLabel = (pedal: DeckKeyView | null) => {
                   </template>
                 </div>
               </div>
-              <p class="text-muted-foreground text-sm">{{ t("streamDeck.gridHint") }}</p>
+              <p class="text-muted-foreground max-w-[460px] text-center text-sm">{{ t("streamDeck.gridHint") }}</p>
             </template>
             <template v-else>
               <div :class="PEDAL_BODY" data-testid="stream-deck-pedal">
@@ -274,6 +308,7 @@ const pedalLabel = (pedal: DeckKeyView | null) => {
                   <Button
                     variant="bare"
                     :disabled="!pedal"
+                    :aria-label="t('streamDeck.pedalTitle', { number: index + 1 })"
                     :class="cn(PEDAL_FACE, index === 1 && 'h-[170px]', pedal && pedal.id === key?.id && PICKED)"
                     :data-testid="`stream-deck-pedal-${index}`"
                     @click="pedal && (keyId = pedal.id)"
@@ -287,7 +322,7 @@ const pedalLabel = (pedal: DeckKeyView | null) => {
         </div>
       </SettingGroup>
 
-      <SettingGroup v-if="key" :title="keyTitle" :description="t('streamDeck.keyText')" data-testid="stream-deck-selected">
+      <SettingGroup v-if="key && content !== 'guide'" :title="isPedal ? t('streamDeck.pedalDoes') : t('streamDeck.keyDoes')" :description="t('streamDeck.keyText')" data-testid="stream-deck-selected">
         <template v-if="!isPedal && pictures[key.id]" #actions>
           <span :class="cn(KEY, 'size-14 flex-none [&>svg]:size-full')" role="img" :aria-label="t('streamDeck.keyPicture')" v-html="pictures[key.id]" />
         </template>
@@ -305,6 +340,7 @@ const pedalLabel = (pedal: DeckKeyView | null) => {
         </SettingRow>
         <SettingRow v-for="game in keyGames" :key="game.id" :label="game.name">
           <template #lead><WorkspaceIcon :workspace="game" :size="36" /></template>
+          <template v-if="sameAsEverywhere(game.id)" #below><span class="text-muted-foreground text-sm" :data-testid="`stream-deck-same-${game.id}`">{{ t("streamDeck.sameAsEverywhere") }}</span></template>
           <div class="flex items-center gap-2">
             <Picker
               :model-value="actionValue(key.games[game.id] ?? null)"
@@ -313,10 +349,11 @@ const pedalLabel = (pedal: DeckKeyView | null) => {
               :label="t('streamDeck.actionLabel')"
               :search="t('streamDeck.searchActions')"
               :empty="t('streamDeck.noActions')"
+              :placeholder="t('streamDeck.pickAction')"
               :testid="`stream-deck-game-${game.id}`"
               @update:model-value="(value: string) => assign(game.id, value)"
             />
-            <Button variant="ghost-danger" size="icon" :aria-label="t('streamDeck.removeGame', { game: game.name })" :title="t('streamDeck.removeGame', { game: game.name })" :data-testid="`stream-deck-remove-${game.id}`" @click="assign(game.id, 'none')">
+            <Button variant="ghost-danger" size="icon" :aria-label="t('streamDeck.removeGame', { game: game.name })" :title="t('streamDeck.removeGame', { game: game.name })" :data-testid="`stream-deck-remove-${game.id}`" @click="removeGame(game.id)">
               <Trash2 />
             </Button>
           </div>

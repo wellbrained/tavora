@@ -19,6 +19,19 @@ describe("the Tavora profile while a game runs", () => {
     expect(calls).toEqual(["mk2 profiles/Tavora 15", "mini profiles/Tavora 6", "mini profiles/Tavora 6", "mk2 back"]);
   });
 
+  it("switches one device when the user asks, and never puts the profile before back by itself", async () => {
+    const calls: string[] = [];
+    const profiles = new ProfileSwitch({
+      devices: () => [{ id: "mk2", type: 0 }, { id: "pedal", type: 5 }],
+      switchTo: async (device, profile) => void calls.push(`${device} ${profile ?? "back"}`),
+    });
+    await profiles.use("pedal");
+    await profiles.use("gone");
+    await profiles.use("mk2");
+    await profiles.show(false);
+    expect(calls).toEqual(["mk2 profiles/Tavora 15"]);
+  });
+
   it("doesn't leave a device behind on a quick on and off, or switch it twice", async () => {
     const calls: string[] = [];
     const profiles = new ProfileSwitch({

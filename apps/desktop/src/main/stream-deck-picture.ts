@@ -5,7 +5,7 @@
 // is drawn dim.
 import { translate, type Language } from "../shared/i18n";
 import { FLAME, ICONS, type IconNode } from "./stream-deck-art";
-import type { KeyFace } from "./stream-deck";
+import type { KeyFace, KeyIcon } from "./stream-deck";
 import { clockText, counterText } from "./stream-deck-clock";
 import { fitSize, measure, textSvg } from "./stream-deck-text";
 
@@ -46,6 +46,33 @@ const drawn = (nodes: IconNode) => nodes.map(([tag, values]) => `<${tag} ${attri
 /** A module's picture may only be a data address of a PNG, JPEG or WebP (moduleIconUrl): nothing that loads. */
 const isPicture = (address: string) => /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(address) && address.length <= 400_000;
 
+/** A module's icon as a key's glyph: its own picture, one of the line icons, or the puzzle piece. */
+function moduleGlyph(icon: KeyIcon | null | undefined): KeyLook["glyph"] {
+  if (icon && "picture" in icon) return { picture: icon.picture };
+  return { icon: icon && "line" in icon && Object.hasOwn(ICONS, icon.line) ? icon.line : "puzzle" };
+}
+
+/**
+ * Words for under the glyph: one line when they fit at a good size, else two lines split at a space where the two come
+ * out about as long (the second is cut short with an ellipsis by `drawKey` when it is still too long).
+ */
+export function wrapLabel(text: string): string | readonly [string, string] {
+  const words = text.trim().split(/\s+/);
+  if (words.length < 2 || fitSize(text, 600, WORDS_WIDTH, 21, 14) >= 17) return text;
+  let best: [string, string] = [words[0]!, words.slice(1).join(" ")];
+  let width = Infinity;
+  for (let at = 1; at < words.length; at++) {
+    const first = words.slice(0, at).join(" ");
+    const second = words.slice(at).join(" ");
+    const longest = Math.max(measure(first, 19, 600), measure(second, 19, 600));
+    if (longest < width) {
+      width = longest;
+      best = [first, second];
+    }
+  }
+  return best;
+}
+
 /** What a face looks like, in Tavora's language. */
 export function lookOf(face: KeyFace, language: Language): KeyLook {
   const say = (key: Parameters<typeof translate>[1]) => translate(language, key);
@@ -54,18 +81,24 @@ export function lookOf(face: KeyFace, language: Language): KeyLook {
       return { glyph: { flame: true }, dim: true, label: say("streamDeck.key.setUp") };
     case "open":
       return { glyph: { flame: true } };
+    case "guide":
+      return { glyph: { flame: true }, label: say("streamDeck.tavoraKey") };
     case "overlays":
       return { glyph: { icon: "layers" }, label: say("streamDeck.key.overlays"), led: face.on ? "on" : "off", dim: face.on !== true };
     case "layer":
       return { glyph: { icon: "picture-in-picture-2" }, label: say("streamDeck.key.inGame"), led: face.on ? "on" : "off", dim: face.on !== true };
-    case "overlay":
-      return { glyph: { icon: face.on ? "eye" : "eye-off" }, label: face.label, led: face.on ? "on" : "off", dim: face.on !== true };
-    case "module": {
-      if (face.live?.kind === "counter") return { glyph: { text: counterText(face.live.value, face.live.goal) }, label: face.live.label || face.action, badge: "hash" };
-      if (face.live?.kind === "clock") return { glyph: { text: clockText(face.live.seconds) }, label: face.live.label || face.action, badge: "timer", led: face.live.running ? "on" : "off", dim: !face.live.running };
+    case "overlay": {
+      // The item's own name under its module's icon; a dot says shown (filled) or hidden (hollow), and a hidden one is dim.
       const icon = face.icon;
-      const glyph = icon && "picture" in icon ? { picture: icon.picture } : { icon: icon && "line" in icon && Object.hasOwn(ICONS, icon.line) ? icon.line : "puzzle" };
-      return { glyph, label: face.action };
+      const glyph = icon ? moduleGlyph(icon) : { icon: face.on ? "eye" : "eye-off" };
+      return { glyph, label: wrapLabel(face.label), led: face.on ? "on" : "off", dim: face.on !== true };
+    }
+    case "module": {
+      // Only the item's own name ("Timer"); the action's name stands in for an item without one.
+      const name = face.label || face.action;
+      if (face.live?.kind === "counter") return { glyph: { text: counterText(face.live.value, face.live.goal) }, label: face.live.label || name, badge: "hash" };
+      if (face.live?.kind === "clock") return { glyph: { text: clockText(face.live.seconds) }, label: face.live.label || name, badge: "timer", led: face.live.running ? "on" : "off", dim: !face.live.running };
+      return { glyph: moduleGlyph(face.icon), label: wrapLabel(name) };
     }
   }
 }
@@ -100,7 +133,7 @@ export function drawKey(look: KeyLook, picture: (moduleId: string) => string | n
     const size = words ? (two ? 52 : 60) : 80;
     glyph =
       address && isPicture(address)
-        ? `<image href="${address}" x="${72 - size / 2}" y="${words ? (two ? 16 : 24) : 72 - size / 2}" width="${size}" height="${size}" opacity="${look.dim ? 0.5 : 1}"/>`
+        ? `<image href="${address}" x="${72 - size / 2}" y="${words ? (two ? 16 : 24) : 72 - size / 2}" width="${size}" height="${size}" opacity="${look.dim ? 0.5 : 1}"${look.dim ? ' filter="url(#grey)"' : ""}/>`
         : `<g transform="translate(${72 - 31} 24) scale(${62 / 24})" fill="none" stroke="${colour}" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">${drawn(ICONS.puzzle!)}</g>`;
   } else {
     // A number or time: as big as fits, down to 16 px (counterText keeps it short: "99.9k/999k" at most).

@@ -542,8 +542,9 @@ describe.runIf(process.platform === "win32")("StreamDeck", () => {
     expect(view).toMatchObject({ enabled: true, status: "connected", plugin: "1.0.0.0", actions: options, focus: null });
     expect(view.devices).toEqual([{ id: "dev-1", name: "Stream Deck MK.2", type: 0, columns: 5, rows: 3, connected: true }]);
     expect(view.keys[0]).toMatchObject({ id: "key1", column: 2, row: 1, showing: true, everywhere: null, games: {} });
-    expect(created.pictures("dev-1")).toEqual({ key1: "<svg>set-up</svg>" });
-    expect(created.pictures("other")).toEqual({});
+    expect(created.pictures("dev-1")).toEqual({ key1: "<svg>set-up</svg>", $guide: "<svg>guide</svg>" });
+    // A device without keys still gets the guide's picture.
+    expect(created.pictures("other")).toEqual({ $guide: "<svg>guide</svg>" });
     created.focusKey("key1");
     created.focusKey("key1");
     expect(created.view().focus).toEqual({ keyId: "key1", seq: 2 });
@@ -552,6 +553,30 @@ describe.runIf(process.platform === "win32")("StreamDeck", () => {
     await until(() => created.view().devices[0]?.connected === false);
     state.enabled = false;
     expect(created.view().actions).toEqual([]);
+  });
+
+  it("names devices by their model, and numbers a second one of the same model", async () => {
+    const { deck: created } = await deck();
+    const client = await plugin();
+    const seen = (id: string, name: string, type: number, connected = true) => ({ id, name, type, columns: 5, rows: 3, connected });
+    client.send({ t: "devices", devices: [seen("a", "Stream Deck", 0), seen("b", "Stream Deck 2", 0), seen("c", "Stream Deck Neo", 9), seen("d", "Foo Pad", 99)] });
+    await until(() => created.view().devices.length === 4);
+    expect(created.view().devices.map((device) => device.name)).toEqual(["Stream Deck MK.2", "Stream Deck MK.2 (2)", "Stream Deck Neo", "Foo Pad"]);
+  });
+
+  it("switches a device to its ready-made profile when the user asks, once and for good", async () => {
+    const { deck: created } = await deck();
+    const client = await plugin();
+    client.send({ t: "devices", devices: [{ id: "dev-1", name: "Stream Deck", type: 0, columns: 5, rows: 3, connected: true }, { id: "pedal", name: "Pedal", type: 5, columns: 3, rows: 1, connected: true }] });
+    await until(() => created.view().devices.length === 2);
+    const said = () => client.said.filter((message) => message.t === "use-profile");
+    expect(created.useProfile("pedal")).toBe(false);
+    expect(created.useProfile("nope")).toBe(false);
+    expect(created.useProfile("dev-1")).toBe(true);
+    await until(() => said().length === 1);
+    expect(said()[0]).toEqual({ t: "use-profile", device: "dev-1" });
+    // Not the same as the game switch: nothing goes back by itself.
+    expect(client.said.filter((message) => message.t === "profile")).toEqual([]);
   });
 
   it("brings Tavora to the front from the Open Tavora key", async () => {
@@ -611,7 +636,7 @@ describe("what a key shows", () => {
     expect(liveFace({ type: "layer" }, sources)).toEqual({ kind: "layer", on: false });
     // A key that can't act now says so (null), as an overlay that isn't on a key here.
     expect(liveFace({ type: "start-stop" }, { ...sources, keyState: () => null })).toEqual({ kind: "overlays", on: null });
-    expect(liveFace({ type: "overlay", owner: "official", moduleId: "tavora.clock-counter", workspaceId: "elden", target: "deaths" }, sources)).toEqual({ kind: "overlay", label: "Deaths", on: null });
+    expect(liveFace({ type: "overlay", owner: "official", moduleId: "tavora.clock-counter", workspaceId: "elden", target: "deaths" }, sources)).toEqual({ kind: "overlay", label: "Deaths", on: null, icon: null });
     const module = { type: "module", owner: "official", moduleId: "tavora.clock-counter", workspaceId: "elden", action: "up", target: "deaths", label: "Deaths" } as const;
     expect(liveFace(module, sources)).toEqual({ kind: "module", owner: "official", moduleId: "tavora.clock-counter", action: "Count up", label: "Deaths", icon: null });
     expect(liveFace({ ...module, owner: "someone" }, sources)).toMatchObject({ action: "up" });

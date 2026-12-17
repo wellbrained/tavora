@@ -45,6 +45,7 @@ const ACCEPTED: [{ type: string; [field: string]: unknown }][] = [
   [{ type: "stream-deck-assign", keyId: "k1", game: "elden", action: '{"type":"layer"}' }],
   [{ type: "stream-deck-assign", keyId: "k1", game: null, action: null }],
   [{ type: "stream-deck-forget", keyId: "k1" }],
+  [{ type: "stream-deck-use-profile", device: "d1" }],
   [{ type: "set-overlay-port", port: 47820 }],
   [{ type: "set-game-overlays", enabled: true }],
   [{ type: "set-overlays-stay", enabled: false }],
@@ -718,6 +719,7 @@ describe("parseAction", () => {
     [{ type: "stream-deck-assign", keyId: "k1", game: 5, action: null }],
     [{ type: "stream-deck-assign", keyId: "x".repeat(65), game: null, action: null }],
     [{ type: "stream-deck-forget" }],
+    [{ type: "stream-deck-use-profile" }],
   ])("rejects %j", (action) => {
     expect(parseAction(action)).toBeNull();
   });
