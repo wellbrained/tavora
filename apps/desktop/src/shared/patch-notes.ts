@@ -28,6 +28,18 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    version: "1.0.98",
+    date: "2026-12-17",
+    title: "Share bars and meters while loading",
+    notes: [
+      "While a panel loads, share bars and meters show as a plain grey bar.",
+    ],
+    prs: [
+      { number: 1237, title: "Kit 0.9.1: skeleton turns share bars and meters into one muted block" },
+    ],
+    tags: ["calculator", "clock-counter", "notes", "pdf-viewer", "publishing", "system-monitor", "todos", "ui-kit", "whiteboard"],
+  },
+  {
     version: "1.0.97",
     date: "2026-12-17",
     title: "Notes over your game",
