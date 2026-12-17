@@ -41,7 +41,7 @@ const spoken = computed(() => {
   <div
     data-slot="share-bar"
     role="img"
-    :aria-label="spoken"
+    :aria-label="spoken || undefined"
     :class="cn('bg-secondary flex w-full gap-0.5 overflow-hidden rounded-full', HEIGHT[props.size], props.class)"
   >
     <!-- A few pixels at least, so a very small part can still be seen. -->

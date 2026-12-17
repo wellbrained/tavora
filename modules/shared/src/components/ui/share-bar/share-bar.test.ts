@@ -78,7 +78,7 @@ describe("ShareBar", () => {
     const none = await mount({ parts: [{ label: "A", value: 0, color: "red" }] })
     expect(none.parts).toHaveLength(0)
     expect(none.bar.classList.contains("bg-secondary")).toBe(true)
-    expect((await mount({ parts: [], "aria-label": undefined })).bar.getAttribute("aria-label")).toBe("")
+    expect((await mount({ parts: [], "aria-label": undefined })).bar.hasAttribute("aria-label")).toBe(false)
   })
 
   it("fills the bar with a single part", async () => {

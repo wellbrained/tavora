@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // A bar split by share, one colour per part, with the same names and numbers beside it (the colours alone say
-// nothing to some people). The first is the three sizes, then a single part, then many parts. The colours are a
+// nothing to some people). The faction example with its names and numbers, then the three sizes, a single part and many parts. The colours are a
 // game's own, so they are written out here.
 // rules-allow-file: color the colours of a game's three factions
 import { ShareBar, type ShareBarPart } from "@tavora/official-ui/components/ui/share-bar";
@@ -16,6 +16,8 @@ const many = computed<ShareBarPart[]>(() =>
   Array.from({ length: 24 }, (_, index) => ({ label: t("demo.shareBar.clan", { number: String(index + 1) }), value: index < 3 ? 60 - index * 15 : 1 + (index % 3), color: `hsl(${index * 47} 55% 55%)` })),
 );
 const castles = computed(() => t("demo.shareBar.castles"));
+const onePart = computed(() => t("demo.shareBar.onePart"));
+const manyParts = computed(() => t("demo.shareBar.manyParts"));
 </script>
 
 <template>
@@ -33,7 +35,7 @@ const castles = computed(() => t("demo.shareBar.castles"));
     <div class="flex flex-col gap-2">
       <ShareBar v-for="size in ['sm', 'default', 'lg'] as const" :key="size" :parts="factions" :size="size" :aria-label="`${castles} (${size})`" />
     </div>
-    <ShareBar :parts="[factions[0]!]" :aria-label="t('demo.shareBar.one')" />
-    <ShareBar :parts="many" size="lg" :aria-label="t('demo.shareBar.many')" />
+    <ShareBar :parts="[factions[0]!]" :aria-label="onePart" />
+    <ShareBar :parts="many" size="lg" :aria-label="manyParts" />
   </div>
 </template>

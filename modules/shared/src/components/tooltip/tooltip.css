@@ -63,9 +63,8 @@
 .tavora-tooltip hr+.tavora-tooltip-rows,.tavora-tooltip [data-slot=separator]:not([data-orientation=vertical])+.tavora-tooltip-rows{margin-top:0}
 .tavora-tooltip-rows dt{color:var(--tavora-tooltip-muted)}
 .tavora-tooltip-rows dd{margin:0;text-align:right;font-variant-numeric:tabular-nums}
-/* Words break at spaces. Inside a word only when that one word is wider than the card (an account name, a link), so a
-   value never pokes out. Labels keep their whole width first (the 1fr column holds its longest word): only the values
-   may give way, and they take what is left. */
+/* Words break at spaces. A value may give way (min-width:0) so a long one wraps at its spaces beside labels that keep
+   their longest word; only a single word wider than what is left breaks inside, so nothing pokes out of the card. */
 .tavora-tooltip-rows dd{min-width:0}
 .tavora-tooltip-rows dd[data-trend=better]{color:var(--tavora-tooltip-success)}.tavora-tooltip-rows dd[data-trend=worse]{color:var(--tavora-tooltip-destructive)}
 /* Several values per row sit a little closer, under right-aligned headings; a unit hangs just after the values, left
