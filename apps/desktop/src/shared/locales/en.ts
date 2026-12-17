@@ -3044,6 +3044,8 @@ export const en = {
   "streamDeck.profileTitle": "Ready-made profile",
   "streamDeck.profileText": "Tavora keys, already in place on your {device}.",
   "streamDeck.useProfile": "Use the Tavora profile",
+  "streamDeck.useProfileAsked": "Switching your Stream Deck to the Tavora profile.",
+  "streamDeck.useProfileFailed": "Couldn't reach your Stream Deck. Check that its app is open and the Tavora plugin is up to date.",
   "streamDeck.ownTitle": "Or add one yourself",
   "streamDeck.step1": "Open Stream Deck's app.",
   "streamDeck.step2": "Drag “Tavora key” from the Tavora category onto a key.",

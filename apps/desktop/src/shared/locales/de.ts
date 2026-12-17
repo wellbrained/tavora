@@ -3046,6 +3046,8 @@ export const de: Record<keyof typeof en, string> = {
   "streamDeck.profileTitle": "Fertiges Profil",
   "streamDeck.profileText": "Tavora-Tasten, schon an ihrem Platz auf deinem {device}.",
   "streamDeck.useProfile": "Tavora-Profil verwenden",
+  "streamDeck.useProfileAsked": "Dein Stream Deck wechselt zum Tavora-Profil.",
+  "streamDeck.useProfileFailed": "Dein Stream Deck ist nicht erreichbar. Prüf, ob die App offen ist und das Tavora-Plugin aktuell ist.",
   "streamDeck.ownTitle": "Oder leg selbst eine an",
   "streamDeck.step1": "Öffne die Stream-Deck-App.",
   "streamDeck.step2": "Zieh die „Tavora-Taste“ aus der Kategorie Tavora auf eine Taste.",

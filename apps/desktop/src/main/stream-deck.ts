@@ -10,7 +10,7 @@ import { translate, type Language, type MessageKey } from "../shared/i18n";
 import { CLOCK_COUNTER, clockFace, type ClockFace } from "./stream-deck-clock";
 import type { Library } from "./library";
 import { MAX_KEYS, hasReadyProfile, type DeckDevice, type DeckKey, type PluginMessage } from "../shared/stream-deck-protocol";
-import { deviceNames, type DeckActionOption, type DeckDeviceView, type StreamDeckView } from "../shared/stream-deck-view";
+import { GUIDE_PICTURE, deviceNames, type DeckActionOption, type DeckDeviceView, type StreamDeckView } from "../shared/stream-deck-view";
 import { OVERLAY_LAYER_ACTION, OVERLAY_START_ACTION, OVERLAY_TOGGLE_ACTION } from "./game-overlays";
 import { layerBinding, startStopBinding, toggleBinding } from "./game-overlay-service";
 import type { BindingPress, Streaming } from "./streaming";
@@ -133,9 +133,6 @@ export type KeyFace =
 
 /** A module's icon on a key: one of the line icons of the built-in modules, or the module's own picture (drawn by `paint`). */
 export type KeyIcon = { line: string } | { picture: string };
-
-/** Where the guide's picture sits among a device's `pictures`. */
-export const GUIDE_PICTURE = "$guide";
 
 /** The quickest a key's picture changes: at most once a second (the performance budget, and Elgato's guidelines). */
 export const PICTURE_MS = 1_000;
@@ -823,7 +820,9 @@ export class StreamDeck {
         .filter((device) => !connected.has(device.id))
         .map((device) => ({ ...device, connected: false })),
     ];
-    const names = deviceNames(listed);
+    // Numbered in the order Tavora first saw the devices, not in the order shown: unplugging the first of two keeps each name.
+    const stable = [...this.store.knownDevices(), ...listed.filter((device) => !this.store.knownDevices().some((known) => known.id === device.id))];
+    const names = deviceNames(stable);
     const devices = listed.map((device) => ({ ...device, name: names.get(device.id) ?? device.name }));
     return {
       enabled: this.options.enabled(),

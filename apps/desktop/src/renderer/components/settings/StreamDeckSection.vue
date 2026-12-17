@@ -13,8 +13,7 @@ import { Picker, type PickerOption } from "@tavora/official-ui/components/ui/pic
 import { SegmentedControl } from "@tavora/official-ui/components/ui/segmented-control";
 import { Switch } from "@tavora/official-ui/components/ui/switch";
 import { cn } from "@tavora/official-ui/lib/utils";
-import { hasReadyProfile } from "../../../shared/stream-deck-protocol";
-import { actionValue, type DeckAction, type DeckDeviceView, type DeckKeyView } from "../../../shared/stream-deck-view";
+import { GUIDE_PICTURE, actionValue, canUseProfile as profileOffered, deckContent, gameRowIds, sameAsEverywhere as sameAs, withPendingGame, type DeckAction, type DeckDeviceView, type DeckKeyView } from "../../../shared/stream-deck-view";
 import { act, api, state } from "../../host";
 import { t } from "../../i18n";
 import WorkspaceIcon from "../WorkspaceIcon.vue";
@@ -26,8 +25,6 @@ defineProps<{ highlight: string | null }>();
 
 /** Elgato's device type of the Stream Deck Pedal: no screens, three pedals. */
 const PEDAL = 5;
-/** The key of the guide's picture in `pictures` (not an id a key can have; main/stream-deck.ts). */
-const GUIDE_KEY = "$guide";
 
 const deck = computed(() => state.value?.streamDeck ?? null);
 const library = computed(() => state.value!.library);
@@ -93,9 +90,9 @@ const EMPTY = "rounded-[11px] bg-[#16130f] ring-1 ring-white/5 ring-inset";
 // rules-allow: color, radius, palette a pedal of the hardware, in its own colours
 const PEDAL_FACE = "flex h-[150px] w-[104px] flex-col items-center justify-end rounded-[16px] border border-white/10 bg-[#24201c] p-3 text-center text-xs font-medium text-[#f2ece0]";
 /** What the right side of the page shows for the device: the guide until its first Tavora key exists, then the grid (or the pedals). */
-const content = computed<"guide" | "grid" | "pedals">(() => (!deviceKeys.value.length ? "guide" : isPedal.value ? "pedals" : "grid"));
+const content = computed(() => deckContent(deviceKeys.value.length, isPedal.value));
 /** The ready-made Tavora profile is one click away on a connected device that has one (not the Stream Deck + or the Pedal). */
-const canUseProfile = computed(() => device.value !== null && device.value.connected && hasReadyProfile(device.value.type));
+const canUseProfile = computed(() => profileOffered(device.value));
 const pageKeys = computed(() => deviceKeys.value.filter((key) => key.page === page.value?.id));
 
 /** The grid of the device as it is: a Tavora key where one is, an empty spot elsewhere. */
@@ -164,7 +161,7 @@ function assign(game: string | null, value: string) {
 
 /** The games the key has a row for, by name: those with an action and those just added. */
 const keyGames = computed(() =>
-  [...new Set([...Object.keys(key.value?.games ?? {}), ...pendingGames.value])]
+  gameRowIds(key.value, pendingGames.value)
     .map((id) => library.value.workspaces[id])
     .filter((workspace) => workspace !== undefined)
     .sort((a, b) => a.name.localeCompare(b.name)),
@@ -183,14 +180,14 @@ watch(
 );
 /** A new game row starts empty: the user picks what the key does there. */
 function addGame(game: string) {
-  if (!pendingGames.value.includes(game)) pendingGames.value = [...pendingGames.value, game];
+  pendingGames.value = withPendingGame(pendingGames.value, game);
 }
 function removeGame(game: string) {
   pendingGames.value = pendingGames.value.filter((id) => id !== game);
   if (key.value && game in key.value.games) assign(game, "none");
 }
 /** Whether the key does the same in this game as everywhere: the row says so and keeps it. */
-const sameAsEverywhere = (game: string) => key.value?.everywhere != null && actionValue(key.value.games[game] ?? null) === actionValue(key.value.everywhere);
+const sameAsEverywhere = (game: string) => key.value !== null && sameAs(key.value, game);
 
 /** A pedal's words: what it does everywhere, or Set up. */
 const pedalLabel = (pedal: DeckKeyView | null) => {
@@ -245,7 +242,7 @@ const pedalLabel = (pedal: DeckKeyView | null) => {
           <div class="flex min-w-0 flex-1 flex-col items-center gap-5 px-6 py-6">
             <!-- No Tavora key yet: a short guide instead of an empty grid. -->
             <div v-if="content === 'guide'" class="flex w-full flex-col gap-5" data-testid="stream-deck-guide">
-              <h4 class="text-base font-semibold">{{ t("streamDeck.guideTitle") }}</h4>
+              <h4 v-if="canUseProfile" class="text-base font-semibold">{{ t("streamDeck.guideTitle") }}</h4>
               <div v-if="canUseProfile" class="flex items-center gap-4 rounded-lg border p-4">
                 <span class="bg-muted text-muted-foreground flex size-10 flex-none items-center justify-center rounded-lg border"><LayoutTemplate class="size-5" aria-hidden="true" /></span>
                 <div class="flex min-w-0 flex-1 flex-col gap-0.5">
@@ -264,8 +261,8 @@ const pedalLabel = (pedal: DeckKeyView | null) => {
                       <span>{{ t(step) }}</span>
                     </li>
                   </ol>
-                  <div v-if="pictures[GUIDE_KEY]" class="flex items-center gap-3 pt-1" aria-hidden="true">
-                    <span :class="cn(KEY, 'block size-[60px] [&>svg]:size-full')" v-html="pictures[GUIDE_KEY]" />
+                  <div v-if="pictures[GUIDE_PICTURE]" class="flex items-center gap-3 pt-1" aria-hidden="true">
+                    <span :class="cn(KEY, 'block size-[60px] [&>svg]:size-full')" v-html="pictures[GUIDE_PICTURE]" />
                     <span class="text-muted-foreground text-lg">→</span>
                     <span :class="cn(EMPTY, 'size-[60px]')" />
                   </div>

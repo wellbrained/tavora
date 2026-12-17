@@ -564,6 +564,20 @@ describe.runIf(process.platform === "win32")("StreamDeck", () => {
     expect(created.view().devices.map((device) => device.name)).toEqual(["Stream Deck MK.2", "Stream Deck MK.2 (2)", "Stream Deck Neo", "Foo Pad"]);
   });
 
+  it("keeps each deck's name when the first of two of the same model is unplugged", async () => {
+    const { deck: created } = await deck();
+    const client = await plugin();
+    const mk2 = (id: string, connected: boolean) => ({ id, name: "Stream Deck", type: 0, columns: 5, rows: 3, connected });
+    client.send({ t: "devices", devices: [mk2("a", true), mk2("b", true)] });
+    await until(() => created.view().devices.length === 2);
+    const names = () => Object.fromEntries(created.view().devices.map((device) => [device.id, device.name]));
+    expect(names()).toEqual({ a: "Stream Deck MK.2", b: "Stream Deck MK.2 (2)" });
+    // The first one goes: it is listed after the other now, but nothing is renamed.
+    client.send({ t: "devices", devices: [mk2("a", false), mk2("b", true)] });
+    await until(() => created.view().devices[0]?.id === "b");
+    expect(names()).toEqual({ a: "Stream Deck MK.2", b: "Stream Deck MK.2 (2)" });
+  });
+
   it("switches a device to its ready-made profile when the user asks, once and for good", async () => {
     const { deck: created } = await deck();
     const client = await plugin();

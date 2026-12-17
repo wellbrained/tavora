@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "about": "Known breaks of the module rules (https://github.com/wellbrained/tavora/blob/main/docs/module-rules.md). tavora-pack check fails only on new ones; --update-baseline rewrites this file.",
+  "about": "Known breaks of the module rules (tavora docs/module-rules.md). pnpm check:modules fails only on new ones; --update-baseline rewrites this file.",
   "files": {
     "apps/desktop/src/renderer/App.vue": {
       "z-index": {
@@ -77,7 +77,9 @@
         "{ duration: parseFloat(style.getPropertyValue(\"--duration-panel\")) || 250, easing: style.getPropertyValue(\"--ease-out-strong\").trim() || \"ease-out\" },": 1
       },
       "shadow": {
-        "box-shadow: 0 0 0 3px color-mix(in oklab, var(--success) 25%, transparent);": 1
+        "box-shadow: 0 0 0 0 color-mix(in oklab, var(--success) 55%, transparent);": 1,
+        "box-shadow: 0 0 0 3px color-mix(in oklab, var(--success) 25%, transparent);": 1,
+        "box-shadow: 0 0 0 6px color-mix(in oklab, var(--success) 0%, transparent);": 1
       }
     },
     "apps/desktop/src/renderer/components/WorkspaceIcon.vue": {
