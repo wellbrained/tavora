@@ -25,7 +25,7 @@ export interface StreamDeckOptions {
   /** Whether Stream Deck is on, on this PC (library.pc). */
   enabled(): boolean;
   saveEnabled(on: boolean): void;
-  /** Whether keys switch to the Tavora profile while a game runs (library.pc; on unless turned off). */
+  /** Whether keys switch to the Tavora profile while a game runs (library.pc; off until the user turns it on). */
   profileSwitch?(): boolean;
   saveProfileSwitch?(on: boolean): void;
   /** Whether a game of the library runs now (the game watcher's). */
@@ -89,13 +89,16 @@ export function setStreamDeckOn(library: Pick<Library, "pc">, on: boolean): void
 /** Where the plugin stands, for Settings. */
 export type PluginStatus = "off" | "waiting" | "connected" | "update-tavora" | "update-plugin";
 
-/** Where the profile switch is kept: in the library's `pc`, "off" when turned off (on unless the user turned it off). */
+/**
+ * Where the profile switch is kept: in the library's `pc`, "on" when the user turned it on. It is off until then: Tavora
+ * changes nothing on the user's Stream Deck they didn't ask for (Nik, 2026-12-17). An "off" from before counts as off.
+ */
 const PROFILE_KEY = "streamDeckProfiles";
 
-export const streamDeckProfilesOn = (library: Pick<Library, "pc">): boolean => library.pc[PROFILE_KEY] !== "off";
+export const streamDeckProfilesOn = (library: Pick<Library, "pc">): boolean => library.pc[PROFILE_KEY] === "on";
 
 export function setStreamDeckProfilesOn(library: Pick<Library, "pc">, on: boolean): void {
-  if (!on) library.pc = { ...library.pc, [PROFILE_KEY]: "off" };
+  if (on) library.pc = { ...library.pc, [PROFILE_KEY]: "on" };
   else {
     const { [PROFILE_KEY]: _gone, ...rest } = library.pc;
     library.pc = rest;
