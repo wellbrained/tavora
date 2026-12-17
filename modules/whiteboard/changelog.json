@@ -1,5 +1,12 @@
 [
   {
+    "version": "0.3.144",
+    "date": "2026-12-17",
+    "notes": [
+      "While a panel loads, share bars and meters show as a plain grey bar."
+    ]
+  },
+  {
     "version": "0.3.143",
     "date": "2026-12-17",
     "notes": [

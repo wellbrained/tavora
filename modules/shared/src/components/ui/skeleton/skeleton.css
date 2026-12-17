@@ -63,6 +63,16 @@
 [data-skeleton="on"] :is(button, [role="button"], [data-slot="button"], [data-slot="badge"]) * {
   visibility: hidden;
 }
+/* Share bars and meters: one muted block, so the parts' colours and the fill don't show through. They keep their own pill shape. */
+[data-skeleton="on"] :is([data-slot="share-bar"], [data-slot="meter"]) {
+  background: var(--skeleton-bar);
+  border-color: transparent;
+  box-shadow: none;
+  transition: none;
+}
+[data-skeleton="on"] :is([data-slot="share-bar"], [data-slot="meter"]) * {
+  visibility: hidden;
+}
 [data-skeleton="on"] input::placeholder,
 [data-skeleton="on"] textarea::placeholder {
   color: transparent;
@@ -71,7 +81,7 @@
 [data-skeleton="on"] svg * {
   visibility: hidden;
 }
-[data-skeleton="leaving"] :is(button, input, textarea, select, [role="button"], [data-slot="button"], [data-slot="badge"], svg, img, canvas, video) {
+[data-skeleton="leaving"] :is(button, input, textarea, select, [role="button"], [data-slot="button"], [data-slot="badge"], [data-slot="share-bar"], [data-slot="meter"], svg, img, canvas, video) {
   animation: tavora-skeleton-in var(--duration-reveal) var(--ease-out-strong);
 }
 
@@ -98,7 +108,7 @@
   [data-skeleton="leaving"] :where(:not(:has(*)):not(:empty))::after {
     animation: tavora-fade-out 100ms linear forwards !important;
   }
-  [data-skeleton="leaving"] :is(button, input, textarea, select, [role="button"], [data-slot="button"], [data-slot="badge"], svg, img, canvas, video) {
+  [data-skeleton="leaving"] :is(button, input, textarea, select, [role="button"], [data-slot="button"], [data-slot="badge"], [data-slot="share-bar"], [data-slot="meter"], svg, img, canvas, video) {
     animation: tavora-fade-in 100ms linear !important;
   }
 }

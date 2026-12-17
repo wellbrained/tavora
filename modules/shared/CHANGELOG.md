@@ -2,6 +2,10 @@
 
 What changed in `@tavora/official-ui`, newest first.
 
+## 0.9.1
+
+- `Skeleton`: a `ShareBar` or `Meter` inside it turns into one muted block while loading, like buttons and badges. The share colours and the meter fill no longer show through, and the bars keep their pill shape.
+
 ## 0.9.0
 
 - New `ShareBar` (`components/ui/share-bar`): one bar split by share, each part in its own colour (`parts` of `{ label, value, color }`, any CSS colour), in the sizes of `Meter`. Parts have a 2 px gap and at least 3 px of width; a part of 0, a negative or an odd number isn't drawn, and with nothing to show it is an empty track. Screen readers hear the bar's `aria-label` and every part's name and amount.

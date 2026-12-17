@@ -243,3 +243,33 @@ describe("item card", () => {
     expect(itemCard).toContain(".tavora-item-card[data-layout=rich] .tavora-item-card-rich-details>.tavora-tooltip-heading+.tavora-tooltip-text{margin-top:6px}")
   })
 })
+
+// While a panel loads (skeleton.css), a share bar or meter becomes one muted block like a button or badge; the colours of its
+// parts and the meter's fill must not show through the pulse.
+describe("skeleton share bars and meters", () => {
+  const skeleton = readFileSync(join(kit, "components", "ui", "skeleton", "skeleton.css"), "utf8")
+  const slots = '[data-slot="share-bar"], [data-slot="meter"]'
+
+  it("turns both into one muted block that keeps its own pill shape, with everything inside hidden", () => {
+    const block = rulesFor(skeleton, '[data-skeleton="on"] :is(' + slots + ")")
+    const own = [...skeleton.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter(([, selector]) => selector!.trim().endsWith('[data-skeleton="on"] :is(' + slots + ")")).map(([, , body]) => body).join("\n")
+    expect(own).toContain("background: var(--skeleton-bar)")
+    expect(own).toContain("box-shadow: none")
+    expect(own).not.toContain("border-radius")
+    expect(block).toContain("visibility: hidden")
+  })
+
+  it("fades them in when the content arrives, also with reduced motion", () => {
+    const fades = [...skeleton.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter(([, selector, body]) => selector!.includes('[data-skeleton="leaving"] :is(') && body!.includes("animation: tavora-"))
+    expect(fades).toHaveLength(2)
+    for (const [, selector] of fades) expect(selector).toContain(slots)
+  })
+
+  it("draws no text bar over them: the parts are empty and the text-line rule skips empty elements", () => {
+    expect(skeleton).toContain(":where(:not(:has(*)):not(:empty))")
+    const markup = document.createElement("div")
+    markup.innerHTML = '<div data-slot="share-bar"><div data-slot="share-bar-part"></div></div><div data-slot="meter"><div data-slot="meter-indicator"></div></div>'
+    expect(markup.querySelectorAll(":not(:empty)")).toHaveLength(2)
+    expect([...markup.querySelectorAll(":not(:empty)")].every((element) => element.querySelector("*") !== null)).toBe(true)
+  })
+})
