@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { READY_KEYS, STREAM_DECK_PROTOCOL, readTavoraMessage, type TavoraMessage } from "../shared/stream-deck-protocol";
-import { PICTURE_MS, StreamDeck, deckActionFor, liveFace, type KeyFace } from "./stream-deck";
+import { PICTURE_MS, StreamDeck, deckActionFor, liveFace, setStreamDeckProfilesOn, streamDeckProfilesOn, type KeyFace } from "./stream-deck";
 import { LINK_FILE } from "./stream-deck-pipe";
 import { StreamDeckStore } from "./stream-deck-store";
 import type { BindingPress } from "./streaming";
@@ -570,6 +570,19 @@ describe.runIf(process.platform === "win32")("StreamDeck", () => {
     await created.store.flush();
     const again = await StreamDeckStore.load(dir);
     expect(again.all()).toMatchObject([{ id: "key1", column: 2, row: 1, games: { elden: { type: "overlay", target: "deaths" } } }]);
+  });
+});
+
+describe("the switch to the Tavora profile in games", () => {
+  it("is off until the user turns it on, and an old off stays off", () => {
+    const library = { pc: {} as Record<string, string> };
+    expect(streamDeckProfilesOn(library)).toBe(false);
+    setStreamDeckProfilesOn(library, true);
+    expect(streamDeckProfilesOn(library)).toBe(true);
+    setStreamDeckProfilesOn(library, false);
+    expect(streamDeckProfilesOn(library)).toBe(false);
+    expect(library.pc).toEqual({});
+    expect(streamDeckProfilesOn({ pc: { streamDeckProfiles: "off" } })).toBe(false);
   });
 });
 
