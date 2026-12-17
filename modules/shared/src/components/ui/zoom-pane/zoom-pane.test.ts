@@ -376,13 +376,13 @@ describe("persistKey", () => {
 describe("ZoomTip", () => {
   const tooltip = () => document.querySelector("[role=tooltip]") as HTMLElement | null
 
-  function mountTip(rect: { left: number, top: number, width: number, height: number } | null) {
+  function mountTip(rect: { left: number, top: number, width: number, height: number } | null, extra: Record<string, unknown> = {}) {
     // The pane sits at (100, 200) on the screen.
     vi.spyOn(Element.prototype, "getBoundingClientRect").mockReturnValue({ left: 100, top: 200, right: 500, bottom: 500, width: 400, height: 300, x: 100, y: 200, toJSON() {} } as DOMRect)
     const root = document.createElement("div")
     document.body.append(root)
     app = createApp(defineComponent({
-      render: () => h(ZoomPane, { viewOnly: true, world: WORLD }, { default: () => h(ZoomTip, { rect, title: "Iron Gear", description: "3 / min" }, () => h("i", { "data-testid": "custom" })) }),
+      render: () => h(ZoomPane, { viewOnly: true, world: WORLD }, { default: () => h(ZoomTip, { rect, title: "Iron Gear", description: "3 / min", ...extra }, () => h("i", { "data-testid": "custom" })) }),
     }))
     app.mount(root)
   }
@@ -403,6 +403,34 @@ describe("ZoomTip", () => {
     // The box is at (110, 220) to (140, 260) on the screen: the card starts under it, past the gap.
     expect(tip.getAttribute("data-side")).toBe("bottom")
     expect(Number.parseFloat(tip.style.top)).toBe(260 + TOOLTIP_GAP)
+  })
+})
+
+describe("ZoomTip width", () => {
+  const card = () => document.querySelector("[role=tooltip]") as HTMLElement
+
+  async function widthOf(extra: Record<string, unknown>) {
+    // A pane and card both 400 px wide on the screen, so only the card's allowed width can hold it back.
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockReturnValue({ left: 100, top: 200, right: 500, bottom: 500, width: 400, height: 300, x: 100, y: 200, toJSON() {} } as DOMRect)
+    const root = document.createElement("div")
+    document.body.append(root)
+    app = createApp(defineComponent({
+      render: () => h(ZoomPane, { viewOnly: true, world: WORLD }, { default: () => h(ZoomTip, { rect: { left: 10, top: 20, width: 30, height: 40 }, title: "Castle 5", ...extra }) }),
+    }))
+    app.mount(root)
+    await flush()
+    const width = Number.parseFloat(card().style.maxWidth)
+    app.unmount()
+    app = undefined
+    document.body.innerHTML = ""
+    return width
+  }
+
+  it("passes the card's width on to the tooltip, as Tooltip takes it", async () => {
+    expect(await widthOf({})).toBe(280)
+    expect(await widthOf({ width: "md" })).toBe(360)
+    expect(await widthOf({ width: "lg" })).toBe(400)
+    expect(await widthOf({ width: 330 })).toBe(330)
   })
 })
 

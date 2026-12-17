@@ -1,5 +1,13 @@
 [
   {
+    "version": "0.1.169",
+    "date": "2026-12-17",
+    "notes": [
+      "New: the share bar, a bar split into coloured parts.",
+      "Tooltips no longer break words in the middle."
+    ]
+  },
+  {
     "version": "0.1.168",
     "date": "2026-12-15",
     "notes": [

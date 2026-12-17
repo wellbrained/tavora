@@ -8,7 +8,7 @@
 // (show it again where the thing is now), so it never hangs where the thing no longer is.
 import { computed, inject, watch } from "vue"
 import Tooltip from "../../tooltip/Tooltip"
-import type { TooltipSide } from "../../tooltip"
+import type { TooltipSide, TooltipWidth } from "../../tooltip"
 import { zoomPaneKey } from "./context"
 import type { ZoomTipRect } from "./use-zoom-tip"
 
@@ -23,6 +23,8 @@ const props = withDefaults(defineProps<{
   tone?: "warning" | "destructive" | "danger"
   /** Smaller type and padding, for a one-line label. */
   compact?: boolean
+  /** How wide the card may get, as `Tooltip`'s `width`: `sm` 280 px (the default), `md`, `lg` or pixels. */
+  width?: TooltipWidth
 }>(), { side: "bottom" })
 const emit = defineEmits<{ dismiss: [] }>()
 
@@ -50,6 +52,7 @@ const anchor = computed(() => {
     :shortcut="shortcut"
     :tone="tone"
     :compact="compact"
+    :width="width"
     @dismiss="emit('dismiss')"
   >
     <slot />
