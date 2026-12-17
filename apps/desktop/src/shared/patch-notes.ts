@@ -28,6 +28,18 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    version: "1.0.97",
+    date: "2026-12-17",
+    title: "Tooltips keep words whole",
+    notes: [
+      "Long values in a tooltip wrap at spaces instead of splitting in the middle of a word.",
+    ],
+    prs: [
+      { number: 1235, title: "Kit 0.9.0: ShareBar, ZoomTip width, tooltips break at spaces" },
+    ],
+    tags: ["calculator", "clock-counter", "notes", "pdf-viewer", "publishing", "system-monitor", "todos", "ui-kit", "whiteboard"],
+  },
+  {
     version: "1.0.96",
     date: "2026-12-17",
     title: "Stream Deck profile only when you want it",
