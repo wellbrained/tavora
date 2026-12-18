@@ -28,6 +28,21 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    version: "1.0.99",
+    date: "2026-12-18",
+    title: "Stream Deck page: clearer keys",
+    notes: [
+      "Keys for an overlay show its own name under its module's icon, with a dot for shown or hidden. Not out yet.",
+      "No Tavora key yet: a short guide with a \"Use the Tavora profile\" button instead of the grid. Not out yet.",
+      "A game row starts empty, and says \"Same as Everywhere\" when it matches. Not out yet.",
+      "Your Stream Decks show their model, like \"Stream Deck MK.2\". Not out yet.",
+    ],
+    prs: [
+      { number: 1238, title: "Stream Deck page: key names, first-key guide, empty game rows, model names" },
+    ],
+    tags: ["privacy", "settings", "stream-deck", "website"],
+  },
+  {
     version: "1.0.98",
     date: "2026-12-17",
     title: "Notes over your game",
