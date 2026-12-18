@@ -64,6 +64,19 @@ export class ProfileSwitch {
     this.leaving.delete(device);
   }
 
+  /**
+   * Switches one connected device to its Tavora profile because the user asked for it: it isn't remembered, so nothing
+   * puts the profile before back (a game ending or Stream Deck turned off leaves it be).
+   */
+  use(device: string): Promise<void> {
+    this.queue = this.queue.then(async () => {
+      const found = this.host.devices().find((item) => item.id === device);
+      const profile = found ? PROFILES[found.type] : undefined;
+      if (profile) await this.host.switchTo(device, profile).catch(() => {});
+    });
+    return this.queue;
+  }
+
   private run(): Promise<void> {
     this.queue = this.queue.then(() => this.settle());
     return this.queue;

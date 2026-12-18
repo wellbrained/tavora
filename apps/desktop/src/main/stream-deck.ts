@@ -9,8 +9,8 @@ import type { JsonValue } from "@tavora/sdk/protocol";
 import { translate, type Language, type MessageKey } from "../shared/i18n";
 import { CLOCK_COUNTER, clockFace, type ClockFace } from "./stream-deck-clock";
 import type { Library } from "./library";
-import { MAX_KEYS, type DeckDevice, type DeckKey, type PluginMessage } from "../shared/stream-deck-protocol";
-import type { DeckActionOption, DeckDeviceView, StreamDeckView } from "../shared/stream-deck-view";
+import { MAX_KEYS, hasReadyProfile, type DeckDevice, type DeckKey, type PluginMessage } from "../shared/stream-deck-protocol";
+import { GUIDE_PICTURE, deviceNames, type DeckActionOption, type DeckDeviceView, type StreamDeckView } from "../shared/stream-deck-view";
 import { OVERLAY_LAYER_ACTION, OVERLAY_START_ACTION, OVERLAY_TOGGLE_ACTION } from "./game-overlays";
 import { layerBinding, startStopBinding, toggleBinding } from "./game-overlay-service";
 import type { BindingPress, Streaming } from "./streaming";
@@ -122,9 +122,12 @@ const PRESS_WORDS: Record<Exclude<BindingPress, "done">, MessageKey> = {
 export type KeyFace =
   | { kind: "set-up" }
   | { kind: "open" }
+  /** The Tavora key as the page's guide draws it: the flame with its name. */
+  | { kind: "guide" }
   | { kind: "overlays"; on: boolean | null }
   | { kind: "layer"; on: boolean | null }
-  | { kind: "overlay"; label: string; on: boolean | null }
+  /** An overlay or panel: the item's own name, with its module's icon (an eye when the module has none). */
+  | { kind: "overlay"; label: string; on: boolean | null; icon?: KeyIcon | null }
   /** A module's action: its icon (a Lucide line icon of a built-in module, or the module's own picture by its id), the action's name, and what Clock & Counter shows of the item now. */
   | { kind: "module"; owner: string; moduleId: string; action: string; label: string; icon: KeyIcon | null; live?: ClockFace };
 
@@ -176,7 +179,7 @@ export function liveFace(action: DeckAction | null, sources: FaceSources): KeyFa
     case "layer":
       return { kind: "layer", on: sources.keyState(binding!)?.on ?? null };
     case "overlay":
-      return { kind: "overlay", label: sources.overlayName(binding!), on: sources.keyState(binding!)?.on ?? null };
+      return { kind: "overlay", label: sources.overlayName(binding!), on: sources.keyState(binding!)?.on ?? null, icon: sources.icon?.(action.owner, action.moduleId) ?? null };
     case "module": {
       const face: KeyFace = {
         kind: "module",
@@ -521,6 +524,18 @@ export class StreamDeck {
     this.options.changed();
   }
 
+  /**
+   * "Use the Tavora profile" in Settings: this device switches to its ready-made profile and stays there. It is the
+   * user's own click, so it is fine that Tavora changes the device's profile. False when it can't (the plugin isn't
+   * connected, the device isn't connected or has no ready-made profile).
+   */
+  useProfile(deviceId: string): boolean {
+    const device = this.devices.find((item) => item.id === deviceId && item.connected);
+    if (this.status !== "connected" || !device || !hasReadyProfile(device.type)) return false;
+    this.pipe.send({ t: "use-profile", device: device.id });
+    return true;
+  }
+
   /** Settings opens at this key (a press on a key that does nothing yet). */
   focusKey(keyId: string): void {
     this.focus = { keyId, seq: (this.focus?.seq ?? 0) + 1 };
@@ -531,6 +546,13 @@ export class StreamDeck {
   pictures(device: string): Record<string, string> {
     const pictures: Record<string, string> = {};
     if (!this.options.paint) return pictures;
+    // The guide for a device with no Tavora key yet shows the key to look for ("$" can't be in a key's id).
+    try {
+      const guide = this.options.paint({ kind: "guide" }, this.options.language());
+      if (guide !== null) pictures[GUIDE_PICTURE] = guide;
+    } catch (error) {
+      this.failedOnce(error);
+    }
     for (const key of this.store.all()) {
       if (key.device !== device) continue;
       const face = this.safeFace(key);
@@ -791,13 +813,17 @@ export class StreamDeck {
     const showing = new Set(this.shown.values());
     const connected = new Set(this.devices.filter((device) => device.connected).map((device) => device.id));
     // The devices connected now first, then the ones seen before (an unplugged one says Not connected).
-    const devices: DeckDeviceView[] = [
+    const listed: DeckDeviceView[] = [
       ...this.devices.filter((device) => device.connected),
       ...this.store
         .knownDevices()
         .filter((device) => !connected.has(device.id))
         .map((device) => ({ ...device, connected: false })),
     ];
+    // Numbered in the order Tavora first saw the devices, not in the order shown: unplugging the first of two keeps each name.
+    const stable = [...this.store.knownDevices(), ...listed.filter((device) => !this.store.knownDevices().some((known) => known.id === device.id))];
+    const names = deviceNames(stable);
+    const devices = listed.map((device) => ({ ...device, name: names.get(device.id) ?? device.name }));
     return {
       enabled: this.options.enabled(),
       profileSwitch: this.profileSwitchOn(),

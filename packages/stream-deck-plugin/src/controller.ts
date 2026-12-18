@@ -27,6 +27,8 @@ export interface ControllerHost {
   offlinePicture(face: OfflineFace): string | undefined;
   /** Shows the Tavora profile (a game runs), or the profile before. */
   showProfile?(on: boolean): void;
+  /** Switches one device to its ready-made Tavora profile for good (the user asked in Tavora's Settings). */
+  useProfile?(device: string): void;
 }
 
 /** Where updating the plugin is explained. */
@@ -130,6 +132,9 @@ export class Controller {
         return;
       case "profile":
         this.host.showProfile?.(message.show);
+        return;
+      case "use-profile":
+        this.host.useProfile?.(message.device);
         return;
     }
   }

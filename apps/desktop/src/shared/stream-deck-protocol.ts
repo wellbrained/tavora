@@ -77,7 +77,18 @@ export type TavoraMessage =
    * Show the Tavora profile on every device that has one (a game runs and the user wants it), or go back to the profile
    * shown before. Sent when it changes and once after the welcome. An older plugin drops it, as anything it doesn't know.
    */
-  | { t: "profile"; show: boolean };
+  | { t: "profile"; show: boolean }
+  /**
+   * The user pressed "Use the Tavora profile" in Settings: switch this device to its ready-made profile and leave it
+   * there (nothing goes back by itself). An older plugin drops it, as anything it doesn't know.
+   */
+  | { t: "use-profile"; device: string };
+
+/** Elgato's device types that come with a ready-made Tavora profile (the plugin's `PROFILES`): Stream Deck, Mini, XL and Neo. */
+export const READY_PROFILE_TYPES: readonly number[] = [0, 1, 2, 9];
+
+/** Whether a device of this type has a ready-made Tavora profile (not the Stream Deck + or the Pedal). */
+export const hasReadyProfile = (type: number): boolean => READY_PROFILE_TYPES.includes(type);
 
 function device(value: unknown): DeckDevice | null {
   if (!isRecord(value) || !isText(value.id, 128) || value.id === "" || !isText(value.name, 200) || !isCount(value.type, 255)) return null;
@@ -147,6 +158,8 @@ export function readTavoraMessage(line: string): TavoraMessage | null {
       return isText(value.context, 128) && isId(value.id) ? { t: "new-id", context: value.context, id: value.id } : null;
     case "profile":
       return typeof value.show === "boolean" ? { t: "profile", show: value.show } : null;
+    case "use-profile":
+      return isText(value.device, 128) && value.device !== "" ? { t: "use-profile", device: value.device } : null;
     default:
       return null;
   }

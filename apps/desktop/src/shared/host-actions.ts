@@ -303,6 +303,7 @@ export function hostActionTable(c: HostChecks) {
     "stream-deck-assign": { keyId: text(64), game: nullable(text(200)), action: nullable(text(2000)) },
     /** Forgets a key that isn't on a device now. */
     "stream-deck-forget": { keyId: text(64) },
+    "stream-deck-use-profile": { device: text(128) },
     /** Settings > Overlays: the Game overlays switch. */
     "set-game-overlays": { enabled: bool },
     /** Settings > Overlays: overlays stay when the user leaves the game window. */

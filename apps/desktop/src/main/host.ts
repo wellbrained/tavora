@@ -2503,6 +2503,12 @@ export class Host {
         this.streamDeck?.assign(action.keyId, action.game, deckAction);
       },
       "stream-deck-forget": (action) => this.streamDeck?.forget((key) => key.id === action.keyId),
+      // A click always gets an answer: asked, or why nothing happened.
+      "stream-deck-use-profile": (action) => {
+        const asked = this.streamDeck?.useProfile(action.device) ?? false;
+        this.notice = translate(this.language, asked ? "streamDeck.useProfileAsked" : "streamDeck.useProfileFailed");
+        this.pushStateSoon();
+      },
       "set-game-overlays": saved((action) => {
         this.library.gameOverlays = action.enabled;
         // Off closes every overlay, the veil and the panels in the layer at once.
